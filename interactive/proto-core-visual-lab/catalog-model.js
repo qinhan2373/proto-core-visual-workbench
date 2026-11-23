@@ -129,7 +129,7 @@ export const catalog = [
     "位段切片 + 字段展开器",
     [
       "上方切片强调从指令位段中提取字段。",
-      "扇出区归纳寄存器索引、立即数和类别信息。",
+      "decode_rd、decode_rs1 和 decode_rs2 给出寄存器号，decode_imm_* 和各条指令的匹配位送到 Dispatch。",
       "这是 Dispatch 内部的组合模块，不是独立流水级。",
     ],
     { tag: "Dispatch 内部" },
@@ -165,7 +165,7 @@ export const catalog = [
     [
       "凹口提示双操作数输入，收束尖端提示结果输出。",
       "内部运算符表示功能类别，不是门级电路。",
-      "wb 结果接入 core 中的 wb0 组合选择逻辑。",
+      "ALU 锁存 alu_op 与 alu_rd，wb_valid、wb_addr 和 wb_data 经 core.v 中的 wb0 选择逻辑写回。",
     ],
   ),
   entry(
@@ -267,7 +267,7 @@ export const catalog = [
     [
       "x0 独立锁零，其余行示意架构寄存器。",
       "派发沿保存读索引与常量选择，执行周期提供操作数。",
-      "wb0、wb1 是两个写入口；rf_rs1_next 另含当拍写回旁路。",
+      "wb0 和 wb1 各有 valid、addr、data。rf_rs1_next 提供含当拍写回旁路的 rs1 值。",
     ],
   ),
   entry(

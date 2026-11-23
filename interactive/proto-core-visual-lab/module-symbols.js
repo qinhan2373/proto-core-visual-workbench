@@ -25,7 +25,9 @@ const arrow = (d, x, y, right = true) =>
 const port = (side, y, label, x = side === "left" ? 100 : 420) => {
   const left = side === "left",
     end = x + (left ? -20 : 20);
-  return `<g class="symbol-ports" data-symbol-port="${escape(label)}" data-side="${side}" data-x="${x}" data-y="${y}">${line(`M ${x} ${y} H ${end}`)}<rect x="${x - 3.5}" y="${y - 3.5}" width="7" height="7" fill="white" stroke="currentColor" stroke-width="1.5"/>${t(left ? end - 7 : end + 7, y, label, 14, `${mono} text-anchor="${left ? "end" : "start"}"`)}</g>`;
+  const room = (left ? end : 520 - end) - 12;
+  const fontSize = Math.min(14, room / (0.64 * Math.max(1, label.length)));
+  return `<g class="symbol-ports" data-symbol-port="${escape(label)}" data-side="${side}" data-x="${x}" data-y="${y}">${line(`M ${x} ${y} H ${end}`)}<rect x="${x - 3.5}" y="${y - 3.5}" width="7" height="7" fill="white" stroke="currentColor" stroke-width="1.5"/>${t(left ? end - 7 : end + 7, y, label, fontSize, `${mono} text-anchor="${left ? "end" : "start"}"`)}</g>`;
 };
 const ports = (ins, outs, left = 100, right = 420) => {
   const distribute = (items, side, x) =>
@@ -44,7 +46,7 @@ const ports = (ins, outs, left = 100, right = 420) => {
 const header = (title, sub, x = 260, y = 72) =>
   `<g class="symbol-heading">${name(x, y, title)}${t(x, y + 27, sub, 13, center + " " + mono)}</g>`;
 
-function compute(id, multiCycle) {
+function compute(id, multiCycle, common) {
   if (id === "alu")
     return (
       shell(
@@ -55,41 +57,41 @@ function compute(id, multiCycle) {
           t(270, 159, "+  ∧  ≪", 37, center) +
           t(270, 211, "INTEGER / 32 bit", 13, center + " " + mono),
       ) +
-      port("left", 97, "rs1", 142) +
-      port("left", 155, "cmd", 172) +
-      port("left", 213, "rs2", 142) +
-      port("right", 155, "wb", 390)
+      port("left", 97, multiCycle ? "alu_a" : common ? "A" : "rs1", 142) +
+      port("left", 155, multiCycle ? "alu_op" : common ? "op" : "cmd", 172) +
+      port("left", 213, multiCycle ? "alu_b" : common ? "B" : "rs2", 142) +
+      port("right", 155, multiCycle ? "alu_result" : common ? "result" : "wb", 390)
     );
   if (id === "mlu")
     return (
       shell("M 100 47 H 393 L 420 74 V 237 L 393 264 H 100 Z") +
       detail(
-        header(multiCycle ? "MUL" : "MLU", "MULTIPLY") +
+        header(common ? "Multiply" : multiCycle ? "MUL" : "MLU", "MULTIPLY") +
           t(260, 140, "×", 38, center) +
           rect(124, 171, 126, 58) +
           rect(270, 171, 126, 58) +
           arrow("M 250 200 H 267", 267, 200) +
-          t(187, 190, multiCycle ? "33 × 33" : "M1", 17, center) +
-          t(187, 212, multiCycle ? "product" : "valid_q", 12, center + " " + mono) +
-          t(333, 190, multiCycle ? "HI / LO" : "M2", 17, center) +
-          t(333, 212, multiCycle ? "result" : "valid2_q", 12, center + " " + mono),
+          t(187, 190, common ? "A × B" : multiCycle ? "33 × 33" : "M1", 17, center) +
+          t(187, 212, multiCycle || common ? "product" : "valid_q", 12, center + " " + mono) +
+          t(333, 190, multiCycle || common ? "HI / LO" : "M2", 17, center) +
+          t(333, 212, multiCycle || common ? "result" : "valid2_q", 12, center + " " + mono),
       ) +
-      (multiCycle ? ports(["mul_op", "mul_a/b"], ["mul_result"]) : ports(["cmd", "rs1/rs2"], ["wb", "inflight"]))
+      (common ? ports(["mode", "A / B"], ["result"]) : multiCycle ? ports(["mul_op", "mul_a/b"], ["mul_result"]) : ports(["cmd", "rs1/rs2"], ["wb", "inflight"]))
     );
   return (
     shell("M 123 47 H 397 L 420 70 V 241 L 397 264 H 123 L 100 241 V 70 Z") +
     detail(
-      header(multiCycle ? "DIV" : "DVU", "DIVIDE / REMAINDER") +
+      header(common ? "Divide" : multiCycle ? "DIV" : "DVU", "DIVIDE / REMAINDER") +
         line(
           "M 212 139 C 164 139 163 221 212 221 H 311 C 357 221 357 139 313 139",
           'stroke-width="2.4"',
         ) +
         line("M 321 132 L 311 139 L 321 147") +
         t(260, 172, "÷", 35, center) +
-        t(260, 206, "cnt · 32 → 0", 14, center + " " + mono) +
+        t(260, 206, common ? "quotient / remainder" : "cnt · 32 → 0", 14, center + " " + mono) +
         t(260, 244, "rem   |   quot", 13, center + " " + mono),
     ) +
-    (multiCycle ? ports(["start / mode", "dividend / divisor"], ["done", "result"]) : ports(["cmd", "rs1/rs2"], ["wb", "inflight"]))
+    (common ? ports(["mode", "A / B"], ["result"]) : multiCycle ? ports(["start/mode", "operands"], ["done", "result"]) : ports(["cmd", "rs1/rs2"], ["wb", "inflight"]))
   );
 }
 
@@ -213,7 +215,7 @@ function bru() {
   );
 }
 
-function csr() {
+function csr(multiCycle, common) {
   return (
     shell("M 100 43 H 420 V 268 H 100 Z") +
     detail(
@@ -229,7 +231,7 @@ function csr() {
         t(347, 188, "TRAP", 17, center) +
         t(260, 250, "cycle / instret counters", 13, center + " " + mono),
     ) +
-    ports(["cmd/rs1", "trap/irq"], ["wb", "redirect"])
+    (multiCycle ? ports(["csr_addr", "csr_wdata", "trap / irq"], ["csr_rdata", "mtvec/mepc", "int_request"]) : common ? ports(["CSR write", "trap / irq"], ["CSR read", "trap state"]) : ports(["cmd/rs1", "trap/irq"], ["wb", "redirect"]))
   );
 }
 
@@ -260,9 +262,9 @@ function lsu() {
   );
 }
 
-function regfile(multiCycle) {
+function regfile(multiCycle, common) {
   let inside = header("Regfile", "32 × 32 bit / x0 = 0", 260, 65);
-  const rows = multiCycle ? ["zero   x0", "ra     x1", "sp     x2", "···", "t6     x31"] : [
+  const rows = (multiCycle || common) ? ["zero   x0", "ra     x1", "sp     x2", "···", "t6     x31"] : [
     "x0   00000000",
     "x1   ········",
     "x2   ········",
@@ -277,7 +279,7 @@ function regfile(multiCycle) {
   return (
     shell("M 100 36 H 420 V 279 H 100 Z") +
     detail(inside) +
-    (multiCycle ? ports(["rs1/rs2 addr", "rd write"], ["rs1/rs2 data"]) : ports(["read/set", "wb0/wb1"], ["rs1/rs2", "rs1_next"]))
+    (common ? ports(["read addr", "write"], ["read data"]) : multiCycle ? ports(["rs1/rs2 addr", "rd write"], ["rs1/rs2 data"]) : ports(["read/set", "wb0/wb1"], ["rs1/rs2", "rs1_next"]))
   );
 }
 
@@ -574,14 +576,25 @@ export function symbolGeometry(module, options = {}) {
   return { outline, bounds: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, ports };
 }
 
+function localSpecimen(module) {
+  const {glyph, title, shape} = module;
+  const outline = glyph === "MUX" ? "M 65 86 L 455 104 V 206 L 65 224 Z" : "M 65 86 H 455 V 224 H 65 Z";
+  return shell(outline) + detail(
+    t(111, 154, glyph, 21, center + " " + mono) + line("M 154 123 V 188") +
+    t(178, 143, title, 23) + t(178, 173, shape, 14, mono) +
+    (glyph === "REG" ? line("M 65 190 l10 7 -10 7") : "")
+  );
+}
+
 export function renderSymbol(
   module,
   { labels = true, interior = true, orientation = 0, multiCycle = false } = {},
 ) {
   const family = families[module.family],
-    id = module.id;
-  const body = ["alu", "mlu", "dvu"].includes(id)
-    ? compute(id, multiCycle)
+    id = module.symbol ?? module.id;
+  const common = Boolean(module.commonSymbol);
+  const body = module.glyph ? localSpecimen(module) : ["alu", "mlu", "dvu"].includes(id)
+    ? compute(id, multiCycle, common)
     : id === "ifu"
       ? ifu()
       : id === "dispatch"
@@ -593,11 +606,11 @@ export function renderSymbol(
             : id === "bru"
               ? bru()
               : id === "csr"
-                ? csr()
+                ? csr(multiCycle, common)
                 : id === "lsu"
                   ? lsu()
                   : id === "regfile"
-                    ? regfile(multiCycle)
+                    ? regfile(multiCycle, common)
                     : id === "fault_ctrl"
                       ? fault(orientation)
                       : id.endsWith("_router")

@@ -1,11 +1,6 @@
 import { escape } from "./modules.js";
-import {
-  catalog,
-  families,
-  groups,
-  revision,
-  rtlBase,
-} from "./catalog-model.js";
+import { families } from "./catalog-model.js";
+import { pages, loadMultiPage, catalogHash, implementationId } from "./catalog-pages.js";
 import { renderSymbol } from "./module-symbols.js";
 
 export function initCatalog() {
@@ -22,70 +17,65 @@ export function initCatalog() {
     zoom: 1,
   };
   let returnFocus = null;
+  let pageId = "common", generation = 0;
+  const page = () => pages[pageId];
+  const entries = () => page().entries ?? [];
+  const symbol = module => renderSymbol(module, {
+    labels: state.labels, interior: state.interior, multiCycle: pageId === "multi",
+    orientation: pageId === "multi" && module.id === "decode" ? -90 : 0,
+  });
 
+  const normalize = value => value.toLowerCase().replace(/\s+/g, "");
   function visible() {
-    const query = state.query.trim().toLowerCase();
-    return catalog.filter(
+    const query = normalize(state.query);
+    const matches = entries().filter(
       (module) =>
         (state.group === "all" || module.group === state.group) &&
         (state.family === "all" || module.family === state.family) &&
         (!query ||
-          [
-            module.title,
+          normalize([
+            module.id, module.title, module.alias, module.stage,
             module.type,
             module.summary,
             module.file,
-            ...module.paths,
+            ...module.paths, ...(module.equations ?? []),
+            ...(module.pins ?? []).map(([pin]) => pin),
           ]
-            .join(" ")
-            .toLowerCase()
+            .join(" | "))
             .includes(query)),
     );
+    return page().groups.flatMap(g => matches.filter(m => m.group === g.id));
   }
 
   const familyTag = (module) =>
     `<span class="catalog-family" style="--family-color:${families[module.family].color}"><i></i>${families[module.family].label}</span>`;
-  function card(module, index) {
-    return `<article class="catalog-card" data-module-id="${module.id}" style="--family-color:${families[module.family].color}">
+  function card(module) {
+    return `<article class="catalog-card" data-module-id="${module.id}" data-symbol-id="${module.symbol ?? module.id}" style="--family-color:${families[module.family].color}">
       <button class="catalog-specimen" data-catalog-open="${module.id}" aria-label="放大查看 ${escape(module.title)}">
-        <span class="catalog-card-index">${String(index + 1).padStart(2, "0")} / ${escape(module.type)}</span>
+        <span class="catalog-card-index">${escape(module.type)}</span>
         <span class="catalog-stage-badge" data-stage="${module.group}">${escape(module.stage)}</span>
-        ${renderSymbol(module, state)}<span class="catalog-enlarge">放大查看 ↗</span>
+        ${symbol(module)}<span class="catalog-enlarge">放大查看 ↗</span>
       </button>
       <div class="catalog-card-body"><div class="catalog-card-title"><h3><button data-catalog-open="${module.id}">${escape(module.title)}</button></h3>${familyTag(module)}</div>
         <p>${escape(module.summary)}</p>
-        <div class="catalog-card-meta"><span>${escape(module.stage)}</span>${module.tag ? `<span class="catalog-config-tag">${escape(module.tag)}</span>` : ""}</div>
+        ${module.tag ? `<div class="catalog-card-meta"><span class="catalog-config-tag">${escape(module.tag)}</span></div>` : ""}
       </div></article>`;
   }
 
   function render() {
     const modules = visible();
-    const sections =
-      state.group === "all"
-        ? [
-            {
-              id: "core-modules",
-              label: "核内模块 · 从取指到执行",
-              note: "逐个标记 IF、ID、EX 和跨级归属；选择上方流水级可单独查看。",
-              members: ["if", "id", "ex", "shared"],
-            },
-            ...groups.slice(4),
-          ]
-        : groups;
-    grid.innerHTML = sections
-      .map((group, index) => {
-        const members = modules.filter((module) =>
-          (group.members || [group.id]).includes(module.group),
-        );
+    grid.innerHTML = page().groups
+      .map((group) => {
+        const members = modules.filter(module => module.group === group.id);
         if (!members.length) return "";
         return `<section class="catalog-section" aria-labelledby="catalog-group-${group.id}">
-        <header class="catalog-group-heading"><span class="catalog-group-index">${String(index + 1).padStart(2, "0")}</span><div><h2 id="catalog-group-${group.id}">${group.label}<span>${members.length}</span></h2><p>${group.note}</p></div></header>
-        <div class="catalog-grid">${members.map((module) => card(module, catalog.indexOf(module))).join("")}</div></section>`;
+        <header class="catalog-group-heading"><div><h2 id="catalog-group-${group.id}">${group.label}<span>${members.length}</span></h2></div></header>
+        <div class="catalog-grid">${members.map(card).join("")}</div></section>`;
       })
       .join("");
     document.querySelector("#catalog-empty").hidden = modules.length > 0;
     document.querySelector("#catalog-result-count").textContent =
-      `显示 ${modules.length} / ${catalog.length} 个图形`;
+      `显示 ${modules.length} / ${entries().length} 个条目`;
     document.querySelectorAll("[data-catalog-group]").forEach((button) => {
       const active = button.dataset.catalogGroup === state.group;
       button.classList.toggle("active", active);
@@ -103,48 +93,110 @@ export function initCatalog() {
     dialog.querySelector("[data-catalog-zoom='in']").disabled = state.zoom >= 2;
   }
 
+  function reference(module) {
+    if (pageId === "common") {
+      return '<h3>查看具体实现</h3><div class="catalog-implementations">' +
+        ["multi", "single-issue"].map(key => `<a href="${catalogHash(key, implementationId(key, module.id))}">${pages[key].title} · ${escape(module.title)} →</a>`).join("") + '</div>';
+    }
+    const anchor = module.line ? "#L" + module.line : "";
+    const url = `https://github.com/openecos-projects/proto-core/blob/${page().revision}/rtl/${module.file}${anchor}`;
+    return `<h3>RTL 与层次位置</h3><a class="catalog-source" href="${url}" target="_blank" rel="noopener noreferrer">${escape(module.file)}${module.line ? " · L" + module.line : ""} ↗</a><div class="catalog-paths">${module.paths.map(path => `<code>${escape(path)}</code>`).join("")}</div>`;
+  }
+
+  function bindingTable(module) {
+    if (!module.pins?.length) return "";
+    return `<details class="catalog-bindings"><summary>RTL 端口与核内连接 · ${module.pins.length}</summary>
+      <table><thead><tr><th>端口</th><th>方向</th><th>core.v 连接</th></tr></thead><tbody>
+      ${module.pins.map(([pin, dir, net]) => `<tr><td>${escape(pin)}</td><td>${dir === "in" ? "输入" : "输出"}</td><td>${escape(net || "未连接")}</td></tr>`).join("")}
+      </tbody></table></details>`;
+  }
+
   function showDetail(id) {
-    const module = catalog.find((entry) => entry.id === id);
+    const module = entries().find(entry => entry.id === id);
     if (!module) return;
     if (!dialog.open) returnFocus = document.activeElement;
     state.selected = id;
     state.zoom = 1;
-    const index = catalog.indexOf(module);
-    dialog.innerHTML = `<div class="catalog-dialog-header"><div><span class="eyebrow">MODULE SPECIMEN / ${String(index + 1).padStart(2, "0")}</span><h2 id="catalog-detail-title">${escape(module.title)}<span>${escape(module.stage)}</span></h2></div><button class="catalog-close" data-catalog-close aria-label="关闭模块详情">×</button></div>
+    const matches = visible();
+    const index = matches.indexOf(module);
+    const details = module.details.filter(item => item !== module.summary);
+    dialog.innerHTML = `<div class="catalog-dialog-header"><div><span class="eyebrow">${escape(page().title)}</span><h2 id="catalog-detail-title">${escape(module.title)}<span>${escape(module.stage)}</span></h2></div><button class="catalog-close" data-catalog-close aria-label="关闭模块详情">×</button></div>
       <div class="catalog-dialog-layout"><div class="catalog-figure-pane">
-        <div class="catalog-figure-toolbar"><span>固定轮廓 · 端口按功能分组</span><div><button data-catalog-zoom="out" aria-label="缩小模块">−</button><button id="catalog-zoom-value" data-catalog-zoom="reset" aria-label="还原缩放">100%</button><button data-catalog-zoom="in" aria-label="放大模块">＋</button></div></div>
-        <div class="catalog-figure-scroll" tabindex="0" aria-label="模块图形，可滚动查看放大后的内容"><div class="catalog-detail-graphic">${renderSymbol(module, { labels: state.labels, interior: state.interior })}</div></div>
+        <div class="catalog-figure-toolbar"><span>${escape(module.stage)}</span><div><button data-catalog-zoom="out" aria-label="缩小模块">−</button><button id="catalog-zoom-value" data-catalog-zoom="reset" aria-label="还原缩放">100%</button><button data-catalog-zoom="in" aria-label="放大模块">＋</button></div></div>
+        <div class="catalog-figure-scroll" tabindex="0" aria-label="模块图形，可滚动查看放大后的内容"><div class="catalog-detail-graphic">${symbol(module)}</div></div>
         <div class="catalog-figure-caption"><span style="color:${families[module.family].color}">●</span>${escape(module.shape)}</div>
-      </div><div class="catalog-detail-copy">${familyTag(module)}<p class="catalog-detail-summary">${escape(module.summary)}</p><h3>如何读这个形状</h3><ul>${module.details.map((item) => `<li>${escape(item)}</li>`).join("")}</ul><h3>RTL 与层次位置</h3><a class="catalog-source" href="${rtlBase}${module.file}" target="_blank" rel="noopener noreferrer">${escape(module.file)} ↗</a><div class="catalog-paths">${module.paths.map((path) => `<code>${escape(path)}</code>`).join("")}</div><p class="catalog-static-note">静态功能示意；内部槽位、状态和通道未绑定运行轨迹。</p></div></div>
-      <footer class="catalog-dialog-footer"><span>single-issue @ ${revision.slice(0, 7)}</span><div><button class="button subtle small" data-catalog-step="-1" ${index === 0 ? "disabled" : ""}>← 上一个</button><button class="button subtle small" data-catalog-step="1" ${index === catalog.length - 1 ? "disabled" : ""}>下一个 →</button></div></footer>`;
+      </div><div class="catalog-detail-copy">${familyTag(module)}<p class="catalog-detail-summary">${escape(module.summary)}</p>${details.length ? `<h3>功能说明</h3><ul>${details.map(item => `<li>${escape(item)}</li>`).join("")}</ul>` : ""}
+        ${module.equations?.length ? `<h3>core.v 分类信号</h3><div class="catalog-equations">${module.equations.map(eq => `<code>${escape(eq)}</code>`).join("")}</div>` : ""}
+        ${bindingTable(module)}${reference(module)}</div></div>
+      <footer class="catalog-dialog-footer"><span>${page().revision ? page().title + " @ " + page().revision.slice(0, 7) : page().title}</span><div><button class="button subtle small" data-catalog-step="-1" ${index === 0 ? "disabled" : ""}>← 上一个</button><button class="button subtle small" data-catalog-step="1" ${index === matches.length - 1 ? "disabled" : ""}>下一个 →</button></div></footer>`;
     if (!dialog.open) dialog.showModal();
     else dialog.querySelector(".catalog-close").focus({ preventScroll: true });
     applyZoom();
+    history.replaceState(null, "", catalogHash(pageId, id));
   }
 
-  document.querySelector("#catalog-stage-filters").innerHTML =
-    `<button data-catalog-group="all" aria-pressed="true" class="active">全部</button>` +
-    groups
-      .map(
-        (group) =>
-          `<button data-catalog-group="${group.id}" aria-pressed="false">${group.label}</button>`,
-      )
-      .join("");
-  document.querySelector("#catalog-side-nav").innerHTML =
-    `<div class="side-label">流水级 / 系统区域</div><nav aria-label="按流水级和系统区域筛选"><button data-catalog-group="all" class="active" aria-pressed="true">全部图形<span>${catalog.length}</span></button>${groups.map((group) => `<button data-catalog-group="${group.id}" aria-pressed="false">${group.label}<span>${catalog.filter((module) => module.group === group.id).length}</span></button>`).join("")}</nav>`;
-  document.querySelector("#catalog-family").innerHTML =
-    `<option value="all">所有功能家族</option>` +
-    Object.entries(families)
-      .map(([id, family]) => `<option value="${id}">${family.label}</option>`)
-      .join("");
+  function buildFilters() {
+    const groups = page().groups.filter(g => entries().some(m => m.group === g.id));
+    const options = [{id: "all", label: "全部"}, ...groups];
+    const buttons = counts => options.map(g => {
+      const count = g.id === "all" ? entries().length : entries().filter(m => m.group === g.id).length;
+      return `<button data-catalog-group="${g.id}">${g.label}${counts ? `<span>${count}</span>` : ""}</button>`;
+    }).join("");
+    document.querySelector("#catalog-stage-filters").innerHTML = buttons(false);
+    document.querySelector("#catalog-side-nav").innerHTML =
+      `<div class="side-label">${page().title}</div><nav aria-label="图鉴分组">${buttons(true)}</nav>`;
+    document.querySelector("#catalog-family").innerHTML = '<option value="all">所有功能家族</option>' +
+      Object.entries(families).filter(([id]) => entries().some(m => m.family === id))
+        .map(([id, family]) => `<option value="${id}">${family.label}</option>`).join("");
+    document.querySelector("#catalog-family").value = state.family;
+  }
+
+  async function open(hash) {
+    const [, key = "common", id] = hash.slice(1).split("/");
+    const next = Object.hasOwn(pages, key) ? key : "common";
+    const turn = ++generation;
+    if (pageId !== next || id) {
+      state.group = state.family = "all";
+      if (id) {
+        state.query = "";
+        document.querySelector("#catalog-search").value = "";
+      }
+    }
+    if (dialog.open && (pageId !== next || !id)) dialog.close();
+    pageId = next;
+    document.querySelector("#catalog-description").textContent = page().description;
+    root.querySelectorAll("[data-catalog-page]").forEach(a => {
+      if (a.dataset.catalogPage === pageId) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+    if (pageId === "multi" && !page().entries) {
+      grid.replaceChildren();
+      buildFilters();
+      document.querySelector("#catalog-empty").hidden = true;
+      const status = document.querySelector("#catalog-result-count");
+      status.textContent = "正在读取多周期拓扑…";
+      try { await loadMultiPage(); }
+      catch {
+        if (generation === turn) status.innerHTML = '读取多周期拓扑失败。 <button class="button subtle small" data-catalog-retry>重试</button>';
+        return;
+      }
+      if (generation !== turn) return;
+    }
+    buildFilters();
+    render();
+    root.dataset.ready = "true";
+    if (id) showDetail(id);
+  }
 
   document.addEventListener("click", (event) => {
     const button = event.target.closest(
-      "[data-catalog-group],[data-catalog-open],[data-catalog-close],[data-catalog-step],[data-catalog-zoom],[data-catalog-reset]",
+      "[data-catalog-group],[data-catalog-open],[data-catalog-close],[data-catalog-step],[data-catalog-zoom],[data-catalog-reset],[data-catalog-retry]",
     );
     if (!button) return;
     const data = button.dataset;
-    if (data.catalogGroup) {
+    if ("catalogRetry" in data) {
+      open(location.hash);
+    } else if (data.catalogGroup) {
       state.group = data.catalogGroup;
       render();
       if (button.closest("#catalog-side-nav"))
@@ -154,8 +206,9 @@ export function initCatalog() {
     } else if ("catalogClose" in data) {
       dialog.close();
     } else if (data.catalogStep) {
-      const index = catalog.findIndex((module) => module.id === state.selected);
-      const next = catalog[index + Number(data.catalogStep)];
+      const matches = visible();
+      const index = matches.findIndex(module => module.id === state.selected);
+      const next = matches[index + Number(data.catalogStep)];
       if (next) showDetail(next.id);
     } else if (data.catalogZoom) {
       state.zoom =
@@ -213,10 +266,17 @@ export function initCatalog() {
       dialog.close();
   });
   dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    if (location.hash === catalogHash(pageId, state.selected) && state.selected) {
+      history.replaceState(null, "", catalogHash(pageId));
+    }
     state.selected = null;
-    returnFocus?.focus({ preventScroll: true });
+    const focus = returnFocus?.isConnected && returnFocus !== document.body ? returnFocus : root.querySelector('[aria-current="page"]');
+    if (!root.classList.contains("hidden")) focus?.focus({ preventScroll: true });
     returnFocus = null;
   });
-  render();
-  root.dataset.ready = "true";
+  return {open, leave() {
+    generation++;
+    if (dialog.open) dialog.close();
+  }};
 }

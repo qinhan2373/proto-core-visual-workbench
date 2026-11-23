@@ -105,7 +105,8 @@ function activate(selector, value, attribute) {
     button.setAttribute("aria-pressed", String(active));
   });
 }
-function showView(next) {
+function showView(next, catalogHash = "#catalog") {
+  if (view === "catalog" && next !== "catalog") catalogController.leave();
   if (view === "learning" && next !== "learning")
     learningController?.deactivate();
   if (view === "architecture" && next !== "architecture")
@@ -149,7 +150,7 @@ function showView(next) {
         : next === "architecture"
           ? "#architecture"
           : next === "catalog"
-            ? "#catalog"
+            ? catalogHash
             : next === "connections"
               ? "#connections"
               : family === "all"
@@ -163,6 +164,7 @@ function showView(next) {
   }
   if (next === "architecture") architectureController?.activate();
   if (next === "learning") learningController?.activate();
+  if (next === "catalog") catalogController.open(catalogHash);
 }
 function filterFamily(next) {
   family = next;
@@ -975,7 +977,7 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 initHome();
-initCatalog();
+const catalogController = initCatalog();
 architectureController = initArchitecture({ navigate: showView });
 learningController = initGuidedLearning({
   explore(caseId, cycle) {
@@ -992,8 +994,10 @@ function restoreView() {
   if (hash === "learn" || hash.startsWith("learn/")) {
     learningController.restore(location.hash);
     showView("learning");
+  } else if (hash === "catalog" || hash.startsWith("catalog/")) {
+    showView("catalog", location.hash);
   } else if (
-    ["home", "architecture", "catalog", "connections", "modules"].includes(hash)
+    ["home", "architecture", "connections", "modules"].includes(hash)
   ) {
     showView(hash);
   } else if (

@@ -52,9 +52,7 @@
           <span class="nav-icon">⌘</span>多周期工作台
         </a>
         <button class="nav-item" data-view="catalog" aria-pressed="false">
-          <span class="nav-icon">▦</span>模块图鉴<span class="nav-count"
-            >27</span
-          >
+          <span class="nav-icon">▦</span>模块图鉴
         </button>
         <button class="nav-item" data-view="learning" aria-pressed="false">
           <span class="nav-icon">▷</span>基础入门
@@ -152,7 +150,7 @@
               <div class="home-entry-top"><span class="home-kicker">MODULE CATALOG</span></div>
               <div class="home-entry-copy">
                 <h2 id="home-catalog-title">模块图鉴</h2>
-                <p>按流水区域和功能查找模块，了解职责、接口与 RTL。</p>
+                <p>查找通用模块，或按架构查看接口、组合逻辑与 RTL。</p>
               </div>
               <div class="home-module-symbols" aria-hidden="true">
                 <span data-home-symbol="alu"></span>
@@ -220,9 +218,9 @@
                       <option value="default">默认 · I / D AXI bridge</option>
                       <option value="cache16">I / D Cache · 各 16 KiB</option>
                     </select></label
-                  ><button class="architecture-deck-link" data-view="catalog">
+                  ><a class="architecture-deck-link" href="#catalog/single-issue">
                     模块图鉴 ↗
-                  </button>
+                  </a>
                   <div
                     id="architecture-signal-toolbar"
                     class="architecture-signal-toolbar hidden"
@@ -597,45 +595,15 @@
         >
           <div class="page-heading catalog-page-heading">
             <div>
-              <div class="eyebrow">
-                COMPONENT ATLAS <span>PROTO-CORE / SINGLE-ISSUE</span>
-              </div>
-              <h1 id="catalog-heading">single-issue 模块图鉴</h1>
-              <p>
-                按流水级与系统层次认识模块。点击图形，放大查看它的职责、轮廓与
-                RTL 位置。
-              </p>
-            </div>
-            <a
-              class="catalog-revision"
-              href="https://github.com/openecos-projects/proto-core/tree/6347db3f710ded93924461f94d4d3d599018920a/rtl"
-              ><span class="status-dot"></span>single-issue<strong
-                >6347db3 ↗</strong
-              ></a
-            >
-          </div>
-          <div class="catalog-overview">
-            <div class="catalog-metrics">
-              <div><strong>11</strong><span>核内直属实例</span></div>
-              <div><strong>24</strong><span>设计模块类型</span></div>
-              <div><strong>02</strong><span>验证辅助类型</span></div>
-            </div>
-            <div class="catalog-scope">
-              <strong>同一家族，同一套形状语言</strong>
-              <p>
-                计算有运算体，存储有阵列，控制有选择与分发，接口有通道和接头。ITCM
-                / DTCM 共用一种 RTL，分别展示。
-              </p>
+              <h1 id="catalog-heading">模块图鉴</h1>
+              <p id="catalog-description"></p>
             </div>
           </div>
-          <div class="catalog-config-note">
-            <span>配置说明</span>
-            <p>
-              默认关闭 I / D Cache，使用各自的 AXI
-              bridge；图鉴同时展示两种选择。IF / ID / EX
-              标记流水区域，跨级模块单列；写回以事件与端口表示。
-            </p>
-          </div>
+          <nav class="catalog-pages" aria-label="图鉴分页">
+            <a href="#catalog" data-catalog-page="common">通用模块</a>
+            <a href="#catalog/multi" data-catalog-page="multi">Multi</a>
+            <a href="#catalog/single-issue" data-catalog-page="single-issue">Single-Issue</a>
+          </nav>
           <div class="catalog-tools">
             <label class="catalog-search"
               ><span aria-hidden="true">⌕</span
@@ -656,7 +624,7 @@
           <nav
             id="catalog-stage-filters"
             class="catalog-stage-filters"
-            aria-label="筛选流水级或系统区域"
+            aria-label="筛选当前分页的模块分组"
           ></nav>
           <div class="catalog-results">
             <span id="catalog-result-count" aria-live="polite"></span
@@ -666,10 +634,6 @@
           <div id="catalog-empty" class="catalog-empty" hidden>
             <p>没有匹配的模块。</p>
             <button class="button" data-catalog-reset>清除筛选</button>
-          </div>
-          <div class="catalog-bottom-note">
-            共覆盖固定版本 RTL 中的 26 种模块定义。27 个图形包含两个 TCM
-            实例；条件启用的验证辅助模块单独归类。形状尺寸用于表达职责和容纳内容，不表示面积或延迟。
           </div>
         </section>
         <section

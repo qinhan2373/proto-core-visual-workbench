@@ -7,7 +7,7 @@ import { multiTiming } from "./multi-timing.js";
 import { MultiDataflow } from "./multi-dataflow.js";
 import { bundleFieldGroups, hasFieldRoles } from "./multi-bundle-fields.js";
 import { bindOperandFanout, operandBundles } from "./operand-fanout.js";
-import { logicGroupsFor } from "./multi-logic.js";
+import { logicGroupsFor, operationFor, operationBadges } from "./multi-logic.js";
 
 // Branches share the editor anchor of one stable receiver of each RTL signal.
 const sharedClassAnchor = { is_store: "class_dbus", is_load: "class_wb", is_csr: "class_csr" };
@@ -34,24 +34,6 @@ const layers = {
   feedback: "Feedback"
 };
 
-const selectors = new Set(["npc", "pc_write", "ex_result", "wb"]);
-const operations = {
-  instruction_class: "classify",
-  branch: "compare",
-  csr_new: "mask",
-  address: "add",
-  load: "align",
-  trap: "collect"
-};
-const primitive = {
-  classify: "OR",
-  select: "MUX",
-  compare: "CMP",
-  mask: "RMW",
-  add: "ADD",
-  align: "EXT",
-  collect: "PRI"
-};
 const logicSignals = {
   instruction_class: "core.v · combinational",
   branch: "taken · target",
@@ -354,7 +336,7 @@ function bindNode(n, design, topology) {
       if (symbol === "regfile") n.regfileInterface = "2r1w";
     }
   } else if (n.kind === "local") {
-    n.operation = selectors.has(id) ? "select" : operations[id];
+    n.operation = operationFor(id);
     if (n.operation) n.geometry = logicGeometry(n, design);
   }
   n.symbolOptions = { multiCycle: true };
@@ -366,7 +348,7 @@ function bindNode(n, design, topology) {
     : id === "top" ? "top" : "core/core";
   n.source = {href: rtlFile(topology.revision, file + ".v") + (n.classes ? "#L213-L221" : "")};
   if (n.classes) n.equationsTitle = "Class equations · core.v";
-  if (n.operation) { n.subtitle = logicSignals[id]; n.badge = primitive[n.operation]; }
+  if (n.operation) { n.subtitle = logicSignals[id]; n.badge = operationBadges[n.operation]; }
   if (id === "u_decode") Object.assign(n, {showPortConsumers: true, bindingPrefix: "top.u_core.", bindingLabel: "core."});
   if (id === "operands") n.fanoutSource = true;
   if (id === "u_regfile") {
@@ -394,7 +376,7 @@ export const multiCycle = {
     ["S", "Bus wait", "--tl-stall"], ["T", "Trap", "--tl-bad"]
   ],
   waitLabel: "Bus wait cycles", stateHint: "Current FSM state, transition condition and sampled inputs",
-  layers, isCore, explorerSections, stateId: "fsm", peer: {href: "../../interactive/proto-core-visual-lab/#catalog", label: "Module catalog ↗"},
+  layers, isCore, explorerSections, stateId: "fsm", peer: {href: "../../interactive/proto-core-visual-lab/#catalog/multi", label: "Module catalog ↗"},
   traceNote: "周期、模块状态和时间轴来自多周期 RTL 的时钟采样。",
   traces: [
     {id: "datapath", label: "Datapath", url: "data/multi-cycle/datapath-trace.json"},

@@ -1,7 +1,29 @@
+const selectors = new Set(["npc", "pc_write", "ex_result", "wb"]);
+const operations = {
+  instruction_class: "classify",
+  branch: "compare",
+  csr_new: "mask",
+  address: "add",
+  load: "align",
+  trap: "collect"
+};
+export const operationBadges = {
+  classify: "OR",
+  select: "MUX",
+  compare: "CMP",
+  mask: "RMW",
+  add: "ADD",
+  align: "EXT",
+  collect: "PRI"
+};
+export function operationFor(id) {
+  return selectors.has(id) ? "select" : operations[id];
+}
+
 // A group is a reading of existing core.v expressions at their consumer.
 // Members are real canvas routes. A scoped name identifies the portion of a
 // composite route read by this expression (mem_addr in EXECUTE, addr_q in MEMORY).
-const groups = [
+export const logicGroups = [
   {
     id:"alu-inputs", node:"u_alu", name:"ALU operand & opcode select", lines:"250-L267",
     reads:"Decode 的匹配位选择 alu_op。AUIPC 取 pc 作 alu_a。alu_b 在 imm_u、imm_i、b_q 中选择。",
@@ -111,7 +133,7 @@ const groups = [
 export function logicGroupsFor(view, model) {
   const links = new Set(model.links.map(e => e.id));
   const result = new Map();
-  for (const group of groups) {
+  for (const group of logicGroups) {
     if ((group.traps && view !== "traps") || !model.nodeById.has(group.node)) continue;
     // A partial scope must not imply that a cropped-out input does not exist.
     const routes = group.routes.filter(id => links.has(id));
