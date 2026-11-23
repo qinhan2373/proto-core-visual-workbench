@@ -18,7 +18,7 @@ Open the [workbench](http://localhost:8000/) to explore the core, or browse the 
 
 - Select a module to inspect its state, or select a wire bundle to see the signals it carries. Step through a recorded instruction to see which modules and connections are active in each cycle.
 - Drag the canvas to pan and scroll to zoom. To rearrange the diagram, open **Layout** and enable **Move modules**. Use **Export layout JSON** to save your layout or **Import layout JSON** to restore it.
-- Open **Timing** to inspect a reported critical path. Points mapped to RTL link to the corresponding file and lines at a fixed upstream commit. Opening those links requires access to the upstream repository. The bundled traces and timing reports are available locally.
+- Open **Timing** and select a path step to read its RTL in the inspector. The highlighted lines show the mapped statement, with surrounding code for context. These excerpts work offline. The file link opens the same lines at the pinned upstream commit and requires access to that repository.
 
 ## Capture your own program
 

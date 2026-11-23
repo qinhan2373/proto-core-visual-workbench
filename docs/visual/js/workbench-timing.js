@@ -306,16 +306,16 @@ export class WorkbenchTiming {
         const file = context.files[ref.file];
         const view = rtlContextWindow(ref.file,ref.line,2,ref.end-ref.line+2,context);
         element(content,"small",ref.kind+" · "+ref.file+":"+ref.line+" · "+context.revision.slice(0,7),"mc-rtl-meta");
-        if (!view) {
-          const url = upstreamRtlLink(file, ref.line, ref.end);
-          if (url) {
-            const link = element(content, "a", ref.signal+" · View RTL on GitHub ↗");
-            Object.assign(link, {href: url, target: "_blank", rel: "noopener noreferrer"});
-          }
-          return;
+        if (view) {
+          view.focusEnd = ref.end;
+          element(content,"div").innerHTML = rtlCodeHtml(view);
         }
-        view.focusEnd = ref.end;
-        element(content,"div").innerHTML = rtlCodeHtml(view);
+        const url = upstreamRtlLink(file, ref.line, ref.end);
+        if (url) {
+          const link = element(content, "a", ref.signal+" · View RTL on GitHub ↗");
+          Object.assign(link, {href: url, target: "_blank", rel: "noopener noreferrer"});
+        }
+        if (!view || !file.lines?.length) return;
         const full = element(content,"details",null,"mc-rtl-full");
         element(full,"summary","Full file · "+file.lines.length+" lines");
         full.ontoggle = () => {

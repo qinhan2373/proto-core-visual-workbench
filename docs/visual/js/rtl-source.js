@@ -229,21 +229,19 @@ export function buildRtlTrace(path, mapping, context = CONTEXT) {
 
 export function rtlContextWindow(fileKey, line, before = 5, after = 6, context = CONTEXT) {
   const file = rtlFileByKey(fileKey, context);
-  if (!file?.lines?.length) return null;
-  const focus = Math.max(1, Math.min(file.lines.length, Number(line) || 1));
+  const count = file?.lines?.length ?? file?.line_count;
+  if (!count) return null;
+  const focus = Math.max(1, Math.min(count, Number(line) || 1));
+  const read = n => file.lines?.[n - 1] ?? file.excerpt_lines?.[n];
+  if (read(focus) == null) return null;
   const start = Math.max(1, focus - before);
-  const end = Math.min(file.lines.length, focus + after);
-  return {
-    key: fileKey,
-    file,
-    focus,
-    start,
-    end,
-    lines: file.lines.slice(start - 1, end).map((text, offset) => ({
-      number: start + offset,
-      text,
-    })),
-  };
+  const end = Math.min(count, focus + after);
+  const lines = [];
+  for (let number = start; number <= end; number++) {
+    const text = read(number);
+    if (text != null) lines.push({number, text});
+  }
+  return {key: fileKey, file, focus, start: lines[0].number, end: lines.at(-1).number, lines};
 }
 
 function signalBase(signal) {
