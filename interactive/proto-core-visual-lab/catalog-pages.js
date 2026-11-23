@@ -23,8 +23,9 @@ export const pages = {
     entries: [...coreCommon, ...sharedSystem],
   },
   multi: {
-    title: "Multi", description: "多周期核心的 RTL 实例、局部逻辑与接口，覆盖 Base Datapath 和 With Traps。",
-    groups: [{id: "units", label: "核内实例"}, {id: "logic", label: "局部逻辑"},
+    title: "Multi", description: "浏览多周期核心的局部逻辑、寄存器和接口。搜索模块名可直接查看本核实现。",
+    groups: [{id: "units", label: "核内实例"}, {id: "logic", label: "局部逻辑",
+      order: ["branch", "npc", "instruction_class", "address", "load", "csr_new", "ex_result", "wb", "trap", "pc_write"]},
       {id: "registers", label: "状态寄存器"}, {id: "ports", label: "接口"},
       {id: "system", label: "存储系统"}, {id: "integration", label: "集成与可选配置"}],
   },
@@ -52,6 +53,14 @@ const unitNotes = {
 const multiSymbol = {mul: "mlu", div: "dvu"};
 export function implementationId(page, id) {
   return page === "multi" ? ({mlu: "mul", dvu: "div"}[id] ?? id) : id;
+}
+// Membership is explicit by module identity. Reusing a glyph alone does not
+// make a piece of architecture-specific logic a shared module.
+const commonByImplementation = new Map(["multi", "single-issue"].map(key => [
+  key, new Map(pages.common.entries.map(module => [implementationId(key, module.id), module])),
+]));
+export function commonEntry(page, id) {
+  return commonByImplementation.get(page)?.get(id);
 }
 export function catalogHash(page, id) {
   const prefix = page === "common" && !id ? "#catalog" : "#catalog/" + page;

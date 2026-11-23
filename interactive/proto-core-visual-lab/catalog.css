@@ -603,6 +603,11 @@ body:has(.catalog-dialog[open]) {
   font-weight: 650;
 }
 .catalog-implementations { display: flex; flex-wrap: wrap; gap: 12px; }
+#catalog-shared { margin-top: 10px; border-bottom: 1px solid #dce5eb; }
+#catalog-shared summary { padding: 8px 0; cursor: pointer; font-size: 13px; color: #365c76; }
+.catalog-shared-links { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 0 10px 14px; }
+.catalog-shared-links button { background: transparent; color: #365c76; padding: 4px 0; font: inherit; font-size: 13px; }
+.catalog-shared-links button:hover, .catalog-shared-links button:focus-visible { text-decoration: underline; }
 .catalog-implementations a, .catalog-bindings summary { color: #365c76; font-weight: 550; }
 .catalog-bindings { margin: 16px 0; }
 .catalog-bindings summary { cursor: pointer; }

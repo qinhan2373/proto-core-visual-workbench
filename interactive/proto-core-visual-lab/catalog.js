@@ -1,11 +1,12 @@
 import { escape } from "./modules.js";
 import { families } from "./catalog-model.js";
-import { pages, loadMultiPage, catalogHash, implementationId } from "./catalog-pages.js";
+import { pages, loadMultiPage, catalogHash, implementationId, commonEntry } from "./catalog-pages.js";
 import { renderSymbol } from "./module-symbols.js";
 
 export function initCatalog() {
   const root = document.querySelector("#catalog-view");
   const grid = document.querySelector("#catalog-groups");
+  const sharedIndex = document.querySelector("#catalog-shared");
   const dialog = document.querySelector("#catalog-detail");
   const state = {
     group: "all",
@@ -20,6 +21,7 @@ export function initCatalog() {
   let pageId = "common", generation = 0;
   const page = () => pages[pageId];
   const entries = () => page().entries ?? [];
+  const isShared = module => Boolean(commonEntry(pageId, module.id));
   const symbol = module => renderSymbol(module, {
     labels: state.labels, interior: state.interior, multiCycle: pageId === "multi",
     orientation: pageId === "multi" && module.id === "decode" ? -90 : 0,
@@ -34,7 +36,7 @@ export function initCatalog() {
         (state.family === "all" || module.family === state.family) &&
         (!query ||
           normalize([
-            module.id, module.title, module.alias, module.stage,
+            module.id, module.title, module.alias, module.stage, commonEntry(pageId, module.id)?.title,
             module.type,
             module.summary,
             module.file,
@@ -44,7 +46,14 @@ export function initCatalog() {
             .join(" | "))
             .includes(query)),
     );
-    return page().groups.flatMap(g => matches.filter(m => m.group === g.id));
+    return page().groups.flatMap(group => {
+      const members = matches.filter(m => m.group === group.id);
+      if (group.order) {
+        const rank = new Map(group.order.map((id, i) => [id, i]));
+        members.sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size));
+      }
+      return members;
+    });
   }
 
   const familyTag = (module) =>
@@ -62,8 +71,17 @@ export function initCatalog() {
       </div></article>`;
   }
 
-  function render() {
-    const modules = visible();
+  function render(updateDisclosure = true) {
+    const matches = visible();
+    const modules = matches.filter(m => !isShared(m));
+    const shared = matches.filter(isShared);
+    sharedIndex.hidden = shared.length === 0;
+    if (updateDisclosure) sharedIndex.open = Boolean(shared.length &&
+      (state.query.trim() || state.group !== "all" || state.family !== "all"));
+    sharedIndex.querySelector("summary").textContent = `通用模块 · ${shared.length}`;
+    sharedIndex.querySelector(".catalog-shared-links").innerHTML = shared.map(module =>
+      `<button type="button" data-catalog-open="${module.id}">${escape(module.title)}</button>`
+    ).join("");
     grid.innerHTML = page().groups
       .map((group) => {
         const members = modules.filter(module => module.group === group.id);
@@ -73,9 +91,10 @@ export function initCatalog() {
         <div class="catalog-grid">${members.map(card).join("")}</div></section>`;
       })
       .join("");
-    document.querySelector("#catalog-empty").hidden = modules.length > 0;
-    document.querySelector("#catalog-result-count").textContent =
-      `显示 ${modules.length} / ${entries().length} 个条目`;
+    document.querySelector("#catalog-empty").hidden = matches.length > 0;
+    document.querySelector("#catalog-result-count").textContent = state.query.trim()
+      ? `找到 ${matches.length} 项`
+      : `${modules.length} 个${pageId === "common" ? "通用" : "架构"}条目`;
     document.querySelectorAll("[data-catalog-group]").forEach((button) => {
       const active = button.dataset.catalogGroup === state.group;
       button.classList.toggle("active", active);
@@ -94,12 +113,15 @@ export function initCatalog() {
   }
 
   function reference(module) {
-    if (pageId === "common") {
+    if (pageId === "common" && module.commonSymbol) {
       return '<h3>查看具体实现</h3><div class="catalog-implementations">' +
         ["multi", "single-issue"].map(key => `<a href="${catalogHash(key, implementationId(key, module.id))}">${pages[key].title} · ${escape(module.title)} →</a>`).join("") + '</div>';
     }
     const anchor = module.line ? "#L" + module.line : "";
-    const url = `https://github.com/openecos-projects/proto-core/blob/${page().revision}/rtl/${module.file}${anchor}`;
+    // The shared system files are identical at both revisions. The common
+    // page cites one pinned copy. A workbench bookmark cites its own revision.
+    const sourceRevision = page().revision ?? pages["single-issue"].revision;
+    const url = `https://github.com/openecos-projects/proto-core/blob/${sourceRevision}/rtl/${module.file}${anchor}`;
     return `<h3>RTL 与层次位置</h3><a class="catalog-source" href="${url}" target="_blank" rel="noopener noreferrer">${escape(module.file)}${module.line ? " · L" + module.line : ""} ↗</a><div class="catalog-paths">${module.paths.map(path => `<code>${escape(path)}</code>`).join("")}</div>`;
   }
 
@@ -117,13 +139,13 @@ export function initCatalog() {
     if (!dialog.open) returnFocus = document.activeElement;
     state.selected = id;
     state.zoom = 1;
-    const matches = visible();
+    const matches = visible().filter(m => isShared(m) === isShared(module));
     const index = matches.indexOf(module);
     const details = module.details.filter(item => item !== module.summary);
     dialog.innerHTML = `<div class="catalog-dialog-header"><div><span class="eyebrow">${escape(page().title)}</span><h2 id="catalog-detail-title">${escape(module.title)}<span>${escape(module.stage)}</span></h2></div><button class="catalog-close" data-catalog-close aria-label="关闭模块详情">×</button></div>
       <div class="catalog-dialog-layout"><div class="catalog-figure-pane">
         <div class="catalog-figure-toolbar"><span>${escape(module.stage)}</span><div><button data-catalog-zoom="out" aria-label="缩小模块">−</button><button id="catalog-zoom-value" data-catalog-zoom="reset" aria-label="还原缩放">100%</button><button data-catalog-zoom="in" aria-label="放大模块">＋</button></div></div>
-        <div class="catalog-figure-scroll" tabindex="0" aria-label="模块图形，可滚动查看放大后的内容"><div class="catalog-detail-graphic">${symbol(module)}</div></div>
+        <div class="catalog-figure-scroll" tabindex="0" aria-label="模块图形，可滚动查看放大后的内容"><div class="catalog-detail-graphic" data-symbol-id="${module.symbol ?? module.id}">${symbol(module)}</div></div>
         <div class="catalog-figure-caption"><span style="color:${families[module.family].color}">●</span>${escape(module.shape)}</div>
       </div><div class="catalog-detail-copy">${familyTag(module)}<p class="catalog-detail-summary">${escape(module.summary)}</p>${details.length ? `<h3>功能说明</h3><ul>${details.map(item => `<li>${escape(item)}</li>`).join("")}</ul>` : ""}
         ${module.equations?.length ? `<h3>core.v 分类信号</h3><div class="catalog-equations">${module.equations.map(eq => `<code>${escape(eq)}</code>`).join("")}</div>` : ""}
@@ -136,10 +158,11 @@ export function initCatalog() {
   }
 
   function buildFilters() {
-    const groups = page().groups.filter(g => entries().some(m => m.group === g.id));
+    const cards = entries().filter(m => !isShared(m));
+    const groups = page().groups.filter(g => cards.some(m => m.group === g.id));
     const options = [{id: "all", label: "全部"}, ...groups];
     const buttons = counts => options.map(g => {
-      const count = g.id === "all" ? entries().length : entries().filter(m => m.group === g.id).length;
+      const count = g.id === "all" ? cards.length : cards.filter(m => m.group === g.id).length;
       return `<button data-catalog-group="${g.id}">${g.label}${counts ? `<span>${count}</span>` : ""}</button>`;
     }).join("");
     document.querySelector("#catalog-stage-filters").innerHTML = buttons(false);
@@ -171,6 +194,7 @@ export function initCatalog() {
     });
     if (pageId === "multi" && !page().entries) {
       grid.replaceChildren();
+      sharedIndex.hidden = true;
       buildFilters();
       document.querySelector("#catalog-empty").hidden = true;
       const status = document.querySelector("#catalog-result-count");
@@ -202,11 +226,13 @@ export function initCatalog() {
       if (button.closest("#catalog-side-nav"))
         window.scrollTo({ top: 0, behavior: "instant" });
     } else if (data.catalogOpen) {
-      showDetail(data.catalogOpen);
+      if (root.contains(button)) showDetail(data.catalogOpen);
+      else location.hash = catalogHash("single-issue", data.catalogOpen);
     } else if ("catalogClose" in data) {
       dialog.close();
     } else if (data.catalogStep) {
-      const matches = visible();
+      const selectedShared = Boolean(commonEntry(pageId, state.selected));
+      const matches = visible().filter(m => isShared(m) === selectedShared);
       const index = matches.findIndex(module => module.id === state.selected);
       const next = matches[index + Number(data.catalogStep)];
       if (next) showDetail(next.id);
@@ -246,13 +272,13 @@ export function initCatalog() {
     .querySelector("#catalog-ports")
     .addEventListener("change", (event) => {
       state.labels = event.target.checked;
-      render();
+      render(false);
     });
   document
     .querySelector("#catalog-outline")
     .addEventListener("change", (event) => {
       state.interior = !event.target.checked;
-      render();
+      render(false);
     });
   dialog.addEventListener("click", (event) => {
     if (event.target !== dialog) return;

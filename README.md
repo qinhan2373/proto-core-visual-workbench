@@ -12,7 +12,7 @@ From the repository root, start a static server with Python 3.
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open the [workbench](http://localhost:8000/) to explore the core, or browse the [module catalog](http://localhost:8000/interactive/proto-core-visual-lab/#catalog) for shared module roles. The [Multi tab](http://localhost:8000/interactive/proto-core-visual-lab/#catalog/multi) covers core instances, local logic and interfaces. Open an instance to inspect its RTL port bindings.
+Open the [workbench](http://localhost:8000/) to explore the core, or browse the [module catalog](http://localhost:8000/interactive/proto-core-visual-lab/#catalog) for shared module roles. The [Multi tab](http://localhost:8000/interactive/proto-core-visual-lab/#catalog/multi) shows logic, registers and interfaces specific to this core. Search for a shared module such as Regfile, or expand the shared module index, to inspect its multi-cycle RTL port bindings.
 
 ## Explore the datapath
 
