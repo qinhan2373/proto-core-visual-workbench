@@ -1,0 +1,323 @@
+import { ReplayPanel } from "./replay-panel.js";
+import { InstList } from "./instlist.js";
+import { Timeline } from "./timeline.js";
+import { ProgramDetail } from "./program-detail.js";
+import { palette } from "./phase.js";
+
+const $ = (id) => document.getElementById(id);
+export class ProgramControls {
+  constructor(architecture, revision, onCycle, onFocus, notice, replayView) {
+    this.architecture = architecture;
+    this.revision = revision;
+    this.onCycle = onCycle;
+    this.notice = notice;
+    this.k = 0;
+    this.ticket = 0;
+    this.app = document.querySelector(".app");
+    this.replay = new ReplayPanel($("replayPanel"), {
+      onOpen: data => {
+        this.stop();
+        if (!this.previousPanels) {
+          this.previousPanels = ["inst", "timeline"].map(name => this.app.classList.contains(name+"-collapsed"));
+          this.fold("inst", true);
+          this.fold("timeline", false);
+          this.app.classList.add("single-mode");
+          replayView.setMode(true);
+        }
+        this.list.setReplayInst(data.inst);
+        this.setReplayButtons(true);
+      },
+      onStep: (step, cycle) => {
+        this.replayStep = step;
+        if (replayView.flow) {
+          replayView.flow.lastCycle = null;
+          replayView.flow.invalidate();
+        }
+        this.seek(cycle.cycle, true);
+      },
+      onClose: () => {
+        this.replayStep = null;
+        this.list.setReplayInst(null);
+        this.app.classList.remove("single-mode");
+        this.collapseReplay(false);
+        const [inst, timeline] = this.previousPanels;
+        this.previousPanels = null;
+        this.fold("inst", inst);
+        this.fold("timeline", timeline);
+        this.setReplayButtons(false);
+        replayView.setMode(false);
+        replayView.flow?.invalidate();
+        this.seek(this.k);
+      },
+      onCollapse: () => this.collapseReplay(!this.app.classList.contains("replay-collapsed")),
+      onScrub: progress => {
+        this.replay.pause();
+        replayView.flow?.setProgress(progress);
+      },
+      stepDelay: () => this.replay.stepMs()
+    });
+    this.replay.root.querySelector(".rp-foot").textContent = "T is the RTL cycle. Actions in the same cycle share one clock edge. The last sample shows the observed writeback or trap state when available.";
+    if (replayView.flow) replayView.flow.onProgress = p => { if (this.replayStep?.animatable) this.replay.showProgress(p); };
+    this.replayLinks = replayView.links;
+    $("replayBtn").onclick = () => this.replay.isOpen() ? this.replay.close() : this.openReplay();
+    $("execModeBtn").onclick = () => { if (this.replay.isOpen()) this.replay.close(); };
+    const jump = (k, id) => {
+      this.stop();
+      this.seek(k);
+      this.list.setSelected(id);
+      this.matrix.setSelected(id);
+      this.detail.setSelected(id);
+    };
+    const pick = (id, k, step = 0) => {
+      if (this.replay.isOpen()) this.replay.close();
+      jump(k, id);
+      const a = this.program.actionsFor(id, k)[step];
+      if (a) onFocus(a, this.rowsById.get(id), k);
+      this.matrix.setSelectedAction(id, k);
+      this.detail.setPicked(id, k, step);
+    };
+    this.pickAction = pick;
+    const cb = {
+      onCycle: (k) => {
+        this.stop();
+        this.seek(k);
+      },
+      onInstruction: (id) => jump(this.rowsById.get(id).fetch, id),
+      onAction: pick
+    };
+    this.matrix = new Timeline($("timeline"), cb);
+    this.detail = new ProgramDetail($("programDetail"), { ...cb, onZoom: (f) => this.zoom(f) });
+    $("timeline").addEventListener("wheel", () => this.syncZoom(), { passive: true });
+    this.syncZoom();
+    this.list = new InstList($("instList"), {
+      onJump: (k, id) => {
+        this.showTimeline();
+        pick(id, k);
+      },
+      onReplay: id => this.openReplay(id),
+      startCycle: row => row.fetch,
+      startLabel: "fetch",
+      stallLabel: architecture.waitLabel ?? "Wait cycles"
+    });
+    for (const [id, delta] of [
+      ["prevBtn", -1],
+      ["nextBtn", 1]
+    ])
+      $(id).onclick = () => {
+        this.stop();
+        this.seek(this.k + delta);
+      };
+    $("cycleSlider").oninput = (e) => {
+      this.stop();
+      this.seek(+e.target.value);
+    };
+    $("playBtn").onclick = () => this.toggle();
+    $("speedSelect").onchange = () => {
+      if (this.timer) {
+        this.stop();
+        this.toggle();
+      }
+    };
+    $("traceSelect").replaceChildren(...architecture.traces.map(trace => new Option(trace.label, trace.id)));
+    $("traceSelect").onchange = (e) => this.load(e.target.value);
+    $("traceFile").onchange = (e) => {
+      if (e.target.files[0]) this.load("file", e.target.files[0]);
+      e.target.value = "";
+    };
+    $("tlZoomIn").onclick = () => this.zoom(1.25);
+    $("tlZoomOut").onclick = () => this.zoom(0.8);
+    $("programViewToggle").onclick = () => {
+      const on = document.querySelector(".timeline-wrap").classList.toggle("program-detail-on");
+      $("timeline").parentElement.classList.toggle("detail-on", on);
+      $("detailLegend").hidden = !on;
+      $("programViewToggle").textContent = on ? "Compact" : "Detail";
+      $("programViewToggle").setAttribute("aria-pressed", on);
+      this.matrix.resize();
+      if (on && this.detail.follow) this.detail.revealCycle(this.k);
+      if (!on) this.matrix.setCycle(this.k);
+    };
+    const fold = this.fold = (name, force) => {
+      const cls = name + "-collapsed";
+      const closed = force === undefined ? this.app.classList.toggle(cls) : this.app.classList.toggle(cls, force);
+      if (name === "inst") {
+        $("instToggle").textContent = closed ? "Instructions ›" : "‹ Instructions";
+        if (!closed) this.list.setCycle(this.k);
+      }
+      else {
+        $("timelineToggle").textContent = closed ? "⌃" : "⌄";
+        $("cycleViewBtn").setAttribute("aria-pressed", String(!closed));
+        if (!closed && this.detail.follow && this.detailVisible()) this.detail.revealCycle(this.k);
+        if (!closed && !this.detailVisible()) this.matrix.setCycle(this.k);
+      }
+      this.matrix.resize();
+    };
+    $("instToggle").onclick = () => fold("inst");
+    this.showTimeline = () => {
+      if (this.replay.isOpen()) this.replay.close();
+      fold("timeline", false);
+    };
+    $("timelineToggle").onclick = $("cycleViewBtn").onclick = () => fold("timeline");
+    fold("inst", true);
+    fold("timeline", true);
+    for (const [id, prop] of [
+      ["splitter", "--split"],
+      ["hsplitter", "--vsplit"]
+    ]) {
+      const handle = $(id);
+      handle.onpointerdown = (e) => {
+        handle.setPointerCapture(e.pointerId);
+        handle.onpointermove = (ev) => {
+          const r = this.app.querySelector(".right").getBoundingClientRect();
+          if (prop === "--vsplit" && this.replay.isOpen()) {
+            this.collapseReplay(false);
+            this.app.style.setProperty("--replay-height", Math.max(180, r.bottom-ev.clientY)+"px");
+            return;
+          }
+          const pct = prop === "--split" ? ev.clientX / window.innerWidth : (ev.clientY - r.top) / r.height;
+          this.app.style.setProperty(prop, Math.min(prop === "--split" ? 50 : 86, Math.max(12, pct * 100)) + "%");
+        };
+      };
+      handle.onlostpointercapture = () => {
+        handle.onpointermove = null;
+      };
+    }
+  }
+  setReplayButtons(on) {
+    for (const [id, pressed] of [["replayBtn", on], ["execModeBtn", !on]]) {
+      $(id).classList.toggle("on", pressed);
+      $(id).setAttribute("aria-pressed", String(pressed));
+    }
+  }
+  collapseReplay(collapsed) {
+    this.app.classList.toggle("replay-collapsed", collapsed);
+    $("rpCollapse").setAttribute("aria-expanded", String(!collapsed));
+    $("rpCollapse").textContent = collapsed ? "⌃" : "⌄";
+    $("rpCollapse").title = collapsed ? "Expand replay panel" : "Collapse replay panel";
+  }
+  openReplay(id) {
+    if (!this.program?.rows.length) return;
+    const picked = this.rowsById.get(this.list.selected);
+    const selected = picked && this.k >= picked.fetch && this.k <= (picked.complete ?? picked.killed ?? picked.steps?.at(-1)?.cycle ?? this.program.frames.length - 1);
+    const candidates = this.program.frames[this.k].instructions;
+    const target = id ?? (selected ? picked.id : candidates[0]) ??
+      this.program.rows.findLast(row => row.fetch <= this.k)?.id ?? this.program.rows[0].id;
+    const opened = this.replay.open(target);
+    if (opened && id == null && !selected && candidates.length > 1)
+      this.replay.pick.focus({preventScroll: true});
+    return opened;
+  }
+  async load(name, file) {
+    const request = ++this.ticket;
+    this.stop();
+    this.replay.pause();
+    try {
+      let json;
+      if (file) json = JSON.parse(await file.text());
+      else {
+        const response = await fetch(this.architecture.traces.find(trace => trace.id === name).url);
+        if (!response.ok) throw Error("HTTP " + response.status);
+        json = await response.json();
+      }
+      const program = this.architecture.createProgram(json, this.revision);
+      if (request !== this.ticket) return;
+      const replay = this.architecture.createReplay(program, this.replayLinks);
+      if (this.replay.isOpen()) this.replay.close();
+      this.program = program;
+      this.rowsById = new Map(program.rows.map(row => [row.id, row]));
+      this.list.setSelected(null);
+      this.replay.setTrace(program.trace, program, replay);
+      $("replayBtn").disabled = !program.rows.length;
+      this.source = name;
+      const select = $("traceSelect");
+      select.querySelector('[value="file"]')?.remove();
+      if (file) select.add(new Option(file.name, "file"));
+      select.value = name;
+      $("sessionSummary").textContent = file?.name ?? name;
+      const stopLabels = {
+        "tohost-pass": "tohost 报告通过", "tohost-fail": "tohost 报告失败",
+        "halted": "CPU 已停机", "cycle-limit": "已达到采集上限，显示截至此拍的运行结果"
+      };
+      const stop = stopLabels[json.meta.stop_reason];
+      $("sessionMenu").querySelector(".popover-note").textContent = stop
+        ? `${json.cycles} 拍 · ${stop}`
+        : this.architecture.traceNote;
+      $("instCount").textContent = program.rows.length;
+      this.list.setTrace(program.trace);
+      this.list.setExecution(program);
+      this.matrix.setTrace(program.trace);
+      this.matrix.setExecution(program);
+      this.detail.setTrace(program.trace, program);
+      $("cycleSlider").max = program.frames.length - 1;
+      this.seek(0);
+    } catch (e) {
+      if (request === this.ticket) {
+        $("traceSelect").value = this.source ?? "";
+        this.notice("轨迹加载失败 · " + e.message);
+      }
+    }
+  }
+  syncZoom() {
+    this.detail.setZoom(this.matrix.zoom);
+    $("tlZoom").textContent = this.matrix.zoom.toFixed(2) + "×";
+  }
+  zoom(f) {
+    this.matrix.setZoom(this.matrix.zoom * f);
+    this.syncZoom();
+  }
+  detailVisible() {
+    return !this.app.classList.contains("timeline-collapsed") &&
+      $("programViewToggle").getAttribute("aria-pressed") === "true";
+  }
+  seek(k, fromReplay = false) {
+    if (!this.program) return;
+    if (this.replay.isOpen() && !fromReplay) {
+      this.replay.pause();
+      this.replay.select(k - this.replay.inst.start, 0);
+      return;
+    }
+    this.k = Math.max(0, Math.min(this.program.frames.length - 1, k));
+    const frame = this.program.frames[this.k];
+    $("cycleSlider").value = this.k;
+    $("cycleLabel").textContent = "cycle " + this.k + " / " + (this.program.frames.length - 1);
+    $("canvasCycle").textContent = "cycle " + this.k;
+    $("canvasLoad").textContent = this.architecture.id + " · " + frame.name;
+    if (!fromReplay) {
+      this.list.setCycle(this.k, !this.app.classList.contains("inst-collapsed"));
+      const detail = this.detailVisible();
+      this.matrix.setCycle(this.k, !detail && !this.app.classList.contains("timeline-collapsed"));
+      this.detail.setCycle(this.k, detail);
+    }
+    this.onCycle(frame, this.k);
+  }
+  stop() {
+    clearInterval(this.timer);
+    this.timer = null;
+    $("playBtn").textContent = "▶";
+    $("playBtn").classList.remove("on");
+    document.querySelector(".live-state").classList.remove("is-playing");
+    document.querySelector(".live-state span").textContent = this.program ? "TRACE READY" : "LOADING";
+  }
+  toggle() {
+    if (this.timer) {
+      this.stop();
+      return;
+    }
+    if (!this.program) return;
+    if (this.k === this.program.frames.length - 1) this.seek(0);
+    $("playBtn").classList.add("on");
+    $("playBtn").textContent = "⏸";
+    document.querySelector(".live-state").classList.add("is-playing");
+    document.querySelector(".live-state span").textContent = "PLAYING";
+    this.timer = setInterval(
+      () => {
+        this.seek(this.k + 1);
+        if (this.k >= this.program.frames.length - 1) this.stop();
+      },
+      450 / +$("speedSelect").value
+    );
+  }
+  redraw() {
+    palette(true);
+    this.matrix.draw();
+  }
+}

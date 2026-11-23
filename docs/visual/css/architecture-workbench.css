@@ -1,0 +1,251 @@
+.rtl-workbench .region-name {font:700 14px var(--sans);fill:#516776;pointer-events:none}
+.rtl-workbench .section-name {font-size:17px;fill:var(--ink)}
+.rtl-workbench .node {cursor:pointer}
+.rtl-workbench[data-edit="true"] .node {cursor:grab}
+.rtl-workbench .node .box {fill:var(--module-fill);stroke:var(--module-border);stroke-width:1.35;filter:none;cursor:inherit}
+.rtl-workbench .interface .box {fill:#faf9f5;stroke:#96988c;stroke-dasharray:5 3}
+.rtl-workbench .local .box {fill:#f2f4f5;stroke:#85939b}
+.rtl-workbench .combinational .module-outline {fill:#e8edf0;stroke:#435663;stroke-width:1.65;stroke-linejoin:miter}
+.rtl-workbench .node.combinational .title {fill:#23343e;font-weight:650}
+.rtl-workbench .node.combinational .sub {fill:#435561;font:12px var(--mono)}
+.rtl-workbench .operator-rule {fill:none;stroke:#9ba8b0;stroke-width:1}
+.rtl-workbench .operator-mark {fill:#425664;font:700 11px var(--mono)}
+.rtl-workbench .clock-mark {fill:none;stroke:#637480;stroke-width:1.7}
+.rtl-workbench .abi-bank .cell {min-width:0;text-align:left;font:inherit}
+.rtl-workbench .abi-bank .cell[aria-pressed="true"] {outline:1px solid var(--bus)}
+.rtl-workbench button:disabled {opacity:.45;cursor:default}
+.rtl-workbench .node.selected .box {stroke:#245ea0;stroke-width:3}
+.rtl-workbench .node.selected .halo {stroke:#4074aa;stroke-opacity:.22}
+.rtl-workbench .node:hover .box {stroke:#384f61}
+.rtl-workbench .node .sub {font:12px var(--sans);fill:#4e606a}
+.rtl-workbench .node .title {font:700 16px var(--sans);fill:var(--ink)}
+.rtl-workbench .node.muted,.rtl-workbench .edge.muted {opacity:.24}
+.rtl-workbench .edge {color:var(--bundle-color)}
+.rtl-workbench .edge .line {stroke:currentColor;opacity:1;stroke-width:3.2;stroke-linejoin:round}
+.rtl-workbench .edge.layer-operand .line {stroke-width:4}
+.rtl-workbench .edge.layer-memory .line,.rtl-workbench .edge.layer-writeback .line {stroke-width:3.6}
+.rtl-workbench .edge.layer-control .line {stroke-width:2.8;stroke-dasharray:8 4}
+.rtl-workbench .edge.layer-feedback .line {stroke-width:2.8;stroke-dasharray:9 4 2 4}
+.rtl-workbench .edge.blocked .line {stroke-dasharray:3 3}
+.rtl-workbench .edge.selected .line,.rtl-workbench .edge:hover .line {stroke:currentColor!important;stroke-width:4.4;filter:none}
+.rtl-workbench .edge.bundle-spine .line {stroke-width:4.8}
+.rtl-workbench .bundle-spine[aria-expanded="true"] .line {visibility:hidden}
+.rtl-workbench .bundle-spine[aria-expanded="true"] .hit {stroke-width:6}
+.rtl-workbench .bundle-lane .hit {stroke-width:13}
+.rtl-workbench .connection {width:100%;height:auto;min-height:35px;display:grid;justify-content:start;text-align:left;white-space:normal;margin:5px 0;padding:6px 10px}
+.rtl-workbench .connection small {font-weight:400;color:var(--muted)}
+.rtl-workbench .logic-choice {display:block;width:100%;height:auto;text-align:left;padding:5px 10px;margin:4px 0}
+.rtl-workbench #logicView {min-width:0;max-width:65%}
+.rtl-workbench .symbol-node .module-art { color: var(--module-ink) !important; --symbol-tint: var(--module-fill) !important; }
+.rtl-workbench .symbol-shell { stroke: var(--module-border); }
+.rtl-workbench .module-outline { fill: none; stroke: var(--module-border); stroke-width: 1.1; pointer-events: none; }
+.rtl-workbench .symbol-node .symbol-interior { color: var(--module-muted); }
+.rtl-workbench .symbol-node .symbol-interior text { fill: var(--module-ink); }
+.rtl-workbench .symbol-preview { display: block; width: 100%; max-height: 200px; margin-top: 12px; }
+.rtl-workbench .node.selected :is(.face-surface, .module-outline) { stroke: #245ea0; stroke-width: 2.4; }
+.rtl-workbench .node:hover :is(.face-surface, .module-outline) { stroke: #384f61; }
+.rtl-workbench .app { --ink: var(--text); }
+.rtl-workbench #inspector { padding: 26px 18px; }
+.rtl-workbench #content h2 { padding-right: 55px; }
+.rtl-workbench #content :is(h3,summary) { margin: 16px 0 8px; font-size: 13px; }
+.rtl-workbench #content summary { cursor:pointer; }
+.rtl-workbench #content code { display:block; font:11px/1.6 var(--mono); overflow-wrap:anywhere; }
+.rtl-workbench #content p { font-size:13px; line-height:1.6; }
+.rtl-workbench .wire-legend span::before { background:none; border-top:2px solid var(--bundle-color); height:0; }
+.rtl-workbench .wire-legend :is(.layer-feedback,.layer-control)::before { border-top-style:dashed; }
+.rtl-workbench .app:not(.stages-on) .stages { display:none; }
+.rtl-workbench .app:not(.directions-on) .edge path { marker-end:none;marker-start:none; }
+.rtl-workbench .atlas-spotlight :is(.edge,.node).muted { opacity:.1; }
+.rtl-workbench .app.zoom-far .node:not(.symbol-node) > text { visibility:hidden; }
+.rtl-workbench .mode-button[data-view] { white-space:nowrap; }
+.rtl-workbench .wire-legend { max-width:calc(100% - var(--atlas-rail) - 40px);flex-wrap:wrap; }
+.rtl-workbench #moduleList { display:none; }
+.rtl-workbench #layoutNotice output {display:block}
+.rtl-workbench .node .title,.rtl-workbench .region-name.section-name {fill:var(--text)}
+.rtl-workbench .region-name,.rtl-workbench .node .sub {fill:var(--muted)}
+.rtl-workbench .combinational .module-outline,.rtl-workbench .local .box {fill:var(--surface-2);stroke:var(--muted)}
+.rtl-workbench .interface .box {fill:var(--surface);stroke:var(--muted)}
+.rtl-workbench .node.combinational :is(.title,.sub),.rtl-workbench .operator-mark {fill:var(--text)}
+.rtl-workbench[data-edit="true"] .node {cursor:grab}
+@media(max-width:1050px){.rtl-workbench #moduleList {display:inline-block;max-width:105px}.rtl-workbench .wire-legend{max-width:96%}}
+.rtl-workbench .mode-switch {flex:none}
+.rtl-workbench .layout-menu .edit-toggle {display:flex;justify-content:flex-start;margin:5px 0;}
+.rtl-workbench .layout-menu .popover {max-height:75vh;overflow:auto}
+.rtl-workbench .app:not(.atlas-spotlight) .node.muted {opacity:.7}
+.rtl-workbench .node.pipeline-active .box,.rtl-workbench .node.pipeline-active .module-outline {stroke:var(--active);stroke-width:2}
+:root[data-theme="dark"] .rtl-workbench .stages rect {fill:var(--surface-2);stroke:var(--line)}
+.rtl-workbench .toolband .layout-menu {display:block}
+.rtl-workbench #inspectorPanel[hidden],.rtl-workbench #shortcutSheet[hidden] {display:none}
+.rtl-workbench .mc-caption {color:var(--bundle-color);cursor:pointer}
+.rtl-workbench .mc-caption text {font-family:var(--mono);font-weight:600;fill:var(--text);pointer-events:none}
+.rtl-workbench .mc-caption rect {fill:var(--surface);fill-opacity:.94;stroke-opacity:.14}
+.rtl-workbench .mc-caption.muted {opacity:.38}
+.rtl-workbench .mc-caption:is(.selected,.hover-focus) rect {stroke:currentColor;stroke-opacity:.75;stroke-width:1.2}
+.rtl-workbench .mc-caption.hover-dim {opacity:.28}
+.rtl-workbench #tooltip .tip-detail {max-width:36em;margin:3px 0;font-family:var(--sans)}
+.rtl-workbench .editing-wiring .mc-caption {pointer-events:none}
+.rtl-workbench .symbol-preview .has-internals .symbol-interior {visibility:hidden}
+
+/* Logical paths retain endpoints for the editor and flow animations. Their
+   arrowheads terminate the single visible conductor at each receiver. */
+.rtl-workbench :is(.operand-logical,.class-logical) .line {stroke-opacity:0;pointer-events:none}
+.rtl-workbench :is(.operand-logical,.class-logical) .hit,.rtl-workbench .operand-bundle[aria-expanded="true"] .hit {pointer-events:none}
+.rtl-workbench :is(.operand-tree,.class-tree) .conductor {fill:none;stroke:var(--bundle-color);stroke-width:3.6;pointer-events:none}
+.rtl-workbench .class-tree .conductor {stroke-width:2.8;stroke-dasharray:8 4}
+.rtl-workbench .class-tree .shared-run .conductor {stroke-width:3.4}
+.rtl-workbench #cycleActivity {color:var(--text);border-inline-start:1px solid var(--line);padding-inline-start:6px}
+.rtl-workbench #cycleActivity::before {content:"";display:inline-block;width:13px;height:3px;vertical-align:middle;margin-inline-end:5px;border-radius:2px;background:var(--wire-control);box-shadow:0 0 4px var(--wire-control)}
+.rtl-workbench #cycleActivity[hidden] {display:none}
+.rtl-workbench #graph .node.cycle-active {--cycle-ink:var(--active)}
+.rtl-workbench #graph .node.cycle-wait {--cycle-ink:var(--stall)}
+.rtl-workbench [data-wire-contrast="inactive"].directions-on #graph.has-cycle-activity .edge:not(.cycle-active) .line[marker-end] {marker-end:url(#tip-idle)}
+.rtl-workbench [data-wire-contrast="inactive"].directions-on #graph.has-cycle-activity .edge:not(.cycle-active) .line[marker-start] {marker-start:url(#tip-idle)}
+/* Folded routes share physical segments. Mix opaque idle ink once so the
+   overlapping strokes have the same tone as a single receiver branch. */
+.rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity .reference-bundle {--cycle-idle-ink:color-mix(in srgb,var(--bundle-color) 32%,var(--surface-2))}
+.rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity .edge:not(.cycle-active) {color:var(--cycle-idle-ink)}
+.rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity .edge:not(.cycle-active) :is(.line,.conductor) {stroke:currentColor}
+.rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity :is(.operand-tap,.class-tap):not(.cycle-active) {fill:var(--cycle-idle-ink)}
+.rtl-workbench [data-wire-contrast="secondary"] :is(.edge,.class-tap).secondary:not(.cycle-active,.selected,.touches,.focus,.hover-focus,:hover) {--wire-opacity:.35}
+.rtl-workbench .app:not([data-wire-contrast="inactive"],.atlas-spotlight,.mc-timing) #graph :is(.edge,.operand-tap,.class-tap):not(.camera-dim) {opacity:var(--wire-opacity,1)}
+.rtl-workbench #graph .cycle-active {--wire-glow:var(--bundle-color)}
+.rtl-workbench #graph .cycle-wait {--wire-glow:var(--stall)}
+.rtl-workbench #graph .edge.cycle-active:not(.operand-logical,.class-logical) :is(.line,.conductor) {
+  stroke:var(--bundle-color);stroke-width:5.4;stroke-opacity:1
+}
+.rtl-workbench .wire-halo {display:none;fill:none;pointer-events:none;stroke-linecap:round;stroke-linejoin:round}
+.rtl-workbench #graph .edge.cycle-active:not(.operand-logical,.class-logical) > .wire-halo {display:inline;stroke:var(--wire-glow);stroke-width:10;stroke-opacity:.24}
+.rtl-workbench #graph :is(.operand-tap,.class-tap).cycle-active {stroke:var(--wire-glow);stroke-width:4;stroke-opacity:.24}
+.rtl-workbench #graph .node.cycle-active :is(.box,.module-outline,.face-surface) {stroke:var(--cycle-ink);stroke-width:2.8}
+.rtl-workbench #graph .node.cycle-active .halo {stroke:var(--cycle-ink);stroke-width:7;stroke-opacity:.22;animation:none}
+.rtl-workbench #graph :is(.edge,.node,.operand-tap,.class-tap).cycle-active:not(.muted,.hover-dim,.camera-dim) {opacity:1}
+.rtl-workbench #graph.replay-focus-on .node.cycle-active:not(.replay-focus),
+.rtl-workbench [data-wire-contrast="inactive"] #graph.replay-focus-on .edge.cycle-active:not(.replay-focus) {opacity:.82}
+.rtl-workbench #graph.replay-focus-on .edge.replay-focus .line {stroke-width:6}
+/* The conductor halo and the moving sweep's casing already supply contrast.
+   A blur on the animated dash repaints the bounds of its entire route. */
+.rtl-workbench .flow-sweep {filter:none}
+.rtl-workbench :is(.flow-trail,.flow-sweep,.flow-arrive).kind-instruction,
+.rtl-workbench .flow-chip.kind-instruction:not(.waiting) :is(rect,.flow-chip-leader) {stroke:var(--bus)}
+.rtl-workbench .flow-packet.kind-instruction {fill:var(--bus)}
+.rtl-workbench :is(.operand-tree,.class-tree) .hit {fill:none;stroke:transparent;stroke-width:10;pointer-events:stroke;cursor:pointer}
+.rtl-workbench :is(.operand-tap,.class-tap) {fill:var(--bundle-color);pointer-events:none}
+.rtl-workbench :is(.operand-tree,.class-tree) .muted {opacity:.28}
+.rtl-workbench :is(.operand-run,.class-run).focus .conductor {stroke-width:4}
+.rtl-workbench .editing-wiring :is(.operand-tree,.class-tree) .hit {pointer-events:none}
+.rtl-workbench .editing-wiring :is(.operand-logical,.class-logical) .hit {pointer-events:stroke}
+
+.rtl-workbench .decode-overview-face, .rtl-workbench .decode-overview .decode-detail-face {display:none}
+.rtl-workbench .decode-overview .decode-overview-face {display:inline}
+
+/* Static timing paths share the live layout and have their own inspector. */
+.rtl-workbench .mc-timing #inspectorPanel::before { background:var(--timing); }
+.rtl-workbench .mc-timing :is(.playback-controls,#eventStrip,#wireLegend,#instToggle,#timelineToggle,#gatingModeBtn,
+  #hsplitter,.timeline-wrap,#canvasCycle,#canvasCycle + span,.graph-help,.module-internals,.edge-labels) { display:none!important; }
+.rtl-workbench .app.mc-timing .right { grid-template-rows:minmax(0,1fr); }
+.rtl-workbench .mc-timing .has-internals .symbol-interior { visibility:visible; }
+.rtl-workbench .mc-timing #graph .edges { opacity:.13; }
+.rtl-workbench .mc-timing #graph .node:not(.sta-node) { opacity:.38; }
+.rtl-workbench .mc-timing #graph .node.sta-node { opacity:1; }
+.rtl-workbench .mc-timing .sta-node :is(.box,.module-outline,.face-surface) { stroke:var(--timing);stroke-width:2.3; }
+.rtl-workbench .mc-timing .sta-current :is(.box,.module-outline,.face-surface) { stroke-width:4; }
+.rtl-workbench .mc-sta-wire { fill:none;stroke:var(--timing);stroke-width:2.6;stroke-linejoin:round;vector-effect:non-scaling-stroke; }
+.rtl-workbench .mc-sta-wire.current { stroke-width:4; }
+.rtl-workbench .mc-timing-badges :is(circle,rect) { fill:var(--timing);stroke:var(--surface);stroke-width:2; }
+.rtl-workbench .mc-timing-badges text { fill:white;font:700 12px var(--mono); }
+.rtl-workbench #criticalPathBtn.on { background:var(--timing);border-color:var(--timing);color:white; }
+.rtl-workbench .mc-timing .sta-metric-strip { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.rtl-workbench .mc-timing .sta-metric strong { white-space:nowrap;font-size:clamp(12px,1.2vw,17px); }
+.rtl-workbench .mc-timing .sta-metric .bad { color:var(--bad); }
+.rtl-workbench .mc-timing .sta-metric .good { color:var(--active-ink); }
+.rtl-workbench .mc-sta-picker { display:grid;gap:5px;margin:14px 0;color:var(--muted);font:600 11px var(--sans); }
+.rtl-workbench .mc-sta-picker select { width:100%;min-height:30px;color:var(--text);font:11px var(--mono); }
+.rtl-workbench .mc-sta-section { display:flex;align-items:center;justify-content:space-between; }
+.rtl-workbench #content .mc-sta-section h3 { margin:10px 0; }
+.rtl-workbench .mc-sta-step { display:grid;grid-template-columns:20px 1fr auto;gap:9px;align-items:center;width:100%;min-height:42px;padding:6px 3px;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0; }
+.rtl-workbench .mc-sta-step[aria-pressed="true"] { background:var(--timing-soft); }
+.rtl-workbench .mc-sta-step > b { display:grid;place-items:center;width:19px;height:19px;color:var(--timing-ink);border:1px solid var(--timing-line);border-radius:4px;font:700 11px var(--mono); }
+.rtl-workbench .mc-sta-step :is(small,strong),.rtl-workbench .mc-sta-raw :is(small,strong) { display:block;overflow-wrap:anywhere; }
+.rtl-workbench .mc-sta-step strong { font:600 12px var(--sans); }
+.rtl-workbench .mc-sta-step small,.rtl-workbench .mc-sta-step em { color:var(--muted);font:10px var(--mono); }
+.rtl-workbench .mc-sta-raw table { width:100%;border-collapse:collapse;font:9px/1.5 var(--mono); }
+.rtl-workbench .mc-sta-raw :is(th,td) { padding:4px 2px;border-bottom:1px solid var(--line);text-align:left; }
+.rtl-workbench .mc-sta-raw th:last-child,.rtl-workbench .mc-sta-raw td:last-child { text-align:right; }
+.rtl-workbench .mc-sta-raw small { color:var(--muted); }
+.rtl-workbench .mc-sta-raw tr.current { background:var(--timing-soft); }
+.rtl-workbench .mc-sta-source { margin-bottom:16px; }
+.rtl-workbench .mc-timing #content .menu-action { width:100%;margin-top:5px; }
+.rtl-workbench .rp-controls [hidden] { display:none!important; }
+
+.rtl-workbench .mc-sta-pin-list { position:relative;max-height:240px;overflow:auto; }
+.rtl-workbench .mc-sta-pin-list th { position:sticky;top:0;background:var(--surface); }
+.rtl-workbench .mc-timing .view-controls :is(.spotlight-control,label:has(#flowToggle)) { display:none; }
+
+.rtl-workbench .mc-sta-scenarios { display:grid;grid-template-columns:1.2fr 1.45fr .7fr;gap:5px;margin:14px 0; }
+.rtl-workbench .mc-sta-scenarios label { min-width:0;color:var(--muted);font:600 10px var(--sans); }
+.rtl-workbench .mc-sta-scenarios select { display:block;width:100%;min-width:0;min-height:30px;margin-top:3px;color:var(--text);font:11px var(--sans); }
+.rtl-workbench .mc-sta-step { grid-template-columns:20px minmax(0,1fr) 57px 57px;gap:5px; }
+.rtl-workbench .mc-sta-step em,.rtl-workbench .mc-sta-columns span:not(:first-child) { text-align:right;font-variant-numeric:tabular-nums; }
+.rtl-workbench .mc-sta-columns { display:grid;grid-template-columns:1fr 57px 57px;gap:5px;padding:0 3px 4px;color:var(--muted);font:600 10px var(--sans); }
+.rtl-workbench .mc-sta-step .mc-sta-longest,.rtl-workbench .mc-sta-step.largest em:first-of-type { color:var(--timing-ink);font-weight:700; }
+.rtl-workbench .mc-sta-replay { margin:8px 0;padding:7px 10px;border-left:3px solid var(--timing);background:var(--timing-soft); }
+.rtl-workbench .mc-sta-replay > * { display:block;margin:2px 0;overflow-wrap:anywhere; }
+.rtl-workbench .mc-sta-replay small { color:var(--muted); }
+
+.rtl-workbench .mc-sta-rtl { display:grid;gap:6px;margin:12px 0 16px;min-width:0; }
+.rtl-workbench .mc-rtl-nav { display:flex;gap:8px; }
+.rtl-workbench .mc-rtl-code,.rtl-workbench .mc-rtl-code > div { display:grid;gap:5px;min-width:0; }
+.rtl-workbench .mc-rtl-code select { width:100%;min-width:0;min-height:29px;font:11px var(--mono); }
+.rtl-workbench .mc-rtl-pin,.rtl-workbench .mc-rtl-meta { overflow-wrap:anywhere;color:var(--muted);font:10px/1.5 var(--mono); }
+.rtl-workbench .mc-sta-rtl .rtl-code-line > code { font:11px/17px var(--mono); }
+.rtl-workbench .mc-sta-rtl .rtl-line-no { font:10px/17px var(--mono); }
+.rtl-workbench .mc-rtl-full .rtl-file-code,.rtl-workbench .mc-rtl-interval ol { position:relative;max-height:230px;overflow:auto; }
+.rtl-workbench .mc-sta-pin { border:0;padding:0;background:transparent;text-align:left;color:var(--ink);font:inherit;overflow-wrap:anywhere;cursor:pointer; }
+.rtl-workbench .mc-sta-pin:hover { text-decoration:underline; }
+.rtl-workbench .mc-rtl-interval ol { padding-left:30px;font:10px/1.6 var(--mono); }
+.rtl-workbench .mc-sta-rtl,.rtl-workbench .mc-rtl-code,.rtl-workbench .mc-rtl-code > div { grid-template-columns:minmax(0,1fr); }
+.rtl-workbench .mc-rtl-code > div > div { min-width:0; }
+.rtl-workbench .mc-rtl-code .rtl-code-block:not(.rtl-file-code) .rtl-code-line { width:100%; }
+.rtl-workbench .mc-rtl-code .rtl-code-block:not(.rtl-file-code) code { min-width:0;white-space:pre-wrap;overflow-wrap:anywhere; }
+
+.rtl-workbench .field-projection .hit {pointer-events:none}
+.rtl-workbench .field-reader details {border-bottom:1px solid var(--line);padding:3px 0}
+.rtl-workbench .field-reader summary {cursor:pointer;padding:6px 2px}
+.rtl-workbench .field-reader summary span {float:right;color:var(--muted);font:12px var(--mono)}
+.rtl-workbench .field-reader button[data-field] {display:flex;width:100%;height:auto;min-height:28px;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;margin:2px 0;text-align:left;font:12px var(--mono)}
+.rtl-workbench .field-reader button[aria-pressed="true"] {border-color:var(--bus);box-shadow:inset 3px 0 var(--bus)}
+.rtl-workbench .field-reader output {color:var(--muted)}
+
+.rtl-workbench .wire-probes {position:absolute;grid-area:1 / 2;inset:0;pointer-events:none;z-index:3;overflow:clip}
+.rtl-workbench #graph {touch-action:none}
+.rtl-workbench .mc-timing .wire-probes {display:none}
+.rtl-workbench .wire-probe {position:absolute;top:0;left:0;display:flex;flex-direction:column;width:240px;height:200px;box-sizing:border-box;overflow:hidden;pointer-events:auto;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:7px;box-shadow:0 5px 18px #182b411f}
+.rtl-workbench .wire-probe.probe-compact {height:118px}
+.rtl-workbench .wire-probe {touch-action:pan-y;transform-origin:top left}
+.rtl-workbench .wire-probe[aria-current="true"] {border-color:var(--atlas-blue);outline:2px solid var(--atlas-blue);outline-offset:-2px;box-shadow:0 0 0 3px color-mix(in srgb,var(--atlas-blue) 18%,transparent),0 6px 18px #182b4133}
+.rtl-workbench .wire-probe[aria-current="true"] .probe-head {background:var(--atlas-blue-soft)}
+.rtl-workbench .probe-head {display:flex;align-items:center;gap:5px;padding:3px 5px 1px 10px;border-left:3px solid var(--bundle-color)}
+.rtl-workbench .probe-head button,.rtl-workbench .probe-foot button,.rtl-workbench .probe-field {border:none;background:transparent;box-shadow:none}
+.rtl-workbench .probe-grip {flex:1;justify-content:flex-start;min-width:0;height:auto;min-height:27px;padding:0;text-align:left;white-space:normal;line-height:1.2;font-weight:650;cursor:grab;touch-action:none;user-select:none}
+.rtl-workbench .probe-grip:active {cursor:grabbing}
+.rtl-workbench .probe-close {align-self:flex-start;width:28px;height:28px;padding:0;font-size:18px;color:var(--muted)}
+.rtl-workbench .probe-ends {padding:0 12px 6px 13px;font:11px/1.3 var(--sans);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0}
+.rtl-workbench .probe-fields {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;border-block:1px solid var(--line-soft)}
+.rtl-workbench .probe-group summary {position:sticky;top:0;cursor:pointer;background:var(--surface-2);color:var(--muted);padding:4px 12px;font:600 11px/1.4 var(--sans)}
+.rtl-workbench .probe-group summary span {float:right;font:11px var(--mono)}
+.rtl-workbench .probe-field {width:100%;height:auto;min-height:25px;display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:4px 12px;text-align:left;font:11px/1.35 var(--mono);border-radius:0}
+.rtl-workbench .probe-name {min-width:0;overflow-wrap:anywhere;white-space:normal}
+.rtl-workbench .probe-value {color:var(--muted);flex:none}
+.rtl-workbench .probe-field:hover,.rtl-workbench .probe-field[aria-pressed="true"] {background:var(--surface-2);box-shadow:inset 3px 0 var(--bundle-color)}
+.rtl-workbench .probe-field.is-changed {background:var(--bus-soft)}
+.rtl-workbench .probe-field.is-changed .probe-value {color:var(--bus);font-weight:700}
+.rtl-workbench .probe-field.is-changed .probe-value::before {content:"Δ ";font-weight:600}
+.rtl-workbench .probe-foot {display:flex;align-items:center;justify-content:space-between;padding:2px 8px 2px 12px;color:var(--muted);font:11px var(--mono)}
+.rtl-workbench .probe-changes {height:24px;margin-right:auto;margin-left:6px;padding:0 5px;color:var(--bus);font:600 11px var(--sans)}
+.rtl-workbench .probe-changes:disabled {color:var(--muted);font-weight:400}
+.rtl-workbench .probe-details {height:24px;padding:0 4px;color:var(--atlas-blue);font:600 11px var(--sans)}
+.rtl-workbench .graph-wrap:has(.wire-probe) #inspectorPanel {z-index:5}
+
+@media (max-width:600px) {
+  .rtl-workbench .probe-grip,.rtl-workbench .probe-close {min-height:30px}
+}

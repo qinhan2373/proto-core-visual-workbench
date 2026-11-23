@@ -1,0 +1,485 @@
+.architecture-demo-start {
+  margin-left: auto;
+  padding: 8px 12px;
+  border: 1px solid #b1c9d8;
+  border-radius: 4px;
+  background: #e6f1f7;
+  color: #356783;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.architecture-demo-start:hover {
+  background: #d8ebf5;
+}
+.architecture-demo-start:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.has-execution-demo .architecture-instruction-description,
+.has-execution-demo .architecture-instruction-legend {
+  display: none;
+}
+.architecture-demo {
+  padding: 14px 17px 12px;
+  border-bottom: 1px solid #cfdfeb;
+  background: #f6fafc;
+  color: #486d83;
+}
+.architecture-demo-heading,
+.architecture-demo-registers,
+.architecture-demo-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.architecture-demo-heading > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+.architecture-demo-kicker {
+  font-size: 9px;
+  color: #7896a8;
+  letter-spacing: 0.8px;
+}
+.architecture-demo-heading strong {
+  font: 600 17px var(--mono);
+  color: #315c79;
+}
+.architecture-demo-registers {
+  margin-left: auto;
+  gap: 6px;
+  font: 11px var(--mono);
+}
+.architecture-demo-registers > span {
+  background: #fff;
+  border: 1px solid #dbe6ed;
+  border-radius: 4px;
+  padding: 7px 9px;
+}
+.architecture-demo-registers b,
+.architecture-demo-registers output {
+  margin-left: 10px;
+  font-weight: 650;
+  color: #345e79;
+}
+.architecture-demo-registers i {
+  font-style: normal;
+  color: #92a9b7;
+}
+.architecture-demo-registers .is-written {
+  background: #e7f5ed;
+  border-color: #9bcdb0;
+}
+.architecture-demo-registers .is-written output {
+  color: #267147;
+}
+.architecture-demo-registers .architecture-demo-busy {
+  color: #7c94a3;
+  background: transparent;
+  border-color: transparent;
+}
+.architecture-demo-registers .is-busy {
+  color: #9b6d22;
+  background: #fff4df;
+  border-color: #e9cf9c;
+}
+.architecture-demo-exit {
+  color: #8a9eab;
+  padding: 7px;
+  background: transparent;
+  font-size: 10px;
+}
+.architecture-demo-controls {
+  margin: 12px 0;
+  gap: 6px;
+}
+.architecture-demo-controls button,
+.architecture-demo-controls select {
+  padding: 7px 10px;
+  border: 1px solid #cfdee8;
+  border-radius: 4px;
+  color: #52758b;
+  background: #fff;
+  font-size: 11px;
+}
+.architecture-demo-controls button:hover {
+  border-color: #82aec7;
+  background: #eaf3f8;
+}
+.architecture-demo-controls .architecture-demo-play {
+  background: #39728f;
+  border-color: #39728f;
+  color: #fff;
+  min-width: 75px;
+}
+.architecture-demo-controls .architecture-demo-play:hover {
+  background: #2f637f;
+}
+.architecture-demo-controls button:disabled,
+.architecture-demo-controls select:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.architecture-demo-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 7px;
+  font-size: 10px;
+  color: #839aa9;
+}
+#architecture-demo-play-status {
+  margin-left: auto;
+  color: #7895a6;
+  font-size: 10px;
+}
+.architecture-demo-timeline {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(110px, 1fr);
+  overflow-x: auto;
+  max-width: 100%;
+  padding-bottom: 5px;
+  scrollbar-width: thin;
+  gap: 5px;
+}
+.architecture-demo-timeline button {
+  position: relative;
+  padding: 9px 10px 11px;
+  border: 1px solid #d8e5ee;
+  border-radius: 4px;
+  text-align: left;
+  color: #8aa0af;
+  background: #fff;
+  overflow: hidden;
+}
+.architecture-demo-timeline button > span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 12px var(--mono);
+}
+.architecture-demo-timeline small {
+  font-size: 9px;
+  font-weight: 400;
+}
+.architecture-demo-timeline strong {
+  display: block;
+  font-size: 11px;
+  margin-top: 5px;
+  font-weight: 500;
+}
+.architecture-demo-timeline .active {
+  color: #366b89;
+  border-color: #78a9c5;
+  background: #e8f3f9;
+}
+.architecture-demo-timeline .complete {
+  color: #6b947e;
+  background: #f2f8f5;
+  border-color: #cfe4d8;
+}
+.architecture-demo-timeline i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 0;
+  background: #6d9fb8;
+}
+.architecture-demo-timeline .active i {
+  width: var(--demo-progress, 0%);
+}
+.architecture-demo-timeline .complete i {
+  width: 100%;
+  background: #9fbfac;
+}
+.architecture-demo-timeline button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.architecture-demo-caption {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin-top: 10px;
+}
+.architecture-demo-caption p {
+  flex: 1;
+  margin: 0;
+  color: #577b93;
+  font-size: 11px;
+  line-height: 1.7;
+}
+.architecture-demo-scrubber {
+  display: grid;
+  gap: 3px;
+  flex: 0 0 115px;
+  color: #8ca2b0;
+  font-size: 9px;
+}
+.architecture-demo-scrubber input {
+  width: 100%;
+  height: 12px;
+  accent-color: #5d91ac;
+  cursor: pointer;
+}
+.architecture-demo-edge {
+  margin-top: 5px;
+  font-size: 10px;
+  color: #899eac;
+  line-height: 1.7;
+}
+.architecture-demo-assumptions {
+  margin-top: 7px;
+  color: #8a9eac;
+  font-size: 10px;
+}
+.architecture-demo-assumptions summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.architecture-demo-assumptions p {
+  margin: 6px 0 0;
+  line-height: 1.8;
+  max-width: 1100px;
+}
+#architecture-demo-paths,
+#architecture-demo-states {
+  pointer-events: none;
+}
+#architecture-svg.has-execution-demo .arch-signal-data-flow {
+  animation: none;
+  opacity: 0;
+}
+#architecture-svg.has-execution-demo
+  .arch-node[data-demo-active="true"]
+  .arch-node-hit {
+  fill: transparent;
+  stroke: #3d92a8;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: none;
+}
+.arch-demo-transfer {
+  color: var(--demo-color);
+}
+.arch-demo-route,
+.arch-demo-route-halo {
+  fill: none;
+  stroke: currentColor;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.arch-demo-route-halo {
+  stroke-width: 7px;
+  opacity: 0.04;
+}
+.arch-demo-route {
+  stroke-width: 1.6px;
+  opacity: 0.3;
+}
+.arch-demo-transfer.in-flight .arch-demo-route-halo {
+  opacity: 0.14;
+}
+.arch-demo-transfer.in-flight .arch-demo-route {
+  opacity: 0.9;
+  stroke-width: 2px;
+}
+.arch-demo-transfer.arrived .arch-demo-route {
+  opacity: 0.55;
+}
+.arch-demo-control .arch-demo-route {
+  stroke-dasharray: 4px 4px;
+}
+.arch-demo-feedback .arch-demo-route {
+  stroke-dasharray: 8px 3px 2px 3px;
+}
+.arch-demo-data .arch-demo-route-halo {
+  stroke-width: 10px;
+}
+.arch-demo-packet rect {
+  fill: #fffefa;
+  fill-opacity: 0.98;
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+.arch-demo-packet circle {
+  fill: currentColor;
+}
+.arch-demo-packet text {
+  fill: currentColor;
+  font: 10px var(--mono);
+}
+.arch-demo-badge rect {
+  fill: #f7fafc;
+  fill-opacity: 0.96;
+  stroke: #b6cad7;
+  stroke-width: 0.8;
+}
+.arch-demo-badge text {
+  fill: #6c8799;
+  font: 10px var(--mono);
+}
+.arch-demo-badge.active rect {
+  fill: #e7f3f7;
+  stroke: #61a3b6;
+}
+.arch-demo-badge.active text {
+  fill: #236a81;
+  font-weight: 600;
+}
+.arch-card-live {
+  margin: 10px 0 15px;
+  padding: 12px 13px;
+  border: 1px solid #bdd7e5;
+  border-radius: 5px;
+  background: #f3f9fc;
+}
+.arch-card-live > strong {
+  display: block;
+  color: #43768f;
+  font-size: 16px;
+  font-weight: 600;
+}
+.arch-card-live dl {
+  margin: 10px 0;
+}
+.arch-card-live dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px solid #e0ebf2;
+  font: 15px var(--mono);
+}
+.arch-card-live dt {
+  color: #7690a2;
+}
+.arch-card-live dd {
+  margin: 0;
+  color: #315f7b;
+  font-weight: 500;
+}
+.arch-card-live small {
+  display: block;
+  color: #8a9eac;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.arch-selection-card:has(.arch-card-live) {
+  max-height: 650px;
+  overflow-y: auto;
+}
+.architecture-demo button:focus-visible,
+.architecture-demo-start:focus-visible {
+  outline: 2px solid #568ba9;
+  outline-offset: 2px;
+}
+@media (max-width: 1000px) {
+  .architecture-demo-registers {
+    margin-left: 0;
+  }
+  .architecture-demo-exit {
+    margin-left: auto;
+  }
+  #architecture-demo-play-status {
+    flex-basis: 100%;
+    margin-left: 0;
+    margin-top: 3px;
+  }
+}
+@media (max-width: 600px) {
+  .architecture-demo {
+    padding: 11px;
+  }
+  .architecture-demo-heading > div:first-child {
+    flex: 1;
+  }
+  .architecture-demo-heading strong {
+    font-size: 14px;
+  }
+  .architecture-demo-registers {
+    order: 3;
+    flex-basis: 100%;
+    font-size: 10px;
+    gap: 3px;
+  }
+  .architecture-demo-registers > span {
+    padding: 5px;
+  }
+  .architecture-demo-registers b,
+  .architecture-demo-registers output {
+    margin-left: 5px;
+  }
+  .architecture-demo-controls button {
+    padding: 6px;
+    font-size: 10px;
+  }
+  .architecture-demo-controls label {
+    margin-left: 0;
+  }
+  .architecture-demo-timeline {
+    gap: 3px;
+  }
+  .architecture-demo-timeline button {
+    padding: 7px 5px 9px;
+  }
+  .architecture-demo-timeline strong {
+    font-size: 9px;
+    line-height: 1.5;
+    min-height: 27px;
+  }
+  .architecture-demo-timeline small {
+    font-size: 8px;
+  }
+  .architecture-demo-caption {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .architecture-demo-caption p {
+    flex-basis: 100%;
+  }
+  .architecture-demo-scrubber {
+    display: flex;
+    align-items: center;
+    flex-basis: 100%;
+  }
+  .architecture-demo-scrubber input {
+    flex: 1;
+    width: auto;
+  }
+  .architecture-demo-start {
+    margin-left: 0;
+  }
+}
+
+.architecture-demo-picker {
+  margin-left: auto;
+}
+.architecture-demo {
+  min-width: 0;
+}
+#architecture-demo-counter {
+  font: 11px var(--mono);
+  color: #7092a6;
+}
+.arch-demo-transfer.pending .arch-demo-packet rect {
+  fill: #fff7e8;
+  stroke-dasharray: 4 2;
+}
+.arch-demo-unit-progress {
+  fill: none;
+  stroke: #388ca5;
+  stroke-width: 2;
+}
+@media (max-width: 600px) {
+  .architecture-demo-timeline {
+    grid-auto-columns: minmax(86px, 1fr);
+  }
+  .architecture-demo-picker {
+    margin-left: 0;
+  }
+}

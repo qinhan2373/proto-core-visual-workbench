@@ -1,0 +1,1835 @@
+/* Cycle-level instruction console for the whole-core architecture view.
+   The console is a docked analysis band below the canvas, not an overlay:
+   the canvas keeps its own flex height and the band scrolls internally. */
+
+body:has(#architecture-view:not(.hidden)) #architecture-demo:not(.hidden) {
+  position: absolute;
+  z-index: 19;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-rows: 36px 70px minmax(0, 1fr);
+  grid-template-areas:
+    "head transport actions"
+    "rail rail rail"
+    "body body body";
+  gap: 0;
+  align-items: stretch;
+  justify-items: stretch;
+  height: 220px;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-top: 1px solid #b9cdbb;
+  border-radius: 0;
+  background: #f7fbf5f7;
+  box-shadow: 0 -12px 34px rgba(23, 56, 42, .11);
+  backdrop-filter: blur(12px);
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-heading {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 1px solid #dbe7dc;
+  background: none;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-kicker {
+  color: #7b958a;
+  font: 7px var(--mono);
+  letter-spacing: .1em;
+  white-space: nowrap;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-instr-id {
+  color: #8da397;
+  font: 700 7px var(--mono);
+  letter-spacing: .04em;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo #architecture-demo-instruction {
+  color: #173d33;
+  font: 700 13px var(--mono);
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-counter {
+  color: #5f8375;
+  font: 9px var(--mono);
+  white-space: nowrap;
+}
+.architecture-demo-stage-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid #c5d8c8;
+  border-radius: 4px;
+  background: #eef6ef;
+  color: #3f6f5c;
+  font: 800 9px var(--mono);
+  letter-spacing: .04em;
+}
+.architecture-demo-stage-badge.is-IF { border-color: #b9d0de; background: #edf4f8; color: #3f718f; }
+.architecture-demo-stage-badge.is-ID { border-color: #d8cea6; background: #f6f3e8; color: #74763f; }
+.architecture-demo-stage-badge.is-EX { border-color: #dfc0b2; background: #f8efeb; color: #9a5a43; }
+.architecture-demo-breakdown { color: #6d8a7d; font: 8.5px var(--mono); white-space: nowrap; }
+.architecture-demo-index { margin-left: auto; color: #7a9589; font: 8.5px var(--mono); white-space: nowrap; }
+.architecture-demo-stages { display: flex; align-items: center; gap: 3px; margin-left: 4px; }
+.architecture-demo-stages button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 21px;
+  padding: 0 7px;
+  border: 1px solid #d3e2d5;
+  border-radius: 4px;
+  background: #fbfdf8;
+  color: #6d8a7d;
+  font: 700 8px var(--font);
+  cursor: pointer;
+}
+.architecture-demo-stages button b { font: 800 8px var(--mono); }
+.architecture-demo-stages button i { font-style: normal; color: #91a79a; }
+.architecture-demo-stages button.stage-IF { border-left: 2px solid #3f718f; }
+.architecture-demo-stages button.stage-ID { border-left: 2px solid #74763f; }
+.architecture-demo-stages button.stage-EX { border-left: 2px solid #9a5a43; }
+.architecture-demo-stages button.active { background: #eaf4ec; border-color: #8fb8a0; color: #235a49; }
+.architecture-demo-stages button.stage-IF.active { border-color: #9dbccc; background: #edf4f8; color: #2f5f7b; }
+.architecture-demo-stages button.stage-ID.active { border-color: #cfc38d; background: #f6f3e8; color: #64662f; }
+.architecture-demo-stages button.stage-EX.active { border-color: #d6aa96; background: #f8efeb; color: #844832; }
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-transport {
+  grid-area: transport;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 0;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+  margin-left: 0;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline {
+  grid-area: rail;
+  display: flex;
+  gap: 3px;
+  min-width: 0;
+  height: 54px;
+  padding: 4px 12px 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid #dbe7dc;
+  scrollbar-width: thin;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button {
+  position: relative;
+  flex: 0 0 38px;
+  height: 43px;
+  padding: 4px 0 7px;
+  overflow: hidden;
+  border: 1px solid #d3e2d5;
+  border-top: 3px solid #9db3a4;
+  border-radius: 4px;
+  background: #fbfdf8;
+  color: #718b7e;
+  text-align: center;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button.stage-IF { border-top-color: #3f718f; }
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button.stage-ID { border-top-color: #74763f; }
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button.stage-EX { border-top-color: #9a5a43; }
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button > span {
+  display: block;
+  font: 700 9.5px var(--mono);
+  text-align: center;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button small {
+  display: block;
+  font: 7px var(--mono);
+  line-height: 1.2;
+  opacity: .72;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button strong { display: none; }
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button i {
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button.is-completion {
+  border-color: #2c7a66;
+  background: #e9f6ec;
+  color: #1d5a48;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button.is-observation {
+  border-style: dashed;
+  color: #7d9389;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button.active {
+  border-color: #2c7a66;
+  background: #dff1e3;
+  color: #173d33;
+  box-shadow: 0 0 0 1px #2c7a66;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button.complete { color: #547a68; }
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button.active i { background: #2c7a66; }
+
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-body {
+  grid-area: body;
+  display: grid;
+  grid-template-columns: minmax(230px, 1.05fr) minmax(320px, 1.35fr) minmax(250px, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+.architecture-demo-now,
+.architecture-demo-modules,
+.architecture-demo-changes {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 12px;
+  scrollbar-width: thin;
+}
+.architecture-demo-now,
+.architecture-demo-modules { border-right: 1px solid #e1ebe2; }
+.architecture-demo-now-head { display: flex; align-items: center; gap: 7px; }
+.architecture-demo-now-head strong { min-width: 0; color: #173d33; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.architecture-demo-now-head .architecture-demo-stage-badge { height: 18px; padding: 0 5px; font-size: 8px; }
+.architecture-demo-now-index { margin-left: auto; color: #7b958a; font: 8px var(--mono); white-space: nowrap; }
+#architecture-demo-now-detail { margin: 5px 0 0; color: #49665c; font-size: 10px; line-height: 1.5; }
+#architecture-demo-wait {
+  margin-top: 5px;
+  padding: 5px 7px;
+  border-left: 3px solid #c98b3f;
+  border-radius: 3px;
+  background: #fff7e8;
+  color: #8a5d1f;
+  font-size: 9.5px;
+  line-height: 1.45;
+}
+#architecture-demo-wait[hidden] { display: none; }
+#architecture-demo-wait strong { display: block; margin-bottom: 1px; font: 800 7.5px var(--font); letter-spacing: .06em; text-transform: uppercase; }
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-outcome {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  max-width: none;
+  overflow: visible;
+  white-space: nowrap;
+  font: 8.5px var(--mono);
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-outcome .architecture-demo-destination {
+  padding: 3px 6px;
+  border: 1px solid #c5ddca;
+  border-radius: 3px;
+  background: #eaf4ec;
+  color: #245a4b;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-outcome .architecture-demo-destination.is-written {
+  border-color: #8fc3a3;
+  background: #e0f2e5;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-outcome .architecture-demo-busy { margin-left: 4px; color: #7b9188; font-size: 8px; }
+.architecture-demo-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; color: #7b958a; font: 700 8px var(--font); letter-spacing: .08em; text-transform: uppercase; }
+.architecture-demo-section-head small { font: 8px var(--mono); letter-spacing: 0; text-transform: none; opacity: .8; }
+#architecture-demo-module-list { display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start; }
+.architecture-demo-module {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1px 6px;
+  min-width: 132px;
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  padding: 3px 6px;
+  border: 1px solid #d3e2d5;
+  border-radius: 4px;
+  background: #fbfdf8;
+  color: #49665c;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+.architecture-demo-module:hover { border-color: #8fb8a0; background: #edf7ef; }
+.architecture-demo-module b { color: #235a49; font: 800 8.5px var(--mono); }
+.architecture-demo-module small { justify-self: end; min-width: 0; color: #718b7e; font: 8px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.architecture-demo-module span { grid-column: 1 / -1; color: #6d8a7d; font: 7.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#architecture-demo-change-list { display: grid; gap: 3px; }
+.architecture-demo-change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: #f2f8f3;
+  color: #6d8a7d;
+  font: 8px var(--mono);
+}
+.architecture-demo-change span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.architecture-demo-change b { color: #315f4f; font-weight: 600; white-space: nowrap; }
+.architecture-demo-change em { color: #8aa294; font-style: normal; }
+.architecture-demo-empty { color: #8aa294; font: 8.5px var(--mono); }
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-details {
+  position: absolute;
+  right: 10px;
+  bottom: calc(100% + 8px);
+  width: min(390px, calc(100vw - 300px));
+  max-height: min(430px, 64vh);
+  overflow: auto;
+  padding: 12px 14px 13px;
+  border: 1px solid #b2cdbc;
+  border-radius: 9px;
+  background: #f8fcf6f7;
+  box-shadow: 0 18px 44px rgba(23, 56, 42, .2);
+  backdrop-filter: blur(9px);
+}
+.architecture-demo-details[hidden] { display: none; }
+
+/* Graph focus while a cycle is selected.  The stage shelf is the same one
+   used by the architecture; only the current stage receives the accent. */
+#architecture-svg.has-execution-demo { --demo-stage-color: #3f718f; }
+#architecture-svg.has-execution-demo[data-demo-stage="id"] { --demo-stage-color: #74763f; }
+#architecture-svg.has-execution-demo[data-demo-stage="ex"] { --demo-stage-color: #9a5a43; }
+#architecture-svg.has-execution-demo .arch-stage { opacity: .42; transition: opacity .18s ease; }
+#architecture-svg.has-execution-demo .arch-stage.is-demo-stage { opacity: 1; }
+#architecture-svg.has-execution-demo .arch-stage.is-demo-stage .arch-stage-bg { fill-opacity: .9; }
+#architecture-svg.has-execution-demo .arch-stage.is-demo-stage .arch-stage-top { stroke: var(--demo-stage-color); stroke-width: 2; }
+#architecture-svg.has-execution-demo .arch-node[data-demo-active="false"] { opacity: .42; }
+#architecture-svg.has-execution-demo .arch-node[data-demo-active="true"] .arch-node-hit {
+  fill: transparent;
+  stroke: var(--demo-stage-color);
+  stroke-width: 2.4px;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: none;
+}
+#architecture-svg.has-execution-demo .arch-node[data-demo-active="true"] { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--demo-stage-color) 45%, transparent)); }
+#architecture-svg.has-execution-demo .arch-demo-badge.active rect { fill: #eaf4ec; stroke: #61a3b6; }
+
+@media (max-width: 1500px) {
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-breakdown,
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-index { display: none; }
+}
+@media (max-width: 1180px) {
+  body:has(#architecture-view:not(.hidden)) #architecture-demo:not(.hidden) { height: 220px; }
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-body {
+    grid-template-columns: minmax(220px, 1fr) minmax(300px, 1.3fr);
+  }
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-changes { display: none; }
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-index { display: none; }
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-stages button i { display: none; }
+}
+@media (max-width: 900px) {
+  body:has(#architecture-view:not(.hidden)) #architecture-demo:not(.hidden) {
+    height: 238px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 36px 70px minmax(0, 1fr) 34px;
+    grid-template-areas: "head actions" "rail rail" "body body" "transport transport";
+  }
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-transport {
+    position: static;
+    grid-area: transport;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 12px;
+    border-top: 1px solid #dbe7dc;
+  }
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-body {
+    position: absolute;
+    inset: 0;
+    display: block;
+    overflow: auto;
+    padding-bottom: 0;
+  }
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-now,
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-modules {
+    overflow: visible;
+    border-right: 0;
+  }
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-changes { display: block; }
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-stages { display: none; }
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-breakdown { display: none; }
+}
+@media (max-width: 620px) {
+  body:has(#architecture-view:not(.hidden)) #architecture-demo:not(.hidden) { height: 250px; }
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-actions button[data-demo-action="internals"],
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-actions button[data-demo-action="details"] { display: none; }
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-actions .architecture-demo-exit { display: inline-flex; }
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-kicker { display: none; }
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-instr-id {
+  color: #8da397;
+  font: 700 7px var(--mono);
+  letter-spacing: .04em;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo #architecture-demo-instruction { max-width: 150px; }
+  body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-module { min-width: 120px; flex: 1 1 120px; }
+}
+
+/* keep the floating canvas controls above the console */
+body:has(#architecture-view.has-execution-demo) .architecture-zoom { bottom: 232px; }
+body:has(#architecture-view.has-execution-demo) .architecture-minimap { bottom: 232px; }
+@media (max-width: 1180px) {
+  body:has(#architecture-view.has-execution-demo) .architecture-zoom,
+  body:has(#architecture-view.has-execution-demo) .architecture-minimap { bottom: 232px; }
+}
+@media (max-width: 900px) {
+  body:has(#architecture-view.has-execution-demo) .architecture-zoom,
+  body:has(#architecture-view.has-execution-demo) .architecture-minimap { bottom: 250px; }
+}
+@media (max-width: 620px) {
+  body:has(#architecture-view.has-execution-demo) .architecture-zoom,
+  body:has(#architecture-view.has-execution-demo) .architecture-minimap { bottom: 262px; }
+}
+body:has(#architecture-view.has-execution-demo) .arch-stage-tag { opacity: .45; }
+body:has(#architecture-view.has-execution-demo) .arch-stage-tag.is-demo-stage { opacity: 1; }
+
+/* Stage-grouped cycle lane: each C is one RTL cycle; a cycle keeps its
+   internal steps separate from the cycle count. */
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 3px 8px 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.architecture-demo-lane {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  border-top: 2px solid #c9d9ce;
+}
+.architecture-demo-lane.is-IF { border-top-color: #4c7892; }
+.architecture-demo-lane.is-ID { border-top-color: #8a7c36; }
+.architecture-demo-lane.is-EX { border-top-color: #a65e42; }
+.architecture-demo-lane > .architecture-demo-lane-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #688579;
+  font: 700 7px var(--mono);
+  letter-spacing: .04em;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.architecture-demo-lane > .architecture-demo-lane-head b { font-size: 8px; }
+.architecture-demo-lane > .architecture-demo-lane-head span { color: #8ba096; font-weight: 500; }
+.architecture-demo-lane > .architecture-demo-lane-head.active { color: #235f4b; }
+.architecture-demo-lane-cards { display: flex; gap: 3px; }
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-cycle-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 3px;
+  width: 47px;
+  min-width: 47px;
+  height: 35px;
+  margin: 0;
+  padding: 2px 4px;
+  border: 1px solid #d3e2d5;
+  border-radius: 4px;
+  background: #fbfdf8;
+  color: #6d8a7d;
+  text-align: left;
+  cursor: pointer;
+}
+.architecture-demo-cycle-card .architecture-demo-cycle-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+}
+.architecture-demo-cycle-card .architecture-demo-cycle-top b {
+  color: #476e5d;
+  font: 800 9px var(--mono);
+  letter-spacing: -.02em;
+}
+.architecture-demo-cycle-card .architecture-demo-cycle-top i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: #eef5ef;
+  color: #789487;
+  font: 700 7px var(--mono);
+  font-style: normal;
+}
+.architecture-demo-cycle-card > strong {
+  overflow: hidden;
+  color: #688579;
+  font: 700 8px var(--font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.architecture-demo-cycle-card.stage-IF { border-left: 2px solid #8fb2c7; }
+.architecture-demo-cycle-card.stage-ID { border-left: 2px solid #c4b56e; }
+.architecture-demo-cycle-card.stage-EX { border-left: 2px solid #d1a08b; }
+.architecture-demo-cycle-card.complete { background: #f2f8f2; opacity: .82; }
+.architecture-demo-cycle-card.complete .architecture-demo-cycle-top b { color: #5d7f70; }
+.architecture-demo-cycle-card.active {
+  border-color: #348b68;
+  background: #e9f5ec;
+  box-shadow: 0 0 0 1px rgba(52, 139, 104, .18) inset;
+  opacity: 1;
+}
+.architecture-demo-cycle-card.active .architecture-demo-cycle-top b { color: #1d634e; }
+.architecture-demo-cycle-card.active > strong { color: #235f4b; }
+.architecture-demo-cycle-card.is-completion { border-right: 2px solid #348b68; }
+.architecture-demo-cycle-card.is-completion .architecture-demo-cycle-top i {
+  background: #348b68;
+  color: #fff;
+}
+.architecture-demo-cycle-card:focus-visible { outline: 2px solid #4e9c7c; outline-offset: 1px; }
+
+/* Intra-cycle steps: these are phases inside one clock, never extra cycles. */
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-steps {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 16px;
+  margin: 1px 0 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-steps button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+  height: 15px;
+  padding: 0 4px;
+  border: 1px solid #dbe7dc;
+  border-radius: 3px;
+  background: #f8fbf7;
+  color: #82998c;
+  font: 600 7px var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-steps button b {
+  color: #9aaea2;
+  font: 700 7px var(--mono);
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-steps button.complete {
+  border-color: #c9ddce;
+  color: #5f8375;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-steps button.active {
+  border-color: #5b9b7d;
+  background: #eaf5ec;
+  color: #235f4b;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-steps button.active b { color: #235f4b; }
+
+/* The final writeback packet is held mid-route so the last cycle visibly
+   shows data travelling wb0/wb1 -> Regfile. */
+.arch-demo-transfer.is-commit .arch-demo-route {
+  stroke: #2b8a66;
+  stroke-width: 2.4;
+  filter: drop-shadow(0 0 2px rgba(43, 138, 102, .55));
+}
+.arch-demo-transfer.is-commit .arch-demo-packet rect {
+  fill: #e5f5e9;
+  stroke: #2b8a66;
+  stroke-width: 1.2;
+}
+.arch-demo-transfer.is-commit .arch-demo-packet text {
+  fill: #185e47;
+  font-weight: 800;
+}
+.arch-demo-transfer.is-commit .arch-demo-packet circle { fill: #2b8a66; }
+@keyframes arch-demo-commit-pulse {
+  0%, 100% { opacity: .62; }
+  50% { opacity: 1; }
+}
+.arch-demo-transfer.is-commit .arch-demo-route { animation: arch-demo-commit-pulse 1.6s ease-in-out infinite; }
+
+/* Win over the legacy compact rail button rules. */
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button.architecture-demo-cycle-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 3px;
+  width: 52px;
+  min-width: 52px;
+  height: 43px;
+  min-height: 43px;
+  margin: 0;
+  padding: 2px 4px;
+  border-radius: 4px;
+  line-height: 1;
+  white-space: normal;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button.architecture-demo-cycle-card > strong {
+  display: block;
+  overflow: hidden;
+  font: 700 8px var(--font);
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button.architecture-demo-lane-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  flex: 0 0 12px;
+  height: 12px;
+  min-height: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 1;
+  white-space: nowrap;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline {
+  height: 70px;
+  min-height: 70px;
+  align-self: stretch;
+}
+
+/* Two-level rail: cycle labels sit above the C-step cards.  The red-bordered
+   row is the step row; cycle headers are the period headers. */
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline {
+  gap: 5px;
+  padding: 3px 8px 2px;
+}
+.architecture-demo-cycle-group {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.architecture-demo-cycle-group.is-IF { --cycle-color: #4c7892; --cycle-bg: #edf4f8; }
+.architecture-demo-cycle-group.is-ID { --cycle-color: #8a7c36; --cycle-bg: #f6f3e8; }
+.architecture-demo-cycle-group.is-EX { --cycle-color: #a65e42; --cycle-bg: #f8efeb; }
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button.architecture-demo-cycle-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  width: 100%;
+  flex: 0 0 16px;
+  height: 16px;
+  min-height: 16px;
+  margin: 0;
+  padding: 0 3px;
+  border: 0;
+  border-top: 2px solid var(--cycle-color);
+  border-radius: 0;
+  background: none;
+  color: #6b8377;
+  font: 700 8px var(--mono);
+  line-height: 1;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.architecture-demo-cycle-head b { color: #476e5d; font-size: 8.5px; }
+.architecture-demo-cycle-head i {
+  color: var(--cycle-color);
+  font-style: normal;
+  font-size: 8px;
+}
+.architecture-demo-cycle-head.active { color: #235f4b; background: var(--cycle-bg); }
+.architecture-demo-cycle-head.is-completion { border-top-color: #348b68; }
+.architecture-demo-step-row {
+  display: flex;
+  gap: 3px;
+  padding: 1px;
+  border: 1px solid rgba(185, 86, 62, .42);
+  border-radius: 4px;
+  background: #fffdfa;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button.architecture-demo-step-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2px;
+  width: 70px;
+  min-width: 70px;
+  height: 40px;
+  min-height: 40px;
+  margin: 0;
+  padding: 3px 4px;
+  border: 1px solid #dbe7dc;
+  border-radius: 3px;
+  background: #fbfdf8;
+  color: #688579;
+  line-height: 1;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+.architecture-demo-step-card > b {
+  color: #3f6f5c;
+  font: 800 9px var(--mono);
+  line-height: 1;
+}
+.architecture-demo-step-card > span {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  color: #6b8377;
+  font: 650 7.5px var(--font);
+  line-height: 1.05;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.architecture-demo-step-card.active {
+  border-color: #348b68;
+  background: #e9f5ec;
+  box-shadow: 0 0 0 1px rgba(52, 139, 104, .18) inset;
+}
+.architecture-demo-step-card.active > b { color: #1d634e; }
+.architecture-demo-step-card.complete { background: #f2f8f2; opacity: .8; }
+.architecture-demo-step-card.complete.active { opacity: 1; }
+.architecture-demo-step-card:focus-visible,
+.architecture-demo-cycle-head:focus-visible { outline: 2px solid #4e9c7c; outline-offset: 1px; }
+
+/* The period headers sit above one continuous step band.  Steps C0..Cn live
+   in the band; periods 第1拍..第n拍 are labels above it. */
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.architecture-demo-cycle-heads,
+.architecture-demo-step-band {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 5px;
+  width: max-content;
+  min-width: 0;
+}
+.architecture-demo-cycle-heads { height: 16px; }
+.architecture-demo-step-band {
+  padding: 1px;
+  border: 2px solid rgba(190, 78, 54, .62);
+  border-radius: 4px;
+  background: #fffdfa;
+}
+.architecture-demo-step-group {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 3px;
+  min-width: 0;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button.architecture-demo-step-card {
+  width: 70px;
+  min-width: 70px;
+  height: 40px;
+  min-height: 40px;
+  flex: 0 0 70px;
+}
+.architecture-demo-cycle-heads .architecture-demo-cycle-head {
+  border-top-width: 2px;
+  border-top-style: solid;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-demo .architecture-demo-timeline button.architecture-demo-cycle-head i {
+  position: static;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  width: auto;
+  height: auto;
+  margin: 0;
+  background: none;
+  color: var(--cycle-color);
+  font: 700 8px var(--mono);
+  font-style: normal;
+  line-height: 1;
+}
+
+/* ── Workbench shell ──────────────────────────────────────────────────────
+   A docked workspace band above the canvas stage. The band has a fixed height
+   that is identical in both modes, so switching modes, collapsing or hiding it
+   never changes the canvas box and never triggers a camera refit. */
+body:has(#architecture-view:not(.hidden)) .architecture-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-viewport {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck {
+  position: relative;
+  z-index: 24;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 132px;
+  max-height: none;
+  overflow: hidden;
+  border: 0;
+  border-bottom: 1px solid #c4d6c8;
+  border-radius: 0;
+  background: #f7fbf5;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck.is-collapsed {
+  height: 30px;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck.is-hidden { display: none; }
+
+body:has(#architecture-view:not(.hidden)) .architecture-deck-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px 0 12px;
+  border-bottom: 1px solid #dbe7dc;
+  background: #f1f7ef;
+  user-select: none;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck.is-collapsed .architecture-deck-head {
+  border-bottom: 0;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-deck-head strong {
+  color: #2f5b4f;
+  font: 700 10px var(--mono);
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-deck-hint {
+  min-width: 0;
+  overflow: hidden;
+  color: #86a094;
+  font-size: 9px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-deck-back {
+  display: none;
+  flex: none;
+  height: 21px;
+  margin-left: auto;
+  padding: 0 9px;
+  border: 1px solid #9dbfb2;
+  border-radius: 4px;
+  background: #e4f1e9;
+  color: #1f584b;
+  font-size: 9px;
+  font-weight: 600;
+  cursor: pointer;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck[data-deck-mode="analysis"] .architecture-deck-back {
+  display: inline-flex;
+  align-items: center;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck[data-deck-mode="analysis"] .architecture-deck-hint {
+  display: none;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-deck-btn {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid #c6d8cc;
+  border-radius: 4px;
+  background: #fbfdf9;
+  color: #5d7d70;
+  font: 700 10px var(--mono);
+  line-height: 1;
+  cursor: pointer;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck[data-deck-mode="console"] .architecture-deck-btn:first-of-type {
+  margin-left: auto;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-deck-btn:hover {
+  border-color: #93b7a5;
+  background: #eef7f0;
+  color: #24574a;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-deck-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-deck-body[hidden] { display: none; }
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck.is-collapsed .architecture-deck-body {
+  display: none;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-analysis {
+  overflow: hidden;
+}
+
+/* The cycle console fills the analysis mode at the band's own height. */
+body:has(#architecture-view:not(.hidden)) .architecture-top-analysis #architecture-demo:not(.hidden) {
+  position: static;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 32px 58px;
+  grid-template-areas:
+    "head actions"
+    "rail rail";
+  gap: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+body:has(#architecture-view:not(.hidden)) .architecture-top-analysis #architecture-demo .architecture-demo-details {
+  right: 10px;
+  bottom: 10px;
+  width: min(420px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  z-index: 30;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck .architecture-toolbar,
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck .architecture-instruction-panel {
+  flex: none;
+}
+
+/* Canvas chrome lives inside the stage and never follows the band. */
+body:has(#architecture-view:not(.hidden)) .architecture-canvas-hud { top: 10px; left: 46px; }
+body:has(#architecture-view:not(.hidden)) .architecture-zoom,
+body:has(#architecture-view:not(.hidden)) .architecture-minimap {
+  bottom: 34px;
+}
+
+/* Footer becomes a status strip inside the stage. */
+body:has(#architecture-view:not(.hidden)) .architecture-frame-footer {
+  position: absolute;
+  z-index: 21;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  min-height: 0;
+  padding: 4px 12px;
+  border-top: 1px solid #d7e3d8;
+  background: #fbfdf9e6;
+  color: #8a9f96;
+  font-size: 8px;
+  backdrop-filter: blur(6px);
+}
+
+/* Workbench switch: bring the band back when it is hidden. */
+body:has(#architecture-view:not(.hidden)) .architecture-dock-rail {
+  position: absolute;
+  z-index: 22;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 4px;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-dock-rail button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid #c2d5c7;
+  border-radius: 5px;
+  background: #fbfdf9ee;
+  color: #58776c;
+  font-size: 9px;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+body:has(#architecture-view:not(.hidden)) .architecture-dock-rail button i {
+  font-style: normal;
+  font-size: 10px;
+  color: #7fa090;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-dock-rail button[aria-pressed="false"] {
+  color: #93a89d;
+  background: #f2f7f1d0;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-dock-rail button[aria-pressed="false"] i {
+  color: #b3c4ba;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-dock-rail button:hover {
+  border-color: #93b7a5;
+  background: #eef7f0;
+  color: #24574a;
+}
+
+/* The rail is docked to the stage's left edge, under its own tab. */
+body:has(#architecture-view:not(.hidden)) .architecture-info-rail {
+  position: absolute;
+  z-index: 23;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+  max-height: calc(100% - 44px);
+  pointer-events: none;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-toggle {
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 30px;
+  padding: 7px 0;
+  border: 1px solid #c2d5c7;
+  border-radius: 6px;
+  background: #fbfdf9ee;
+  color: #58776c;
+  font-size: 8px;
+  line-height: 1.1;
+  cursor: pointer;
+  pointer-events: auto;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(20, 48, 36, .1);
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-toggle i {
+  font-style: normal;
+  font-size: 12px;
+  color: #6f9583;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-rail.is-open .architecture-info-toggle {
+  border-color: #8fb5a2;
+  background: #e9f4ec;
+  color: #1f584b;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-toggle:hover {
+  border-color: #93b7a5;
+  background: #eef7f0;
+  color: #24574a;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-body {
+  display: none;
+  flex-direction: column;
+  width: 316px;
+  max-height: 100%;
+  margin-left: 6px;
+  overflow: hidden;
+  border: 1px solid #b9cdbb;
+  border-radius: 9px;
+  background: #f8fcf6f7;
+  box-shadow: 0 16px 42px rgba(20, 48, 36, .18);
+  pointer-events: auto;
+  backdrop-filter: blur(12px);
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-rail.is-open .architecture-info-body {
+  display: flex;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-body[hidden] { display: none; }
+body:has(#architecture-view:not(.hidden)) .architecture-info-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px 0 11px;
+  border-bottom: 1px solid #dbe7dc;
+  background: #f1f7ef;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-head strong {
+  min-width: 0;
+  overflow: hidden;
+  color: #2f5b4f;
+  font: 700 10px var(--mono);
+  letter-spacing: .04em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-head button {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid #c6d8cc;
+  border-radius: 4px;
+  background: #fbfdf9;
+  color: #5d7d70;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-content {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 12px 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #46645a;
+  font-size: 10px;
+  line-height: 1.55;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-content h3 {
+  margin: 0 0 6px;
+  color: #173d33;
+  font-size: 12px;
+  font-weight: 700;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-content p { margin: 6px 0; }
+body:has(#architecture-view:not(.hidden)) .architecture-info-empty {
+  margin: 0;
+  color: #7b958a;
+  font-size: 10px;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-content .arch-card-badges,
+body:has(#architecture-view:not(.hidden)) .architecture-info-content .arch-card-actions,
+body:has(#architecture-view:not(.hidden)) .architecture-info-content .arch-card-fields,
+body:has(#architecture-view:not(.hidden)) .architecture-info-content .arch-card-secondary { margin-top: 7px; }
+body:has(#architecture-view:not(.hidden)) .architecture-info-content .arch-card-live {
+  margin: 8px 0;
+  border: 1px solid #d8e5d8;
+  border-radius: 6px;
+  background: #fdfefa;
+  box-shadow: none;
+}
+
+@media (max-width: 900px) {
+  body:has(#architecture-view:not(.hidden)) .architecture-top-deck { height: 128px; }
+  body:has(#architecture-view:not(.hidden)) .architecture-info-body { width: min(286px, calc(100vw - 96px)); }
+  body:has(#architecture-view:not(.hidden)) .architecture-deck-hint { display: none; }
+  body:has(#architecture-view:not(.hidden)) .architecture-top-analysis #architecture-demo:not(.hidden) {
+    grid-template-rows: 30px 58px minmax(0, 1fr);
+  }
+}
+@media (max-width: 620px) {
+  body:has(#architecture-view:not(.hidden)) .architecture-top-deck { height: 124px; }
+  body:has(#architecture-view:not(.hidden)) .architecture-info-rail { top: 8px; left: 8px; }
+  body:has(#architecture-view:not(.hidden)) .architecture-info-toggle { width: 26px; padding: 6px 0; }
+  body:has(#architecture-view:not(.hidden)) .architecture-info-body { width: min(258px, calc(100vw - 84px)); }
+  body:has(#architecture-view:not(.hidden)) .architecture-deck-head { height: 28px; }
+}
+
+/* ── Console lifted into the top band ─────────────────────────────────────
+   The page heading and the canvas HUD are gone: the workspace band starts at
+   the very top of the shell, so no vertical space is spent on a title. */
+body:has(#architecture-view:not(.hidden)) #architecture-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  height: 100%;
+  min-height: 0;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-frame {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+body:has(#architecture-view:not(.hidden)) .page-heading.architecture-heading,
+body:has(#architecture-view:not(.hidden)) .architecture-canvas-hud,
+body:has(#architecture-view:not(.hidden)) .architecture-memory-note,
+body:has(#architecture-view:not(.hidden)) .architecture-mode-note {
+  display: none;
+}
+
+/* Head row: title, hint, mode switch, config, catalog link, window buttons. */
+body:has(#architecture-view:not(.hidden)) .architecture-deck-extra {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  min-width: 0;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-deck-extra .architecture-view-mode > span {
+  display: none;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-deck-extra .architecture-mode-buttons {
+  display: flex;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid #cfdccf;
+  border-radius: 5px;
+  background: #fbfdf9;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-deck-extra .architecture-mode-buttons button {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #7a9188;
+  font-size: 9px;
+  cursor: pointer;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-deck-extra .architecture-mode-buttons button.active {
+  background: #e3f0e9;
+  color: #1d5048;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-config-pick select {
+  max-width: 176px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid #cfdccf;
+  border-radius: 4px;
+  background: #fbfdf9;
+  color: #58756d;
+  font-size: 9px;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-deck-link {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid #cfdccf;
+  border-radius: 4px;
+  background: #fbfdf9;
+  color: #58756d;
+  font-size: 9px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-deck-link:hover {
+  border-color: #93b7a5;
+  background: #eef7f0;
+  color: #24574a;
+}
+/* The view-mode switch stays reachable during playback: hiding the exception
+   path changes the drawing, so it must not be locked behind the console. */
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck[data-deck-mode="analysis"] .architecture-deck-extra .architecture-config-pick,
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck[data-deck-mode="analysis"] .architecture-deck-extra [data-view="catalog"] {
+  display: none;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck[data-deck-mode="analysis"] .architecture-deck-back {
+  margin-left: auto;
+}
+
+/* Sans the title/HUD, the stage keeps its own chrome only. */
+body:has(#architecture-view:not(.hidden)) .architecture-zoom,
+body:has(#architecture-view:not(.hidden)) .architecture-minimap {
+  bottom: 34px;
+}
+@media (max-width: 1180px) {
+  body:has(#architecture-view:not(.hidden)) .architecture-config-pick { display: none; }
+}
+@media (max-width: 900px) {
+  body:has(#architecture-view:not(.hidden)) .architecture-deck-extra .architecture-mode-buttons { display: none; }
+  /* Keep the stage toggle: the compact legend is only useful if it can be
+     switched on from a small screen. */
+  body:has(#architecture-view:not(.hidden)) .architecture-deck-link:not(#architecture-pipeline-toggle) { display: none; }
+}
+
+/* The band is a fixed height so a mode switch cannot resize the canvas; in
+   console mode the instruction panel absorbs the remainder instead of leaving
+   a blank strip. */
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck[data-deck-mode="console"] .architecture-toolbar {
+  height: 41px;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck[data-deck-mode="console"] .architecture-instruction-panel {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 8px;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck[data-deck-mode="console"] .architecture-instruction-heading {
+  height: 30px;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck[data-deck-mode="console"] .architecture-instruction-description {
+  margin-top: 6px;
+}
+
+/* ── Cycle analysis inside the left rail ──────────────────────────────────
+   The top band keeps only instruction identity plus the cycle timeline; the
+   per-cycle explanation, participating modules and state changes live in the
+   rail, so the band never leaves a blank strip. */
+body:has(#architecture-view:not(.hidden)) .architecture-info-cycle { display: block; }
+body:has(#architecture-view:not(.hidden)) .architecture-info-cycle[hidden] { display: none; }
+body:has(#architecture-view:not(.hidden)) .architecture-info-cycle-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid #e0eae1;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-cycle-head span {
+  color: #7b958a;
+  font: 8px var(--mono);
+  letter-spacing: .06em;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-cycle-head b {
+  margin-left: auto;
+  color: #58776c;
+  font: 700 8px var(--mono);
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-cycle .architecture-demo-body {
+  display: block;
+  min-height: 0;
+  overflow: visible;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-cycle .architecture-demo-now,
+body:has(#architecture-view:not(.hidden)) .architecture-info-cycle .architecture-demo-modules,
+body:has(#architecture-view:not(.hidden)) .architecture-info-cycle .architecture-demo-changes {
+  min-width: 0;
+  max-height: none;
+  overflow: visible;
+  padding: 0 0 9px;
+  margin-bottom: 9px;
+  border-right: 0;
+  border-bottom: 1px solid #e6efe7;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-cycle .architecture-demo-changes {
+  border-bottom: 0;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-cycle .architecture-demo-now-head strong { font-size: 11px; }
+body:has(#architecture-view:not(.hidden)) .architecture-info-cycle #architecture-demo-now-detail {
+  font-size: 9.5px;
+  line-height: 1.5;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-cycle .architecture-demo-section-head {
+  margin-bottom: 5px;
+  color: #6d8a7d;
+  font-size: 8.5px;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-selection:empty { display: none; }
+body:has(#architecture-view:not(.hidden)) .architecture-info-selection {
+  padding-top: 2px;
+}
+
+/* The rail is the cycle detail surface during playback, so it opens itself. */
+body:has(#architecture-view:not(.hidden)) .architecture-top-deck[data-deck-mode="analysis"] ~ .architecture-viewport .architecture-info-toggle {
+  border-color: #8fb5a2;
+  background: #e9f4ec;
+  color: #1f584b;
+}
+
+/* Transport inside the analysis action bar. */
+body:has(#architecture-view:not(.hidden)) .architecture-top-analysis .architecture-demo-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-analysis .architecture-demo-transport {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px 0 0;
+  margin-right: 3px;
+  border-right: 1px solid #dbe7dc;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-analysis .architecture-demo-transport button {
+  height: 24px;
+  min-width: 24px;
+  padding: 0 7px;
+  border: 1px solid #b9cfc0;
+  border-radius: 4px;
+  background: #fbfdf9;
+  color: #3f665b;
+  font: 700 9px var(--mono);
+  line-height: 1;
+  cursor: pointer;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-analysis .architecture-demo-transport button:hover {
+  border-color: #8fb5a2;
+  background: #eef7f0;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-analysis .architecture-demo-transport .architecture-demo-play {
+  min-width: 62px;
+  border-color: #2c6a57;
+  background: #2c6a57;
+  color: #f7fcf8;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-analysis .architecture-demo-transport .architecture-demo-play:hover {
+  background: #235848;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-top-analysis .architecture-demo-speed select,
+body:has(#architecture-view:not(.hidden)) .architecture-top-analysis #architecture-demo-speed {
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid #b9cfc0;
+  border-radius: 4px;
+  background: #fbfdf9;
+  color: #3f665b;
+  font: 700 9px var(--mono);
+}
+
+/* Details popover: anchored to the band, opening over the canvas. It is a
+   transient reading surface, so it must not grow the band. */
+body:has(#architecture-view:not(.hidden)) .architecture-top-analysis #architecture-demo .architecture-demo-details {
+  top: calc(100% + 6px);
+  bottom: auto;
+  right: 12px;
+  width: min(430px, calc(100vw - 260px));
+  max-height: min(420px, 52vh);
+  z-index: 40;
+}
+
+/* ── Draggable context rail ───────────────────────────────────────────────
+   The rail floats over the stage. Dragging it moves only the rail: the canvas
+   box, camera and layout are untouched. */
+body:has(#architecture-view:not(.hidden)) .architecture-info-rail {
+  top: max(10px, calc(10px + var(--rail-shift-y, 0px)));
+  left: max(10px, calc(10px + var(--rail-shift-x, 0px)));
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-head {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-rail.is-dragging .architecture-info-head {
+  cursor: grabbing;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-head strong:before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border-radius: 2px;
+  background-image: radial-gradient(circle, #a4bcae 1px, transparent 1.1px);
+  background-size: 3.5px 3.5px;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-info-rail.is-dragging .architecture-info-body {
+  box-shadow: 0 22px 56px rgba(16, 42, 30, .24);
+}
+
+/* ── Signal toolbar: docked in the console toolbar ───────────────────────
+   Expanding a signal group used to raise a fixed bar over the canvas. It now
+   sits beside "编辑布局" as an inline command group, so the drawing stays
+   unobstructed. */
+body:has(#architecture-view:not(.hidden)) #architecture-signal-toolbar {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: #58756d;
+  font-size: 9px;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-signal-toolbar.hidden {
+  display: none;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-signal-toolbar > strong {
+  margin: 0;
+  padding: 0 6px 0 8px;
+  border-left: 1px solid #d3ded5;
+  color: #2f6b5c;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-signal-toolbar > span {
+  min-width: 0;
+  overflow: hidden;
+  color: #8ba2b2;
+  font-size: 8px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-signal-toolbar .architecture-signal-actions {
+  display: inline-flex;
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-signal-toolbar .architecture-signal-actions button {
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid #cfdccf;
+  border-radius: 4px;
+  background: #fbfdf9;
+  color: #58756d;
+  font-size: 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-signal-toolbar .architecture-signal-actions button:hover {
+  border-color: #93b7a5;
+  background: #eef7f0;
+  color: #24574a;
+}
+@media (max-width: 1400px) {
+  body:has(#architecture-view:not(.hidden)) #architecture-signal-toolbar > span { display: none; }
+}
+
+/* Beats the legacy fixed-position rule (which carries :not(.hidden)). */
+body:has(#architecture-view:not(.hidden)) #architecture-signal-toolbar:not(.hidden) {
+  position: static;
+  left: auto;
+  right: auto;
+  top: auto;
+  bottom: auto;
+  z-index: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+/* ── Interface workbench: use the width it has ───────────────────────────
+   The card grid was pinned to two equal columns, so a single expanded group
+   sat in a narrow half-width strip beside empty space. The grid now fills
+   whatever width the dock has, with cards that stay readable. */
+body:has(#architecture-view:not(.hidden)) #architecture-interface-dock:not(.hidden) {
+  top: 10px;
+  right: 10px;
+  bottom: 10px;
+  width: min(620px, 46vw);
+  padding: 16px 18px 20px;
+}
+body:has(#architecture-view:not(.hidden)) #architecture-interface-cards {
+  grid-template-columns: repeat(auto-fit, minmax(248px, 1fr));
+  gap: 14px;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-interface-card {
+  padding: 16px 16px 14px;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-dock-heading {
+  margin-bottom: 14px;
+  align-items: flex-start;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-dock-heading h2 {
+  font-size: 15px;
+  margin: 5px 0 4px;
+}
+body:has(#architecture-view:not(.hidden)) .architecture-dock-heading p {
+  font-size: 10px;
+  line-height: 1.6;
+}
+@media (max-width: 1100px) {
+  body:has(#architecture-view:not(.hidden)) #architecture-interface-dock:not(.hidden) {
+    width: min(560px, 52vw);
+  }
+  body:has(#architecture-view:not(.hidden)) #architecture-interface-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  body:has(#architecture-view:not(.hidden)) #architecture-interface-dock:not(.hidden) {
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: min(520px, calc(100vw - 80px));
+  }
+}
+@media (max-width: 620px) {
+  body:has(#architecture-view:not(.hidden)) #architecture-interface-dock:not(.hidden) {
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+}
+
+/* Canvas commands shared by both modes. */
+body:has(#architecture-view:not(.hidden)) .architecture-deck-extra .architecture-deck-link[aria-expanded="true"],
+body:has(#architecture-view:not(.hidden)) .architecture-deck-extra #architecture-edit-toggle[aria-pressed="true"] {
+  border-color: #8fb5a2;
+  background: #e3f0e9;
+  color: #1d5048;
+}
+
+/* ── Collapsible app sidebar ──────────────────────────────────────────────
+   The rail can fold to a narrow strip so the canvas gets the width. The
+   collapse button stays pinned to the rail edge in both states. */
+body:has(#architecture-view:not(.hidden)) .sidebar {
+  transition: width .18s ease, padding .18s ease;
+}
+body:has(#architecture-view:not(.hidden)) .sidebar .brand {
+  padding-right: 26px;
+}
+body:has(#architecture-view:not(.hidden)) .sidebar-collapse {
+  position: absolute;
+  z-index: 30;
+  top: 12px;
+  right: 10px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #2c4a4c;
+  border-radius: 50%;
+  background: #142c32;
+  color: #a9c6bb;
+  font: 700 10px var(--mono);
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .3);
+}
+body:has(#architecture-view:not(.hidden)) .sidebar-collapse:hover {
+  border-color: #4e7f74;
+  background: #1b3b40;
+  color: #d8ebe1;
+}
+body:has(#architecture-view:not(.hidden)) .sidebar-collapse span {
+  display: block;
+  transition: transform .18s ease;
+}
+
+body:has(#architecture-view.is-rail-collapsed) .sidebar {
+  width: 58px;
+  padding-inline: 8px;
+}
+body:has(#architecture-view.is-rail-collapsed) .sidebar .brand span:last-child,
+body:has(#architecture-view.is-rail-collapsed) .sidebar .side-label,
+body:has(#architecture-view.is-rail-collapsed) .sidebar .nav-item:not(.nav-lab-start)::after,
+body:has(#architecture-view.is-rail-collapsed) .sidebar .nav-count,
+body:has(#architecture-view.is-rail-collapsed) .sidebar #architecture-side-nav,
+body:has(#architecture-view.is-rail-collapsed) .sidebar #catalog-side-nav,
+body:has(#architecture-view.is-rail-collapsed) .sidebar #learning-side-nav,
+body:has(#architecture-view.is-rail-collapsed) .sidebar .family-label,
+body:has(#architecture-view.is-rail-collapsed) .sidebar .side-hint,
+body:has(#architecture-view.is-rail-collapsed) .sidebar .side-bottom {
+  display: none;
+}
+body:has(#architecture-view.is-rail-collapsed) .sidebar .brand {
+  justify-content: center;
+  margin: 30px 0 16px;
+  padding: 0;
+}
+body:has(#architecture-view.is-rail-collapsed) .sidebar-collapse {
+  right: 50%;
+  transform: translateX(50%);
+}
+body:has(#architecture-view.is-rail-collapsed) .sidebar .nav-item {
+  justify-content: center;
+  gap: 0;
+  padding: 9px 0;
+  font-size: 0;
+}
+body:has(#architecture-view.is-rail-collapsed) .sidebar .nav-item .nav-icon {
+  font-size: 15px;
+  width: auto;
+}
+body:has(#architecture-view.is-rail-collapsed) .sidebar .architecture-read-nav {
+  display: none;
+}
+body:has(#architecture-view.is-rail-collapsed) .workspace {
+  margin-left: 58px;
+}
+body:has(#architecture-view.is-rail-collapsed) .sidebar-collapse span {
+  transform: rotate(180deg);
+}
+
+/* ── Pipeline stage layer (opt-in) ────────────────────────────────────────
+   Off by default: the drawing shows modules and their connections only. On,
+   each real stage gets a bold band, a heavy boundary and a solid numbered
+   flag. Fault Ctrl, Regfile, the dispatch gates and the wb0/wb1 completion
+   path stay outside the three stages in both states. */
+body:has(#architecture-view:not(.hidden)):has(#architecture-view:not(.pipeline-on)) .arch-stage,
+body:has(#architecture-view:not(.hidden)):has(#architecture-view:not(.pipeline-on)) .architecture-stage-tags,
+body:has(#architecture-view:not(.hidden)):has(#architecture-view:not(.pipeline-on)) .architecture-stage-strip,
+body:has(#architecture-view:not(.hidden)):has(#architecture-view:not(.pipeline-on)) .architecture-area-tags,
+body:has(#architecture-view:not(.hidden)):has(#architecture-view:not(.pipeline-on)) .architecture-span-tags {
+  display: none;
+}
+
+/* Distinct stage hues, tuned to stay clear of the layer colours of the wires. */
+body:has(#architecture-view.pipeline-on) {
+  --pipe-if: #1f6fa8;
+  --pipe-id: #6a4fa3;
+  --pipe-ex: #b3542f;
+}
+body:has(#architecture-view.pipeline-on) .arch-stage-if { --stage: var(--pipe-if); }
+body:has(#architecture-view.pipeline-on) .arch-stage-id { --stage: var(--pipe-id); }
+body:has(#architecture-view.pipeline-on) .arch-stage-ex { --stage: var(--pipe-ex); }
+
+/* Band: a tinted field whose edges carry the signal, not a flat wash. */
+body:has(#architecture-view.pipeline-on) .arch-stage-bg {
+  fill: color-mix(in srgb, var(--stage) 7%, transparent);
+  stroke: color-mix(in srgb, var(--stage) 34%, transparent);
+  stroke-width: 1.2px;
+  stroke-dasharray: 7 6;
+  vector-effect: non-scaling-stroke;
+}
+body:has(#architecture-view.pipeline-on) .arch-stage-if .arch-stage-bg { fill: color-mix(in srgb, var(--pipe-if) 7%, transparent); }
+body:has(#architecture-view.pipeline-on) .arch-stage-id .arch-stage-bg { fill: color-mix(in srgb, var(--pipe-id) 6%, transparent); }
+body:has(#architecture-view.pipeline-on) .arch-stage-ex .arch-stage-bg { fill: color-mix(in srgb, var(--pipe-ex) 6%, transparent); }
+
+body:has(#architecture-view.pipeline-on) .arch-stage-top {
+  stroke: var(--stage);
+  stroke-width: 3px;
+  stroke-opacity: .95;
+  stroke-dasharray: none;
+}
+body:has(#architecture-view.pipeline-on) .arch-stage-top-accent {
+  stroke: var(--stage);
+  stroke-width: 5px;
+  stroke-opacity: 1;
+}
+body:has(#architecture-view.pipeline-on) .arch-stage-bottom {
+  stroke: var(--stage);
+  stroke-width: 1.6px;
+  stroke-opacity: .5;
+}
+body:has(#architecture-view.pipeline-on) .arch-stage-spine {
+  stroke: var(--stage);
+  stroke-width: 5px;
+  stroke-opacity: .9;
+}
+body:has(#architecture-view.pipeline-on) .arch-stage-corner {
+  stroke: var(--stage);
+  stroke-width: 2px;
+  stroke-opacity: .95;
+}
+
+/* Flag: solid stage colour, white type, big number. */
+body:has(#architecture-view.pipeline-on) .arch-stage-tag {
+  grid-template-columns: 26px auto;
+  gap: 0 9px;
+  padding: 5px 12px 5px 5px;
+  border: 1px solid color-mix(in srgb, var(--stage) 70%, #ffffff);
+  border-top: 3px solid var(--stage);
+  border-radius: 7px;
+  background: var(--stage);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--stage) 34%, transparent);
+}
+body:has(#architecture-view.pipeline-on) .arch-stage-tag::before { border-top-color: #fff; opacity: .9; }
+body:has(#architecture-view.pipeline-on) .arch-stage-tag::after {
+  background: #fff;
+  box-shadow: 0 0 0 2px var(--stage);
+}
+body:has(#architecture-view.pipeline-on) .arch-stage-index {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  background: #ffffff;
+  color: var(--stage);
+  font: 800 12px/1 var(--mono);
+}
+body:has(#architecture-view.pipeline-on) .arch-stage-title b {
+  color: #fff;
+  font: 800 15px/1 var(--mono);
+  letter-spacing: .06em;
+}
+body:has(#architecture-view.pipeline-on) .arch-stage-title em {
+  color: #ffffffd0;
+  font: 600 10px/1.1 var(--font);
+}
+body:has(#architecture-view.pipeline-on) .arch-stage-tag.is-detail .arch-stage-meta {
+  display: block;
+  color: #ffffffb4;
+  font: 500 8px/1.25 var(--mono);
+}
+body:has(#architecture-view.pipeline-on) .arch-stage-tag.is-compact { grid-template-columns: 22px auto; }
+body:has(#architecture-view.pipeline-on) .arch-stage-tag.is-compact .arch-stage-index {
+  width: 22px;
+  height: 22px;
+  font-size: 10px;
+}
+body:has(#architecture-view.pipeline-on) .arch-stage-tag.is-compact .arch-stage-title b { font-size: 13px; }
+
+/* Modules pick up their stage: a coloured edge on the plate plus a chip, so
+   the association reads without tinting the module body or the wires. */
+body:has(#architecture-view.pipeline-on) .arch-node[data-arch-group="if"] .arch-node-plate {
+  stroke: color-mix(in srgb, var(--pipe-if) 52%, #cddacd);
+  stroke-width: 1.6px;
+}
+body:has(#architecture-view.pipeline-on) .arch-node[data-arch-group="id"] .arch-node-plate {
+  stroke: color-mix(in srgb, var(--pipe-id) 52%, #cddacd);
+  stroke-width: 1.6px;
+}
+body:has(#architecture-view.pipeline-on) .arch-node[data-arch-group="ex"] .arch-node-plate {
+  stroke: color-mix(in srgb, var(--pipe-ex) 52%, #cddacd);
+  stroke-width: 1.6px;
+}
+body:has(#architecture-view.pipeline-on) .arch-node[data-arch-group="if"] .arch-node-accent { fill: var(--pipe-if); }
+body:has(#architecture-view.pipeline-on) .arch-node[data-arch-group="id"] .arch-node-accent { fill: var(--pipe-id); }
+body:has(#architecture-view.pipeline-on) .arch-node[data-arch-group="ex"] .arch-node-accent { fill: var(--pipe-ex); }
+
+/* Cross-stage and completion blocks keep their neutral plate: they are not a
+   stage, and the layer must not imply otherwise. */
+body:has(#architecture-view.pipeline-on) .arch-node[data-arch-group="shared"] .arch-node-plate,
+body:has(#architecture-view.pipeline-on) .arch-node[data-arch-group="wb"] .arch-node-plate,
+body:has(#architecture-view.pipeline-on) .arch-node[data-arch-group="memory"] .arch-node-plate {
+  stroke: #d7e1d8;
+  stroke-width: 1px;
+}
+
+/* Functional areas keep their own identity; only visible with the layer. */
+body:has(#architecture-view.pipeline-on) .arch-area-tag {
+  font-size: 9px;
+}
+body:has(#architecture-view.pipeline-on) .arch-span-tag {
+  background: #fff8ec;
+  border-color: #d8b978;
+  color: #7a5a1e;
+  font-weight: 700;
+}
+
+/* Toggle */
+body:has(#architecture-view:not(.hidden)) #architecture-pipeline-toggle[aria-pressed="true"] {
+  border-color: #7f74b8;
+  background: #efecfa;
+  color: #463a7a;
+}
+
+/* Region frames are part of the same reading apparatus: hidden with the layer,
+   so the default drawing is modules and connections only. */
+body:has(#architecture-view:not(.hidden)):has(#architecture-view:not(.pipeline-on)) .arch-region,
+body:has(#architecture-view:not(.hidden)):has(#architecture-view:not(.pipeline-on)) .arch-region-accent,
+body:has(#architecture-view:not(.hidden)):has(#architecture-view:not(.pipeline-on)) .arch-region-title {
+  display: none;
+}
+body:has(#architecture-view.pipeline-on) .arch-region {
+  stroke-dasharray: 5 5;
+}
+
+/* Cross-stage blocks that happen to sit inside a band get a cut-out plate, so
+   the band never reads as "these belong to this stage". */
+body:has(#architecture-view.pipeline-on) .arch-node[data-arch-group="shared"] .arch-node-plate,
+body:has(#architecture-view.pipeline-on) .arch-node[data-arch-group="wb"] .arch-node-plate {
+  fill: #ffffff;
+  stroke: #c3d0c4;
+  stroke-width: 1.2px;
+  stroke-dasharray: 4 3;
+}
+body:has(#architecture-view.pipeline-on) .arch-node[data-arch-group="shared"] .arch-node-accent,
+body:has(#architecture-view.pipeline-on) .arch-node[data-arch-group="wb"] .arch-node-accent {
+  fill: #9aa89a;
+}

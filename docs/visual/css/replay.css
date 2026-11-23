@@ -1,0 +1,239 @@
+/* Single-instruction replay: the timeline strip becomes one instruction's
+   real clock cycles plus the actions recorded inside each cycle. The canvas is
+   the subject, so the panel is dense and never taller than the old timeline. */
+
+.timeline-wrap.replay-on .timeline-canvas,
+.timeline-wrap.replay-on .legend,
+.timeline-wrap.replay-on .timeline-tools { display: none; }
+
+.replay-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  flex: 1;
+  padding: 7px 10px 8px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.replay-panel[hidden] { display: none; }
+.replay-panel > .rp-head,
+.replay-panel > .rp-rails,
+.replay-panel > .rp-scrub,
+.replay-panel > .rp-detail,
+.replay-panel > .rp-foot { flex: 0 0 auto; }
+
+/* ---- head --------------------------------------------------------------- */
+.rp-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-height: 28px; padding-bottom: 1px; background: var(--surface); }
+.rp-kicker { flex: 0 0 auto; color: var(--faint); font: 800 8px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+.rp-asm { font: 700 13px var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30ch; min-width: 0; }
+.rp-meta { color: var(--muted); font: 9.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-meta b { color: var(--accent-ink); font-weight: 700; }
+.rp-phase { flex: 0 0 auto; padding: 2px 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-2); color: var(--muted); font: 700 9.5px var(--mono); white-space: nowrap; }
+.rp-phase.kind-if { border-color: var(--tl-fetch); color: var(--tl-fetch); }
+.rp-phase.kind-id { border-color: var(--tl-dispatch); color: var(--tl-dispatch); }
+.rp-phase.kind-ex { border-color: var(--tl-alu); color: var(--tl-alu); }
+.rp-phase.kind-wb { border-color: var(--tl-dispatch); color: var(--tl-dispatch); }
+.rp-phase.kind-stall { border-color: var(--tl-stall); color: var(--tl-stall); }
+.rp-phase.kind-done { border-color: var(--active); color: var(--active-ink); }
+.rp-phase.kind-bad { border-color: var(--bad); color: var(--bad); }
+.rp-spacer { flex: 1; min-width: 6px; }
+.rp-pick { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font: 9.5px var(--sans); white-space: nowrap; }
+.rp-pick select { height: 26px; max-width: 230px; font: 10px var(--mono); }
+.rp-controls { display: inline-flex; align-items: center; gap: 3px; flex-wrap: nowrap; }
+.rp-btn { height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--text); font: 600 10px var(--sans); }
+.rp-btn:hover { border-color: var(--line-dark); background: var(--surface-2); }
+.rp-btn:disabled { opacity: .42; cursor: default; }
+.rp-btn.ghost { background: transparent; color: var(--muted); }
+.rp-btn.play { min-width: 70px; background: var(--accent); border-color: var(--accent); color: #fff; }
+.rp-btn.play.on { background: var(--stall); border-color: var(--stall); }
+.rp-sep { width: 1px; height: 18px; background: var(--line); margin: 0 2px; }
+.rp-counter { color: var(--muted); font: 700 9.5px var(--mono); white-space: nowrap; padding: 0 2px; }
+.rp-close { width: 26px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--muted); font-size: 15px; line-height: 1; }
+.rp-close:hover { border-color: var(--line); color: var(--text); }
+
+/* ---- rails -------------------------------------------------------------- */
+.rp-rails { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.rp-rail { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+.rp-rail-label { flex: 0 0 62px; display: flex; flex-direction: column; justify-content: center; color: var(--muted); font: 700 9px var(--sans); letter-spacing: .04em; }
+.rp-rail-label small { color: var(--faint); font: 400 8px var(--sans); letter-spacing: 0; margin-top: 1px; }
+.rp-cycles, .rp-steps { display: flex; gap: 3px; overflow-x: auto; overflow-y: hidden; padding: 1px 1px 3px; scrollbar-width: thin; min-width: 0; flex: 1; }
+.rp-steps { min-height: 46px; }
+
+.rp-cycle {
+  flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  min-width: 50px; height: 34px; padding: 3px 7px 3px; position: relative;
+  border: 1px solid var(--line); border-radius: 5px; background: var(--surface-2);
+  color: var(--muted); cursor: pointer; text-align: left;
+}
+.rp-cycle:hover { border-color: var(--line-dark); color: var(--text); }
+.rp-cycle.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent) inset; }
+.rp-cycle-no { font: 700 9.5px var(--mono); white-space: nowrap; }
+.rp-cycle-phase { font: 700 8px var(--mono); letter-spacing: .04em; color: var(--faint); white-space: nowrap; }
+.rp-cycle.on .rp-cycle-phase { color: var(--accent-ink); }
+.rp-cycle.kind-stall .rp-cycle-phase { color: var(--tl-stall); }
+.rp-cycle.kind-ex .rp-cycle-phase { color: var(--tl-alu); }
+.rp-cycle.kind-wb .rp-cycle-phase, .rp-cycle.kind-done .rp-cycle-phase { color: var(--tl-dispatch); }
+.rp-cycle.kind-bad .rp-cycle-phase { color: var(--bad); }
+.rp-cycle-count { position: absolute; top: 3px; right: 4px; font: 700 7.5px var(--mono); font-style: normal; color: var(--faint); }
+
+.rp-step {
+  flex: 0 0 auto; display: grid; grid-template-rows: auto auto; grid-auto-flow: column;
+  grid-template-columns: auto 1fr; align-items: center; column-gap: 6px;
+  min-width: 112px; max-width: 220px; height: 40px; padding: 4px 8px;
+  border: 1px solid var(--line); border-left-width: 3px; border-radius: 5px;
+  background: var(--surface-2); color: var(--text); cursor: pointer; text-align: left;
+}
+.rp-step:hover { border-color: var(--line-dark); }
+.rp-step.on { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 18%, transparent); }
+.rp-step-no { grid-row: 1 / 3; font: 800 9px var(--mono); color: var(--faint); }
+.rp-step.on .rp-step-no { color: var(--accent-ink); }
+.rp-step-label { font: 600 10px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-step-value { font: 8.5px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-step.kind-fetch { border-left-color: var(--tl-fetch); }
+.rp-step.kind-ifu { border-left-color: var(--tl-ifu); }
+.rp-step.kind-head { border-left-color: var(--tl-head); }
+.rp-step.kind-stall { border-left-color: var(--tl-stall); }
+.rp-step.kind-dispatch { border-left-color: var(--tl-dispatch); }
+.rp-step.kind-score { border-left-color: var(--tl-ifu); }
+.rp-step.kind-exec { border-left-color: var(--tl-alu); }
+.rp-step.kind-wb { border-left-color: var(--tl-dispatch); }
+.rp-step.kind-done { border-left-color: var(--active); }
+.rp-step.kind-bad { border-left-color: var(--bad); }
+.rp-step.kind-handshake { border-left-color: var(--wire-valid); }
+.rp-step.kind-data { border-left-color: var(--wire-data); }
+.rp-step.kind-wait { border-left-color: var(--tl-stall); }
+.rp-step.kind-level { border-left-color: var(--wire-control); }
+.rp-step.stalled { border-style: dashed; }
+.rp-empty { align-self: center; color: var(--muted); font: 9.5px var(--sans); padding: 12px 4px; }
+
+/* ---- detail ------------------------------------------------------------- */
+.rp-detail { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 26px; padding-top: 4px; border-top: 1px solid var(--line-soft); }
+.rp-detail-main { display: flex; align-items: baseline; gap: 7px; min-width: 0; flex: 0 1 auto; }
+.rp-detail-main strong { font: 600 10.5px var(--sans); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52ch; }
+.rp-detail-kicker { color: var(--faint); font: 800 8px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.rp-detail-modules { color: var(--accent-ink); font: 9px var(--mono); }
+.rp-detail-values { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.rp-value { display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-2); font: 9px var(--mono); }
+.rp-value b { color: var(--muted); font-weight: 600; }
+.rp-value em { color: var(--text); font-style: normal; font-weight: 700; }
+.rp-value i { color: var(--faint); font-style: normal; font-size: 8px; }
+.rp-value.empty { color: var(--muted); border-style: dashed; }
+.rp-note { flex: 1 0 100%; margin: 0; color: var(--muted); font: 8.5px/1.4 var(--sans); }
+.rp-note.warn { color: var(--stall); }
+
+/* ---- canvas focus (replay is a reading aid, not evidence) --------------- */
+svg#graph.replay-focus-on .node { opacity: .5; transition: opacity .12s ease; }
+svg#graph.replay-focus-on .node.replay-focus { opacity: 1; }
+svg#graph.replay-focus-on g.edge { opacity: .3; }
+svg#graph.replay-focus-on g.edge.replay-focus { opacity: 1; }
+svg#graph.replay-focus-on .node.replay-focus .module-outline { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 55%, transparent)); }
+
+@media (max-width: 1500px) {
+  .rp-kicker, .rp-rail-label small { display: none; }
+  .rp-asm { max-width: 24ch; }
+  .rp-btn { padding: 0 6px; }
+}
+@media (max-width: 1240px) {
+  .rp-meta, .rp-pick span { display: none; }
+  .rp-step { min-width: 96px; }
+}
+
+/* ---- entry points ------------------------------------------------------- */
+.irow { position: relative; }
+.irow .iplay {
+  position: absolute; right: 4px; top: 1px;
+  width: 19px; height: 19px; padding: 0; display: grid; place-items: center;
+  border: 1px solid var(--line); border-radius: 4px;
+  background: var(--surface); color: var(--accent-ink);
+  font: 700 8px var(--mono); line-height: 1;
+  opacity: 0; pointer-events: none; transition: opacity .1s ease;
+}
+.irow:hover .iplay, .irow.replaying .iplay { opacity: 1; pointer-events: auto; }
+.irow .iplay:hover { border-color: var(--accent); background: var(--accent-soft); }
+.irow.replaying { box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
+
+#inspector .action-tools { display: flex; align-items: center; gap: 8px; margin: -2px 0 8px; }
+#inspector .action-tools .action-jump { margin: 0; }
+#inspector .action-tools .muted { font: 9px var(--sans); }
+
+#inspector .node-replay { margin-top: 10px; padding: 8px 9px; border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line)); border-radius: 6px; background: color-mix(in srgb, var(--accent) 6%, transparent); }
+#inspector .node-replay h3 { margin: 0 0 6px; color: var(--accent-ink); font: 800 9px var(--mono); letter-spacing: .06em; }
+#inspector .node-replay p { margin: 6px 0 0; font: 9px/1.45 var(--sans); }
+#inspector .node-replay p.owned { color: var(--active-ink); }
+#inspector .replay-step-line { display: flex; align-items: flex-start; gap: 6px; padding: 3px 0; border-top: 1px solid var(--line-soft); font: 10px/1.4 var(--sans); }
+#inspector .replay-step-line:first-of-type { border-top: 0; }
+#inspector .replay-step-line small { display: block; color: var(--muted); font: 8.5px/1.35 var(--mono); }
+#inspector .replay-step-line.stalled { color: var(--stall); }
+
+/* ---- provenance note ---------------------------------------------------- */
+.rp-foot { margin: 2px 0 0; color: var(--muted); font: 8.5px/1.45 var(--sans); }
+.rp-foot b { color: var(--text); font-weight: 650; }
+.rp-foot .sep { color: var(--faint); margin: 0 5px; }
+
+/* ---- mode exclusivity --------------------------------------------------- */
+/* In single mode the program controls, the program transfer panel and the
+   panel folds are removed; only the replay panel drives the canvas. */
+.app.single-mode .playback-controls { display: none; }
+.app.single-mode #instToggle,
+.app.single-mode #timelineToggle,
+.app.single-mode #eventStrip .chip.single { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+.mode-switch #replayBtn.on { background: var(--accent); color: #fff; }
+
+.rp-speed { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font: 9.5px var(--sans); white-space: nowrap; }
+.rp-speed select { height: 26px; min-width: 64px; font: 10px var(--mono); }
+
+/* Single mode keeps the canvas dominant. The strip has a responsive default
+   and can be dragged with the existing horizontal splitter; the header can
+   also fold the whole strip to a single row. */
+.app.single-mode .right { grid-template-rows: minmax(0, 1fr) 5px clamp(180px, var(--replay-height, 22vh), min(320px, 58%)); }
+.app.single-mode #hsplitter { position: relative; }
+.app.single-mode #hsplitter::after {
+  content: ""; position: absolute; left: 50%; top: 1px; width: 34px; height: 3px;
+  transform: translateX(-50%); border-radius: 2px; background: var(--line-dark);
+  opacity: .55; pointer-events: none;
+}
+.app.single-mode #hsplitter:hover::after { opacity: 1; background: var(--accent); }
+.app.single-mode.replay-collapsed .right { grid-template-rows: minmax(0, 1fr) 5px 44px; }
+.app.single-mode.replay-collapsed .replay-panel { overflow: hidden; padding-bottom: 7px; }
+.app.single-mode.replay-collapsed .replay-panel > :not(.rp-head) { display: none; }
+.app.single-mode #instToggle,
+.app.single-mode #timelineToggle { display: none; }
+.app.single-mode .gating-strip,
+.app.single-mode #gatingModeBtn { display: none; }
+.app.single-mode .graph-help { opacity: .5; }
+
+/* ---- animation scrubber ------------------------------------------------- */
+.rp-scrub { display: flex; align-items: center; gap: 8px; padding: 2px 0 0; color: var(--muted); font: 9px var(--sans); }
+.rp-scrub input { width: 210px; height: 16px; }
+.rp-scrub em { min-width: 32px; color: var(--text); font: 700 9px var(--mono); font-style: normal; }
+.rp-scrub-note { color: var(--faint); font: 8px var(--sans); }
+.rp-scrub.off { opacity: .42; }
+.rp-scrub.off input { cursor: default; }
+
+/* In replay the animated route itself is highlighted, not only the module. */
+svg#graph.replay-focus-on g.edge.replay-focus,
+svg#graph.replay-focus-on g.edge.replay-focus .bundle-line { opacity: 1; }
+svg#graph.replay-focus-on .flow-trail { opacity: .42; }
+svg#graph.replay-focus-on .flow-trail.state-level { opacity: .5; }
+
+@media (max-width: 1120px) {
+  .app.single-mode:not(.replay-collapsed) .right { grid-template-rows: minmax(0, 1fr) 5px clamp(180px, var(--replay-height, 38vh), min(320px, 58%)); }
+  .rp-head { position: static; flex-wrap: wrap; gap: 4px 8px; }
+  .rp-kicker, .rp-spacer, .rp-sep { display: none; }
+  .rp-asm { flex: 1 1 56%; max-width: none; }
+  .rp-pick { flex: 1 1 60%; min-width: 0; }
+  .rp-pick select { width: 100%; max-width: none; }
+  .rp-controls { flex: 1 0 100%; flex-wrap: wrap; }
+  .rp-counter { flex: 1 1 auto; }
+  .rp-scrub input { flex: 1; min-width: 40px; }
+  .rp-scrub-note { display: none; }
+  .replay-collapsed .rp-head { flex-wrap: nowrap; }
+  .replay-collapsed .rp-head :is(.rp-pick,.rp-speed,.rp-counter),
+  .replay-collapsed .rp-controls > :not(#rpCollapse,#rpClose) { display: none; }
+  .replay-collapsed .rp-controls { flex: 0 0 auto; }
+}

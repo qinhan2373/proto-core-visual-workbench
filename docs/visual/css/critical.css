@@ -1,0 +1,523 @@
+/* Critical-path mode is a focus view.  Functional topology is removed from
+   the painted scene, rather than merely dimmed, so the selected structural
+   candidate has a clean visual stage. */
+.critical-functional-hidden { display: none !important; }
+.critical-path-active .reference-line { stroke: #b42378; stroke-width: 8; opacity: 1; }
+.critical-path-active .reference-pipe { stroke: #b42378; stroke-opacity: .3; }
+.signal-wire.critical-path-active .signal-path { stroke: #b42378; stroke-width: 4; opacity: 1; }
+.signal-wire.critical-path-active .signal-pipe { stroke: #b42378; stroke-opacity: .28; }
+.critical-step-active .reference-line, .signal-wire.critical-step-active .signal-path { stroke: #7a1550 !important; stroke-width: 6 !important; opacity: 1; }
+.symbol-node.critical-node-active .halo { stroke: #b42378; stroke-opacity: .38; stroke-width: 16; }
+.symbol-node.critical-node-muted { opacity: .34; }
+.symbol-node.critical-step-node-active .halo { stroke: #7a1550; stroke-opacity: .72; stroke-width: 20; }
+.writeback-node.critical-step-node-active .writeback-shell { stroke: #7a1550; stroke-width: 8; }
+.dispatch-decision.critical-step-node-active .decision-shell { stroke: #7a1550; stroke-width: 7; }
+.sta-path-candidate-active .reference-line { stroke: #7446d8; stroke-width: 8; opacity: 1; }
+.sta-path-candidate-active .reference-pipe { stroke: #7446d8; stroke-opacity: .28; }
+.signal-wire.sta-path-candidate-active .signal-path { stroke: #7446d8; stroke-width: 4; opacity: 1; }
+.signal-wire.sta-path-candidate-active .signal-pipe { stroke: #7446d8; stroke-opacity: .28; }
+.sta-path-unmapped { opacity: .1; }
+.symbol-node.sta-node-active .halo { stroke: #7446d8; stroke-opacity: .38; stroke-width: 16; }
+.symbol-node.sta-node-muted { opacity: .34; }
+.writeback-node.sta-node-active .writeback-shell { stroke: #7446d8; stroke-width: 7; }
+.dispatch-decision.sta-node-active .decision-shell { stroke: #7446d8; stroke-width: 7; }
+.critical-order-marker circle { fill: #b42378; stroke: var(--surface); stroke-width: 3; }
+.critical-order-marker text { fill: #fff; font: 700 14px var(--mono); pointer-events: none; }
+.critical-endpoint.start circle { fill: var(--surface); stroke: #b42378; stroke-width: 3; }
+.critical-endpoint.end rect { fill: #b42378; stroke: var(--surface); stroke-width: 2; }
+.critical-endpoint text { fill: #b42378; font: 800 10px var(--mono); }
+.critical-endpoint.end text { fill: #fff; }
+.critical-mode .playback-controls { opacity: .58; }
+/* ---- critical-path inspector -------------------------------------------
+   The panel is a report reader, not a tutorial.  One timing hierarchy:
+   path list -> metrics -> endpoints -> module/cell composition -> evidence.
+   Mapping state is always visible as a compact, honest status pill; counts
+   and matching strategy live in the on-demand evidence fold. */
+.critical-inspector { color: var(--text); }
+.critical-inspector h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.critical-head { margin: 0 0 15px; }
+.critical-head-copy { display: grid; gap: 3px; }
+.critical-kicker { color: var(--timing); font: 700 8.5px var(--mono); letter-spacing: .11em; text-transform: uppercase; }
+#inspector .critical-inspector h2 { margin: 0 38px 3px 0; font: 700 19px/1.22 var(--sans); letter-spacing: -.01em; }
+.critical-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; color: var(--muted); font: 8.5px var(--mono); }
+.sta-primary-scope { margin: 8px 0 0; color: var(--muted); font: 9px/1.45 var(--mono); }
+.critical-meta > span { white-space: nowrap; }
+.critical-meta > span + span::before { content: "/"; margin-right: 9px; color: var(--faint); }
+.critical-meta .map-pill::before { content: none; }
+
+.map-pill { display: inline-flex; align-items: center; gap: 5px; min-height: 21px; padding: 2px 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: var(--surface); font: 600 8.5px var(--sans); white-space: nowrap; }
+.map-pill i { width: 5px; height: 5px; border-radius: 50%; background: var(--faint); }
+.map-pill.candidate { border-color: var(--timing-line); background: color-mix(in srgb, var(--timing) 5%, var(--surface)); color: var(--timing-ink); }
+.map-pill.candidate i { background: var(--timing); }
+.map-pill.verified { border-color: var(--active); color: var(--active-ink); }
+.map-pill.verified i { background: var(--active); }
+.map-pill.ambiguous { border-color: var(--stall-line); color: var(--stall); }
+.map-pill.ambiguous i { background: var(--stall); }
+.map-pill.hint, .map-pill.unmapped { color: var(--muted); }
+.map-pill.hint i, .map-pill.unmapped i { background: var(--faint); }
+
+.sta-overview-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.sta-overview-title { display: grid; gap: 2px; min-width: 0; }
+#inspector .sta-overview-title h3 { margin: 0; color: var(--text); font: 700 12px var(--sans); letter-spacing: .01em; text-transform: none; }
+.sta-overview-title small { color: var(--muted); font: 9px/1.4 var(--mono); }
+.sta-seg { display: inline-flex; flex: 0 0 auto; padding: 2px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); }
+button.sta-mode { height: 24px; min-width: 42px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font: 600 9.5px var(--sans); }
+button.sta-mode:hover { color: var(--text); background: color-mix(in srgb, var(--surface) 70%, transparent); }
+button.sta-mode.selected { background: var(--surface); color: var(--timing-ink); box-shadow: 0 0 0 1px var(--timing-line) inset; }
+.sta-path-list { display: grid; gap: 5px; }
+button.sta-path-card { display: grid; grid-template-columns: 23px minmax(0, 1fr) 77px 9px; align-items: center; gap: 8px; width: 100%; min-height: 64px; height: auto; padding: 8px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--text); text-align: left; box-shadow: none; }
+button.sta-path-card:hover { border-color: var(--timing-line); background: color-mix(in srgb, var(--timing) 3%, var(--surface)); }
+button.sta-path-card.selected { border-color: var(--timing); background: color-mix(in srgb, var(--timing) 7%, var(--surface)); }
+.sta-path-rank { color: var(--faint); font: 600 9px var(--mono); align-self: start; padding-top: 2px; }
+.sta-path-main { display: grid; gap: 3px; min-width: 0; }
+.sta-path-modules { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--text); font: 600 10.5px var(--sans); }
+.sta-path-modules b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.sta-path-modules i { flex: 0 0 auto; color: var(--faint); font: 9px var(--mono); font-style: normal; }
+.sta-path-points { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--muted); font: 9.2px var(--mono); }
+.sta-path-points span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sta-path-points i { flex: 0 0 auto; color: var(--faint); font-style: normal; }
+.sta-path-meta { color: var(--faint); font: 8.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sta-kind { display: inline-flex; align-items: center; height: 16px; padding: 0 4px; border: 1px solid var(--timing-line); border-radius: 3px; color: var(--timing-ink); background: color-mix(in srgb, var(--timing) 5%, var(--surface)); font: 700 7.5px var(--mono); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+.sta-kind.hold { border-color: var(--bus-line); color: var(--bus); background: color-mix(in srgb, var(--bus) 5%, var(--surface)); }
+.sta-path-modules .sta-kind { margin-left: 2px; }
+.sta-tag { display: inline-flex; align-items: center; height: 16px; padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); font: 600 7.5px var(--sans); white-space: nowrap; }
+.sta-tag.internal { border-color: var(--timing-line); color: var(--timing-ink); }
+.sta-path-timing { display: grid; justify-items: end; gap: 0; padding-left: 8px; border-left: 1px solid var(--line-soft); white-space: nowrap; }
+.sta-path-timing b { font: 650 12px var(--mono); letter-spacing: -.01em; }
+.sta-path-timing small { color: var(--muted); font: 7.5px/1.35 var(--mono); }
+.sta-path-timing b.good { color: var(--active-ink); }
+.sta-path-timing b.warn { color: var(--stall); }
+.sta-path-timing b.bad { color: var(--bad); }
+.sta-path-arrow { color: var(--faint); font: 16px/1 var(--mono); }
+.sta-overview-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 16px; margin-top: 8px; color: var(--muted); font: 8.5px var(--mono); }
+.sta-coverage-inline { color: var(--muted); }
+.sta-coverage-inline::before { content: "! "; color: var(--stall); font-weight: 700; }
+.sta-foot-clock { margin-left: auto; color: var(--faint); white-space: nowrap; }
+
+.sta-empty-state { display: grid; gap: 4px; padding: 12px; border: 1px dashed var(--line); border-radius: 7px; background: color-mix(in srgb, var(--surface-2) 42%, var(--surface)); }
+.sta-empty-state strong { color: var(--text); font: 600 10.5px var(--sans); }
+.sta-empty-state span { color: var(--muted); font: 9px/1.5 var(--sans); }
+.sta-empty-state.compact { padding: 8px 10px; }
+.sta-empty-row { margin: 5px 0; color: var(--muted); font: 9px var(--sans); }
+
+/* on-demand folds */
+.critical-fold { margin-top: 13px; border-top: 1px solid var(--line-soft); }
+.critical-fold > summary { display: flex; align-items: center; gap: 6px; padding: 7px 0 5px; list-style: none; cursor: pointer; color: var(--muted); font: 600 10px var(--sans); }
+.critical-fold > summary::-webkit-details-marker { display: none; }
+.critical-fold > summary::before { content: "›"; color: var(--faint); font: 12px/1 var(--mono); transform: rotate(0); transition: transform .14s ease; }
+.critical-fold[open] > summary::before { transform: rotate(90deg); }
+.critical-fold > summary > span:first-of-type { color: var(--text); }
+.critical-fold > summary small { color: var(--muted); font: 8px var(--mono); font-weight: 400; }
+.critical-fold-count { margin-left: auto; color: var(--muted); font: 8px var(--mono); }
+.critical-fold-body { padding: 3px 0 3px 13px; }
+.structural-fold { margin-top: 16px; }
+.structural-fold .critical-candidates { padding: 3px 0 2px; }
+.aux-fold { margin-top: 18px; }
+.critical-aux-body { display: grid; gap: 12px; padding-left: 0; }
+.critical-aux-section { display: grid; gap: 6px; }
+.critical-aux-section + .critical-aux-section { border-top: 1px solid var(--line-soft); padding-top: 10px; }
+#inspector .critical-aux-section h4 { margin: 0; color: var(--text); font: 600 9.5px var(--sans); }
+.critical-aux-section .sta-sec-head { margin: 0; }
+.critical-aux-note { margin: 0; color: var(--muted); font: 9px/1.45 var(--sans); }
+
+/* structural teaching paths stay secondary and visibly non-STA */
+button.critical-candidate { display: grid; grid-template-columns: 24px minmax(0, 1fr) 13px; align-items: center; gap: 7px; min-height: 39px; height: auto; padding: 6px 8px; border-color: var(--line-soft); text-align: left; }
+button.critical-candidate:hover { border-color: var(--timing-line); }
+.critical-candidate-index { color: var(--faint); font: 8.5px var(--mono); }
+.critical-candidate-copy { display: grid; gap: 2px; min-width: 0; }
+.critical-candidate-copy strong { font: 600 10px var(--sans); }
+.critical-candidate-copy small { color: var(--muted); font: 8.5px var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.critical-candidate.ready small { color: var(--timing-ink); }
+.critical-candidate.partial small { color: var(--stall); }
+.critical-candidate-arrow { color: var(--faint); font: 14px var(--mono); text-align: right; }
+
+/* compact full-report index, only inside the auxiliary fold */
+.sta-report-tools { display: flex; align-items: center; gap: 7px; color: var(--muted); font: 8px var(--mono); }
+.sta-report-tools select { width: 134px; min-width: 0; height: 27px; padding: 0 4px 0 6px; font: 9px var(--sans); }
+.sta-report-count { margin-left: auto; color: var(--faint); }
+.sta-report-list { display: grid; gap: 2px; max-height: 275px; overflow: auto; padding-right: 2px; }
+button.sta-report-row { display: grid; grid-template-columns: 21px minmax(0, 1fr) 68px; align-items: center; gap: 7px; width: 100%; min-height: 33px; height: auto; padding: 4px 6px; border-color: transparent; border-radius: 5px; background: transparent; text-align: left; }
+button.sta-report-row:hover { background: var(--surface-2); border-color: transparent; }
+button.sta-report-row.selected { border-color: var(--timing-line); background: var(--timing-soft); }
+.sta-report-rank { color: var(--faint); font: 8px var(--mono); }
+.sta-report-main { display: grid; gap: 1px; min-width: 0; }
+.sta-report-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 9.5px var(--mono); }
+.sta-report-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 8.5px var(--mono); }
+.sta-report-slack { justify-self: end; font: 600 9px var(--mono); white-space: nowrap; }
+.sta-report-slack.good { color: var(--active-ink); }
+.sta-report-slack.warn { color: var(--stall); }
+.sta-report-slack.bad { color: var(--bad); }
+
+/* path detail */
+.sta-detail-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; padding-right: 34px; }
+button.sta-back-link { height: auto; min-height: 0; padding: 2px 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); font: 600 9.5px var(--sans); }
+button.sta-back-link:hover { border: 0; color: var(--timing-ink); }
+.sta-path-ref { color: var(--faint); font: 8px var(--mono); }
+.sta-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 9px; margin-bottom: 9px; }
+.sta-detail-heading { display: grid; gap: 3px; min-width: 0; }
+.sta-detail-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; color: var(--muted); font: 8.5px var(--mono); }
+.sta-detail-corner { overflow-wrap: anywhere; }
+#inspector .sta-detail-title { margin: 0; color: var(--text); font: 700 18px/1.25 var(--sans); letter-spacing: -.01em; text-transform: none; }
+#inspector h3.sta-detail-title { font-size: 15px; }
+.sta-detail-head > .map-pill { flex: 0 0 auto; margin-top: 2px; }
+.sta-metric-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 11px 0 5px; padding: 8px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.sta-metric { display: grid; gap: 2px; min-width: 0; padding: 0 8px; border-left: 1px solid var(--line-soft); }
+.sta-metric:first-child { padding-left: 0; border-left: 0; }
+.sta-metric span { color: var(--muted); font: 700 8px var(--mono); letter-spacing: .06em; }
+.sta-metric strong { color: var(--text); font: 600 11px var(--mono); white-space: nowrap; }
+.sta-metric strong small { color: var(--muted); font: 500 7.5px var(--mono); }
+.sta-metric.primary strong { font-size: 18px; line-height: 1.1; letter-spacing: -.02em; }
+.sta-metric strong.good { color: var(--active-ink); }
+.sta-metric strong.warn { color: var(--stall); }
+.sta-metric strong.bad { color: var(--bad); }
+.sta-metric-breakdown { display: flex; flex-wrap: wrap; gap: 4px 11px; color: var(--muted); font: 8.5px var(--mono); }
+.sta-endpoint-card { margin: 11px 0 8px; padding: 9px 10px; border: 1px solid var(--line); border-left: 2px solid var(--timing-line); border-radius: 7px; background: var(--surface); }
+.sta-endpoint-row { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 7px; align-items: start; }
+.sta-endpoint-marker { display: grid; place-items: center; width: 15px; height: 15px; margin-top: 1px; border: 1.5px solid var(--timing); color: var(--timing); font: 700 7px var(--mono); line-height: 1; }
+.sta-endpoint-marker.start { border-radius: 50%; }
+.sta-endpoint-marker.end { border-radius: 1px; }
+.sta-endpoint-body { display: grid; gap: 2px; min-width: 0; }
+.sta-endpoint-body > small { color: var(--muted); font: 7.5px var(--sans); letter-spacing: .03em; text-transform: uppercase; }
+.sta-endpoint-body > strong { overflow-wrap: anywhere; color: var(--text); font: 600 10px/1.4 var(--mono); }
+.sta-endpoint-link { height: 13px; margin-left: 1px; color: var(--faint); font: 9px/13px var(--mono); }
+.sta-ep-rtl { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 5px; min-width: 0; color: var(--muted); font: 8.5px var(--mono); }
+.sta-ep-rtl code { color: var(--muted); font: 8.5px var(--mono); overflow-wrap: anywhere; }
+.sta-ep-rtl b { color: var(--timing-ink); font: 600 9px var(--mono); overflow-wrap: anywhere; }
+.sta-ep-rtl > span:not(.sta-confidence-dot):not(.sta-ep-extra) { color: var(--faint); font: 7.5px var(--sans); }
+.sta-ep-extra { color: var(--faint); font: 7px var(--mono); }
+.sta-ep-none { color: var(--muted); font: 8px var(--sans); overflow-wrap: anywhere; }
+.sta-confidence-dot { flex: 0 0 auto; width: 5px; height: 5px; border-radius: 50%; background: var(--faint); }
+.sta-confidence-dot.candidate { background: var(--timing); }
+.sta-confidence-dot.verified { background: var(--active); }
+.sta-confidence-dot.ambiguous { background: var(--stall); }
+.sta-confidence-dot.hint, .sta-confidence-dot.unmapped { background: var(--faint); }
+.sta-canvas-state { display: flex; align-items: center; gap: 6px; padding: 4px 0; color: var(--muted); font: 8.5px var(--sans); }
+.sta-canvas-state b { color: var(--text); font-weight: 600; }
+.sta-canvas-state small { margin-left: auto; color: var(--faint); font: 7.5px var(--mono); }
+.sta-canvas-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+.sta-canvas-state.candidate .sta-canvas-dot { background: var(--timing); }
+.sta-canvas-state.candidate b { color: var(--timing-ink); }
+.sta-canvas-state.unmapped { opacity: .8; }
+#inspector .sta-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+#inspector .sta-sec-head h3 { margin: 0; color: var(--text); font: 700 10px var(--sans); letter-spacing: .01em; text-transform: none; }
+.sta-sec-head small { color: var(--muted); font: 7.5px var(--mono); }
+.sta-composition { margin-top: 12px; border-top: 1px solid var(--line-soft); padding-top: 9px; }
+.sta-comp-bar { display: flex; height: 7px; gap: 1px; overflow: hidden; border-radius: 3px; background: var(--surface-2); }
+.sta-comp-bar i { display: block; min-width: 2px; height: 100%; }
+.sta-comp-list { display: grid; gap: 0; margin-top: 3px; }
+.sta-comp-row { border-bottom: 1px solid var(--line-soft); }
+.sta-comp-row > summary { display: grid; grid-template-columns: 7px minmax(0, 1fr) auto 63px 34px 7px; align-items: center; gap: 6px; min-height: 32px; padding: 4px 3px 4px 1px; list-style: none; cursor: pointer; font: 9.5px var(--sans); }
+.sta-comp-row > summary::-webkit-details-marker { display: none; }
+.sta-comp-row > summary:hover { background: var(--surface-2); }
+.sta-comp-row[open] > summary { background: color-mix(in srgb, var(--surface-2) 62%, transparent); }
+.sta-comp-swatch { width: 7px; height: 7px; border-radius: 2px; }
+.sta-comp-row > summary b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 10px var(--sans); }
+.sta-comp-cells { color: var(--muted); font: 8.5px var(--mono); white-space: nowrap; }
+.sta-comp-delay { justify-self: end; color: var(--text); font: 500 9px var(--mono); white-space: nowrap; }
+.sta-comp-share { justify-self: end; color: var(--muted); font: 8.5px var(--mono); white-space: nowrap; }
+.sta-comp-caret { color: var(--faint); font: 11px var(--mono); transition: transform .14s ease; }
+.sta-comp-row[open] .sta-comp-caret { transform: rotate(90deg); }
+.sta-comp-row.current > summary { color: var(--timing-ink); background: var(--timing-soft); box-shadow: 2px 0 0 var(--timing) inset; }
+.sta-comp-row.current > summary b { color: var(--timing-ink); }
+.sta-comp-points { max-height: 235px; overflow: auto; padding: 3px 4px 6px 16px; }
+.sta-cell-row { display: grid; grid-template-columns: 25px minmax(0, 1fr) 48px 38px; align-items: baseline; gap: 6px; padding: 3px 0; border-bottom: 1px dotted var(--line-soft); font: 8px var(--mono); }
+.sta-cell-row:last-child { border-bottom: 0; }
+.sta-cell-row b { color: var(--timing-ink); font: 700 8px var(--mono); }
+.sta-cell-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.sta-cell-row em { justify-self: end; color: var(--text); font: 8px var(--mono); font-style: normal; white-space: nowrap; }
+.sta-cell-row small { justify-self: end; color: var(--faint); font: 7.5px var(--mono); white-space: nowrap; }
+/* ---- point-by-point RTL source trace ---------------------------------- */
+/* One point of the report at a time. The module and timing always come from
+   the report point; file/line and code only appear when this path's mapping
+   actually aligns with that point order. */
+.sta-rtl { margin-top: 12px; padding-top: 9px; border-top: 1px solid var(--line-soft); }
+.sta-rtl-issue { display: flex; flex-wrap: wrap; gap: 3px 7px; margin: 2px 0 7px; padding: 5px 7px; border-left: 2px solid var(--stall); background: color-mix(in srgb, var(--stall) 6%, var(--surface)); }
+.sta-rtl-issue b { color: var(--stall); font: 700 8.5px var(--sans); }
+.sta-rtl-issue span { color: var(--muted); font: 8.5px/1.45 var(--sans); }
+.rtl-trace-nav { display: flex; align-items: center; gap: 4px; margin: 5px 0 2px; }
+button.rtl-nav { width: 26px; height: 26px; padding: 0; border-radius: 5px; color: var(--muted); background: var(--surface); font: 14px/1 var(--mono); }
+button.rtl-nav:hover:not(:disabled) { color: var(--timing-ink); border-color: var(--timing-line); }
+button.rtl-nav:disabled, button.rtl-prev-location:disabled, button.rtl-next-location:disabled { opacity: .38; cursor: default; }
+.rtl-trace-count { display: flex; align-items: baseline; gap: 2px; margin: 0 2px; flex: 0 0 auto; }
+.rtl-trace-count b { color: var(--text); font: 700 13px/1 var(--mono); }
+.rtl-trace-count > span { color: var(--faint); font: 8px var(--mono); }
+.rtl-trace-count small { margin-left: 5px; color: var(--muted); font: 7.5px var(--mono); white-space: nowrap; }
+button.rtl-prev-location, button.rtl-next-location { height: 26px; padding: 0 7px; border-color: var(--timing-line); border-radius: 5px; background: var(--surface); color: var(--timing-ink); font: 600 8.5px var(--sans); }
+button.rtl-prev-location { margin-left: auto; }
+button.rtl-prev-location:hover:not(:disabled), button.rtl-next-location:hover:not(:disabled) { background: var(--timing-soft); }
+.rtl-range-wrap { position: relative; padding: 1px 2px 5px; }
+.rtl-range-wrap input[type=range] { position: relative; z-index: 1; display: block; width: 100%; height: 14px; margin: 0; accent-color: var(--timing); }
+.rtl-range-marks { position: absolute; z-index: 0; left: 7px; right: 7px; bottom: 2px; height: 4px; pointer-events: none; }
+.rtl-range-marks i { position: absolute; top: 0; width: 2px; height: 4px; border-radius: 1px; background: var(--timing-line); transform: translateX(-50%); opacity: .8; }
+.rtl-trace-point { padding: 6px 0 5px; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
+.rtl-trace-point-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 5px; }
+.rtl-trace-point-head > code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 8px var(--mono); }
+.rtl-module-chip { display: inline-flex; align-items: center; height: 18px; padding: 0 5px; border: 1px solid var(--timing-line); border-radius: 3px; background: var(--timing-soft); color: var(--timing-ink); font: 700 8.5px var(--mono); white-space: nowrap; }
+.rtl-point-status { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font: 600 7.5px var(--sans); white-space: nowrap; }
+.rtl-point-status i { width: 5px; height: 5px; border-radius: 50%; background: var(--faint); }
+.rtl-point-status.candidate { color: var(--timing-ink); }
+.rtl-point-status.candidate i { background: var(--timing); }
+.rtl-point-status.verified { color: var(--active-ink); }
+.rtl-point-status.verified i { background: var(--active); }
+.rtl-point-status.ambiguous { color: var(--stall); }
+.rtl-point-status.ambiguous i { background: var(--stall); }
+.rtl-trace-net { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 7px; margin-top: 3px; min-width: 0; }
+.rtl-trace-net code { flex: 1 1 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font: 8px var(--mono); }
+.rtl-trace-net span { color: var(--faint); font: 7.5px var(--mono); }
+.rtl-trace-net em { color: var(--muted); font: 7.5px var(--mono); font-style: normal; }
+.rtl-trace-net em + em::before { content: "/"; margin-right: 7px; color: var(--faint); }
+.rtl-source-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; margin: 7px 0 4px; min-width: 0; font: 8px var(--mono); }
+.rtl-source-kicker { color: var(--faint); font: 700 7px var(--mono); letter-spacing: .05em; }
+.rtl-source-file { overflow-wrap: anywhere; color: var(--muted); font: 8px var(--mono); }
+.rtl-source-signal { overflow-wrap: anywhere; color: var(--timing-ink); font: 600 8.5px var(--mono); }
+.rtl-source-kind { color: var(--faint); font: 7.5px var(--sans); }
+.rtl-path-alias { padding: 0 3px; border: 1px dotted var(--stall-line); border-radius: 2px; color: var(--stall); font: 7px var(--sans); white-space: nowrap; }
+.rtl-code-block { width: 100%; max-width: 100%; overflow: auto; border: 1px solid var(--line-soft); border-radius: 5px; background: color-mix(in srgb, var(--surface-2) 52%, var(--surface)); scrollbar-width: thin; }
+.rtl-code-line { display: flex; align-items: stretch; width: max-content; min-width: 100%; min-height: 17px; background: transparent; }
+.rtl-code-line.current { background: color-mix(in srgb, var(--timing) 9%, var(--surface)); box-shadow: 2px 0 0 var(--timing) inset; }
+.rtl-code-line.use { background: color-mix(in srgb, var(--bus) 6%, var(--surface)); }
+.rtl-code-line.current.use { background: color-mix(in srgb, var(--timing) 10%, var(--surface)); }
+.rtl-line-no { position: sticky; left: 0; z-index: 1; flex: 0 0 31px; padding: 1px 6px 1px 0; border-right: 1px solid var(--line-soft); background: var(--surface-2); color: var(--faint); text-align: right; font: 7.5px/15px var(--mono); user-select: none; }
+.rtl-code-line.current .rtl-line-no { background: color-mix(in srgb, var(--timing) 15%, var(--surface-2)); color: var(--timing-ink); }
+.rtl-code-line > code { display: block; padding: 1px 7px 1px 6px; color: var(--text); font: 8px/15px var(--mono); white-space: pre; tab-size: 4; }
+.rtl-keyword { color: var(--bus); }
+.rtl-number { color: var(--stall); }
+.rtl-string { color: var(--active-ink); }
+.rtl-comment { color: var(--faint); font-style: italic; }
+.rtl-system { color: var(--timing-ink); }
+.rtl-code-foot { display: flex; justify-content: space-between; gap: 8px; margin: 3px 0 0; color: var(--faint); font: 7px var(--mono); }
+.rtl-uses { display: grid; gap: 5px; margin-top: 7px; }
+.rtl-uses-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--muted); font: 8px var(--sans); }
+.rtl-uses-head > span { color: var(--text); font-weight: 600; }
+.rtl-uses-head small { color: var(--faint); font: 7.5px var(--mono); }
+.rtl-use { display: grid; gap: 2px; }
+.rtl-use-meta { color: var(--faint); font: 7px var(--mono); }
+.rtl-uses-empty { margin-top: 6px; color: var(--muted); font: 8px/1.45 var(--sans); }
+.rtl-full-file { margin-top: 7px; border-top: 1px solid var(--line-soft); }
+.rtl-full-file > summary { display: flex; align-items: baseline; gap: 6px; padding: 5px 0 3px; list-style: none; cursor: pointer; color: var(--muted); font: 600 8.5px var(--sans); }
+.rtl-full-file > summary::-webkit-details-marker { display: none; }
+.rtl-full-file > summary::before { content: "›"; color: var(--faint); font: 11px/1 var(--mono); }
+.rtl-full-file[open] > summary::before { transform: rotate(90deg); }
+.rtl-full-file > summary small { color: var(--faint); font: 7.5px var(--mono); font-weight: 400; }
+.rtl-file-body { max-height: 330px; overflow: auto; margin-top: 3px; border: 1px solid var(--line-soft); border-radius: 5px; scrollbar-width: thin; }
+.rtl-file-body .rtl-code-block { overflow: visible; border: 0; border-radius: 0; }
+.rtl-source-empty { margin-top: 6px; padding: 7px 8px; border: 1px dashed var(--line); border-radius: 5px; background: var(--surface-2); }
+.rtl-source-empty strong { display: block; color: var(--text); font: 600 9px var(--sans); }
+.rtl-source-empty p { margin: 3px 0; color: var(--muted); font: 8.5px/1.45 var(--sans); }
+.rtl-source-empty small { color: var(--faint); font: 7.5px var(--sans); }
+
+.sta-evidence-fold, .sta-report-fold { margin-top: 15px; }
+.sta-evidence-note { margin: 6px 0; color: var(--muted); font: 9px/1.5 var(--sans); }
+.sta-evidence-counts { display: flex; flex-wrap: wrap; gap: 4px 9px; margin: 7px 0; color: var(--muted); font: 8px var(--sans); }
+.sta-evidence-counts b { color: var(--text); font: 600 8px var(--mono); }
+.sta-evidence-endpoints { display: grid; gap: 6px; margin: 7px 0; }
+.sta-evidence-endpoints > div > small { display: block; margin-bottom: 2px; color: var(--muted); font: 7.5px var(--mono); }
+.sta-ep-evidence { padding: 5px 6px; border: 1px solid var(--line-soft); border-radius: 5px; background: var(--surface-2); font: 8px var(--sans); }
+.sta-ep-evidence-head { display: grid; gap: 2px; }
+.sta-ep-evidence-head span { color: var(--muted); font: 7px var(--mono); text-transform: uppercase; }
+.sta-ep-evidence-head code { overflow-wrap: anywhere; color: var(--text); font: 7.5px var(--mono); }
+.sta-ep-evidence ul { display: grid; gap: 3px; margin: 4px 0 0; padding: 0; list-style: none; }
+.sta-ep-evidence li { display: flex; flex-wrap: wrap; gap: 3px 5px; }
+.sta-ep-evidence li code { color: var(--muted); font: 7.5px var(--mono); }
+.sta-ep-evidence li b { color: var(--timing-ink); font: 7.5px var(--mono); }
+.sta-ep-evidence li span, .sta-ep-evidence li small { color: var(--muted); font: 7.5px var(--sans); }
+.sta-ep-evidence li small { display: block; flex-basis: 100%; overflow-wrap: anywhere; color: var(--faint); }
+.sta-ep-evidence p { margin: 3px 0 0; color: var(--muted); font: 8px/1.4 var(--sans); }
+.sta-point-mapping { margin-top: 7px; border-top: 1px solid var(--line-soft); padding-top: 5px; }
+.sta-point-mapping > summary { cursor: pointer; color: var(--muted); font: 8px var(--sans); }
+.sta-point-mapping table { width: 100%; margin-top: 5px; table-layout: fixed; border-collapse: collapse; }
+.sta-point-mapping th, .sta-point-mapping td { padding: 3px 3px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; font: 7.5px var(--mono); }
+.sta-point-mapping th { color: var(--faint); font-weight: 600; }
+.sta-point-mapping th:first-child, .sta-point-mapping td:first-child { width: 39%; }
+.sta-point-mapping td code { display: block; overflow-wrap: anywhere; color: var(--muted); font: 7.5px var(--mono); }
+.sta-point-mapping td b { display: block; color: var(--timing-ink); font: 7.5px var(--mono); }
+.sta-point-mapping td:nth-child(2) { width: 21px; color: var(--muted); }
+.sta-raw-points { margin-top: 7px; border-top: 1px solid var(--line-soft); padding-top: 5px; }
+.sta-raw-points > summary { cursor: pointer; color: var(--muted); font: 8px var(--sans); }
+.sta-raw-list { display: grid; gap: 3px; max-height: 205px; overflow: auto; margin: 5px 0 0; padding: 0 2px 0 0; list-style: none; }
+.sta-raw-list li { display: grid; grid-template-columns: 19px minmax(0, 1fr) auto; align-items: baseline; gap: 5px; font: 7.5px var(--mono); }
+.sta-raw-list li > span { color: var(--faint); }
+.sta-raw-list li code { overflow-wrap: anywhere; color: var(--muted); font: 7.5px var(--mono); }
+.sta-raw-list li em { color: var(--faint); font: 7.5px var(--mono); font-style: normal; }
+.sta-scope-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 10px; margin: 6px 0; }
+.sta-scope-facts > div { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 5px; align-items: baseline; }
+.sta-scope-facts span { color: var(--muted); font: 7.5px var(--sans); }
+.sta-scope-facts b { overflow-wrap: anywhere; color: var(--text); font: 7.5px/1.4 var(--mono); font-weight: 500; }
+.sta-limit-list { margin: 5px 0; padding-left: 14px; color: var(--muted); font: 8px/1.5 var(--sans); }
+.sta-limit-list li + li { margin-top: 2px; }
+
+/* structural path detail */
+.sta-structural-summary { margin: 7px 0 11px; color: var(--muted); font: 9px/1.55 var(--sans); }
+.sta-structure-segments { margin-top: 13px; }
+.critical-status { color: var(--muted); font: 600 8px var(--sans); white-space: nowrap; }
+.critical-status.ready { color: var(--timing-ink); }
+.critical-status.partial { color: var(--stall); }
+.critical-status.pending { color: var(--muted); }
+.functional-path, .critical-order { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px 7px; border: 1px solid var(--line-soft); border-radius: 5px; background: var(--surface-2); }
+.functional-step, .critical-order-step { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--text); font: 8.5px var(--mono); }
+.functional-step i, .critical-order-step i { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--timing); color: #fff; font: 700 7px var(--mono); font-style: normal; }
+.functional-arrow { color: var(--faint); font: 10px var(--mono); }
+.functional-path.idle { color: var(--muted); }
+.bottleneck-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.bottleneck-reason { padding: 3px 5px; border: 1px solid var(--stall-line); border-radius: 4px; background: var(--stall-soft); color: var(--stall); font: 8px var(--mono); }
+.critical-endpoints { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; align-items: center; margin: 10px 0; padding: 8px 9px; border: 1px solid var(--timing-line); border-radius: 6px; background: color-mix(in srgb, var(--timing) 4%, var(--surface)); }
+.critical-endpoints span { display: grid; gap: 2px; min-width: 0; }
+.critical-endpoints small { color: var(--muted); font: 7.5px var(--sans); }
+.critical-endpoints strong { overflow-wrap: anywhere; color: var(--timing-ink); font: 600 9px var(--mono); }
+.critical-endpoints > b { color: var(--timing); font: 11px var(--mono); }
+.critical-segments { display: grid; gap: 4px; }
+button.critical-segment { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 6px; height: auto; min-height: 34px; padding: 5px 6px; border-color: var(--line-soft); text-align: left; }
+button.critical-segment i { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--surface-2); color: var(--muted); font: 700 8px var(--mono); font-style: normal; }
+button.critical-segment strong, button.critical-segment small { display: block; overflow-wrap: anywhere; }
+button.critical-segment strong { font: 600 9px var(--mono); }
+button.critical-segment small { margin-top: 1px; color: var(--muted); font: 8px var(--sans); }
+button.critical-segment.selected { border-color: var(--timing); background: color-mix(in srgb, var(--timing) 8%, var(--surface)); }
+button.critical-segment.selected i { background: var(--timing); color: #fff; }
+.critical-current-step { margin-top: 7px; padding: 8px 9px; border-left: 2px solid var(--timing); background: color-mix(in srgb, var(--timing) 5%, var(--surface)); }
+.critical-current-step h3 { margin: 0 0 4px; color: var(--timing-ink); font-size: 9px; }
+.critical-current-step p { margin: 4px 0; font-size: 9px; line-height: 1.5; }
+.critical-current-step.pending { border-left-color: var(--line-dark); background: var(--surface-2); }
+.critical-internal-row { display: grid; gap: 2px; padding: 5px 6px; margin-top: 4px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--surface-2); font-size: 9px; }
+.critical-evidence-list, .critical-missing ul { margin: 5px 0; padding-left: 15px; color: var(--muted); font-size: 8.5px; line-height: 1.5; }
+.critical-note { margin: 6px 0; border-left: 2px solid var(--line); padding-left: 7px; color: var(--muted); font-size: 8.5px; line-height: 1.5; }
+.critical-missing { margin-top: 7px; border-left: 2px solid var(--stall); padding: 5px 0 5px 7px; background: transparent; }
+.critical-missing strong { color: var(--muted); font: 600 8.5px var(--sans); }
+.critical-records { width: 100%; border-collapse: collapse; }
+.critical-records th, .critical-records td { padding: 4px 3px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; font-size: 8.5px; }
+.critical-records th { color: var(--faint); font-weight: 600; }
+.critical-records td.name strong { font: 500 8.5px var(--mono); }
+.critical-records .muted { margin-top: 2px; color: var(--muted); font-size: 7.5px; }
+
+/* module-local path reader */
+.sta-module-inspector .sta-back-link { margin-bottom: 8px; }
+.sta-module-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin-bottom: 4px; padding-right: 32px; }
+#inspector .sta-module-head h2 { margin: 0 38px 0 0; font: 700 19px/1.2 var(--sans); }
+.sta-module-count { flex: 0 0 auto; color: var(--muted); font: 9px var(--mono); }
+.sta-module-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; margin-bottom: 8px; color: var(--muted); font: 8.5px var(--mono); }
+.sta-module-meta span + span::before { content: "/"; margin-right: 9px; color: var(--faint); }
+.sta-filter-block { margin: 4px 0 9px; padding-top: 7px; border-top: 1px solid var(--line-soft); }
+.sta-module-inspector .sta-filter-block .sta-filter-row { margin: 3px 0; }
+.sta-module-inspector .sta-filter-block .sta-filter-row > span { color: var(--faint); font: 7.5px var(--mono); letter-spacing: .04em; text-transform: uppercase; }
+.sta-chip { height: 22px; padding: 0 7px; border-radius: 999px; font: 600 8px var(--mono); }
+.sta-module-list { margin-top: 3px; }
+.sta-module-note { margin: 11px 0 0; color: var(--muted); font: 9px/1.5 var(--sans); }
+.sta-module-inspector .sta-path-detail { margin-top: 13px; padding-top: 11px; border-top: 1px solid var(--line); }
+
+@media (max-width: 520px) {
+  .critical-head { margin-bottom: 12px; }
+  #inspector .critical-inspector h2 { font-size: 17px; }
+  .sta-overview-head { display: grid; gap: 7px; }
+  .sta-seg { justify-self: start; }
+  .sta-path-card { grid-template-columns: 20px minmax(0, 1fr) 72px; gap: 6px; }
+  .sta-path-arrow { display: none; }
+  .sta-path-timing { padding-left: 6px; }
+  .sta-path-timing b { font-size: 11px; }
+  .sta-metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 9px; }
+  .sta-metric:nth-child(3) { border-left: 0; padding-left: 0; }
+  .sta-detail-head { flex-wrap: wrap; }
+  .sta-detail-head > .map-pill { margin-top: 0; }
+  .sta-comp-row > summary { grid-template-columns: 7px minmax(0, 1fr) auto 56px 7px; }
+  .sta-comp-share { display: none; }
+  .sta-comp-cells { font-size: 7.5px; }
+  .sta-scope-facts { grid-template-columns: 1fr; }
+  .sta-report-tools select { width: 118px; }
+  .sta-report-row { grid-template-columns: 19px minmax(0, 1fr) 64px; }
+  .rtl-trace-count small { font-size: 7px; margin-left: 3px; }
+  .rtl-trace-point-head { grid-template-columns: auto minmax(0, 1fr); }
+  .rtl-point-status { grid-column: 2; justify-self: start; }
+  button.rtl-prev-location, button.rtl-next-location { padding: 0 5px; font-size: 8px; }
+  .rtl-code-line > code { font-size: 7.5px; }
+}
+
+/* Critical paths have their own transient channels. Functional activity and
+   selected-node dimming must not wash out the timing projection. */
+.critical-routing .edge.critical-path-active,
+.critical-routing .edge.sta-path-candidate-active { opacity: 1; }
+.critical-routing .signal-wire .signal-path { stroke-width: 2.2; vector-effect: non-scaling-stroke; stroke-opacity: 1; opacity: 1; stroke-dasharray: none; }
+.critical-routing .signal-wire .signal-pipe { stroke-width: 7; vector-effect: non-scaling-stroke; }
+.critical-routing .signal-wire .signal-hit { stroke-width: 10; vector-effect: non-scaling-stroke; }
+.critical-routing .signal-caption { color: #7446d8; }
+.signal-arrow.critical { stroke: #b42378; }
+.signal-arrow.sta { stroke: #7446d8; }
+.critical-routing .edge.dim .signal-details { opacity: 1; }
+
+/* Temporary routes and endpoint markers drawn by the v2 overlay. */
+.critical-route-layer { pointer-events: none; }
+.critical-route { fill: none; stroke: #b42378; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: .9; vector-effect: non-scaling-stroke; }
+.critical-route.step-active { stroke: #7a1550; stroke-width: 4; opacity: 1; filter: drop-shadow(0 0 4px color-mix(in srgb, #b42378 30%, transparent)); }
+.critical-route.blocked { stroke-dasharray: 2 4; opacity: .7; }
+.critical-route-layer .critical-order-marker { cursor: default; }
+.critical-route-layer .critical-order-marker.active circle { fill: #7a1550; }
+.critical-route-layer .critical-endpoint { filter: drop-shadow(0 2px 3px var(--box-shadow)); }
+
+/* GPT critical mode uses the inspector as the only path catalog: there is no
+   left path-list column. Keep the workbench shell, but give the canvas the
+   full content width and let the inspector overlay it. */
+.app.critical-mode,
+.app.critical-mode.inst-collapsed,
+.app.critical-mode.critical-list-collapsed { grid-template-columns: 0 0 minmax(0, 1fr) !important; }
+.app.critical-mode .inst-wrap,
+.app.critical-mode #splitter,
+.app.critical-mode .path-list-wrap { display: none !important; }
+.app.critical-mode .timeline-wrap,
+.app.critical-mode #hsplitter { display: none; }
+.app.critical-mode #inspectorPanel { width: 468px; }
+.app.critical-mode #graph { width: calc(100% - 468px); }
+@media (max-width: 1000px) {
+  .app.critical-mode #inspectorPanel { width: min(92%, 468px); }
+  .app.critical-mode #graph { width: 100%; }
+}
+
+/* Critical paths keep the small, in-canvas stage labels and hide the v2
+   workbench stage cards; the GPT view does not put a second card rail over
+   the drawing. */
+.app.critical-mode .overview-stage { display: none !important; }
+.critical-routing .signal-caption { color: #7446d8 !important; }
+.critical-routing .signal-caption text { fill: #7446d8 !important; }
+.critical-routing .signal-caption rect { stroke: #7446d8 !important; fill: color-mix(in srgb, #7446d8 8%, var(--surface)) !important; }
+
+/* GPT keeps the small in-canvas stage labels visible while the functional
+   chrome is removed. */
+.app.critical-mode .stage-label { display: block !important; fill: var(--muted); opacity: .42; }
+
+/* Critical wires are the foreground in this mode. */
+.critical-routing .signal-wire.critical-path-active .signal-path,
+.critical-routing .signal-wire.sta-path-candidate-active .signal-path { stroke-width: 5px !important; opacity: 1 !important; }
+.critical-routing .signal-wire.critical-step-active .signal-path { stroke: #7a1550 !important; stroke-width: 6px !important; }
+.critical-routing .signal-wire.critical-path-active .signal-casing,
+.critical-routing .signal-wire.sta-path-candidate-active .signal-casing { stroke-width: 10px !important; opacity: .16 !important; }
+
+/* ---- module-chain projection of a local report path -------------------- */
+/* Dimming belongs to the modules around the chain, not to the projection
+   itself: an edge can leave the chain (a candidate endpoint boundary) and
+   still be the selected path's only drawn line. Washing those out was the
+   difference between "highlighted" and "barely visible". */
+.app.critical-mode g.node[data-sta-chain="off"] { opacity: .28; }
+.app.critical-mode g.node[data-sta-chain="on"] { opacity: 1; }
+.app.critical-mode g.edge[data-sta-chain="off"]:not(.sta-path-candidate-active):not(.critical-path-active) { opacity: .16; }
+.app.critical-mode g.edge[data-sta-chain="on"] { opacity: 1; }
+.app.critical-mode g.node[data-sta-chain="on"] .halo,
+.app.critical-mode g.node[data-sta-chain="on"] rect { stroke-width: 2; }
+.app.critical-mode g.node[data-sta-focus="launch"] { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--timing, #a42b6b) 55%, transparent)); }
+.app.critical-mode g.node[data-sta-focus="pass"] { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--timing, #a42b6b) 34%, transparent)); }
+.app.critical-mode g.node[data-sta-focus="capture"] { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--bus, #246fb2) 55%, transparent)); }
+/* A chain hop is the report's module order, never a single routed net, so it
+   only recolours edges that do not already carry a record-level highlight. */
+.app.critical-mode g.edge[data-sta-chain="on"]:not(.sta-path-candidate-active):not(.critical-path-active) path { stroke: var(--timing, #a42b6b); }
+
+/* Dashed module trace: report point order across module boundaries. It keeps
+   a path anchored at its real launch/capture module even when the flattened
+   point names have no architectural record to draw. The casing lets the
+   dashed trace stay readable where it crosses a solid candidate route. */
+.sta-chain-trace-casing { fill: none; stroke: var(--canvas, #f9faf6); stroke-width: 6; stroke-linecap: round; opacity: .9; vector-effect: non-scaling-stroke; pointer-events: none; }
+.sta-chain-trace { fill: none; stroke: #6236cc; stroke-width: 2.8; stroke-dasharray: 8 6; stroke-linecap: round; opacity: .9; vector-effect: non-scaling-stroke; pointer-events: none; }
+.sta-chain-trace.blocked { stroke-dasharray: 2 4; opacity: .5; }
+
+/* A candidate path must read as one solid route: keep the bundle line at full
+   strength and let the candidate pipe be a halo, not a competing wash. */
+.critical-routing .edge.sta-path-candidate-active .line,
+.critical-routing .edge.critical-path-active .line { opacity: 1; stroke-width: 3.4; }
+.critical-routing .edge.sta-path-candidate-active .bundle-pipe,
+.critical-routing .edge.critical-path-active .bundle-pipe { stroke-opacity: .14; }
+.critical-routing .edge.sta-path-candidate-active .signal-path,
+.critical-routing .edge.critical-path-active .signal-path { stroke-width: 5.5; }

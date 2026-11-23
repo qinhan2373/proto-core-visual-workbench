@@ -1,0 +1,1349 @@
+body:has(#architecture-view:not(.hidden)) main {
+  max-width: none;
+  padding: 25px 26px 0;
+}
+.architecture-heading {
+  margin-bottom: 21px;
+  gap: 20px;
+}
+.architecture-heading h1 {
+  font-size: 27px;
+  margin-block: 9px 5px;
+}
+.architecture-heading p {
+  font-size: 12px;
+}
+.architecture-heading-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 13px;
+  flex-wrap: wrap;
+}
+.architecture-view-mode {
+  display: grid;
+  gap: 7px;
+  color: #8196a4;
+  font-size: 10px;
+}
+.architecture-mode-buttons {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #d9e4ec;
+  border-radius: 5px;
+  background: #f5f8fa;
+}
+.architecture-mode-buttons button {
+  padding: 7px 10px;
+  border-radius: 3px;
+  color: #7891a1;
+  background: transparent;
+  font-size: 11px;
+}
+.architecture-mode-buttons button:hover,
+.architecture-mode-buttons button.active {
+  color: #416982;
+  background: #fff;
+  box-shadow: 0 1px 3px #44607814;
+}
+.architecture-heading-actions label {
+  display: grid;
+  gap: 7px;
+  color: #8196a4;
+  font-size: 10px;
+}
+.architecture-heading-actions select {
+  padding: 9px 11px;
+  border: 1px solid #d9e4ec;
+  border-radius: 5px;
+  background: #fff;
+  color: #526f83;
+  font-size: 12px;
+}
+.architecture-memory-note {
+  margin: -8px 0 16px;
+  color: #6f899b;
+  font-size: 11px;
+  line-height: 1.8;
+}
+.architecture-mode-note {
+  margin: -10px 0 15px;
+  color: #7d95a5;
+  font-size: 10px;
+  line-height: 1.7;
+}
+#architecture-side-nav {
+  margin-top: 25px;
+}
+.architecture-read-nav {
+  display: grid;
+  gap: 4px;
+}
+.architecture-read-nav button,
+#architecture-relation-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  font-size: 11px;
+  line-height: 1.5;
+  background: transparent;
+  color: #77909f;
+  border-radius: 4px;
+  padding: 9px 12px;
+}
+.architecture-read-nav button:hover,
+#architecture-relation-list button:hover {
+  background: #edf2f5;
+  color: #3e627c;
+}
+.architecture-read-nav button.active {
+  background: #e7eff4;
+  color: #456a83;
+}
+.architecture-side-separator {
+  height: 1px;
+  background: #e1e8ed;
+  margin: 22px 10px;
+}
+#architecture-relation-list {
+  max-height: 260px;
+  overflow-y: auto;
+}
+#architecture-relation-list p {
+  margin: 0 12px;
+  font-size: 11px;
+  color: #9aabb5;
+  line-height: 1.9;
+}
+#architecture-relation-list .side-label {
+  margin-bottom: 10px;
+}
+#architecture-relation-list button {
+  width: 100%;
+  padding-block: 7px;
+  font-size: 10px;
+}
+#architecture-relation-list i {
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  border-radius: 1px;
+}
+.architecture-frame {
+  background: #fafcfe;
+  border: 1px solid #cfdee8;
+  border-radius: 7px;
+  overflow: hidden;
+  box-shadow: 0 3px 18px #344f6305;
+}
+.architecture-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 51px;
+  padding: 8px 14px;
+  background: #fcfdfe;
+  border-bottom: 1px solid #dce7ef;
+}
+.architecture-scope-tabs {
+  display: flex;
+  gap: 3px;
+}
+.architecture-toolbar button {
+  background: transparent;
+  padding: 7px 11px;
+  border-radius: 4px;
+  color: #8299aa;
+  font-size: 11px;
+}
+.architecture-scope-tabs button.active {
+  color: #42667f;
+  background: #eaf1f6;
+}
+.architecture-toolbar-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#architecture-count {
+  font: 10px var(--mono);
+  color: #9bafbc;
+  margin-right: 12px;
+}
+.architecture-toolbar-end button {
+  border: 1px solid #e0e9ef;
+}
+.architecture-instruction-panel {
+  padding: 13px 16px 11px;
+  border-bottom: 1px solid #dce7ef;
+  background: #f7fafc;
+}
+.architecture-instruction-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 17px;
+}
+.architecture-instruction-heading > strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: #486d87;
+}
+#architecture-instruction-categories {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+#architecture-instruction-categories button {
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 7px 9px;
+  font-size: 11px;
+  background: transparent;
+  color: #7a93a5;
+}
+#architecture-instruction-categories button:hover {
+  background: #eaf1f6;
+}
+#architecture-instruction-categories button.active {
+  border-color: #a7c3d7;
+  color: #315f81;
+  background: #e8f1f8;
+}
+#architecture-instruction-categories small {
+  margin-left: 5px;
+  font: 9px var(--mono);
+  opacity: 0.65;
+}
+.architecture-instruction-heading label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #839aab;
+  font-size: 10px;
+}
+#architecture-instruction {
+  min-width: 140px;
+  max-width: 100%;
+  border: 1px solid #cddde8;
+  background: #fff;
+  color: #4e7390;
+  border-radius: 4px;
+  padding: 7px 8px;
+  font: 11px var(--mono);
+}
+.architecture-instruction-description {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  color: #7b94a6;
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.8;
+}
+.architecture-instruction-description strong {
+  color: #496f8d;
+  font-weight: 600;
+}
+.architecture-instruction-exception {
+  flex-basis: 100%;
+  color: #9b7941;
+}
+.architecture-instruction-exception button {
+  margin-left: 8px;
+  padding: 3px 7px;
+  background: #f5eddf;
+  color: #8b6a36;
+  border-radius: 3px;
+  font-size: 10px;
+}
+.architecture-instruction-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 7px;
+  color: #8a9eac;
+  font-size: 9px;
+}
+.architecture-instruction-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.architecture-instruction-legend i {
+  display: inline-block;
+  width: 15px;
+  height: 3px;
+  background: #4775b7;
+}
+.architecture-instruction-legend span:nth-child(2) i {
+  opacity: 0.55;
+}
+.architecture-instruction-legend span:nth-child(3) i {
+  opacity: 0.15;
+}
+.architecture-viewport {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+#architecture-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+  outline-offset: -3px;
+  color: #3e6179;
+}
+#architecture-svg.dragging {
+  cursor: grabbing;
+}
+.arch-view-background {
+  fill: #edf3f8;
+}
+.arch-top-boundary {
+  fill: #f7fafc;
+  stroke: #b5c7d5;
+  stroke-width: 2;
+  stroke-dasharray: 10 7;
+}
+.arch-region {
+  fill: #fdfefe;
+  stroke: #b1c7d7;
+  stroke-width: 2;
+  stroke-dasharray: 10 6;
+}
+.arch-region-title {
+  fill: #607e95;
+}
+.arch-boundary-title {
+  fill: #5f8099;
+  letter-spacing: 1.5px;
+}
+.arch-muted {
+  fill: #8ca4b4;
+}
+.arch-mono {
+  font-family: var(--mono);
+}
+.arch-stage {
+  color: #7c94a6;
+}
+.arch-stage-flow {
+  fill: #b4c4cf;
+}
+.arch-symbol .symbol-ports {
+  display: none;
+}
+.arch-symbol {
+  font-family: var(--font);
+}
+.arch-symbol text {
+  pointer-events: none;
+}
+.arch-overview .arch-symbol text[font-size="12"],
+.arch-overview .arch-symbol text[font-size="13"],
+.arch-overview .arch-symbol text[font-size="14"],
+.arch-overview .arch-symbol text[font-size="15"],
+.arch-overview .arch-symbol text[font-size="16"] {
+  visibility: hidden;
+}
+.arch-symbol .mono {
+  font-family: var(--mono);
+}
+.arch-node {
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.arch-node-hit {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 3;
+}
+.arch-node:hover .arch-node-hit,
+.arch-node:focus-visible .arch-node-hit {
+  stroke: #86acc6;
+  stroke-dasharray: 8 5;
+}
+.arch-node:focus {
+  outline: none;
+}
+.arch-node.selected .arch-node-hit {
+  stroke: #507fa1;
+  stroke-width: 4;
+  fill: #83b0cf08;
+}
+.arch-node-caption {
+  fill: #8a9fac;
+}
+.arch-external-port {
+  fill: #eaf3f8;
+  stroke: #8eacbf;
+  stroke-width: 2;
+}
+.arch-combination {
+  fill: #f9fcfa;
+  stroke: #85aa96;
+  stroke-width: 2;
+  stroke-dasharray: 7 5;
+}
+.arch-node[data-arch-node="gates"] .arch-combination {
+  fill: #faf8f0;
+  stroke: #bbaa79;
+}
+.arch-wire {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.arch-data-tube {
+  fill: none;
+  stroke-width: 20;
+  stroke-opacity: 0.12;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.arch-wire-hit {
+  fill: none;
+  stroke: transparent;
+  cursor: pointer;
+  pointer-events: stroke;
+}
+.arch-relation {
+  cursor: pointer;
+}
+.arch-wire-label {
+  fill: currentColor;
+  paint-order: stroke;
+  stroke: #f9fcfe;
+  stroke-width: 7px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.arch-layer-dim {
+  opacity: 0.28;
+}
+.arch-layer-normal {
+  opacity: 0.83;
+}
+.arch-relation:focus {
+  outline: none;
+}
+.arch-relation:hover .arch-wire,
+.arch-relation:focus-visible .arch-wire {
+  filter: drop-shadow(0 0 6px #7ba7c3);
+  stroke-width: 8;
+}
+#architecture-highlight {
+  pointer-events: none;
+}
+#architecture-instruction-highlight {
+  pointer-events: none;
+}
+.arch-relation-highlight .arch-wire {
+  stroke-width: 7;
+  filter: drop-shadow(0 0 4px #72a0bf50);
+}
+.arch-relation-highlight .arch-wire-label {
+  font-weight: 600;
+}
+.arch-expanded-trunk .arch-wire {
+  stroke-width: 3;
+}
+.arch-expanded-trunk .arch-data-tube {
+  stroke-width: 10;
+}
+.arch-overview .arch-symbol .arch-module-title {
+  font-size: max(
+    27px,
+    calc(var(--arch-label-world) / var(--arch-symbol-scale))
+  );
+}
+.arch-overview .arch-helper-title {
+  font-size: max(25px, calc(var(--arch-label-world) * 0.85));
+}
+#architecture-edges .arch-secondary-relation {
+  opacity: 0.25;
+}
+#architecture-edges .arch-secondary-relation.related {
+  opacity: 0.8;
+}
+.arch-signal-stem,
+.arch-signal-fan,
+.arch-signal-wire,
+.arch-signal-tube {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.arch-signal-stem {
+  stroke-width: 2.5;
+}
+.arch-fanout-caption rect {
+  fill: #f9fcfe;
+  stroke: currentColor;
+  stroke-width: 1.3;
+}
+.arch-fanout-caption text {
+  fill: currentColor;
+  font: 19px var(--mono);
+}
+.arch-fanout-caption:hover rect {
+  fill: #edf4fa;
+}
+.arch-signal-tap {
+  fill: currentColor;
+  stroke: #fff;
+  stroke-width: 1;
+  pointer-events: none;
+}
+.arch-signal-secondary-route {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.56;
+  stroke-dasharray: 2 5;
+  pointer-events: none;
+}
+.arch-signal-fan {
+  stroke-width: 1.2;
+  opacity: 0.6;
+}
+.arch-signal-tube {
+  stroke-width: 12;
+  opacity: 0.13;
+}
+.arch-signal-data-tube {
+  stroke: #d08331;
+  stroke-width: 13;
+  opacity: 0.14;
+}
+.arch-signal-data-flow {
+  fill: none;
+  stroke: #d08331;
+  stroke-width: 1.6;
+  stroke-dasharray: 2 22;
+  stroke-linecap: round;
+  opacity: 0.75;
+  animation: arch-data-flow 1.35s linear infinite;
+  pointer-events: none;
+}
+@keyframes arch-data-flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+.arch-signal-pair {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-dasharray: 2 7;
+  opacity: 0.65;
+  pointer-events: none;
+}
+.arch-signal-handshake-tick {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  opacity: 0.9;
+  pointer-events: none;
+}
+.arch-signal-request-ticket,
+.arch-signal-response-slot,
+.arch-signal-writeback-terminal {
+  fill: none;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.arch-signal-request-ticket {
+  stroke-width: 1.8;
+  opacity: 0.9;
+}
+.arch-signal-response-slot {
+  stroke-width: 2;
+  opacity: 0.95;
+}
+.arch-signal-writeback-terminal {
+  stroke-width: 2.2;
+  opacity: 0.95;
+}
+.arch-signal-control-terminal {
+  fill: #fff;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  pointer-events: none;
+}
+.arch-signal-feedback-rail {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 0.9;
+  stroke-dasharray: 2 8;
+  opacity: 0.6;
+  pointer-events: none;
+}
+.arch-signal-label {
+  fill: currentColor;
+  font: 16px var(--mono);
+  dominant-baseline: middle;
+  paint-order: stroke;
+  stroke: #fdfefe;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.arch-signal-field {
+  cursor: pointer;
+}
+.arch-signal-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+  pointer-events: stroke;
+}
+.arch-signal-field:hover .arch-signal-wire,
+.arch-signal-field:focus-visible .arch-signal-wire,
+.arch-signal-field.selected-field .arch-signal-wire {
+  stroke-width: 5;
+}
+.arch-signal-field:hover .arch-signal-label,
+.arch-signal-field:focus-visible .arch-signal-label,
+.arch-signal-field.selected-field .arch-signal-label {
+  font-weight: 700;
+}
+.arch-signal-field:focus {
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .arch-signal-data-flow {
+    animation: none;
+  }
+}
+.architecture-signal-toolbar {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 13px 16px;
+  border: 1px solid #d4e2ec;
+  border-radius: 6px;
+  background: #f8fbfe;
+  margin-top: 12px;
+  color: #56788f;
+  font-size: 11px;
+}
+.architecture-signal-toolbar strong {
+  font-weight: 600;
+  margin-right: 15px;
+}
+.architecture-signal-toolbar span {
+  color: #8ba2b2;
+  font-size: 10px;
+}
+.architecture-signal-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.architecture-signal-actions button {
+  border: 1px solid #d4e2ec;
+  border-radius: 4px;
+  background: #fff;
+  color: #527a97;
+  padding: 7px 10px;
+  font-size: 10px;
+}
+/* Instruction focus owns path emphasis while module/field cards are open. */
+#architecture-svg.has-selection:not(.has-instruction)
+  #architecture-edges
+  .arch-relation:not(.related) {
+  opacity: 0.22;
+}
+#architecture-svg.has-selection:not(.has-instruction)
+  #architecture-edges
+  .arch-relation.arch-expanded-relation:not(.related) {
+  opacity: 0.82;
+}
+#architecture-svg.has-selection:not(.has-instruction) .arch-node:not(.related) {
+  opacity: 0.46;
+}
+#architecture-svg.has-selection:not(.has-instruction) .arch-node.selected {
+  opacity: 1;
+}
+#architecture-svg.has-instruction
+  #architecture-nodes
+  .arch-node[data-instruction-role="primary"] {
+  opacity: 1;
+}
+#architecture-svg.has-instruction
+  #architecture-nodes
+  .arch-node[data-instruction-role="context"] {
+  opacity: 0.64;
+}
+#architecture-svg.has-instruction
+  #architecture-nodes
+  .arch-node[data-instruction-role="muted"] {
+  opacity: 0.16;
+}
+#architecture-svg.has-instruction #architecture-nodes .arch-node.selected {
+  opacity: 1;
+}
+#architecture-svg.has-instruction
+  #architecture-edges
+  .arch-relation[data-instruction-role="primary"] {
+  opacity: 1;
+}
+#architecture-svg.has-instruction
+  #architecture-edges
+  .arch-relation[data-instruction-role="context"] {
+  opacity: 0.7;
+}
+#architecture-svg.has-instruction
+  #architecture-edges
+  .arch-relation[data-instruction-role="muted"],
+#architecture-svg.has-instruction
+  #architecture-edges
+  .arch-relation[data-instruction-role="partial"] {
+  opacity: 0.12;
+}
+#architecture-svg.has-instruction
+  #architecture-edges
+  [data-arch-field][data-instruction-role="muted"],
+#architecture-svg.has-instruction
+  #architecture-edges
+  [data-arch-field][data-instruction-role="partial"] {
+  opacity: 0.12;
+}
+.architecture-empty-selection {
+  position: absolute;
+  bottom: 19px;
+  left: 148px;
+  font-size: 10px;
+  color: #93aabc;
+  padding: 6px 9px;
+  background: #f8fbfdcb;
+  border-radius: 3px;
+  pointer-events: none;
+}
+.architecture-zoom {
+  display: flex;
+  position: absolute;
+  bottom: 17px;
+  left: 17px;
+  border: 1px solid #cddde8;
+  background: #fff;
+  border-radius: 5px;
+  box-shadow: 0 2px 7px #4460780a;
+  overflow: hidden;
+}
+.architecture-zoom button {
+  min-width: 32px;
+  height: 31px;
+  color: #6d8ca1;
+  background: transparent;
+  font: 12px var(--mono);
+  padding-inline: 8px;
+}
+.architecture-zoom button:hover {
+  background: #eff5f8;
+}
+.architecture-layers {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  width: 222px;
+  border: 1px solid #ccdde8;
+  border-radius: 6px;
+  background: #ffffffed;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 5px 24px #3c60771a;
+  padding: 14px;
+}
+.architecture-layer-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.architecture-layer-heading strong {
+  font-size: 12px;
+  font-weight: 550;
+  color: #5e7e94;
+}
+.architecture-layer-heading button {
+  background: transparent;
+  color: #87a1b3;
+  font-size: 20px;
+  padding: 0 3px;
+}
+.architecture-layers p {
+  color: #96aab8;
+  font-size: 9px;
+  line-height: 1.8;
+  margin: 7px 0 13px;
+}
+#architecture-layer-controls {
+  display: grid;
+  gap: 3px;
+}
+#architecture-layer-controls button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 0;
+  background: transparent;
+  color: #708da1;
+  text-align: left;
+  font-size: 10px;
+}
+#architecture-layer-controls i {
+  width: 24px;
+  border-top: 3px var(--layer-dash) var(--layer-color);
+}
+#architecture-layer-controls small {
+  font-size: 9px;
+  color: #a4b5c1;
+  margin-left: auto;
+}
+.architecture-layer-reset {
+  border-top: 1px solid #e2ebf1;
+  background: transparent;
+  color: #7e9baf;
+  width: 100%;
+  text-align: left;
+  margin-top: 12px;
+  padding-top: 12px;
+  font-size: 10px;
+}
+.architecture-minimap {
+  position: absolute;
+  right: 15px;
+  bottom: 15px;
+  width: 142px;
+  border: 1px solid #cfdee8;
+  border-radius: 4px;
+  padding: 6px;
+  background: #fcfdfee8;
+}
+.architecture-minimap > span {
+  font-size: 8px;
+  color: #9aafbd;
+  display: block;
+  padding: 0 3px 5px;
+}
+.architecture-minimap svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+}
+.architecture-frame-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 17px;
+  border-top: 1px solid #dce7ef;
+  background: #fafcfe;
+  color: #91a7b7;
+  font-size: 9px;
+  line-height: 1.7;
+}
+.architecture-frame-footer i {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  background: #6b91a9;
+  border-radius: 50%;
+  margin-right: 7px;
+  vertical-align: middle;
+}
+#architecture-selection-status {
+  color: #6c8ca3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 35%;
+}
+.architecture-guidance {
+  display: flex;
+  align-items: center;
+  gap: 25px;
+  flex-wrap: wrap;
+  padding: 17px 2px;
+  font-size: 10px;
+  color: #91a6b5;
+}
+.architecture-guidance strong {
+  color: #6e8ba1;
+  font-weight: 550;
+  margin-right: 8px;
+}
+.architecture-guidance button {
+  margin-left: auto;
+  background: transparent;
+  color: #5d8caa;
+  font-size: 11px;
+  padding: 4px 0;
+}
+.architecture-source-note {
+  font-size: 10px;
+  color: #95a9b7;
+  line-height: 2;
+  margin: 10px 2px 0;
+}
+.architecture-source-note a {
+  margin-left: 12px;
+  color: #7499b2;
+}
+.arch-card-object {
+  overflow: visible;
+  pointer-events: all;
+}
+.arch-selection-card {
+  border: 1.5px solid #93b3ca;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 10px 30px #304c6830;
+  color: #44647b;
+  overflow: hidden;
+  font-family: var(--font);
+  cursor: auto;
+  width: 470px;
+}
+.arch-selection-card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 20px;
+  border-bottom: 1px solid #dce8f0;
+  background: #f2f7fa;
+  cursor: grab;
+}
+.arch-selection-card header > span {
+  color: #8ca4b7;
+  font: 15px var(--mono);
+  letter-spacing: 1.5px;
+}
+.arch-selection-card header button {
+  background: transparent;
+  color: #84a1b7;
+  padding: 0;
+  width: 27px;
+  height: 27px;
+  font-size: 29px;
+  line-height: 1;
+}
+.arch-card-body {
+  padding: 18px 22px 21px;
+}
+.arch-card-body h3 {
+  font-size: 25px;
+  font-weight: 600;
+  margin: 0 0 12px;
+  color: #375b75;
+}
+.arch-card-body p {
+  font-size: 18px;
+  line-height: 1.8;
+  margin: 12px 0 17px;
+  color: #7c97aa;
+}
+.arch-card-badges {
+  display: flex;
+  gap: 9px;
+  margin-bottom: 20px;
+}
+.arch-card-badges span {
+  padding: 5px 9px;
+  background: #edf3f7;
+  color: #7997ac;
+  font-size: 15px;
+  border-radius: 3px;
+}
+.arch-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 15px;
+}
+.arch-card-actions button {
+  padding: 10px 14px;
+  background: #e9f1f7;
+  color: #557b96;
+  font-size: 16px;
+  border-radius: 4px;
+}
+.arch-card-actions a {
+  font-size: 16px;
+  color: #6e95b0;
+}
+.arch-card-secondary {
+  display: block;
+  background: transparent;
+  color: #6d95b0;
+  font-size: 15px;
+  padding: 15px 0 0;
+}
+.arch-card-fields {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 18px;
+  overflow-wrap: anywhere;
+}
+.arch-card-fields code {
+  color: #7d99ac;
+  font: 16px/1.7 var(--mono);
+}
+.arch-card-fields small {
+  color: #a4b6c2;
+  font-size: 14px;
+}
+.architecture-interface-dock {
+  margin: 24px 0 10px;
+  scroll-margin-top: 20px;
+}
+.architecture-dock-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 21px;
+}
+.architecture-dock-heading h2 {
+  font-size: 21px;
+  color: #46677f;
+  font-weight: 600;
+  margin: 9px 0;
+}
+.architecture-dock-heading h2 span {
+  font: 12px var(--mono);
+  color: #91a8b8;
+  margin-left: 8px;
+}
+.architecture-dock-heading p {
+  font-size: 11px;
+  line-height: 1.8;
+  color: #92a8b7;
+  margin: 0;
+}
+#architecture-interface-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
+}
+.architecture-interface-card {
+  min-width: 0;
+  padding: 23px;
+  border: 1px solid #d8e4ed;
+  border-top: 3px solid var(--connection-color);
+  border-radius: 5px;
+  background: #fff;
+}
+.architecture-interface-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.architecture-interface-card h3 {
+  color: #4a6c84;
+  font-size: 16px;
+  font-weight: 550;
+  margin: 10px 0 0;
+}
+.architecture-interface-card header > button {
+  background: transparent;
+  color: #91abba;
+  font-size: 24px;
+  line-height: 1;
+  padding: 0;
+}
+.architecture-detail-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 25px;
+  padding: 16px 18px;
+  background: #f3f7fa;
+  border-radius: 4px;
+  color: #7596ac;
+  font-size: 11px;
+}
+.architecture-detail-link > span:last-child {
+  text-align: right;
+}
+.architecture-detail-link > div {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 30px;
+  gap: 4px;
+  color: var(--connection-color);
+}
+.architecture-detail-link i {
+  display: block;
+  flex: 1;
+  height: 3px;
+  background: currentColor;
+  opacity: 0.35;
+}
+.architecture-detail-link b {
+  font-weight: 400;
+  font-size: 19px;
+}
+.architecture-interface-card > p {
+  font-size: 11px;
+  line-height: 1.9;
+  color: #90a6b5;
+  margin: 17px 0;
+}
+.architecture-table-scroll {
+  overflow-x: auto;
+}
+.architecture-interface-card table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 11px/1.7 var(--mono);
+  color: #7e9aaa;
+}
+.architecture-interface-card caption {
+  text-align: left;
+  padding: 0 0 10px;
+  color: #9bafbc;
+  font: 10px/1.8 var(--font);
+}
+.architecture-interface-card th {
+  text-align: left;
+  background: #f2f7fa;
+  color: #86a0b2;
+  font: 10px var(--font);
+  padding: 11px 10px;
+  white-space: nowrap;
+}
+.architecture-interface-card td {
+  padding: 9px 10px;
+  border-bottom: 1px solid #e8eff4;
+}
+.architecture-interface-card td:first-child {
+  min-width: 170px;
+  overflow-wrap: anywhere;
+}
+.architecture-interface-card td:not(:first-child) {
+  white-space: nowrap;
+}
+.architecture-interface-card td code {
+  font: inherit;
+}
+.architecture-interface-card footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 13px;
+  padding-top: 17px;
+  font-size: 10px;
+  color: #7399b3;
+}
+.architecture-interface-card footer button {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+.architecture-frame:fullscreen {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  overflow-y: auto;
+}
+.architecture-frame:fullscreen .architecture-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 11;
+}
+body:has(#architecture-view:not(.hidden)) .page-footer {
+  padding-top: 22px;
+}
+@media (max-height: 1000px) and (min-width: 901px) {
+  body:has(#architecture-view:not(.hidden)) .brand {
+    margin-bottom: 30px;
+  }
+  body:has(#architecture-view:not(.hidden)) .nav-item {
+    padding-block: 10px;
+  }
+  body:has(#architecture-view:not(.hidden)) .side-bottom p {
+    display: none;
+  }
+  body:has(#architecture-view:not(.hidden)) .side-bottom {
+    padding-top: 20px;
+  }
+  #architecture-side-nav {
+    margin-top: 20px;
+  }
+  #architecture-relation-list {
+    max-height: 160px;
+  }
+}
+@media (max-width: 1280px) {
+  .architecture-heading {
+    flex-wrap: wrap;
+    gap: 15px;
+  }
+  .architecture-heading h1 {
+    font-size: 25px;
+  }
+  .architecture-heading-actions label {
+    display: flex;
+    align-items: center;
+  }
+  .architecture-heading-actions label select {
+    max-width: 235px;
+  }
+  #architecture-count {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  body:has(#architecture-view:not(.hidden)) main {
+    padding: 22px 18px 0;
+  }
+  #architecture-side-nav {
+    display: none;
+  }
+  .architecture-frame-footer > span:first-child {
+    font-size: 8px;
+  }
+  .architecture-empty-selection {
+    display: none;
+  }
+  .architecture-minimap {
+    width: 100px;
+  }
+  .architecture-guidance {
+    gap: 12px;
+    font-size: 9px;
+  }
+  .architecture-guidance button {
+    margin-left: 0;
+  }
+  #architecture-interface-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  body:has(#architecture-view:not(.hidden)) main {
+    padding: 23px 12px 0;
+  }
+  body:has(#architecture-view:not(.hidden)) .sidebar {
+    gap: 7px;
+  }
+  body:has(#architecture-view:not(.hidden)) .brand {
+    font-size: 15px;
+    margin-right: 5px;
+    gap: 6px;
+  }
+  body:has(#architecture-view:not(.hidden)) .brand small {
+    font-size: 7px;
+    letter-spacing: 1px;
+  }
+  body:has(#architecture-view:not(.hidden)) .nav-item {
+    font-size: 10px;
+    padding: 8px 6px;
+  }
+  .architecture-heading .eyebrow {
+    font-size: 8px;
+    letter-spacing: 1px;
+  }
+  .architecture-heading .eyebrow span {
+    display: block;
+    margin: 6px 0 0;
+  }
+  .architecture-heading h1 {
+    font-size: 24px;
+  }
+  .architecture-heading p {
+    font-size: 11px;
+  }
+  .architecture-heading-actions {
+    flex-wrap: wrap;
+    gap: 7px;
+    width: 100%;
+  }
+  .architecture-heading-actions label {
+    flex: 1;
+    font-size: 9px;
+    gap: 5px;
+  }
+  .architecture-heading-actions select {
+    font-size: 10px;
+    padding: 8px 5px;
+    max-width: 190px;
+  }
+  .architecture-heading-actions > button {
+    font-size: 10px;
+    padding-inline: 8px;
+  }
+  .architecture-toolbar {
+    gap: 6px;
+    padding-inline: 7px;
+  }
+  .architecture-toolbar button {
+    font-size: 9px;
+    padding: 7px;
+  }
+  .architecture-toolbar-end {
+    gap: 5px;
+  }
+  .architecture-minimap {
+    width: 85px;
+    right: 10px;
+    bottom: 10px;
+  }
+  .architecture-zoom {
+    bottom: 12px;
+    left: 10px;
+  }
+  .architecture-zoom button {
+    min-width: 28px;
+    font-size: 10px;
+  }
+  .architecture-frame-footer {
+    padding: 9px 11px;
+  }
+  .architecture-frame-footer > span:first-child {
+    max-width: 70%;
+    font-size: 8px;
+  }
+  #architecture-selection-status {
+    font-size: 8px;
+  }
+  .architecture-layers {
+    width: 210px;
+  }
+  .architecture-interface-card {
+    padding: 17px;
+  }
+  .architecture-interface-card h3 {
+    font-size: 14px;
+  }
+  .architecture-dock-heading h2 {
+    font-size: 19px;
+  }
+  .architecture-dock-heading p {
+    font-size: 10px;
+  }
+  .architecture-interface-card table {
+    font-size: 10px;
+  }
+}

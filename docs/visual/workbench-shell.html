@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proto-Core · RTL Workbench</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/app.css?v=20261112-authoring">
+<link rel="stylesheet" href="css/symbols.css?v=20261115-signallabels3">
+<link rel="stylesheet" href="css/critical.css?v=20261113-copy2">
+<link rel="stylesheet" href="css/workbench.css?v=20261117-fanD">
+<link rel="stylesheet" href="css/dataflow.css?v=20261115-publish1">
+<link rel="stylesheet" href="css/execution.css?v=20261113-t2rail1">
+<link rel="stylesheet" href="css/program-detail.css?v=20261113-pick1">
+<link rel="stylesheet" href="css/replay.css?v=20261112-replay-fold2">
+<link rel="stylesheet" href="css/module-state.css?v=20261111-internals">
+<link rel="stylesheet" href="css/atlas.css?v=20261117-four-families">
+</head>
+<body>
+<template id="workbench">
+<div class="app inst-collapsed timeline-collapsed">
+  <header class="topbar">
+    <a class="back-link" href="../../interactive/proto-core-visual-lab/#home" title="Back to Visual Lab">←</a>
+    <div class="brand">
+      <div class="mark"><span>PC</span></div>
+      <div class="brand-copy">
+        <h1>Proto-Core <span>Circuit Atlas</span></h1>
+        <div id="sourceLabel" class="source-label">loading structure…</div>
+      </div>
+    </div>
+    <span id="staleWarn" hidden title="Trace and structure revisions differ">STALE</span>
+    <div class="topbar-divider"></div>
+    <label class="scope-label"><span>Scope</span><select id="scopeSelect"><option value="all">Whole system</option><option value="core">Core · 11 modules</option><option value="pilot">Pilot · 5 modules</option></select></label>
+    <div class="canvas-context" aria-label="Canvas context">
+      <div class="canvas-kicker"><span class="live-dot"></span><span id="canvasMode">EXECUTION</span><span class="canvas-sep">/</span><span>RTL TOPOLOGY</span></div>
+      <div class="canvas-context-main">
+        <div class="canvas-title"><h2>Core microarchitecture</h2></div>
+        <div class="canvas-meta"><span id="canvasScope">whole system</span><span>·</span><span id="canvasCycle">cycle 0</span><span>·</span><span id="canvasLoad">single-issue</span></div>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div class="live-state"><i></i><span>TRACE READY</span></div>
+    <details class="session-menu" id="sessionMenu">
+      <summary title="Trace and display settings"><span class="session-dot"></span><span id="sessionSummary">demo</span><b>⌄</b></summary>
+      <div class="popover session-popover">
+        <a class="menu-action" href="multi-cycle.html">Multi-cycle RTL ↗</a>
+        <div class="popover-eyebrow">SIMULATION</div>
+        <label class="field-line"><span>Trace</span><select id="traceSelect" title="Select RTL trace"></select></label>
+        <label class="menu-action file-btn">Load trace JSON<input id="traceFile" type="file" accept=".json"></label>
+        <button id="themeBtn" class="menu-action" title="Toggle theme">Theme <span id="themeGlyph">☼</span></button>
+        <div class="popover-note">The trace drives cycle state and timeline. Critical path and layout do not require a trace.</div>
+      </div>
+    </details>
+    <button id="shortcutsBtn" class="icon ghost" title="Shortcuts (?)">?</button>
+  </header>
+
+  <nav class="toolband" aria-label="Canvas and cycle controls">
+    <div class="playback-controls">
+      <button id="prevBtn" class="icon" title="Previous cycle (←)">‹</button>
+      <button id="playBtn" class="icon play" title="Play / pause (Space)">▶</button>
+      <button id="nextBtn" class="icon" title="Next cycle (→)">›</button>
+      <div class="cycle"><span id="cycleLabel">cycle 0</span><input id="cycleSlider" aria-label="Simulation cycle" type="range" min="0" max="0" value="0"></div>
+      <label class="speed-select" title="Playback speed"><span>Speed</span><select id="speedSelect"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+      <button id="cycleViewBtn" class="cycle-view-btn" aria-pressed="false" title="Show / hide cycle-action matrix">Timeline</button>
+    </div>
+    <div class="toolbar-divider"></div>
+    <div class="mode-switch" role="group" aria-label="View mode">
+      <button id="execModeBtn" class="mode-button on" aria-pressed="true" title="Program view: multiple instructions in real cycles">Program</button>
+      <button id="replayBtn" class="mode-button" aria-pressed="false" title="Replay one instruction; others are excluded">Replay</button>
+      <button id="criticalPathBtn" class="mode-button" aria-pressed="false" title="Critical path: trace report paths on the core">Timing paths</button>
+    </div>
+    <div class="context-actions">
+      <button id="criticalListBtn" class="critical-list-toggle" hidden>Paths</button>
+      <button id="criticalInspectorBtn" class="critical-inspector-toggle" hidden>Details</button>
+      <button id="gatingModeBtn" class="gating-accessory" aria-pressed="false" title="Dispatch condition helper, not critical-path evidence">Issue conditions</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="view-controls">
+      <label class="toggle compact spotlight-control" title="Keep only the selected module and its direct connections prominent"><input id="spotlightToggle" type="checkbox"><span>Spotlight</span></label>
+      <details class="atlas-layers app-menu"><summary>Layers <b>⌄</b></summary><div class="popover"><div class="popover-eyebrow">DISPLAY &amp; SIGNALS</div><label class="toggle compact"><input id="moduleStyleToggle" type="checkbox" checked><span>Atlas module cards</span></label><label class="toggle compact" title="Receiver-end arrows: one-way at one end, bidirectional at both, ? unknown"><input id="directionToggle" type="checkbox" checked><span>Signal directions</span></label><label class="toggle compact" title="Show IF / ID / EX stages and functional regions"><input id="stageToggle" type="checkbox" checked><span>Pipeline regions</span></label>
+      <label class="toggle compact" title="Subdue idle fault, maintenance and auxiliary wiring"><input id="dimWiresToggle" type="checkbox" checked><span>Dim secondary wires</span></label>
+      <label class="toggle compact" title="Show the reset vector and external interrupt wiring"><input id="systemWiresToggle" type="checkbox"><span>System sideband wires</span></label>
+      <label class="toggle compact desktop-only" title="Adds other parent-expression dependencies (via)"><input id="viaToggle" type="checkbox"><span>Parent dependencies</span></label>
+      <label class="toggle compact desktop-only" title="Only wires active this cycle"><input id="quietToggle" type="checkbox"><span>Active signals only</span></label>
+      </div></details>
+      <label class="toggle compact" title="Show / hide cycle handshake animation"><input id="flowToggle" type="checkbox" checked><span>Flow</span></label>
+
+
+      <button id="collapseSignalsBtn" class="icon desktop-only" title="Collapse expanded wires">⌃</button>
+      <button id="arrangeSignalsBtn" class="icon desktop-only" data-authoring-only title="Arrange expanded wires">≋</button>
+      <label class="toggle compact edit-toggle" data-authoring-only title="Edit wiring: drag segments and endpoints"><input id="editWiringToggle" type="checkbox"><span>Wiring</span></label>
+      <details class="layout-menu app-menu" data-authoring-only>
+        <summary>Layout <b>⌄</b></summary>
+        <div class="popover">
+          <div class="popover-eyebrow">LAYOUT</div>
+          <label class="menu-action file-btn">Import layout JSON<input id="layoutFile" type="file" accept=".json"></label>
+          <button id="exportLayoutBtn" class="menu-action">Export layout JSON</button>
+          <button id="restoreLayoutBtn" class="menu-action">Restore previous wiring</button>
+          <button id="resetLayoutBtn" class="menu-action danger">Reset to reference layout</button>
+        </div>
+      </details>
+      <details class="tools-menu app-menu compact-only" id="toolsMenu">
+        <summary>Tools <b>⌄</b></summary>
+        <div class="popover">
+          <div class="popover-eyebrow">TOOLS</div>
+          <button class="menu-action" data-proxy="viaToggle">Parent deps</button>
+          <button class="menu-action" data-proxy="quietToggle">Active only</button>
+          <button class="menu-action" data-proxy="collapseSignalsBtn">Collapse wires</button>
+          <button class="menu-action" data-authoring-only data-proxy="arrangeSignalsBtn">Arrange wires</button>
+        </div>
+      </details>
+    </div>
+  </nav>
+
+  <div id="wiringToolbar" class="wiring-toolbar" aria-label="Edit wiring" hidden>
+    <span class="wiring-kicker">EDIT WIRING</span>
+    <span class="wiring-help">Drag segment or endpoint</span>
+    <button id="expandEditRouteBtn" disabled>Expand</button>
+    <button id="addWireBendBtn" disabled>Add bend</button>
+    <button id="straightenWireBtn" disabled>Straighten</button>
+    <button id="straightenAllWireBtn" disabled>Straighten all</button>
+    <button id="undoWiringBtn" disabled>Undo</button>
+    <button id="redoWiringBtn" disabled>Redo</button>
+  </div>
+
+  <aside id="pathList" class="path-list-wrap" hidden></aside>
+  <aside class="inst-wrap">
+    <div class="panel-head"><div><h2>Instructions</h2><p class="panel-sub">by cycle</p></div><span id="instCount" class="muted"></span></div>
+    <div class="inst-head"><span class="iid">#</span><span>pc</span><span class="iasm">instruction</span><span class="iunit">unit</span><span class="inum" title="dispatch cycle">disp</span><span class="inum" title="cycles from dispatch to completion">+ex</span><span class="inum" title="cycles stalled at dispatch">st</span><span>now</span></div>
+    <div id="instList"></div>
+    <div class="inst-foot">Click a row to jump to dispatch</div>
+  </aside>
+  <div id="splitter" title="Drag to resize instruction column"></div>
+  <div class="right">
+    <div class="graph-wrap">
+      <aside id="atlasRail" class="atlas-rail" aria-label="Module explorer">
+        <div class="atlas-rail-head"><span class="atlas-eyebrow">DESIGN EXPLORER</span><h2>Inside the core<span>Single-issue · RISC-V</span></h2></div>
+        <label class="atlas-search"><span aria-hidden="true">⌕</span><input id="atlasSearch" type="search" placeholder="Find a module…" aria-label="Find a module"></label>
+        <nav class="atlas-modules" aria-label="RTL modules"></nav>
+        <p id="atlasEmpty" hidden>No matching modules.</p>
+        <div class="atlas-map-wrap"><div><span>DESIGN MAP</span><small>Click to navigate</small></div><svg id="atlasMap" tabindex="0" role="img" aria-label="Design minimap. Click to recenter, or use arrow keys to pan."></svg></div>
+        <div class="atlas-rail-foot"><span class="atlas-eyebrow">YOUR FOCUS</span><strong id="atlasSelection">Explore the core</strong><p>Select a module to see its signals and state. Use Spotlight to follow its connections.</p></div>
+      </aside>
+      <button id="atlasToggle" class="atlas-toggle" aria-expanded="true" aria-controls="atlasRail" title="Toggle design explorer">☰</button>
+      <svg id="graph" role="img" aria-label="RTL-extracted module interconnect"></svg>
+
+      <div class="canvas-tools" aria-label="Zoom and focus">
+        <div class="camera-switch" role="group" aria-label="Camera">
+          <button data-camera="core" class="on" title="Pipeline and writeback">Pipeline</button>
+          <button data-camera="memory" title="Bus and memory system">Memory</button>
+          <button data-camera="fault" title="Fault / exception control">Fault</button>
+          <button data-camera="all" title="Whole-system map">System</button>
+        </div>
+        <span class="canvas-tools-divider"></span>
+        <span id="zoomReadout" class="zoom-readout">100%</span>
+        <button id="zoomOutBtn" class="icon ghost" title="Zoom out">−</button>
+        <button id="zoomInBtn" class="icon ghost" title="Zoom in">＋</button>
+        <button id="fitBtn" class="ghost text" title="Fit whole system (f)">Fit</button>
+      </div>
+
+      <div class="graph-help">Pan to explore · scroll to zoom · select a module or signal</div>
+      <div id="layoutNotice" role="status" aria-live="polite"></div>
+      <div class="wire-legend" id="wireLegend"><span class="data">Operands</span><span class="valid">Handshake</span><span class="control">Control</span><span class="response">Command / response</span><span class="feedback">Feedback</span><span class="writeback">Writeback</span></div>
+      <div class="canvas-status"><span class="status-dot"></span><span id="canvasStatus">RTL structure</span></div>
+      <button id="instToggle" class="fold" title="Show instructions">›</button>
+      <button id="timelineToggle" class="fold" title="Show timeline">⌃</button>
+      <div id="eventStrip"></div>
+      <div id="timingBar" class="timing-bar" hidden>
+        <span class="timing-bar-mode">KEY PATH</span>
+        <button id="timingPrev" class="icon" title="Previous step">◀</button>
+        <span class="timing-bar-path" id="timingBarPath">Path</span>
+        <span class="timing-bar-step"><b id="timingStepIndex">Step 1 / 3</b><span id="timingStepName">Segment</span></span>
+        <button id="timingNext" class="icon" title="Next step">▶</button>
+        <span id="timingBarNote" class="timing-bar-note">Structural candidate · untimed</span>
+      </div>
+      <aside id="inspectorPanel" hidden>
+        <button id="inspectorCollapse" class="inspector-collapse icon" title="Collapse details" aria-expanded="true">›</button>
+        <button id="inspectorClose" class="close icon" title="Close (Esc)">×</button>
+        <div id="inspector"></div>
+        <button id="inspectorRail" class="inspector-rail" type="button" title="Expand details" hidden>DETAILS</button>
+      </aside>
+      <div id="shortcutSheet" class="shortcut-sheet" hidden>
+        <div class="shortcut-head"><strong>Keys &amp; Controls</strong><button id="shortcutClose" class="icon close">×</button></div>
+        <div class="shortcut-grid">
+          <span>← / →</span><span>Prev / next cycle (path step in Critical Path)</span>
+          <span>Space</span><span>Play / pause</span>
+          <span>F</span><span>Fit to canvas</span>
+          <span>D</span><span>Dataflow on / off</span>
+          <span>Esc</span><span>Close details / exit Critical Path</span>
+          <span>Wheel</span><span>Zoom</span>
+          <span>Drag</span><span id="shortcutDragHelp">Pan</span>
+        </div>
+      </div>
+    </div>
+    <div id="hsplitter" title="Drag to resize timeline"></div>
+    <div class="timeline-wrap">
+      <div class="timeline-tools">
+        <button id="programViewToggle" class="program-view-toggle" aria-pressed="false" title="Switch to detailed program view">Detail</button>
+        <button id="tlZoomOut" class="icon ghost" title="Zoom out cycles">−</button>
+        <span id="tlZoom" class="timeline-zoom">1×</span>
+        <button id="tlZoomIn" class="icon ghost" title="Zoom in cycles">＋</button>
+        <span class="timeline-hint">Ctrl+wheel zoom · click a cell for actions</span>
+      </div>
+      <section id="replayPanel" class="replay-panel" aria-label="Single-instruction replay" hidden></section>
+      <div class="timeline-canvas"><canvas id="timeline"></canvas><div id="programDetail" class="program-detail"></div></div>
+      <div id="compactLegend" class="legend">
+        <span><i style="background:var(--tl-fetch)"></i>F/f Fetch / Return</span>
+        <span><i style="background:var(--tl-ifu)"></i>IFU Buffer</span>
+        <span><i style="background:var(--tl-head)"></i>H Head</span>
+        <span><i style="background:var(--tl-dispatch)"></i>D Dispatch</span>
+        <span><i style="background:var(--tl-alu)"></i>EX Execute</span>
+        <span><i style="background:var(--tl-stall)"></i>S Stall</span>
+        <span><i style="background:var(--tl-alu)"></i>WB Writeback</span>
+        <span><i style="background:var(--tl-dispatch)"></i>C Complete</span>
+        <span><i style="background:var(--tl-bad)"></i>K/T/U Kill / Trap / Undef</span>
+        <span><i style="background:var(--tl-ifu)"></i>SB Scoreboard</span>
+        <span class="units">Click cell: locate cycle action</span>
+        <span class="hint">wheel: rows · shift+wheel: cycles · ctrl+wheel: zoom</span>
+      </div>
+      <div id="detailLegend" class="legend detail-legend">
+        <span class="pd-key"><i style="background:var(--tl-fetch)"></i>Fetch</span>
+        <span class="pd-key"><i style="background:var(--tl-dispatch)"></i>Dispatch / Issue</span>
+        <span class="pd-key"><i style="background:var(--tl-alu)"></i>Execute</span>
+        <span class="pd-key"><i style="background:var(--active)"></i>WB / Complete</span>
+        <span class="pd-key"><i style="background:var(--tl-stall)"></i>Stall</span>
+        <span class="pd-key"><i style="background:var(--tl-bad)"></i>Trap / Kill</span>
+        <span class="hint">one card per recorded step · T = real cycle · C0… = step index within one instruction · click a card to spotlight its route</span>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="tooltip" hidden></div>
+</template>
+</body>
+</html>

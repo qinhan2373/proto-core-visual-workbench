@@ -1,0 +1,179 @@
+/* Per-cycle data transfer layer.
+   The sweeps are transient annotations over the already-routed RTL bundles:
+   they never move a node, a port or a saved wire. */
+
+.flow-layer { pointer-events: none; }
+.flow-trail, .flow-sweep, .flow-sweep-casing { vector-effect: non-scaling-stroke; }
+
+.flow-trail {
+  fill: none; stroke-width: 3; stroke-linecap: round;
+  opacity: .16;
+}
+.flow-trail.state-stalled { opacity: .09; }
+.flow-trail.state-changed { opacity: .10; }
+
+.flow-sweep, .flow-sweep-casing {
+  fill: none; stroke-linecap: round;
+}
+.flow-sweep-casing { stroke: var(--canvas); stroke-width: 11; opacity: .94; }
+.flow-sweep {
+  stroke-width: 4.8; opacity: .96;
+  filter: drop-shadow(0 0 2.5px color-mix(in srgb, currentColor 45%, transparent));
+}
+.flow-sweep.state-changed { stroke-width: 3; opacity: .55; }
+.flow-packet { fill: var(--wire-data); stroke: var(--canvas); stroke-width: 1.1; }
+.flow-packet.kind-data { fill: var(--wire-data); }
+.flow-packet.kind-valid, .flow-packet.kind-ready { fill: var(--wire-valid); }
+.flow-packet.kind-writeback { fill: var(--wire-writeback); }
+.flow-packet.kind-response { fill: var(--wire-response); }
+.flow-packet.kind-control { fill: var(--wire-control); }
+.flow-packet.kind-feedback { fill: var(--wire-feedback); }
+
+/* The same kind palette as the signal wires and the legend. */
+.flow-sweep.kind-data, .flow-trail.kind-data { stroke: var(--wire-data); }
+.flow-sweep.kind-valid, .flow-trail.kind-valid,
+.flow-sweep.kind-ready, .flow-trail.kind-ready { stroke: var(--wire-valid); }
+.flow-sweep.kind-writeback, .flow-trail.kind-writeback { stroke: var(--wire-writeback); }
+.flow-sweep.kind-response, .flow-trail.kind-response { stroke: var(--wire-response); }
+.flow-sweep.kind-control, .flow-trail.kind-control { stroke: var(--wire-control); }
+.flow-sweep.kind-level, .flow-trail.kind-level { stroke: var(--wire-data); }
+.flow-trail.kind-level { stroke-dasharray: 6 4; }
+.flow-sweep.kind-feedback, .flow-trail.kind-feedback { stroke: var(--wire-feedback); }
+
+/* Hovering a panel row focuses its route on the canvas. */
+.flow-sweep.is-focus { stroke-width: 6.4; }
+.flow-trail.is-focus { opacity: .3; }
+.flow-packet.is-focus { stroke-width: 2; }
+
+/* A picked program step gets a brighter, wider route; every other route keeps
+   its normal weight. Classes are applied to the live SVG, never by re-running
+   the clock. */
+.flow-sweep.is-program-spot {
+  stroke-width: 8.2;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, currentColor 78%, transparent));
+}
+.flow-trail.is-program-spot { opacity: .72 !important; }
+.flow-sweep-casing.is-program-spot { stroke: var(--bus); stroke-width: 18; opacity: .28; }
+.flow-packet.is-program-spot { stroke-width: 2.6; filter: drop-shadow(0 0 5px color-mix(in srgb, currentColor 65%, transparent)); }
+.flow-chip.is-program-spot rect {
+  fill: color-mix(in srgb, var(--bus-soft) 74%, var(--surface));
+  stroke: var(--bus);
+  stroke-width: 2.4;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--bus) 52%, transparent));
+}
+
+/* A stalled handshake waits at its requester: no arrival animation. */
+.flow-hold circle {
+  fill: color-mix(in srgb, var(--stall) 14%, transparent);
+  stroke: var(--stall); stroke-width: 2;
+}
+.flow-hold path { stroke: var(--stall); stroke-width: 2; stroke-linecap: round; }
+.flow-hold { animation: flow-hold-pulse 1.5s ease-in-out infinite; }
+@keyframes flow-hold-pulse {
+  50% { opacity: .55; }
+}
+
+.flow-arrive {
+  fill: none; stroke-width: 2; opacity: 0;
+  animation: flow-arrive 460ms ease-out both;
+}
+.flow-arrive.kind-data { stroke: var(--wire-data); }
+.flow-arrive.kind-valid, .flow-arrive.kind-ready { stroke: var(--wire-valid); }
+.flow-arrive.kind-writeback { stroke: var(--wire-writeback); }
+.flow-arrive.kind-response { stroke: var(--wire-response); }
+.flow-arrive.kind-control { stroke: var(--wire-control); }
+.flow-arrive.kind-feedback { stroke: var(--wire-feedback); }
+@keyframes flow-arrive {
+  0% { opacity: 0; r: 3; }
+  35% { opacity: .85; r: 8; }
+  100% { opacity: 0; r: 13; }
+}
+
+/* The critical-path view has its own projection; a cycle flow overlay would
+   mix two different evidence models on one canvas. */
+.app.critical-mode .flow-layer { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-hold { animation: none; }
+  .flow-arrive { animation: none; opacity: .6; }
+}
+
+/* ---- data chips and wait gates ----------------------------------------- */
+.flow-chip-layer { pointer-events: none; }
+.flow-chip { pointer-events: auto; cursor: pointer; }
+.flow-chip rect {
+  fill: color-mix(in srgb, var(--surface) 94%, transparent);
+  stroke: var(--wire-data); stroke-width: .9;
+  filter: drop-shadow(0 1px 2px rgba(15, 30, 35, .14));
+}
+.flow-chip text {
+  fill: var(--text); font: 600 7px var(--mono); letter-spacing: 0;
+}
+.flow-chip .flow-chip-name { fill: var(--muted); font-weight: 600; }
+.flow-chip .flow-chip-eq { fill: var(--faint); font-weight: 500; }
+.flow-chip .flow-chip-value { fill: var(--bus); font-weight: 700; font-size: 7.2px; }
+.flow-chip .flow-chip-status { fill: var(--stall); font-weight: 700; font-size: 6.4px; }
+.flow-chip.kind-data rect { stroke: var(--wire-data); }
+.flow-chip.kind-valid rect, .flow-chip.kind-ready rect { stroke: var(--wire-valid); }
+.flow-chip.kind-writeback rect { stroke: var(--wire-writeback); }
+.flow-chip.kind-response rect { stroke: var(--wire-response); }
+.flow-chip.kind-control rect { stroke: var(--wire-control); stroke-dasharray: 3 2; }
+.flow-chip.kind-feedback rect { stroke: var(--wire-feedback); stroke-dasharray: 3 2; }
+.flow-chip.waiting rect { stroke: var(--stall); stroke-dasharray: 3 2; }
+.flow-chip.static rect { filter: drop-shadow(0 1px 1px rgba(15, 30, 35, .10)); }
+.flow-chip.arrived rect { stroke-width: 1.4; }
+
+.flow-gate rect { fill: var(--stall-soft); stroke: var(--stall); stroke-width: 1.2; }
+.flow-gate text { fill: var(--stall); font: 700 8.5px var(--mono); }
+.flow-gate-icon { stroke: var(--stall); stroke-width: 2; stroke-linecap: round; }
+.flow-gate { pointer-events: none; }
+
+.flow-packet.static { pointer-events: none; }
+
+.app.critical-mode .flow-chip-layer { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-chip.arrived rect { stroke-width: 1.2; }
+}
+
+.flow-chip-leader { fill: none; stroke: var(--line-dark); stroke-width: .9; opacity: .55; }
+.flow-chip.kind-data .flow-chip-leader { stroke: var(--wire-data); }
+.flow-chip.kind-valid .flow-chip-leader, .flow-chip.kind-ready .flow-chip-leader { stroke: var(--wire-valid); }
+.flow-chip.kind-writeback .flow-chip-leader { stroke: var(--wire-writeback); }
+.flow-chip.kind-control .flow-chip-leader { stroke: var(--wire-control); }
+
+/* A pinned sample has no handshake, so its chip is dashed and never sweeps. */
+.flow-chip.pin rect { fill: color-mix(in srgb, var(--surface) 94%, transparent); stroke: var(--wire-data); stroke-dasharray: 3 2; stroke-width: .9; }
+.flow-chip.pin .flow-chip-name { fill: var(--text); }
+.flow-chip.pin .flow-chip-value { fill: var(--muted); }
+
+/* A sampled level path has no handshake: its chip is dashed. */
+.flow-chip.state-level rect { stroke-dasharray: 3 2; }
+.flow-trail.state-level { opacity: .5; }
+
+/* ---------------------------------------------------------------------------
+   Expanded bundle: the one-line chip is not enough once the fine wires are
+   open. The detail card lists each field of exactly this step, including the
+   destination register and the cell the write lands in.
+--------------------------------------------------------------------------- */
+.flow-chip .detail-body .chip-head {
+  fill: var(--text); font: 800 10.2px var(--sans); letter-spacing: .02em;
+}
+.flow-chip .detail-body .chip-name {
+  fill: var(--muted); font: 600 9.3px var(--mono);
+}
+.flow-chip .detail-body .chip-value {
+  fill: var(--text); font: 700 9.4px var(--mono);
+}
+.flow-chip .detail-body .chip-value.kind-addr { fill: var(--bus); }
+.flow-chip .detail-body .chip-value.kind-valid { fill: var(--active-ink); }
+.flow-chip .detail-body .chip-value.changed {
+  fill: var(--active-ink); font-weight: 800;
+}
+.flow-chip.detail rect {
+  fill: color-mix(in srgb, var(--surface) 97%, transparent);
+  stroke: var(--wire-data); stroke-width: 1.2;
+}
+.flow-chip .detail-body .chip-note {
+  fill: var(--muted); font: 600 8.4px var(--sans);
+}

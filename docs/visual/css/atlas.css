@@ -1,0 +1,341 @@
+/* Circuit Atlas — a reading surface for real hardware. */
+:root {
+  --atlas-rail: 208px;
+  --atlas-ink: #243954;
+  --atlas-blue: #315fbb;
+  --atlas-blue-soft: #edf2ff;
+  --canvas: #f0f1f2;
+  --grid-dot: #d9dde1;
+  --module-fill: #fafaf8;
+  --module-base: #fafaf8;
+  --module-cell: #fff;
+  --module-fixed: #e3e6e8;
+  --module-ink: #29323c;
+  --module-muted: #606b76;
+  --module-border: #79838d;
+  --module-detail: #a0a8af;
+  --text: #24344b;
+  --muted: #596b83;
+  --faint: #718198;
+  --accent: #315fbb;
+  --accent-soft: #edf2ff;
+  --accent-ink: #254c9b;
+  --bus: #1f5d87;
+  --wire-data: #b87630;
+  --wire-response: #3978af;
+  --wire-valid: #178578;
+  --wire-ready: #178578;
+  --wire-control: #5b6e80;
+  --wire-feedback: #826b94;
+  --wire-writeback: #318679;
+  --timing: #a13e7b;
+  --timing-ink: #823063;
+  --timing-soft: #faf0f6;
+  /* Preserve phase identity, with readable light glyphs in the timeline. */
+  --tl-fetch: #376c9d; --tl-ifu: #596d85; --tl-head: #647084;
+  --tl-stall: #96601f; --tl-dispatch: #247461;
+  --tl-alu: #426ba5; --tl-bru: #76539b; --tl-mdu: #286f78;
+  --tl-lsu: #936023; --tl-csr: #995274; --tl-bad: #ab4444;
+  --tl-glyph: #fff;
+}
+:root[data-theme="dark"] {
+  --atlas-ink: #dbe7fa; --atlas-blue: #8aafff; --atlas-blue-soft: #202e4a;
+  --canvas: #181c21; --grid-dot: #30363d; --text: #e2eaf8;
+  --module-fill: #272d34; --module-cell: #1e242b; --module-fixed: #39424c;
+  --module-base: #272d34;
+  --module-ink: #e2e6eb; --module-muted: #aeb7c1;
+  --module-border: #7d8996; --module-detail: #65717e;
+  --muted: #a9b8cf; --faint: #8d9db6; --accent: #8aafff;
+  --accent-soft: #202e4a; --accent-ink: #b9ceff;
+  --wire-data: #dbac70; --wire-response: #7faee0; --wire-valid: #6bc8b4;
+  --bus: #6ea9d6;
+  --wire-ready: #6bc8b4; --wire-control: #a4b4c5; --wire-feedback: #bf9ad4;
+  --wire-writeback: #78c7b6; --timing: #ec91c3; --timing-ink: #f2b5d6; --timing-soft: #35253a;
+}
+button, summary, input, select { transition: background-color .14s, border-color .14s, color .14s; }
+:where(button, summary, input, select, [tabindex]):focus-visible { outline: 2px solid var(--atlas-blue) !important; outline-offset: 3px; }
+header.topbar { padding-inline: 22px; gap: 16px; box-shadow: none; }
+.mark { background: var(--atlas-ink); border-color: var(--atlas-ink); color: var(--surface); border-radius: 10px; }
+.mark span { font-size: 11px; }
+.brand h1 { color: var(--atlas-ink); font-size: 17px; letter-spacing: -.04em; }
+.brand h1 span { font: 600 10px var(--sans); text-transform: none; letter-spacing: 0; }
+.source-label { font-size: 10px; }
+.canvas-title h2 { font-size: 15px; letter-spacing: -.02em; }
+.canvas-kicker { font-size: 9px; }
+.live-state { background: var(--surface-2); color: var(--muted); border-color: var(--line); font-size: 9px; }
+.live-state i { animation: none; box-shadow: none; background: var(--faint); }
+.live-state.is-playing { color: var(--active-ink); background: var(--active-soft); }
+.live-state.is-playing i { background: var(--active); }
+nav.toolband { padding-inline: 20px; gap: 12px; box-shadow: none; background: var(--surface); }
+.mode-switch { order: -3; height: 34px; padding: 3px; background: var(--surface-2); border: 0; border-radius: 8px; }
+.mode-switch .mode-button { height: 28px; min-width: 78px; font-size: 11px; }
+.mode-switch .mode-button.on { background: var(--atlas-ink); }
+.mode-switch #criticalPathBtn.on { background: var(--timing); color: #fff; }
+.toolbar-divider { order: -2; }
+.playback-controls { gap: 4px; }
+.cycle { border: 0; background: var(--surface-2); }
+.cycle input { width: clamp(60px, 6vw, 110px); }
+#cycleLabel { min-width: 92px; }
+.speed-select { gap: 4px; }
+.speed-select select { width: 58px; min-width: 0; }
+.speed-select > span { display: none; }
+.gating-accessory { border: 0; font-size: 11px; }
+.view-controls { gap: 6px; }
+.view-controls .toggle { font-size: 11px; padding-inline: 8px; }
+.atlas-layers .popover { width: 234px; padding: 12px; }
+.atlas-layers .toggle { display: flex !important; width: 100%; justify-content: flex-start; background: transparent; border: 0; margin-block: 4px; }
+.atlas-layers > summary { font-size: 11px; height: 30px; }
+.graph-wrap { display: grid; grid-template-columns: var(--atlas-rail) minmax(0, 1fr); }
+.graph-wrap::after { display: none; }
+svg#graph { grid-column: 2; min-width: 0; }
+.atlas-rail { grid-row: 1; grid-column: 1; z-index: 2; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--surface); border-right: 1px solid var(--line); }
+.atlas-rail-head { padding: 24px 18px 16px; }
+.atlas-eyebrow { color: var(--muted); font: 700 9px var(--sans); letter-spacing: .13em; }
+.atlas-rail h2 { font: 650 20px/1.2 var(--sans); letter-spacing: -.04em; color: var(--atlas-ink); margin: 9px 0 0; }
+.atlas-rail h2 span { display: block; font: 11px/1.5 var(--sans); color: var(--muted); letter-spacing: 0; margin-top: 7px; }
+.atlas-search { display: flex; align-items: center; gap: 8px; margin: 0 14px 12px; height: 34px; padding-inline: 9px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; }
+.atlas-search > span { font-size: 22px; color: var(--muted); }
+.atlas-search input { width: 100%; min-width: 0; outline: none; border: 0; background: transparent; font: 11px var(--sans); color: var(--text); }
+.atlas-search input::placeholder { color: var(--muted); }
+.atlas-modules { flex: 1; min-height: 70px; overflow: auto; padding: 0 10px 10px; scrollbar-width: thin; }
+.atlas-modules section { margin-bottom: 12px; }
+.atlas-modules h3 { margin: 12px 8px 6px; font: 600 10px var(--sans); color: var(--muted); }
+.atlas-module { display: flex; justify-content: flex-start; gap: 9px; height: 43px; width: 100%; padding: 5px 8px; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 6px; }
+.atlas-module[hidden], .atlas-modules section[hidden] { display: none; }
+.atlas-module:hover { background: var(--surface-2); border-color: transparent; }
+.atlas-module.selected { background: var(--atlas-blue-soft); border-color: color-mix(in srgb, var(--atlas-blue) 20%, transparent); }
+.atlas-module > i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); font: 600 9px var(--mono); font-style: normal; }
+.atlas-module.selected > i { color: var(--atlas-blue); border-color: color-mix(in srgb, var(--atlas-blue) 25%, transparent); background: var(--surface); }
+.atlas-module > span { display: grid; gap: 2px; min-width: 0; }
+.atlas-module strong { font: 600 12px var(--sans); color: var(--text); }
+.atlas-module small { font: 10px var(--sans); color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+#atlasEmpty { font: 12px var(--sans); color: var(--muted); padding-inline: 18px; }
+.atlas-map-wrap { flex-shrink: 0; border-top: 1px solid var(--line); margin: 0 14px; padding-top: 14px; }
+.atlas-map-wrap > div { display: flex; justify-content: space-between; font: 700 8px var(--sans); color: var(--muted); letter-spacing: .08em; }
+.atlas-map-wrap small { font: 9px var(--sans); letter-spacing: 0; }
+#atlasMap { display: block; width: 164px; max-width: 100%; height: 96px; margin: 8px auto 0; background: var(--canvas); border: 1px solid var(--line); border-radius: 5px; cursor: crosshair; }
+.map-core { fill: color-mix(in srgb, var(--atlas-blue) 35%, var(--surface)); }
+.map-memory { fill: color-mix(in srgb, var(--wire-writeback) 30%, var(--surface)); }
+.map-viewport { fill: color-mix(in srgb, var(--atlas-blue) 8%, transparent); stroke: var(--atlas-blue); stroke-width: 1; }
+.atlas-rail-foot { padding: 18px; flex-shrink: 0; }
+.atlas-rail-foot strong { display: block; margin-top: 5px; font: 600 12px var(--sans); }
+.atlas-rail-foot p { font: 11px/1.6 var(--sans); margin: 7px 0 0; color: var(--muted); }
+.atlas-toggle { position: absolute; left: calc(var(--atlas-rail) + 14px); top: 16px; z-index: 3; width: 32px; height: 32px; padding: 0; border-color: var(--line); background: var(--surface); color: var(--muted); }
+.atlas-collapsed { --atlas-rail: 0px; }
+.atlas-collapsed .atlas-rail { display: none; }
+.app:not(.inst-collapsed) { --atlas-rail: 0px; }
+.app:not(.inst-collapsed) .atlas-rail { display: none; }
+.canvas-tools { top: 16px; right: 20px; height: 34px; border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 3px 10px #24395406; }
+.camera-switch button { font-size: 10px; }
+.camera-switch button.on { background: var(--atlas-ink); }
+.graph-help { left: calc(var(--atlas-rail) + 18px); bottom: 13px; color: var(--muted); font: 10px var(--sans); }
+.canvas-status { display: none; }
+.wire-legend { bottom: 12px; right: 18px; border: 0; border-radius: 0; background: var(--canvas); box-shadow: none; font-size: 10px; gap: 10px; }
+button#instToggle { left: calc(var(--atlas-rail) + 14px); top: 60px; width: auto; height: 28px; padding-inline: 9px; font-size: 10px; border-radius: 5px; box-shadow: none; }
+button#timelineToggle { width: auto; height: 26px; padding: 0 14px; left: calc(50% + var(--atlas-rail) / 2); bottom: 0; border-radius: 6px 6px 0 0; font-size: 10px; box-shadow: none; }
+#layoutNotice { left: calc(var(--atlas-rail) + 18px); bottom: 42px; box-shadow: 0 3px 12px #24395408; }
+/* Screen-space weights stay substantial at overview zoom without growing
+   into oversized strokes on close inspection. Casings separate crossings. */
+.app .edge .reference-line { stroke-width: 3.2; }
+.app .layer-operand .reference-line,
+.app.zoom-far .layer-operand .reference-line { stroke-width: 4.2; }
+.app .layer-writeback .reference-line { stroke-width: 3.4; }
+.app .layer-control .reference-line,
+.app.zoom-far .layer-control .reference-line { stroke-width: 3; stroke-dasharray: 9 4; opacity: .86; }
+.app .layer-feedback .reference-line,
+.app.zoom-far .layer-feedback .reference-line { stroke-width: 2.5; stroke-dasharray: 12 5 2 5; opacity: .76; }
+.app .edge .reference-casing { stroke-width: 7; }
+.app .layer-operand .reference-casing,
+.app.zoom-far .layer-operand .reference-casing { stroke-width: 8.5; }
+.app .reference-pipe { stroke-opacity: .035; }
+.app .edge:hover .reference-line, .app .edge.selected .reference-line,
+.app .edge.touches .reference-line, .app .edge.hover-edge .reference-line { stroke-width: 4.6; opacity: 1; }
+.app .edge:hover .layer-operand .reference-line, .app .edge.selected .layer-operand .reference-line,
+.app .edge.touches .layer-operand .reference-line { stroke-width: 5.2; }
+.app.dim-secondary-wires:not(.critical-mode)
+  .edge:not(:is(.selected, .touches, .hover-edge, .live-wire, .replay-focus, .gating-focus, .bundle-expanded))
+  .reference-bundle.secondary-wire,
+.app.dim-secondary-wires:not(.critical-mode) .flow-direction.secondary-wire:not(.secondary-revealed) {
+  opacity: .27;
+}
+.app .signal-wire .signal-path { stroke-width: 1.8; }
+.app .signal-wire.valid .signal-path, .app .signal-wire.ready .signal-path,
+.app .signal-wire.writeback .signal-path { stroke-width: 2.4; }
+.app .signal-wire.control .signal-path { stroke-width: 2; stroke-dasharray: 7 4; }
+.app .signal-wire.signal-hover .signal-path,
+.app .signal-wire.signal-selected .signal-path { stroke-width: 3.4; }
+.app .symbol-node .module-outline { stroke: var(--module-border); stroke-width: 1; }
+/* Native symbols carry inline catalog colors. Theme them here as well so
+   sampled internals and the alternate symbol view retain the same surface. */
+.app .symbol-node .module-art {
+  color: var(--module-ink) !important;
+  --symbol-tint: var(--module-fill) !important;
+}
+.app .symbol-node .module-art,
+.app.zoom-far .symbol-node .module-art,
+:root[data-theme="dark"] .app .symbol-node .module-art,
+:root[data-theme="dark"] .app.zoom-far .symbol-node .module-art { filter: none; }
+.app .module-art .symbol-shell { stroke: var(--module-border); }
+.app .module-art [fill="white"] { fill: var(--module-cell); }
+.app .module-art .symbol-interior { color: var(--module-muted); }
+.app .symbol-node.selected .module-outline { stroke: var(--atlas-blue); stroke-width: 2; }
+.app .symbol-node.selected .halo { stroke: var(--atlas-blue); stroke-opacity: .12; }
+.instance-label, .instance-family { display: none; }
+.app .symbol-node.camera-dim { opacity: .10; }
+.atlas-spotlight .symbol-node.atlas-muted { opacity: .15 !important; }
+.atlas-spotlight .edge.atlas-muted { opacity: .055 !important; pointer-events: none; }
+.atlas-spotlight .reference-trunk { opacity: .25; }
+.atlas-spotlight .reference-trunk.hover-edge { opacity: 1; }
+.app.zoom-far .overview-label .overview-name { fill: var(--text); stroke: none; }
+.app.zoom-far .overview-stage-sub,
+.app.zoom-far .atlas-face .face-glyph,
+.app.zoom-far .module-art .symbol-interior,
+.app.zoom-far .writeback-kind { display: none; }
+.writeback-shell { fill: var(--module-fill); }
+.writeback-title { fill: var(--module-ink); }
+#inspectorPanel, .app.critical-mode #inspectorPanel { width: 400px; border-radius: 10px; box-shadow: -10px 12px 34px #24395412; }
+#inspectorPanel::before { background: var(--atlas-blue); height: 2px; }
+.app.critical-mode #inspectorPanel::before { background: var(--timing); }
+#inspectorPanel #inspector { padding: 24px 20px; }
+#inspector h2 { letter-spacing: -.025em; }
+#inspector p { line-height: 1.65; }
+.sta-overview-head { flex-wrap: wrap; gap: 12px; }
+#inspector .sta-overview-title h3 { font-size: 15px; }
+.sta-overview-title small, .sta-path-meta { font: 10px/1.5 var(--sans); white-space: normal; }
+.sta-seg { width: 100%; }
+button.sta-mode { height: 29px; flex: 1; font-size: 11px; }
+.sta-path-group-title { display: flex; justify-content: space-between; margin: 18px 0 8px; color: var(--text); font: 650 11px var(--sans); }
+.sta-path-group-title small { color: var(--muted); font-weight: 400; }
+button.sta-path-card { grid-template-columns: 18px minmax(0,1fr) 80px; gap: 6px; min-height: 90px; border-radius: 6px; padding: 11px 8px; }
+.sta-path-card .sta-path-arrow { display: none; }
+.sta-path-modules { font-size: 12px; flex-wrap: wrap; }
+.sta-path-points { font-size: 10px; }
+.sta-path-rank { font-size: 10px; color: var(--muted); }
+.sta-path-timing b { font-size: 14px; }
+.sta-path-timing small { font-size: 9px; line-height: 1.6; }
+.sta-kind { font-size: 8px; }
+.sta-reading-note { padding: 10px 12px; margin: 12px 0; color: var(--muted); background: var(--surface-2); border-radius: 6px; font: 11px/1.6 var(--sans); }
+.sta-reading-note strong { color: var(--text); font-weight: 600; }
+.sta-margin-track { height: 3px; display: block; margin-top: 5px; background: var(--line); width: 68px; overflow: hidden; border-radius: 4px; }
+.sta-margin-track i { display: block; height: 100%; background: var(--active); }
+.sta-margin-track i.bad { background: var(--bad); }
+.sta-margin-track i.warn { background: var(--stall); }
+.sta-provenance { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font: 11px/1.6 var(--sans); }
+.sta-provenance summary { cursor: pointer; color: var(--text); font-weight: 600; }
+.sta-provenance dl { display: grid; grid-template-columns: 60px 1fr; gap: 7px; }
+.sta-provenance dt { color: var(--muted); }
+.sta-provenance dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.pd-step-detail { font-size: 10px; }
+.pd-step-action { font-size: 11px; }
+.pd-step-meta { font-size: 9px; }
+.pd-step { height: 78px; }
+.pd-step-c { font-size: 10px; }
+.pd-step-top i { font-size: 9px; }
+@media (max-height: 820px) { .atlas-rail-foot { display: none; } .atlas-rail-head { padding-top: 18px; } }
+@media (max-width: 1350px) {
+  :root { --atlas-rail: 184px; }
+  header.topbar .canvas-context { display: none; }
+  .brand h1 span { display: none; }
+  nav.toolband { gap: 7px; padding-inline: 12px; }
+  .mode-switch .mode-button { min-width: 64px; padding-inline: 8px; }
+  .gating-accessory { font-size: 10px; padding-inline: 5px; }
+  .wire-legend { gap: 7px; font-size: 9px; }
+  .graph-help { display: none; }
+}
+@media (max-width: 1050px) {
+  :root { --atlas-rail: 0px; }
+  .atlas-rail, .atlas-toggle { display: none; }
+  .spotlight-control { display: none !important; }
+  .atlas-layers .desktop-only { display: flex !important; }
+  .speed-select { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+/* Four functional families share one color each, including the explorer.
+   Keep each silhouette whole, including the ALU's asymmetric outline. */
+.symbol-node, .atlas-module { --module-accent: #555f6b; }
+[data-module-role="frontend"] { --module-accent: #3c7199; }
+[data-module-role="compute"] { --module-accent: #776297; }
+[data-module-role="control"] { --module-accent: #a37c3d; }
+[data-module-role="memory"], .writeback-node { --module-accent: #367b69; }
+.symbol-node, .writeback-node {
+  --module-fill: color-mix(in srgb, var(--module-accent) 22%, var(--module-base));
+  --module-border: color-mix(in srgb, var(--module-accent) 45%, #79838d);
+}
+:root[data-theme="dark"] .symbol-node,
+:root[data-theme="dark"] .writeback-node {
+  --module-fill: color-mix(in srgb, var(--module-accent) 30%, var(--module-base));
+  --module-border: color-mix(in srgb, var(--module-accent) 35%, #a1aeb8);
+}
+.atlas-module > i, .atlas-module.selected > i {
+  background: var(--module-accent); color: #fff;
+  border-color: var(--module-accent); border-radius: 3px;
+}
+/* The card face follows the existing exact outline and pin geometry. */
+.atlas-face { pointer-events: none; }
+.atlas-face .face-surface { fill: var(--module-fill); stroke: var(--module-border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.face-title { fill: var(--module-ink); font-family: var(--sans); font-weight: 650; letter-spacing: -.015em; }
+.face-caption { fill: var(--module-muted); font-family: var(--sans); }
+.face-glyph rect { fill: var(--module-cell); stroke: var(--module-detail); stroke-width: 1.4; }
+.face-glyph path { stroke: var(--module-detail); stroke-width: 1.8; }
+.face-glyph text { fill: var(--module-muted); font-family: var(--mono); }
+.face-glyph .face-cell-zero { fill: var(--module-fixed); }
+.app:not(.atlas-cards) .atlas-face { display: none; }
+.atlas-cards .atlas-faced .module-art { visibility: hidden; }
+.atlas-cards .atlas-faced.has-internals .module-art { visibility: visible; }
+.atlas-cards .atlas-faced.has-internals .atlas-face { display: none; }
+.app.zoom-far .atlas-face text { opacity: 0; }
+.atlas-cards .atlas-faced .module-outline { stroke: transparent; }
+.atlas-cards .atlas-faced.selected .face-surface { stroke: var(--atlas-blue); stroke-width: 2; }
+.atlas-cards .atlas-faced:hover .face-surface { stroke: var(--atlas-blue); }
+.atlas-cards .atlas-faced.pipeline-active .face-surface { stroke: var(--active); stroke-width: 2; }
+.atlas-cards .atlas-faced.pipeline-stall .face-surface { stroke: var(--stall); stroke-width: 2; }
+/* Neutral idle internals; sampled read/busy/changed/active colors retain
+   their existing meaning and take over only when that state is present. */
+:root .app .arch-internal-glyph text { fill: var(--module-ink); }
+:root .app .state-block .state-label { fill: var(--module-muted); }
+.app .state-block:not(.is-active):not(.is-changed) rect,
+.app .state-mini-cell:not(.is-read):not(.is-pending):not(.is-busy):not(.is-clear):not(.is-changed):not(.is-locked) rect {
+  fill: var(--module-cell); stroke: var(--module-detail);
+}
+:root .app .state-mini-cell.is-locked rect { fill: var(--module-fixed); }
+.app .state-link:not(.is-active) path { stroke: var(--module-detail); }
+.app .state-flag:not(.is-on) circle,
+.app .state-operator:not(.is-active) path,
+.app .state-bit:not(.is-one):not(.is-changed) {
+  fill: var(--module-fixed); stroke: var(--module-detail);
+}
+.app .state-ring-track { stroke: var(--module-fixed); }
+.app.critical-mode .gating-strip, .app.critical-mode .gating-panel { display: none; }
+:root[data-theme="dark"] .mode-switch .mode-button.on,
+:root[data-theme="dark"] .camera-switch button.on { color: #14243c; }
+:root[data-theme="dark"] .mode-switch #criticalPathBtn.on { background: #7e365f; color: #fff; }
+:root[data-theme="dark"] .app .writeback-node,
+:root[data-theme="dark"] .writeback-node .writeback-shell { filter: none; }
+:root[data-theme="dark"] .writeback-shell { fill: var(--module-fill); }
+:root[data-theme="dark"] .writeback-title { fill: var(--wire-writeback); }
+:root[data-theme="dark"] .writeback-status { fill: var(--text); }
+@media (max-width: 600px) {
+  #inspectorPanel, .app.critical-mode #inspectorPanel { width: calc(100% - 12px); max-width: calc(100% - 12px); right: 6px; }
+  .atlas-layers > summary { padding-inline: 7px; }
+}
+/* The old timing stylesheet shrank the SVG, then the camera subtracted the
+   inspector a second time. Keep one coordinate space and reserve it in JS. */
+.app.critical-mode #graph { width: 100%; }
+/* Timing uses one accent; dashed projection is visually distinct from a
+   structural route. Endpoint shapes and mapping badges carry the evidence. */
+.app .sta-path-candidate-active .reference-line,
+.app .signal-wire.sta-path-candidate-active .signal-path { stroke: var(--timing); }
+.app .sta-path-candidate-active .reference-pipe,
+.app .signal-wire.sta-path-candidate-active .signal-pipe { stroke: var(--timing); }
+.app .symbol-node.sta-node-active .halo { stroke: var(--timing); stroke-opacity: .2; }
+.app .symbol-node.critical-node-active .halo { stroke: var(--timing); stroke-opacity: .2; }
+.app .critical-order-marker circle { fill: var(--timing); }
+.app .critical-endpoint.start circle { stroke: var(--timing); }
+.app .critical-endpoint.end rect { fill: var(--timing); }
+.app .critical-endpoint.start text { fill: var(--timing); }
+.app .critical-routing .signal-wire.sta-path-candidate-active .signal-path { stroke-width: 2.6px !important; stroke-dasharray: 7 3; }
+.app .critical-routing .signal-wire.sta-path-candidate-active .signal-casing { stroke-width: 6px !important; }
+.app .critical-routing .signal-caption text { fill: var(--timing) !important; }
+.app .critical-routing .signal-caption rect { stroke: var(--timing) !important; fill: color-mix(in srgb, var(--timing) 7%, var(--surface)) !important; }
+.app .signal-arrow.sta { stroke: var(--timing); }
+.app .sta-chain-trace { stroke: var(--timing); }

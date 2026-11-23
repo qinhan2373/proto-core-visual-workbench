@@ -1,0 +1,106 @@
+/* Cycle-level execution actions: toolbar speed control, timeline chrome and
+   the action detail panel. Data comes from js/execution.js. */
+
+.speed-select { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; color: var(--muted); font: 9px var(--mono); }
+.speed-select span { color: var(--faint); letter-spacing: .04em; }
+.speed-select select {
+  height: 24px; padding: 0 4px; border: 1px solid var(--line); border-radius: 5px;
+  background: var(--surface); color: var(--text); font: 9.5px var(--mono); cursor: pointer;
+}
+.speed-select select:hover { border-color: var(--line-dark); }
+
+.timeline-wrap { position: relative; }
+.timeline-tools {
+  position: absolute; z-index: 5; top: 4px; right: 10px;
+  display: flex; align-items: center; gap: 4px;
+  padding: 2px 5px; border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 6px; background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(8px); color: var(--muted); font: 8.5px var(--mono);
+}
+.timeline-tools button { width: 20px; height: 20px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+.timeline-tools button:hover { background: var(--surface-2); color: var(--text); }
+.timeline-zoom { min-width: 28px; text-align: center; color: var(--text); font-weight: 700; }
+.timeline-hint { margin-left: 4px; color: var(--faint); font-size: 8px; }
+
+/* ---- action detail panel ------------------------------------------------ */
+.action-inspector .action-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-right: 72px; }
+#inspector .action-inspector h2 { margin-right: 0; }
+.action-kicker { color: var(--muted); font: 800 8px var(--mono); letter-spacing: .1em; }
+.action-inspector h2 { margin: 3px 0 2px; font-size: 15px; line-height: 1.25; }
+.action-cycle {
+  flex: 0 0 auto; padding: 3px 7px; border: 1px solid var(--bus-line); border-radius: 999px;
+  background: var(--bus-soft); color: var(--bus); font: 700 9px var(--mono);
+}
+.action-list, .action-snapshot, .action-flow-list, .action-life, .node-actions { margin-top: 12px; }
+.action-list h3, .action-snapshot h3, .action-flow-list h3, .action-life h3, .node-actions h3 {
+  margin: 0 0 5px; color: var(--muted); font: 800 9px var(--sans); letter-spacing: .06em; text-transform: uppercase;
+}
+.action-row {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: start; gap: 7px;
+  padding: 5px 6px; border: 1px solid var(--line-soft); border-radius: 5px; background: var(--surface-2);
+  margin-bottom: 4px;
+}
+.action-row.kind-dispatch { border-left: 3px solid var(--tl-dispatch); }
+.action-row.kind-exec { border-left: 3px solid var(--tl-alu); }
+.action-row.kind-stall { border-left: 3px solid var(--tl-stall); }
+.action-row.kind-wb, .action-row.kind-complete { border-left: 3px solid var(--active); }
+.action-row.kind-trap, .action-row.kind-kill, .action-row.kind-undef { border-left: 3px solid var(--bad); }
+.action-row.kind-redirect { border-left: 3px solid var(--bus); }
+.action-badge {
+  display: inline-grid; place-items: center; min-width: 24px; height: 18px; padding: 0 3px;
+  border-radius: 3px; background: var(--ink); color: #fff; font: 700 8px var(--mono); letter-spacing: .02em;
+}
+.action-copy { min-width: 0; }
+.action-copy b { display: block; color: var(--text); font: 600 10px var(--mono); }
+.action-copy small { display: block; margin-top: 2px; color: var(--muted); font: 8.5px var(--mono); overflow-wrap: anywhere; }
+.action-copy small.action-values { color: var(--bus); }
+.action-locate {
+  max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 2px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface);
+  color: var(--muted); font: 8px var(--mono); cursor: pointer;
+}
+.action-locate:hover { border-color: var(--bus); color: var(--bus); }
+
+.action-snapshot table { width: 100%; border-collapse: collapse; font: 9px var(--mono); }
+.action-snapshot th { padding: 3px 4px; border-bottom: 1px solid var(--line); color: var(--muted); text-align: left; font-weight: 700; }
+.action-snapshot td { padding: 3px 4px; border-bottom: 1px solid var(--line-soft); }
+.action-snapshot code { color: var(--bus); }
+.action-snapshot p { margin: 5px 0 0; font-size: 8.5px; line-height: 1.5; }
+
+.action-flow { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 6px;
+  width: 100%; padding: 4px 5px; border: 0; border-bottom: 1px solid var(--line-soft); background: transparent;
+  color: var(--text); text-align: left; cursor: pointer; }
+.action-flow:hover { background: var(--surface-2); }
+.action-flow b { display: block; font: 600 9px var(--mono); }
+.action-flow small { display: block; color: var(--muted); font: 8px var(--mono); }
+.action-flow code { color: var(--bus); font: 8.5px var(--mono); }
+.action-flow .flow-dot { width: 6px; height: 6px; border-radius: 50%; }
+
+.action-life .sta-kv div { display: grid; grid-template-columns: 70px 1fr; gap: 6px; padding: 2px 0; }
+.action-life .sta-kv div.now dt, .action-life .sta-kv div.now dd { color: var(--bus); font-weight: 700; }
+
+.action-inline {
+  display: flex; align-items: center; gap: 6px; width: 100%; margin-bottom: 3px; padding: 3px 5px;
+  border: 1px solid var(--line-soft); border-radius: 4px; background: var(--surface-2);
+  color: var(--text); font: 9px var(--mono); text-align: left; cursor: pointer;
+}
+.action-inline:hover { border-color: var(--bus-line); background: var(--bus-soft); }
+.action-inline .action-badge { min-width: 22px; height: 16px; }
+
+@media (max-width: 1120px) {
+  .speed-select span { display: none; }
+  .timeline-hint { display: none; }
+}
+
+.cycle-view-btn {
+  height: 26px; margin-left: 8px; padding: 0 9px;
+  border: 1px solid var(--line); border-radius: 5px; background: var(--surface);
+  color: var(--muted); font: 700 9px var(--sans); cursor: pointer;
+}
+.cycle-view-btn:hover { border-color: var(--bus); color: var(--bus); }
+.cycle-view-btn.on { border-color: var(--bus); background: var(--bus-soft); color: var(--bus); }
+.action-jump {
+  margin-top: 6px; padding: 3px 7px; border: 1px solid var(--bus-line); border-radius: 4px;
+  background: var(--bus-soft); color: var(--bus); font: 700 8.5px var(--mono); cursor: pointer;
+}
+.action-jump:hover { border-color: var(--bus); }

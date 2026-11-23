@@ -1,0 +1,142 @@
+/* Compact internal state inside a module, ported from the whole-core lab.
+   The decorative symbol interior is hidden while this layer is active; the
+   shell, outline and ports are untouched. The layer is part of the symbol, so
+   it scales with the module exactly like the overview card. */
+.node.has-internals .module-art .symbol-interior { visibility: hidden; }
+.module-internals { pointer-events: none; }
+.arch-internal-glyph { pointer-events: none; }
+.module-internals [data-internal-glyph="regfile"] .state-mini-cell { pointer-events: visiblePainted; }
+.arch-internal-glyph text { fill: #44677d; font-family: var(--mono); }
+.arch-internal-glyph .arch-module-title { font-family: var(--sans); }
+
+.state-block rect {
+  fill: #fff;
+  stroke: #c3d4df;
+  stroke-width: 1.4;
+}
+.state-block .state-label {
+  fill: #7b94a4;
+  font-family: var(--sans);
+}
+.state-block.is-active rect {
+  fill: #eaf5f8;
+  stroke: #5194ad;
+  stroke-width: 2;
+}
+.state-block.is-changed rect {
+  stroke: #4d9a73;
+  fill: #edf8f1;
+}
+.state-link path {
+  fill: none;
+  stroke: #c1d2dd;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.state-link.is-active path {
+  stroke: #318ca6;
+  stroke-width: 3;
+}
+.state-flag circle {
+  fill: #e7eef3;
+  stroke: #a9c0ce;
+  stroke-width: 1;
+}
+.state-flag.is-on circle {
+  fill: #378da5;
+  stroke: #378da5;
+}
+.state-operator path {
+  fill: #f5f0f9;
+  stroke: #ae9bbb;
+  stroke-width: 2;
+}
+.state-operator.is-active path {
+  fill: #eee5f6;
+  stroke: #8666a5;
+}
+.state-ring-track,
+.state-ring-fill {
+  fill: none;
+  stroke: #e0e9ef;
+  stroke-width: 9;
+}
+.state-ring-fill {
+  stroke: #7e65a8;
+  stroke-linecap: round;
+}
+.state-bit {
+  fill: #edf2f6;
+  stroke: #c8d7e2;
+  stroke-width: 1;
+}
+.state-bit.is-one {
+  fill: #71a9b7;
+  stroke: #4f8da3;
+}
+.state-bit.is-changed {
+  stroke: #bc8a39;
+  stroke-width: 2;
+}
+.state-mini-cell rect {
+  fill: #f8fbfd;
+  stroke: #b9cedb;
+  stroke-width: 1;
+}
+.state-mini-cell.is-read rect {
+  fill: #e5f3fa;
+  stroke: #428fa8;
+}
+.state-mini-cell.is-pending rect,
+.state-mini-cell.is-busy rect {
+  fill: #fff0cf;
+  stroke: #c0923f;
+}
+.state-mini-cell.is-clear rect {
+  stroke: #8c78ad;
+  stroke-width: 2;
+}
+.state-mini-cell.is-changed rect {
+  fill: #ddf2e5;
+  stroke: #4c9971;
+  stroke-width: 2;
+}
+.state-mini-cell.is-locked rect {
+  fill: #e8eef2;
+}
+
+/* Dark theme keeps the same encoding, just lifts the neutrals. */
+html[data-theme="dark"] .arch-internal-glyph text { fill: #c6d6e0; }
+html[data-theme="dark"] .state-block rect { fill: #1d242a; stroke: #3c505c; }
+html[data-theme="dark"] .state-block .state-label { fill: #93a7b3; }
+html[data-theme="dark"] .state-block.is-active rect { fill: #1b3139; stroke: #5aa3bb; }
+html[data-theme="dark"] .state-block.is-changed rect { fill: #1c3329; stroke: #5aa77d; }
+html[data-theme="dark"] .state-link path { stroke: #3c505c; }
+html[data-theme="dark"] .state-link.is-active path { stroke: #57a9c2; }
+html[data-theme="dark"] .state-flag circle { fill: #2a363d; stroke: #4b616e; }
+html[data-theme="dark"] .state-flag.is-on circle { fill: #4a9bb4; stroke: #4a9bb4; }
+html[data-theme="dark"] .state-operator path { fill: #2b2333; stroke: #7e679a; }
+html[data-theme="dark"] .state-operator.is-active path { fill: #352b42; stroke: #a98ccb; }
+html[data-theme="dark"] .state-bit { fill: #253139; stroke: #3f5663; }
+html[data-theme="dark"] .state-bit.is-one { fill: #4a8a9c; stroke: #63a9bb; }
+html[data-theme="dark"] .state-mini-cell rect { fill: #1c242a; stroke: #3b4d58; }
+html[data-theme="dark"] .state-mini-cell.is-read rect { fill: #1c3038; stroke: #58a0b8; }
+html[data-theme="dark"] .state-mini-cell.is-pending rect,
+html[data-theme="dark"] .state-mini-cell.is-busy rect { fill: #3a2f18; stroke: #c9a35a; }
+html[data-theme="dark"] .state-mini-cell.is-changed rect { fill: #1d3428; stroke: #63b083; }
+html[data-theme="dark"] .state-mini-cell.is-locked rect { fill: #232b31; }
+
+/* Read ports under the Regfile grid: a register select or the constant/set
+   path (auipc PC, lui immediate). This is what explains an ALU operand that
+   is not in any stored cell yet. */
+.internal-read-ports text {
+  fill: #44677d; font-family: var(--mono); font-size: 10.5px;
+}
+.internal-read-ports .name { fill: #7b94a4; font-weight: 700; }
+.internal-read-ports .source { fill: #2f6f8f; font-weight: 600; }
+.internal-read-ports .source.const { fill: #b07a2a; font-weight: 800; }
+.internal-read-ports .value { fill: #294352; font-weight: 700; }
+html[data-theme="dark"] .internal-read-ports text { fill: #c6d6e0; }
+html[data-theme="dark"] .internal-read-ports .name { fill: #93a7b3; }
+html[data-theme="dark"] .internal-read-ports .source { fill: #7fb6c9; }
+html[data-theme="dark"] .internal-read-ports .source.const { fill: #e0b36a; }
