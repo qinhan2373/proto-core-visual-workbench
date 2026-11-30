@@ -1,5 +1,15 @@
 /* Compatibility with existing standalone Multi-Cycle pages. */
 @import url("./architecture-workbench.css?v=5e832a8284d1e9ce");
+body.mc {
+  --wire-valid: #6c4f99;
+  --wire-ready: #6c4f99;
+  --wire-writeback: #2d8a4e;
+}
+[data-theme="dark"] body.mc {
+  --wire-valid: #a98ce0;
+  --wire-ready: #a98ce0;
+  --wire-writeback: #68c884;
+}
 /* Multi-Cycle reader chrome. Keep the sampled graph in its own viewport. */
 html:has(> body.mc), body.mc {width:100%;height:100dvh;max-height:100dvh;overflow:hidden}
 .mc .app {
