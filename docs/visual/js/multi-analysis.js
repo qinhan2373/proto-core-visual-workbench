@@ -152,6 +152,7 @@ export function mountLedger(session) {
     paint();
   };onLanguage(paint);paint();
   return ()=>{
+    if(menu.open && session.player.replay.isOpen() && !session.timing?.active) menu.open=false;
     if(!last || session.player.program===last) return;
     if(menu.open) paint();
     else {box.replaceChildren();last=undefined;}

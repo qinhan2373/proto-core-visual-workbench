@@ -89,14 +89,15 @@ export function decorateOverview(entry) {
   if (monitored.has(node.id)) entry.telemetry = overviewLine(g,node.w,node.h,({u_alu:24,u_div:15})[node.id]);
 }
 
-export function measurement(id,frame,read) {
+export function measurement(id,frame,read,replayCycle) {
   const word = pin => {
     const n = read(pin);
     return n == null ? "" : hex(n);
   };
   if (id === "pc-registers") {
-    const pc = read("pc");
-    return pc == null ? "" : pc.toString(16).padStart(8,"0").replace(/^(.{4})/,"$1_");
+    const pending = replayCycle?.phase.text === "Writeback";
+    const pc = read(pending ? "npc_q" : "pc");
+    return pc == null ? "" : (pending ? "→ " : "") + pc.toString(16).padStart(8,"0").replace(/^(.{4})/,"$1_");
   }
   if (id === "u_decode") {
     const inst = read("u_decode.inst");
@@ -171,9 +172,13 @@ export function updateOverview({graph,player}, {frame,pathCount,participating,fo
   updateCausalFocus(graph,frame,read);
   const blocked = frame?.name === "Divide" && read("div_done") === 0;
   graph.nodeEls.get("u_div")?.g.classList.toggle("cycle-wait",blocked && participating.has("u_div"));
+  const replay = player?.replay;
+  const replayCycle = replay?.inst?.cycles[replay.cycleIndex];
   const show = (id,entry) => {
     const {g,telemetry} = entry;
-    const value = frame && frame.name !== "Reset" && g.classList.contains("cycle-active") ? measurement(id,frame,read) : "";
+    const pcAtEdge = id === "pc-registers" && replayCycle?.postEdge && g.classList.contains("mc-cursor");
+    const value = frame && frame.name !== "Reset" && (pcAtEdge || g.classList.contains("cycle-active"))
+      ? measurement(id,frame,read,replayCycle) : "";
     if (telemetry.textContent !== value) {
       telemetry.textContent = value;
       fitTelemetry(telemetry,graph.view.k);

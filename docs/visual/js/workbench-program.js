@@ -203,7 +203,8 @@ export class ProgramControls {
           const r = this.app.querySelector(".right").getBoundingClientRect();
           if (prop === "--vsplit" && this.replay.isOpen()) {
             this.collapseReplay(false);
-            this.app.style.setProperty("--replay-height", Math.max(180, r.bottom-ev.clientY)+"px");
+            const height = Math.max(180, r.bottom-ev.clientY);
+            this.app.style.setProperty("--replay-height", multiCycle ? `min(${height}px, 50%)` : height+"px");
             return;
           }
           const pct = prop === "--split" ? ev.clientX / window.innerWidth : (ev.clientY - r.top) / r.height;

@@ -371,7 +371,7 @@ class ArchitectureWorkbench {
       message => { $("status").value = message; },
       {links:this.topology.links, flow:graph.dataflow, setMode(single) {
         workbench.setMode(single ? "single" : "program");
-        if (graph.isFitView()) graph.fit();
+        if (!showActivity && graph.isFitView()) graph.fit();
         if (single) {
           programSelection = graph.selected;
           programEdits = [$("edit").checked, $("editWiringToggle").checked];
@@ -393,6 +393,11 @@ class ArchitectureWorkbench {
         }
       }}
     );
+    if (showActivity) {
+      new ResizeObserver(() => {
+        if (!this.timing?.active && graph.isFitView()) graph.fit();
+      }).observe(graph.svg.closest(".graph-wrap"));
+    }
     const togglePanel = name => {
       if (name === "timeline" && graph.isFitView()) {
         player.fold(name); graph.fit();
@@ -401,10 +406,7 @@ class ArchitectureWorkbench {
     $("instToggle").onclick = () => togglePanel("inst");
     if (this.architecture.id === "multi-cycle") this.app.addEventListener("click", event => {
       const drawer = event.target.closest("#instToggle,#atlasToggle");
-      if (drawer) {
-        if (this.timing?.active) this.timing.fit();
-        else $("fitBtn").click();
-      }
+      if (drawer && this.timing?.active) this.timing.fit();
     });
     $("timelineToggle").onclick = $("cycleViewBtn").onclick = () => togglePanel("timeline");
   }

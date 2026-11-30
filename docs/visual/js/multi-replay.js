@@ -94,7 +94,7 @@ export class MultiReplay {
       steps.push({kind:trapped ? "trap" : "complete", label, module:trapped ? "u_csr" : "pc",
         detail:trapped ? "Post-edge trap CSRs and PC" : "Post-edge PC after Writeback",
         values:this.samples(k, trapped ? "pc u_csr.mepc u_csr.mcause_r u_csr.mtval_r halted" : "pc")});
-      cycles.push({cycle:k, index:cycles.length + 1, phase:{text:label, kind:trapped ? "bad" : "done"}, steps, state:[]});
+      cycles.push({cycle:k, index:cycles.length + 1, postEdge:before.name, phase:{text:label, kind:trapped ? "bad" : "done"}, steps, state:[]});
     } else {
       const endOfTrace = k === this.program.frames.length;
       last.steps.push({kind:"level", label:endOfTrace ? "End of capture" : "Interrupted",
@@ -105,6 +105,13 @@ export class MultiReplay {
     const nodes=new Set(), links=new Set();
     for(const cycle of cycles) for(const step of cycle.steps){
       step.hasSampledActivity = step.values.some(v => v.value != null && !/^[xz]+$/i.test(v.value));
+      if (!step.animatable) {
+        if (!step.hasSampledActivity) step.sampleNote = "No known sample for this action";
+        else if (cycle.postEdge) step.sampleNote = "Post-edge register sample · no cross-module wire";
+        else if (step.stalled) step.sampleNote = "Waiting for handshake · no transfer";
+        else if (step.kind === "wb" && step.module === "npc_q") step.sampleNote = "In-block register update · no cross-module wire";
+        else step.sampleNote = "Signal sample · no cross-module transfer";
+      }
       if (!step.hasSampledActivity) continue;
       for(const node of [...(step.routeNodes ?? []),step.module,step.target,step.router]) if(node) nodes.add(node);
       for(const link of step.linkIds ?? [step.linkId]) if(link) links.add(link);

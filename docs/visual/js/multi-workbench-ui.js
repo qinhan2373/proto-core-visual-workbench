@@ -120,10 +120,6 @@ export function arrangeWorkbench(app) {
   collapse.id="timelineCollapseBtn"; collapse.type="button"; collapse.textContent="▾";
   find(".timeline-tools").append(collapse);
   collapse.onclick=()=>byId("cycleViewBtn").click();
-  const panel = byId("inspectorPanel");
-  new ResizeObserver(() => {
-    if (!panel.hidden && !panel.classList.contains("is-collapsed")) app.style.setProperty("--mc-panel-width",panel.offsetWidth+"px");
-  }).observe(panel);
   const labels = [
     ...displaySections,
     [advancedLabel,"高级 / 局部逻辑","Advanced / local logic"],[focus,"聚焦当拍","Frame cycle"],[light,"当拍高亮","Cycle focus"],[allWires,"完整连线","All wires"],[find('[data-camera="fault"]'),"Trap","Trap"],
@@ -142,7 +138,7 @@ export function arrangeWorkbench(app) {
     [byId("directionToggle").nextElementSibling,"信号方向","Signal directions"],
     [byId("viaToggle").nextElementSibling,"全部辅助线","All auxiliary wires"],
     [find(".atlas-layers .popover-eyebrow"),"显示选项","Display and signals"],
-    [find(".inst-foot"),"点击指令跳至取指拍，▶ 回放该指令","Click an instruction to jump to fetch · ▶ replay"],
+    [find(".inst-foot"),"单击跳至取指拍，双击回放指令","Click to jump to fetch · double-click to replay"],
     [traceLabel,"Trace ▾","Traces ▾"],[legendLabel,"图例","Legend"],
     [find(".atlas-layers summary"),"显示 ▾","Display ▾"],[byId("execModeBtn"),"程序","Program"],
     [byId("replayBtn"),"回放","Replay"],[byId("criticalPathBtn"),"时序","Timing"],

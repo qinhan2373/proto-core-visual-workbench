@@ -740,6 +740,7 @@ export class Graph {
     const after = this.svg.getBoundingClientRect();
     this._svgRect = null;
     if (after.width === before.width && after.height === before.height) return;
+    if (this.isFitView?.()) { this.fit(); return; }
     // Translate by half the viewport delta to keep the same diagram point at its center.
     const dx=(after.width-before.width)/2, dy=(after.height-before.height)/2;
     if (this.motionPreference) {

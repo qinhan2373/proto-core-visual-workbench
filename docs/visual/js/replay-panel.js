@@ -147,8 +147,9 @@ export class ReplayPanel {
     this.execution = execution;
     this.engine = engine;
     this.model = model;
+    const includeUnit = trace?.meta?.architecture !== "multi-cycle";
     this.pick.innerHTML = (engine?.instructions() || []).map(item =>
-      `<option value="${item.id}">#${item.id} ${esc(item.asm)}${item.unit ? ` · ${item.unit.toUpperCase()}` : ""}</option>`).join("");
+      `<option value="${item.id}">#${item.id} ${esc(item.asm)}${includeUnit && item.unit ? ` · ${item.unit.toUpperCase()}` : ""}</option>`).join("");
     this.setSpeed(this.speed);
   }
 
@@ -184,7 +185,11 @@ export class ReplayPanel {
   /** Scrubber is only meaningful for a step that draws a moving transfer. */
   setScrubEnabled(on, note = "") {
     const reason = this.detail.querySelector(".rp-motion-note");
-    if (reason) reason.textContent = note ? " · "+this.t(note) : "";
+    const multi = !!this.inst?.replayFootprint;
+    if (multi) {
+      const step = this.inst.cycles[this.cycleIndex].steps[this.stepIndex];
+      this.scrub.querySelector(".rp-scrub-note").textContent = this.t(step?.sampleNote || note || "0% source · 100% sink");
+    } else if (reason) reason.textContent = note ? " · "+this.t(note) : "";
     this.progress.disabled = !on;
     this.scrub.classList.toggle("off", !on);
     if (!on) {

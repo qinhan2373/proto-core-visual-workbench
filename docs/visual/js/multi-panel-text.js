@@ -2,6 +2,11 @@ import {phrase, onLanguage} from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 
 const words = {
   "Flow off":"数据流已关闭","Editing wiring":"正在编辑连线","Reduced motion":"已减弱动效","Waiting":"等待","No visible transfer":"无可见传输",
+  "Waiting for handshake · no transfer":"等待握手，本拍无传输",
+  "No known sample for this action":"该动作无已知采样值",
+  "In-block register update · no cross-module wire":"块内寄存更新，无跨模块走线",
+  "Post-edge register sample · no cross-module wire":"沿后寄存器采样，无跨模块走线",
+  "Signal sample · no cross-module transfer":"本拍信号采样，无跨模块传输",
   "Click cell: locate this action":"点击单元格定位动作",
   Fetch:"取指", Decode:"译码", Execute:"执行", Memory:"访存", Divide:"除法", Writeback:"写回", Trap:"异常", Halt:"停机",
   "Bus wait":"总线等待", "Fetch wait":"I-Bus 等待", "Memory wait":"D-Bus 等待", "Divide wait":"除法等待",
@@ -69,11 +74,13 @@ export function bindPanelLanguage(player) {
       });
     }
   }
+  player.app.querySelector("nav.toolband").prepend(root.querySelector(".rp-foot"));
   function refresh() {
     copies.forEach(update=>update());
     if (player.program) player.updateTraceNote();
     const toggle=root.querySelector("#programViewToggle");
     toggle.textContent=panelText(toggle.getAttribute("aria-pressed")==="true" ? "Compact" : "Detail");
+    toggle.title=phrase("切换时间轴视图","Switch timeline view")+" · "+root.querySelector(".timeline-hint").textContent.trim();
     root.querySelector("#rpCollapse").title=panelText(player.app.classList.contains("replay-collapsed") ? "Expand replay panel" : "Collapse replay panel");
     if(player.detail.model) player.detail.render();
     if(player.replay.isOpen() && player.replay.inst) player.replay.render(true);
