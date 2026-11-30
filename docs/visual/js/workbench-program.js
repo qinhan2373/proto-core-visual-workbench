@@ -1,8 +1,8 @@
-import { ReplayPanel } from "./replay-panel.js";
-import { InstList } from "./instlist.js";
-import { Timeline } from "./timeline.js";
-import { ProgramDetail } from "./program-detail.js";
-import { palette } from "./phase.js";
+import { ReplayPanel } from "./replay-panel.js?v=5e832a8284d1e9ce";
+import { InstList } from "./instlist.js?v=5e832a8284d1e9ce";
+import { Timeline } from "./timeline.js?v=5e832a8284d1e9ce";
+import { ProgramDetail } from "./program-detail.js?v=5e832a8284d1e9ce";
+import { palette } from "./phase.js?v=5e832a8284d1e9ce";
 
 const $ = (id) => document.getElementById(id);
 export class ProgramControls {
@@ -53,6 +53,15 @@ export class ProgramControls {
       onScrub: progress => {
         this.replay.pause();
         replayView.flow?.setProgress(progress);
+      },
+      onPlay: duration => {
+        this.setPlaybackCadence(this.replay.speed);
+        return replayView.flow?.playCurrentStep?.(duration);
+      },
+      onPause: () => {
+        this.setPlaybackCadence(0);
+        const flow = replayView.flow;
+        if (flow?.sweeps.length && flow.replayProgress) flow.setProgress(flow.replayProgress());
       },
       stepDelay: () => this.replay.stepMs()
     });
@@ -133,14 +142,17 @@ export class ProgramControls {
       $("programViewToggle").textContent = on ? "Compact" : "Detail";
       $("programViewToggle").setAttribute("aria-pressed", on);
       this.matrix.resize();
-      if (on && this.detail.follow) this.detail.revealCycle(this.k);
+      if (on && this.program && this.detail.follow) this.detail.revealCycle(this.k);
       if (!on) this.matrix.setCycle(this.k);
     };
+    if (this.architecture.id === "multi-cycle") $("programViewToggle").click();
     const fold = this.fold = (name, force) => {
       const cls = name + "-collapsed";
       const closed = force === undefined ? this.app.classList.toggle(cls) : this.app.classList.toggle(cls, force);
       if (name === "inst") {
         $("instToggle").textContent = closed ? "Instructions ›" : "‹ Instructions";
+        $("instToggle").title = closed ? "Show instructions" : "Hide instructions";
+        $("instToggle").setAttribute("aria-expanded", String(!closed));
         if (!closed) this.list.setCycle(this.k);
       }
       else {
@@ -151,12 +163,10 @@ export class ProgramControls {
       }
       this.matrix.resize();
     };
-    $("instToggle").onclick = () => fold("inst");
     this.showTimeline = () => {
       if (this.replay.isOpen()) this.replay.close();
       fold("timeline", false);
     };
-    $("timelineToggle").onclick = $("cycleViewBtn").onclick = () => fold("timeline");
     fold("inst", true);
     fold("timeline", true);
     for (const [id, prop] of [
@@ -218,7 +228,7 @@ export class ProgramControls {
         if (!response.ok) throw Error("HTTP " + response.status);
         json = await response.json();
       }
-      const program = this.architecture.createProgram(json, this.revision);
+      const program = this.architecture.createProgram(json, this.revision, this.replayLinks);
       if (request !== this.ticket) return;
       const replay = this.architecture.createReplay(program, this.replayLinks);
       if (this.replay.isOpen()) this.replay.close();
@@ -228,6 +238,7 @@ export class ProgramControls {
       this.replay.setTrace(program.trace, program, replay);
       $("replayBtn").disabled = !program.rows.length;
       this.source = name;
+      this.importedFile = file;
       const select = $("traceSelect");
       select.querySelector('[value="file"]')?.remove();
       if (file) select.add(new Option(file.name, "file"));
@@ -248,7 +259,7 @@ export class ProgramControls {
       this.matrix.setExecution(program);
       this.detail.setTrace(program.trace, program);
       $("cycleSlider").max = program.frames.length - 1;
-      this.seek(0);
+      this.seek(this.architecture.initialCycles?.[name] ?? 0);
     } catch (e) {
       if (request === this.ticket) {
         $("traceSelect").value = this.source ?? "";
@@ -289,8 +300,12 @@ export class ProgramControls {
     }
     this.onCycle(frame, this.k);
   }
+  setPlaybackCadence(speed) {
+    if (this.architecture.id==="multi-cycle") this.app.classList.toggle("mc-fast-playback",speed>=4);
+  }
   stop() {
-    clearInterval(this.timer);
+    this.setPlaybackCadence(0);
+    clearTimeout(this.timer);
     this.timer = null;
     $("playBtn").textContent = "▶";
     $("playBtn").classList.remove("on");
@@ -308,13 +323,17 @@ export class ProgramControls {
     $("playBtn").textContent = "⏸";
     document.querySelector(".live-state").classList.add("is-playing");
     document.querySelector(".live-state span").textContent = "PLAYING";
-    this.timer = setInterval(
-      () => {
-        this.seek(this.k + 1);
-        if (this.k >= this.program.frames.length - 1) this.stop();
-      },
-      450 / +$("speedSelect").value
-    );
+    const speed=Number($("speedSelect").value);
+    this.setPlaybackCadence(speed);
+    const delay = 450 / speed;
+    // Give each rendered cycle its full dwell. A fixed interval counts the
+    // synchronous graph update against the next cycle's time on screen.
+    const advance = () => {
+      this.seek(this.k + 1);
+      if (this.k >= this.program.frames.length - 1) this.stop();
+      else if (this.timer) this.timer = setTimeout(advance, delay);
+    };
+    this.timer = setTimeout(advance, delay);
   }
   redraw() {
     palette(true);

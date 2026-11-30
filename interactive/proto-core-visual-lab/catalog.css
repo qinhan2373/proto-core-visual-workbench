@@ -251,6 +251,7 @@
   font-weight: 600;
 }
 .catalog-card h3 button {
+  border: 0;
   text-align: left;
   color: #35576d;
   background: none;

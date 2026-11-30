@@ -1,5 +1,5 @@
-import { escape } from "./modules.js";
-import { formatWord, bitSet } from "./module-state-model.js";
+import { escape } from "./svg-text.js?v=5e832a8284d1e9ce";
+import { formatWord, bitSet } from "./module-state-model.js?v=5e832a8284d1e9ce";
 
 const wasChanged = (value, before) =>
   value != null && before != null && value !== before;
@@ -748,7 +748,10 @@ export function renderInternalView(model, options = {}) {
 
 // Same state in the established symbol's local coordinates. Module outlines,
 // ports, edited placement and signal endpoints stay in their original positions.
-export function renderCompactInternals(model, { orientation = 0 } = {}) {
+export function renderCompactInternals(model, { orientation = 0, standalone = false } = {}) {
+  if (standalone) {
+    return `<g class="arch-internal-glyph" data-internal-glyph="${model.id}" data-internal-cycle="${model.cycle}"><g>${internalGraphic(model)}</g></g>`;
+  }
   const rects = {
     alu: model.architecture === "multi-cycle" ? [174, 100, 178, 131] : [181, 112, 158, 112],
     decode: [118, 111, 295, 154],

@@ -1,4 +1,4 @@
-import { rtlCodeHtml, rtlContextWindow, upstreamRtlLink } from "./rtl-source.js";
+import { rtlCodeHtml, rtlContextWindow, upstreamRtlLink } from "./rtl-source.js?v=5e832a8284d1e9ce";
 
 // Project verified STA landmarks onto the current editable schematic.
 const $ = id => document.getElementById(id);
@@ -33,12 +33,8 @@ export class WorkbenchTiming {
   constructor(profile, evidence, revision, context) {
     Object.assign(this, context);
     this.profile = profile;
-    this.evidence = evidence && evidence.schema === profile.schema && evidence.revision === revision ? evidence : null;
-    const source = this.evidence?.rtl_source;
-    this.rtl = source?.revision === revision ? source : null;
-    this.paths = this.evidence?.paths ?? [];
-    this.scenarios = this.evidence?.scenarios ?? [];
-    this.available = this.paths.length > 0 && this.scenarios.length > 0;
+    this.translate ??= label => label;
+    this.setEvidence(evidence, revision);
     this.active = false;
     this.overlay = svg(this.graph.root, "g", {class:"mc-timing-overlay", "pointer-events":"none"});
     this.graph.root.insertBefore(this.overlay, this.graph.gNodes);
@@ -57,6 +53,15 @@ export class WorkbenchTiming {
       const match = this.related();
       if (match) this.open(match.path.id, true);
     };
+  }
+
+  setEvidence(evidence, revision) {
+    this.evidence = evidence && evidence.schema === this.profile.schema && evidence.revision === revision ? evidence : null;
+    const source = this.evidence?.rtl_source;
+    this.rtl = source?.revision === revision ? source : null;
+    this.paths = this.evidence?.paths ?? [];
+    this.scenarios = this.evidence?.scenarios ?? [];
+    this.available = this.paths.length > 0 && this.scenarios.length > 0;
   }
 
   related() {
@@ -85,7 +90,7 @@ export class WorkbenchTiming {
     if (!this.active) {
       this.player?.stop();
       this.player?.replay.pause();
-      this.previous = {selection:this.graph.selected, view:{...this.graph.view}, variant:this.variant(),
+      this.previous = {selection:this.graph.selected, logic:this.graph.logic?.id, view:{...(this.graph.cameraTarget ?? this.graph.view)}, variant:this.variant(),
         modeLabel:$("canvasMode").textContent, loadLabel:$("canvasLoad").textContent,
         scope:$("scopeSelect").value, collapsed:$("inspectorPanel").classList.contains("is-collapsed"),
         camera:this.workbench.camera, expanded:[...this.graph.expanded], field:this.graph.focusedField?.id, inst:this.app.classList.contains("inst-collapsed"),
@@ -93,6 +98,7 @@ export class WorkbenchTiming {
       if (this.previous.collapsed) $("inspectorRail").click();
       this.active = true;
       this.graph.selected = null;
+      if (this.profile.timingDecision) this.graph.logic = null;
       this.graph.hideTip();
       this.workbench.restoreCamera("all");
       this.app.classList.add("mc-timing");
@@ -143,6 +149,7 @@ export class WorkbenchTiming {
     }
     if (this.player?.program) this.player.seek(this.player.k, replay);
     const s = old.selection;
+    if (this.profile.timingDecision) this.graph.logic = this.graph.model.logicGroups.get(old.logic);
     if (s && (this.graph.nodeEls.has(s.id) || this.graph.linkEls.has(s.id) || s.kind === "state" ||
       (s.kind === "logic" && this.graph.model.logicGroups.has(s.id)) ||
       (s.kind === "net" && this.graph.model.links.some(e => e.classNet === s.id))))
@@ -150,8 +157,7 @@ export class WorkbenchTiming {
     else this.graph.select(null);
     if (old.collapsed && !$("inspectorPanel").classList.contains("is-collapsed")) $("inspectorCollapse").click();
     this.workbench.restoreCamera(old.camera || "all");
-    this.graph.view = old.view;
-    this.graph.applyView();
+    this.graph.setCameraView(old.view);
     this.sync();
   }
 
@@ -168,7 +174,8 @@ export class WorkbenchTiming {
   }
 
   touches(path, node) {
-    return path.steps.some(s=>this.nodesAt(s).includes(node)) || path.report.source_path.some(p=>p.instance.startsWith(node+"/"));
+    return path.steps.some(s=>this.nodesAt(s).some(id=>id === node || this.graph.model.canvasId(id) === node)) ||
+      path.report.source_path.some(p=>p.instance.startsWith(node+"/"));
   }
 
   get candidates() {
@@ -182,6 +189,7 @@ export class WorkbenchTiming {
     this.path = candidates.find(p=>p===exact || p.query===key) ?? candidates[0] ?? null;
     this.index = -1;
     this.rawIndex = null;
+    if(this.profile.timingDecision) this.graph.update();
     this.refresh();
     if (fit && this.path) this.fit();
     this.sync();
@@ -197,6 +205,7 @@ export class WorkbenchTiming {
 
   fit() {
     if (!this.path) return;
+    if(this.profile.timingDecision) return this.graph.fit();
     const boxes = this.path.steps.flatMap(s=>this.nodesAt(s)).filter(id=>this.graph.nodeEls.has(id)).map(id=>this.graph.body(id));
     if (!boxes.length) return;
     const svgRect = this.graph.svg.getBoundingClientRect();
@@ -214,7 +223,8 @@ export class WorkbenchTiming {
     this.index = index;
     this.rawIndex = null;
     this.refresh();
-    const node = this.path.steps[index].node;
+    const target = this.path.steps[index].node;
+    const node = target && this.graph.model.canvasId(target);
     if (center && this.graph.nodeEls.has(node)) this.graph.centerOn(node, Math.max(.7,this.graph.view.k), true);
   }
 
@@ -224,7 +234,7 @@ export class WorkbenchTiming {
       const paths = this.candidates;
       const preferred = paths.find(p=>p.query===this.profile.preferredQuery?.[id]);
       this.select(paths.includes(this.path) ? this.path.id : preferred?.id, false);
-      const index = this.path?.steps.findIndex(s=>this.nodesAt(s).includes(id)) ?? -1;
+      const index = this.path?.steps.findIndex(s=>this.nodesAt(s).some(node=>node === id || this.graph.model.canvasId(node) === id)) ?? -1;
       if (index >= 0) this.focus(index, false);
       return;
     }
@@ -239,20 +249,28 @@ export class WorkbenchTiming {
     this.overlay.replaceChildren();
     this.badges.replaceChildren();
     const steps = this.path?.steps ?? [];
+    const shown = steps.map(s=>this.nodesAt(s).map(this.graph.model.canvasId));
     for (const [id,{g}] of this.graph.nodeEls) {
-      g.classList.toggle("sta-node", steps.some(s => this.nodesAt(s).includes(id)));
-      g.classList.toggle("sta-current", !!steps[this.index] && this.nodesAt(steps[this.index]).includes(id));
+      g.classList.toggle("sta-node", shown.some(nodes=>nodes.includes(id)));
+      g.classList.toggle("sta-current", !!shown[this.index]?.includes(id));
     }
     steps.forEach((s,i) => {
       for (const edge of this.edges(s)) {
-        const d = this.graph.linkEls.get(edge)?.line.getAttribute("d");
-        if (d) svg(this.overlay,"path",{class:"mc-sta-wire"+(i===this.index?" current":""),d,"data-edge":edge,"marker-end":"url(#mc-sta-tip)"});
+        const paths=this.profile.timingDecision ? this.graph.visibleConductors(edge) : [this.graph.linkEls.get(edge)?.line];
+        for(const path of paths){
+          if(!path) continue;
+          const attrs={class:"mc-sta-wire"+(i===this.index?" current":""),d:path.getAttribute("d"),"data-edge":edge};
+          if(path.hasAttribute("clip-path")) attrs["clip-path"]=path.getAttribute("clip-path");
+          if(paths.length===1 && path.hasAttribute("marker-end")) attrs["marker-end"]="url(#mc-sta-tip)";
+          svg(this.overlay,"path",attrs);
+        }
       }
     });
     if (!steps.length) return;
     for (const [s, label] of [[steps[0],"Q"],[steps.at(-1),"D"]]) {
       if (!this.graph.nodeEls.has(s.node)) continue;
-      const b = this.graph.body(s.node), x = label === "Q" ? b.x : b.x+b.w, y = b.y;
+      const b = this.graph.body(s.node), outside=this.profile.timingDecision ? 17 : 0;
+      const x=label==="Q" ? b.x-outside : b.x+b.w+outside, y=outside ? b.y+Math.min(b.h/2,18) : b.y;
       const g = svg(this.badges,"g",{transform:`translate(${x} ${y})`});
       if (label === "Q") svg(g,"circle",{r:11});
       else svg(g,"rect",{x:-11,y:-11,width:22,height:22,rx:2});
@@ -269,15 +287,16 @@ export class WorkbenchTiming {
   }
 
   renderSource(host) {
+    const t = this.translate;
     const p = this.path, index = Math.max(0,this.index), step = p.steps[index];
     const anchor = this.rawIndex ?? step.point, points = p.report.source_path, pin = points[anchor];
     const section = element(host,"section",null,"mc-sta-rtl");
     section.id = "mcTimingSource";
     const heading = element(section,"div",null,"mc-sta-section");
-    element(heading,"h3","RTL source");
+    element(heading,"h3",t("RTL source"));
     const nav = element(heading,"div",null,"mc-rtl-nav");
     for (const [label,n] of [["Previous",index-1],["Next",index+1]]) {
-      const b = button(nav,label,()=>{
+      const b = button(nav,t(label),()=>{
         this.focus(n);
         $("mcTimingSource").scrollIntoView({block:"nearest"});
       },"sta-back-link");
@@ -317,7 +336,7 @@ export class WorkbenchTiming {
         }
         if (!view || !file.lines?.length) return;
         const full = element(content,"details",null,"mc-rtl-full");
-        element(full,"summary","Full file · "+file.lines.length+" lines");
+        element(full,"summary",t("Full file")+" · "+file.lines.length+" "+t("lines"));
         full.ontoggle = () => {
           if (!full.open || full.querySelector(".rtl-file-code")) return;
           const all = rtlContextWindow(ref.file,ref.line,file.lines.length,file.lines.length,context);
@@ -340,7 +359,7 @@ export class WorkbenchTiming {
     element(section,"p",step.gap);
     element(section,"code",points[from].net+" → "+(to===points.length-1 ? endpoint(p.capture) : pin.net),"mc-rtl-pin");
     const interval = element(section,"details",null,"mc-rtl-interval");
-    element(interval,"summary","Interval evidence · "+(to-from+1)+" pins · "+nsFine(p.timing.point_ns[to]-p.timing.point_ns[from])+" ns");
+    element(interval,"summary",t("Interval evidence")+" · "+(to-from+1)+" "+t("pins")+" · "+nsFine(p.timing.point_ns[to]-p.timing.point_ns[from])+" ns");
     const list = element(interval,"ol");
     list.start = from+1;
     for (let i=from;i<=to;i++) button(element(list,"li"),points[i].pin+" · "+points[i].net,()=>this.pickPin(i),"mc-sta-pin");
@@ -350,29 +369,35 @@ export class WorkbenchTiming {
     if (!this.active) return;
     this.project();
     const host = $("content"), p = this.path, ep = this.evidence, scene = this.scenario;
+    const t = this.translate;
     $("inspectorPanel").hidden = false;
     $("canvasLoad").textContent = (this.profile.design ?? "core")+" · "+(stageNames[scene.stage] ?? scene.stage);
     const oldScroll = $("inspector").scrollTop;
     const rawOpen = host.querySelector(".mc-sta-raw")?.open;
     const sourceOpen = host.querySelector(".mc-sta-source")?.open;
     host.replaceChildren();
+    const decision=this.profile.timingDecision;
+    const toolbar=decision && element(host,"div",null,"mc-sta-toolbar");
+    if(toolbar) button(toolbar,"← "+t("Back to Program"),()=>{
+      this.close();if(this.player?.replay.isOpen()) this.player.replay.close();
+    },"sta-back-link");
     const controls = element(host,"div",null,"mc-sta-scenarios");
     for (const [field,names] of [["stage",stageNames],["corner",this.profile.corners ?? {}],["mode",modeNames]]) {
-      const label = element(controls,"label",field==="corner"?"PVT":field==="mode"?"Check":"Stage");
+      const label = element(controls,"label",t(field==="corner"?"PVT":field==="mode"?"Check":"Stage"));
       const picker = element(label,"select");
       picker.dataset.field = field;
-      for (const v of new Set(this.scenarios.map(s=>s[field]))) picker.add(new Option(names[v] ?? v,v));
+      for (const v of new Set(this.scenarios.map(s=>s[field]))) picker.add(new Option(t(names[v] ?? v),v));
       picker.value = scene[field];
       picker.onchange = () => this.changeScenario(field,picker.value);
     }
-    const filter = element(host,"label","Module","mc-sta-picker mc-sta-module");
+    const filter = element(host,"label",t("Module"),"mc-sta-picker mc-sta-module");
     const modulePicker = element(filter,"select");
     modulePicker.id = "mcTimingModule";
-    modulePicker.add(new Option("All paths",""));
-    const nodes = new Set(this.scenarioPaths.flatMap(path=>path.steps.flatMap(s=>this.nodesAt(s))).filter(Boolean));
+    modulePicker.add(new Option(t("All paths"),""));
+    const nodes = new Set(this.scenarioPaths.flatMap(path=>path.steps.flatMap(s=>this.nodesAt(s))).filter(Boolean).map(this.graph.model.canvasId));
     if (this.moduleId) nodes.add(this.moduleId);
     for (const id of nodes) {
-      const label = this.nodes[id]?.label ?? id;
+      const label = this.graph.model.nodeById.get(id)?.label ?? this.nodes[id]?.label ?? id;
       modulePicker.add(new Option(label,id));
     }
     modulePicker.value = this.moduleId ?? "";
@@ -381,13 +406,13 @@ export class WorkbenchTiming {
       else { this.moduleId=null; this.select(this.path?.id); }
     };
     if (!p) {
-      element(host,"p","No reported path crosses this module in this scenario.");
-      button(host,"Return to "+(this.player?.replay.isOpen()?"Replay":this.player?"Program":"Structure"),()=>this.close(),"menu-action");
+      element(host,"p",t("No reported path crosses this module in this scenario."));
+      button(host,t(this.player?.replay.isOpen()?"Return to Replay":this.player?"Return to Program":"Return to Structure"),()=>this.close(),"menu-action");
       return;
     }
     const r = p.report;
     const head = element(host,"header",null,"critical-head");
-    host.prepend(head);
+    if(toolbar) toolbar.after(head); else host.prepend(head);
     element(head,"span",(stageNames[scene.stage] ?? scene.stage).toUpperCase()+"  /  "+modeNames[scene.mode].toUpperCase(),"critical-kicker");
     element(head,"h2",leaf(p.launch)+" → "+leaf(p.capture));
     element(head,"small",(this.profile.corners?.[scene.corner] ?? scene.corner)+" · "+ep.period_ns+" ns clock","critical-meta");
@@ -399,16 +424,19 @@ export class WorkbenchTiming {
       element(trace,"span",match.match+" · "+match.detail);
       element(trace,"small","RTL cycle sample · gate delays below come from static analysis.");
     }
-    const metrics = element(host,"section",null,"sta-metric-strip");
-    host.insertBefore(metrics,controls);
-    for (const [name,value] of [["Slack",p.timing.slack_ns],["Arrival",p.timing.arrival_ns],["Required",p.timing.required_ns]]) {
-      const m = element(metrics,"div",null,"sta-metric");
-      element(m,"span",name.toUpperCase());
-      element(m,"strong",(name==="Slack" && value>=0?"+":"")+ns(value)+" ns",name==="Slack"?(value<0?"bad":"good"):"");
+    if(decision){
+      const panel=element(host,"section",null,"mc-sta-decision");host.insertBefore(panel,controls);decision(this,panel);
+    } else {
+      const metrics = element(host,"section",null,"sta-metric-strip");
+      host.insertBefore(metrics,controls);
+      for (const [name,value] of [["Slack",p.timing.slack_ns],["Arrival",p.timing.arrival_ns],["Required",p.timing.required_ns]]) {
+        const m = element(metrics,"div",null,"sta-metric");
+        element(m,"span",name.toUpperCase());
+        element(m,"strong",(name==="Slack" && value>=0?"+":"")+ns(value)+" ns",name==="Slack"?(value<0?"bad":"good"):"");
+      }
     }
-
     const list = element(host,"div",null,"mc-sta-picker");
-    element(list,"label","Report path").htmlFor = "mcTimingPath";
+    element(list,"label",t("Report path")).htmlFor = "mcTimingPath";
     const select = element(list,"select");
     select.id = "mcTimingPath";
     const groups = new Map();
@@ -420,14 +448,14 @@ export class WorkbenchTiming {
     }
     for (const entries of groups.values()) {
       const first = entries[0];
-      const opt = new Option((first.query==="global" ? "Ranked "+scene.mode+" · #"+first.rank : "Targeted · "+(this.profile.queries?.[first.query] ?? first.query)) +
-        (entries.length>1 ? " · "+entries.length+" paths" : ""), first.id);
+      const opt = new Option((first.query==="global" ? t("Ranked")+" "+modeNames[scene.mode]+" · #"+first.rank : t("Targeted")+" · "+t(this.profile.queries?.[first.query] ?? first.query)) +
+        (entries.length>1 ? " · "+entries.length+" "+t("paths") : ""), first.id);
       opt.selected = entries.includes(p);
       select.add(opt);
       if (entries.length>1 && entries.includes(p)) {
         const bit = element(list,"select");
         bit.id = "mcTimingBit";
-        bit.ariaLabel = "Reported endpoint bit and slack";
+        bit.ariaLabel = t("Reported endpoint bit and slack");
         for (const v of entries) bit.add(new Option("#"+v.rank+"  "+leaf(v.launch)+" → "+leaf(v.capture)+"   "+ns(v.timing.slack_ns)+" ns",v.id));
         bit.value = p.id;
         bit.onchange = () => this.select(bit.value);
@@ -442,7 +470,7 @@ export class WorkbenchTiming {
         const label = this.views.find(entry => entry.id === view).label;
         const scope = this.scopes.find(entry => entry.id === this.profile.scope &&
           p.steps.every(step => !step.node || !entry.node || entry.node({id:step.node, ...this.nodes[step.node]}))) ?? this.scopes[0];
-        button(host, view === this.variant() ? "Show full " + scope.label.toLowerCase() : "Open in " + label, () => {
+        button(host, view === this.variant() ? t("Show full") + " " + t(scope.label) : t("Open in") + " " + label, () => {
           this.changeView(view, scope.id);
           this.refresh();
           this.fit();
@@ -451,13 +479,13 @@ export class WorkbenchTiming {
     }
     const nav = element(host,"section",null,"mc-sta-steps");
     const header = element(nav,"div",null,"mc-sta-section");
-    element(header,"h3","Propagation");
-    button(header,"Fit path",()=>this.fit(),"sta-back-link");
+    element(header,"h3",t("Propagation"));
+    button(header,t("Fit path"),()=>this.fit(),"sta-back-link");
     const times = p.steps.map(step=>p.timing.point_ns[step.point]);
     const deltas = times.map((t,i)=>t-(i?times[i-1]:0));
     const largest = deltas.indexOf(Math.max(...deltas));
     const columns = element(nav,"div",null,"mc-sta-columns");
-    for (const title of ["Landmark","Interval","Arrival"]) element(columns,"span",title);
+    for (const title of ["Landmark","Interval","Arrival"]) element(columns,"span",t(title));
     p.steps.forEach((s,i) => {
       const point = r.source_path[s.point];
       const row = button(nav,"",()=>{
@@ -478,7 +506,7 @@ export class WorkbenchTiming {
       delta.title = nsFine(deltas[i])+" ns since "+(i?p.steps[i-1].label:"launch clock edge");
       if (i===largest) {
         row.classList.add("largest");
-        element(where,"small","Longest interval","mc-sta-longest").title = delta.title;
+        element(where,"small",t("Longest interval"),"mc-sta-longest").title = delta.title;
       }
       element(row,"em",ns(times[i])+" ns").title = nsFine(times[i])+" ns from launch clock";
     });
@@ -486,7 +514,7 @@ export class WorkbenchTiming {
     this.renderSource(host);
     const raw = element(host,"details",null,"mc-sta-raw");
     raw.open = !!rawOpen;
-    element(raw,"summary","OpenSTA evidence · "+r.source_path.length+" pins");
+    element(raw,"summary",t("OpenSTA evidence")+" · "+r.source_path.length+" "+t("pins"));
     const scroller = element(raw,"div",null,"mc-sta-pin-list");
     const table = element(scroller,"table");
     const headerRow = table.createTHead().insertRow();
@@ -511,13 +539,13 @@ export class WorkbenchTiming {
     if (raw.open) showPoint();
     const source = element(host,"details",null,"mc-sta-source");
     source.open=!!sourceOpen;
-    element(source,"summary","Report scope & inputs");
+    element(source,"summary",t("Report scope & inputs"));
     element(source,"p",this.profile.conditions?.(ep, scene) ?? (ep.clock + " · " + ep.period_ns + " ns"));
     element(source,"code",scene.liberty+" · OpenSTA "+ep.tools.opensta);
-    const download = element(source,"a","Download timing report");
+    const download = element(source,"a",t("Download timing report"));
     download.href = this.profile.url;
     download.download = this.profile.filename ?? "timing.json";
-    button(host,this.player?.replay.isOpen()?"Return to Replay · T"+this.player.k:this.player?"Return to Program":"Return to Structure",()=>this.close(),"menu-action");
+    button(host,this.player?.replay.isOpen()?t("Return to Replay")+" · T"+this.player.k:t(this.player?"Return to Program":"Return to Structure"),()=>this.close(),"menu-action");
     $("inspector").scrollTop = oldScroll;
   }
 }

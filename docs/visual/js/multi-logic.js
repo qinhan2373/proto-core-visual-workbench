@@ -121,7 +121,7 @@ export const logicGroups = [
   {
     id:"iflush", node:"iflush", name:"Instruction cache flush", lines:"453",
     reads:"iflush = (state == S_EXECUTE) && d_fencei。",
-    samples:["state","d_fencei","iflush"], routes:["flush","top.u_core>top.g_ibus_bridge.u_ibus_to_axi"]
+    samples:["state","d_fencei","iflush"], routes:["flush","top.u_core>top.g_icache.u_icache", "top.u_core>top.g_dcache.u_dcache"]
   },
   {
     id:"trap-commit", node:"u_csr", name:"Trap entry & return", lines:"427-L439", traps:true,

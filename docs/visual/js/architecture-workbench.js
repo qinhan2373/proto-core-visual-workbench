@@ -1,16 +1,17 @@
-import { $, addText } from "./workbench-dom.js";
-import { mountWorkbench } from "./workbench-shell.js";
-import { WorkbenchGraph } from "./workbench-graph.js";
-import { buildDiagramModel, scopedModel } from "./workbench-model.js";
-import { WorkbenchLayout } from "./workbench-layout.js";
-import { WorkbenchInspector } from "./workbench-inspector.js";
-import { Workbench, bindWorkbenchMenus } from "./workbench.js";
-import { WireProbes } from "./wire-probes.js";
-import { SignalWatch } from "./signal-watch.js";
-import { AtlasExplorer } from "./atlas.js";
-import { WorkbenchDataflow } from "./workbench-dataflow.js";
-import { WorkbenchTiming } from "./workbench-timing.js";
-import { ProgramControls } from "./workbench-program.js";
+import { $, addText, draw, drawWireTap } from "./workbench-dom.js?v=5e832a8284d1e9ce";
+import { mountWorkbench } from "./workbench-shell.js?v=5e832a8284d1e9ce";
+import { WorkbenchGraph } from "./workbench-graph.js?v=5e832a8284d1e9ce";
+import { buildDiagramModel, scopedModel } from "./workbench-model.js?v=5e832a8284d1e9ce";
+import { WorkbenchLayout } from "./workbench-layout.js?v=5e832a8284d1e9ce";
+import { WorkbenchInspector } from "./workbench-inspector.js?v=5e832a8284d1e9ce";
+import { sampledState } from "./workbench-state.js?v=5e832a8284d1e9ce";
+import { Workbench, bindWorkbenchMenus } from "./workbench.js?v=5e832a8284d1e9ce";
+import { WireProbes } from "./wire-probes.js?v=5e832a8284d1e9ce";
+import { SignalWatch } from "./signal-watch.js?v=5e832a8284d1e9ce";
+import { AtlasExplorer } from "./atlas.js?v=5e832a8284d1e9ce";
+import { WorkbenchDataflow } from "./workbench-dataflow.js?v=5e832a8284d1e9ce";
+import { WorkbenchTiming } from "./workbench-timing.js?v=5e832a8284d1e9ce";
+import { ProgramControls } from "./workbench-program.js?v=5e832a8284d1e9ce";
 
 async function readJson(url) {
   const response = await fetch(url);
@@ -22,11 +23,13 @@ class DiagramCamera extends Workbench {
   setCamera(kind = "all") {
     super.setCamera(kind);
     if (kind === "all") {
-      this.graph.overviewZoom = this.graph.view.k;
+      this.graph.overviewZoom = (this.graph.cameraTarget ?? this.graph.view).k;
       this.graph.labelWires();
     }
   }
   cameraIds(kind) {
+    if (kind === "cycle") return [...this.graph.nodeEls].filter(([,entry]) =>
+      entry.g.classList.contains("cycle-active") && entry.g.getClientRects().length).map(([id]) => id);
     const ids = [...this.graph.nodeEls.keys()];
     const { architecture, mode } = this.graph.cb.session;
     return architecture.cameraIds?.(kind, ids, mode) ?? (kind === "all" ? ids : []);
@@ -50,7 +53,7 @@ class ArchitectureWorkbench {
     Object.assign(this, {architecture, app, topology, designs});
     this.layout = new WorkbenchLayout(this);
     this.inspector = new WorkbenchInspector(this);
-    this.watch = new SignalWatch();
+    this.watch = new SignalWatch(architecture.phrase);
     this.hiddenWiresByView = new Map(architecture.views.map(view => [view.id, new Set()]));
     this.pins = (edge, logic) => architecture.wirePins?.(edge, logic, this) ?? edge.pins ?? (edge.sample ? [edge.sample] : []);
   }
@@ -61,14 +64,44 @@ class ArchitectureWorkbench {
     if (name === this.mode && !force) return;
     editor?.cancelDrag?.();
     if (editor) editor.selection = null;
+    const detail = architecture.views.find(view => view.id === name)?.detail;
+    const scopeSelect = $("scopeSelect");
+    if (detail && this.mode !== name) {
+      this.detailOrigin = this.graph && {mode:this.mode, scope:scopeSelect.value,
+        camera:{...this.graph.view}, cameraKind:this.workbench.camera};
+      scopeSelect.value = architecture.scopes[0].id;
+    } else if (!detail && this.detailOrigin) {
+      scopeSelect.value = this.detailOrigin.scope;
+      this.detailOrigin = null;
+    }
+    scopeSelect.disabled = !!detail;
+    const back = $("detailViewBack");
+    if (back) {
+      back.hidden = !detail;
+      if (detail) {
+        back.textContent = "← " + detail.back;
+        back.onclick = () => {
+          const origin = this.detailOrigin;
+          this.showView(origin?.mode ?? architecture.views[0].id);
+          this.graph.select("node",detail.owner);
+          if (origin) {
+            this.workbench.restoreCamera(origin.cameraKind ?? "all");
+            this.graph.view = origin.camera;
+            this.graph.applyView();
+          }
+        };
+      }
+    }
     this.mode = name;
     const fullModel = buildDiagramModel(topology, designs[name], architecture.model);
     const scope = architecture.scopes.find(entry => entry.id === $("scopeSelect").value);
     const model = scopedModel(fullModel, scope);
+    $("gatingModeBtn").disabled = !architecture.stateId || (!!detail && !model.nodeById.has(architecture.stateId));
     model.logicGroups = architecture.logicGroups?.(name, model, topology) ?? new Map();
     const logicView = $("logicView");
     logicView.replaceChildren(new Option("Datapath overview", ""));
     for (const group of model.logicGroups.values()) logicView.add(new Option(group.name, group.id));
+    if (architecture.caption) for (const option of logicView.options) architecture.caption(option,option.textContent);
     const positions = layout.open(name, fullModel, model);
     if (this.graph) {
       this.graph.model = model;
@@ -103,9 +136,9 @@ class ArchitectureWorkbench {
     inspector.syncHiddenWireControls();
     layout.updateHistoryControls();
     this.explorer ??= new AtlasExplorer(graph, app, {
+      caption: architecture.caption,
       sections: architecture.explorerSections ?? (g => new Map([["Modules", [...g.nodeEls].map(([id,e]) => ({id, e, copy:[e.node.label, id]}))]])),
       focus: (id) => graph.focusModule(id, 1.4),
-      refit: () => graph.fit(),
       isCore: architecture.isCore ?? (() => true)
     });
     graph.cameraRegions = model.regions;
@@ -114,8 +147,13 @@ class ArchitectureWorkbench {
     workbench.sync();
     this.explorer.sync();
     $("moduleList").length = 1;
-    for (const n of model.nodes) $("moduleList").add(new Option(n.label, n.id));
+    for (const n of model.nodes.filter(n=>!n.representedBy)) {
+      const option = new Option(n.label,n.id);
+      option.hidden = !!n.auxiliaryOnly && !graph.showAuxiliaryNodes;
+      $("moduleList").add(option);
+    }
     for (const button of document.querySelectorAll("[data-view]")) {
+      button.hidden = !!detail;
       button.setAttribute("aria-pressed", String(button.dataset.view === name));
       button.classList.toggle("on", button.dataset.view === name);
     }
@@ -133,7 +171,7 @@ class ArchitectureWorkbench {
     const { timing } = this;
     if (timing?.active && timing.path) { timing.refresh(); timing.fit(); }
     else graph.fit();
-    $("status").value = `${model.nodes.length} 个节点 · ${model.links.length} 条连接`;
+    $("status").value = (model.logicBlocks.length ? "RTL 拓扑 · " : "") + `${model.nodes.length} 个节点 · ${model.links.length} 条连接`;
   }
 
   syncLocation() {
@@ -157,7 +195,7 @@ class ArchitectureWorkbench {
     const selection = timing?.active ? timing.previous.selection : graph.selected;
     if (selection) {
       if (graph.logic && !timing?.active) hash.set("logic", graph.logic.id);
-      const key = { node: "n", link: "e", bundle: "b", net: "net", state: "g", logic:"logic" }[selection.kind];
+      const key = { node: "n", link: "e", bundle: "b", pair:"pair", net: "net", state: "g", logic:"logic" }[selection.kind];
       if (key) hash.set(key, selection.id);
       if (selection.kind === "bundle" && graph.expanded.has(selection.id)) hash.set("open", "1");
     }
@@ -186,7 +224,7 @@ class ArchitectureWorkbench {
         graph.focusModule(e.target.value, 1);
       }
     };
-    const display = () => {
+    const display = event => {
       for (const [id, cls] of [
         ["moduleStyleToggle", "atlas-cards"],
         ["stageToggle", "stages-on"],
@@ -199,6 +237,12 @@ class ArchitectureWorkbench {
       }
       graph.update();
       graph.recheckOpenFields();
+      if (event?.target.id === "viaToggle" && graph.auxiliaryNodes.size) {
+        for (const option of $("moduleList").options)
+          if (graph.auxiliaryNodes.has(option.value)) option.hidden = !graph.showAuxiliaryNodes;
+        this.explorer.filter($("atlasSearch").value);
+        this.explorer.schedule();
+      }
     };
     for (const id of [
       "moduleStyleToggle",
@@ -222,6 +266,7 @@ class ArchitectureWorkbench {
     $("collapseSignalsBtn").onclick = () => {
       graph.probes.clear();
       graph.expanded.clear();
+      graph.splitControlBus = false;
       graph.select(null);
       graph.update();
     };
@@ -257,16 +302,35 @@ class ArchitectureWorkbench {
         };
         graph.applyView();
       };
-    $("gatingModeBtn").onclick = () =>
-      graph.selected?.kind === "state" ? graph.select(null) : graph.select("state", this.architecture.stateId);
+    $("gatingModeBtn").onclick = () => {
+      if (this.timing?.active) this.timing.close();
+      const reopen = this.architecture.controller && $("inspectorPanel").classList.contains("is-collapsed");
+      if (reopen) collapse();
+      if (graph.selected?.kind === "state" && !reopen) graph.select(null);
+      else graph.select("state",this.architecture.stateId);
+    };
   }
 
   bindProgram() {
     const { graph, workbench } = this;
+    const controller = this.architecture.controller?.(this.topology);
+    const showActivity = this.architecture.mountCycleActivity?.($("eventStrip"), cycle => {
+      if (this.timing?.active) this.timing.close();
+      player.stop();
+      const inst = player.replay.inst;
+      if (inst && (cycle < inst.start || cycle >= inst.start + inst.cycles.length)) player.replay.close();
+      player.seek(cycle);
+    });
+    const focus = $("focusCycleBtn");
+    if (focus) focus.onclick = () => {
+      workbench.setCamera("cycle");
+      workbench.clearCamera();
+    };
     let programSelection, programEdits;
     const player = this.player = new ProgramControls(
       this.architecture, this.topology.revision,
       (frame, k) => {
+        if (controller) $("corePhase").textContent = sampledState(controller,player.program.trace,k) ?? "—";
         this.timing?.updateReplay();
         const picked = $("content").querySelector(".action-snapshot");
         if (picked && Number(picked.dataset.actionCycle) !== k) picked.remove();
@@ -278,9 +342,12 @@ class ArchitectureWorkbench {
         addText(strip, "span", "T" + k + " · " + phase).className =
           "chip " + (frame.name === "Trap" ? "bad" : frame.actions[0]?.kind === "stall" ? "warn" : "good");
         for (const r of records) addText(strip, "span", "#" + r.id + " " + r.asm).className = "chip";
+        showActivity?.(player.program, k);
+        this.reader?.onCycle();
         if (replay) $("canvasLoad").textContent = "#" + replay.record.id + " · " + phase;
         if (graph.dataflow) graph.dataflow.duration = replay ? player.replay.stepMs() : 360 / Number($("speedSelect").value);
         graph.update();
+        if (focus) focus.disabled = !workbench.cameraIds("cycle").length;
         graph.sampledInternals();
         this.inspector.renderSamples();
         this.syncLocation();
@@ -290,7 +357,7 @@ class ArchitectureWorkbench {
         if (graph.model.nodeById.has(id)) {
           graph.select("node", id);
           graph.reveal(id);
-        } else if (this.architecture.stateId) graph.select("state", this.architecture.stateId);
+        } else if (!$("gatingModeBtn").disabled) graph.select("state", this.architecture.stateId);
         const panel = addText($("content"), "section", "");
         panel.className = "action-snapshot";
         panel.dataset.actionCycle = k;
@@ -304,6 +371,7 @@ class ArchitectureWorkbench {
       message => { $("status").value = message; },
       {links:this.topology.links, flow:graph.dataflow, setMode(single) {
         workbench.setMode(single ? "single" : "program");
+        if (graph.isFitView()) graph.fit();
         if (single) {
           programSelection = graph.selected;
           programEdits = [$("edit").checked, $("editWiringToggle").checked];
@@ -325,29 +393,60 @@ class ArchitectureWorkbench {
         }
       }}
     );
+    const togglePanel = name => {
+      if (name === "timeline" && graph.isFitView()) {
+        player.fold(name); graph.fit();
+      } else graph.keepViewCenter(() => player.fold(name));
+    };
+    $("instToggle").onclick = () => togglePanel("inst");
+    if (this.architecture.id === "multi-cycle") this.app.addEventListener("click", event => {
+      const drawer = event.target.closest("#instToggle,#atlasToggle");
+      if (drawer) {
+        if (this.timing?.active) this.timing.fit();
+        else $("fitBtn").click();
+      }
+    });
+    $("timelineToggle").onclick = $("cycleViewBtn").onclick = () => togglePanel("timeline");
   }
 
   async bindTiming() {
     const { architecture, topology, graph, player, workbench, app, designs } = this;
-    let timingData;
-    try {
-      const response = await fetch(architecture.timing.url);
-      if (response.ok) timingData = await response.json();
-    } catch (error) { console.warn("Timing report unavailable", error); }
-    const timing = this.timing = new WorkbenchTiming(architecture.timing, timingData, topology.revision, {
+    const timing = this.timing = new WorkbenchTiming(architecture.timing, null, topology.revision, {
+      translate: architecture.translate,
       views: architecture.views, scopes: architecture.scopes,
       graph, player, workbench, app, designs, nodes: topology.nodes, links: topology.links,
       sync: () => this.syncLocation(), variant: () => this.mode,
       changeView: (name, scope) => { $("scopeSelect").value = scope; this.showView(name,true); }
     });
     const timingButton = $("criticalPathBtn");
-    timingButton.disabled = !timing.available;
-    timingButton.title = timing.available ? "Explore register-to-register setup and hold across stages and corners" : "No timing report for this RTL revision";
-    timingButton.onclick = () => timing.active ? timing.close() : timing.open();
+    let loading, intent = 0;
+    this.cancelTimingOpen = () => { intent++; };
+    const ensureEvidence = () => loading ??= readJson(architecture.timing.url).then(data => {
+      timing.setEvidence(data, topology.revision);
+      timing.updateReplay();
+      timingButton.disabled = !timing.available;
+      if (!timing.available) timingButton.title = "缺少匹配此 RTL 版本的时序报告 / No matching timing report";
+      return timing.available;
+    }).catch(error => {
+      loading = null;
+      timingButton.title = "时序报告加载失败，点击重试 / Failed to load timing report. Click to retry";
+      console.warn("Timing report unavailable", error);
+      return false;
+    });
+    this.openTiming = async (...args) => {
+      const current = ++intent;
+      if (await ensureEvidence() && intent === current) timing.open(...args);
+    };
+    timingButton.disabled = false;
+    timingButton.title = "查看寄存器间 Setup / Hold 路径 / Explore register-to-register setup and hold";
+    timingButton.onclick = () => timing.active ? timing.close() : this.openTiming();
+    if (architecture.id === "multi-cycle") timingButton.addEventListener("mouseenter",ensureEvidence);
+    else await ensureEvidence();
     if (!player) return;
     for (const id of ["execModeBtn","replayBtn"]) {
       const normalClick = $(id).onclick;
       $(id).onclick = () => {
+        intent++;
         if (!timing.active) { normalClick(); return; }
         timing.close();
         if (id === "replayBtn" && !player.replay.isOpen()) player.openReplay();
@@ -355,6 +454,7 @@ class ArchitectureWorkbench {
       };
     }
     for (const id of ["traceSelect","traceFile"]) $(id).addEventListener("change", () => {
+      intent++;
       if (timing.active) timing.close();
     }, true);
   }
@@ -362,7 +462,10 @@ class ArchitectureWorkbench {
   bindShortcuts() {
     const { app, graph, timing, player } = this;
     const themeKey = "proto-core-rtl-symbol-theme-v1";
-    let theme = localStorage.getItem(themeKey) ?? "light";
+    const dualTheme = this.architecture.id === "multi-cycle";
+    const queryTheme = dualTheme && new URLSearchParams(location.search).get("theme");
+    let theme = ["light","dark"].includes(queryTheme) ? queryTheme : localStorage.getItem(themeKey) ?? "light";
+    if (dualTheme && theme === "system") theme = "light";
     function applyTheme() {
       if (theme === "system") delete document.documentElement.dataset.theme;
       else document.documentElement.dataset.theme = theme;
@@ -370,8 +473,12 @@ class ArchitectureWorkbench {
       player?.redraw();
     }
     $("themeBtn").onclick = () => {
-      theme = theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
+      theme = theme === "light" ? "dark" : !dualTheme && theme === "dark" ? "system" : "light";
       localStorage.setItem(themeKey, theme);
+      if (dualTheme) {
+        const url = new URL(location.href);
+        if (url.searchParams.has("theme")) { url.searchParams.set("theme",theme); history.replaceState(null,"",url); }
+      }
       applyTheme();
     };
     applyTheme();
@@ -393,7 +500,7 @@ class ArchitectureWorkbench {
         return;
       const key = ev.key.toLowerCase();
       if (ev.ctrlKey || ev.metaKey) {
-        if (["z", "y"].includes(key)) {
+        if (document.documentElement.dataset.authoring === "1" && ["z", "y"].includes(key)) {
           ev.preventDefault();
           this.layout.stepHistory(ev.shiftKey || key === "y");
         }
@@ -432,14 +539,50 @@ class ArchitectureWorkbench {
     });
   }
 
-  async restoreBookmark(bookmark) {
+  async traceSignature(file) {
+    // Local fingerprint also works on intranet HTTP without SubtleCrypto.
+    let hash=2166136261;
+    for(const byte of new Uint8Array(await file.arrayBuffer())) hash=Math.imul(hash^byte,16777619);
+    return file.size+"-"+(hash>>>0).toString(16);
+  }
+
+  async restoreBookmark(bookmark, imported=false) {
     const { graph, architecture, player, timing } = this;
     const source = bookmark.get("t");
+    this.cancelImportBookmark?.();
+    const token=this.restoreToken=(this.restoreToken ?? 0)+1;
+    if (player && source==="file" && !imported && architecture.mountReader) {
+      const prompt=addText(this.app,"aside",""); prompt.id="importBookmark";
+      const name=bookmark.get("file") || "trace.json";
+      const message=addText(prompt,"span",architecture.phrase("选择原轨迹以恢复视角：","Select the original trace to restore this view: ")+name+" ");
+      const choose=addText(prompt,"button",architecture.phrase("选择 JSON","Choose JSON"));
+      choose.onclick=()=>$("traceFile").click();
+      const normal=$("traceFile").onchange;
+      this.cancelImportBookmark=()=>{
+        $("traceFile").onchange=normal; prompt.remove(); this.cancelImportBookmark=null;
+        $("traceSelect").removeEventListener("change",cancel);
+      };
+      const cancel=this.cancelImportBookmark;
+      $("traceSelect").addEventListener("change",cancel);
+      $("traceFile").onchange=async event=>{
+        const file=event.target.files[0];event.target.value="";
+        if(!file) return;
+        if(bookmark.has("sig") && await this.traceSignature(file)!==bookmark.get("sig")) {
+          message.textContent=architecture.phrase("文件与分享的轨迹不匹配，请重新选择。","This file differs from the shared trace. Choose the original file. "); return;
+        }
+        await player.load("file",file);
+        if(player.importedFile!==file) return;
+        if(this.cancelImportBookmark===cancel) await this.restoreBookmark(bookmark,true);
+      };
+      return;
+    }
     if (player) {
       const view = architecture.views.find(view => view.id === this.mode);
-      await player.load(architecture.traces.some(trace => trace.id === source) ? source : view.trace ?? architecture.traces[0].id);
-      const cycle = Number(bookmark.get("c"));
-      if (Number.isSafeInteger(cycle) && cycle > 0) player.seek(cycle);
+      if(!imported) await player.load(architecture.traces.some(trace => trace.id === source) ? source : view.trace ?? architecture.traces[0].id);
+      if(token!==this.restoreToken) return;
+      const sample = architecture.traces.some(trace => trace.id === source) ? source : view.trace ?? architecture.traces[0].id;
+      const cycle = bookmark.has("c") ? Number(bookmark.get("c")) : (architecture.initialCycles?.[sample] ?? 0);
+      if (Number.isSafeInteger(cycle) && cycle >= 0) player.seek(cycle);
     }
     architecture.migrateBookmark?.(bookmark, this.mode, graph);
     const node = bookmark.get("n"),
@@ -448,15 +591,16 @@ class ArchitectureWorkbench {
     if (graph.model.logicGroups.has(bookmark.get("logic"))) graph.select("logic", bookmark.get("logic"));
     if (graph.nodeEls.has(node)) graph.select("node", node);
     else if (graph.model.links.some(e => e.classNet && e.classNet === bookmark.get("net"))) graph.select("net", bookmark.get("net"));
+    else if (graph.pairWires?.byWire.has(bookmark.get("pair"))) graph.select("pair",bookmark.get("pair"));
     else if (link) {
       if (link.bundle) graph.setBundleOpen(link.bundle, true);
       graph.select("link", link.id);
     } else if (bundle?.members) {
       if (bookmark.get("open") === "1") graph.setBundleOpen(bundle.id, true);
       graph.select("bundle", bundle.id);
-    } else if (architecture.stateId && bookmark.get("g") === architecture.stateId) graph.select("state", architecture.stateId);
+    } else if (!$("gatingModeBtn").disabled && bookmark.get("g") === architecture.stateId) graph.select("state", architecture.stateId);
     if (!player) {
-      if (bookmark.has("timing")) timing?.open(bookmark.get("timing"), false, bookmark.get("tm"));
+      if (bookmark.has("timing")) await this.openTiming?.(bookmark.get("timing"), false, bookmark.get("tm"));
       return;
     }
     const action = /^(\d+):(\d+)$/.exec(bookmark.get("a") ?? "");
@@ -466,7 +610,17 @@ class ArchitectureWorkbench {
       player.replay.select(index("rc"), index("rs"));
     }
     player.stop();
-    if (bookmark.has("timing")) timing?.open(bookmark.get("timing"), bookmark.get("tr")==="1", bookmark.get("tm"));
+    if (bookmark.has("timing")) {
+      await this.openTiming?.(bookmark.get("timing"), bookmark.get("tr")==="1", bookmark.get("tm"));
+      if(token!==this.restoreToken) return;
+      if(timing?.active && /^\d+$/.test(bookmark.get("step"))) timing.focus(Number(bookmark.get("step")),false);
+      const pin=Number(bookmark.get("pin"));
+      if(timing?.active && bookmark.has("pin") && Number.isSafeInteger(pin) && timing.path?.report.source_path[pin]) timing.pickPin(pin);
+    }
+    const camera=(bookmark.get("cam") ?? "").split(",").map(Number);
+    if(camera.length===3 && camera.every(Number.isFinite) && camera[0]>=.08 && camera[0]<=16){
+      const [k,x,y]=camera;graph.view={k,x,y};graph.applyView();
+    }
   }
 
   async start() {
@@ -474,17 +628,30 @@ class ArchitectureWorkbench {
     $("wireLegend").replaceChildren();
     for (const [layer, label] of Object.entries(architecture.layers))
       addText($("wireLegend"), "span", label).className = "reference-bundle layer-" + layer;
+    const symbols = [
+      ["crossing","Wire crossing","M1 8H21 M11 1V4 M11 12V15","Independent wires cross. Main datapaths pass over control and feedback."],
+      ["junction","Signal branch","M1 8H21 M11 8V1","The same RTL signal feeds multiple receivers."],
+      ["breakout","Bundle breakout","M1 8H21 M11 8V1","Different fields leave a shared routing channel."]
+    ];
+    for (const [kind,label,path,hint] of symbols) {
+      const item = addText($("wireLegend"),"span",label);
+      item.className = "wire-symbol-key";
+      item.title = hint;
+      const icon = draw(item,"svg",{viewBox:"0 0 22 16",width:22,height:16,"aria-hidden":"true"});
+      item.prepend(icon);
+      draw(icon,"path",{d:path,fill:"none",stroke:"currentColor","stroke-width":1.6});
+      if (kind !== "crossing") drawWireTap(icon,kind,11,8,2/3);
+    }
     $("sourceLabel").textContent = architecture.sourceLabel + " · " + topology.revision.slice(0, 7);
     const initial = new URLSearchParams(location.search);
     const bookmark = new URLSearchParams(location.hash.slice(1));
     const scope = architecture.scopes.find(scope => scope.id === initial.get("scope"));
     if (scope) $("scopeSelect").value = scope.id;
-    $("edit").checked = initial.get("edit") === "1" || initial.get("authoring") === "1";
+    $("edit").checked = initial.get("edit") === "1";
     const view = architecture.views.find(view => view.id === initial.get("view")) ?? architecture.views[0];
     this.showView(view.id);
     this.layout.bindEditing();
     this.bindBrowsing();
-    $("gatingModeBtn").disabled = !architecture.stateId;
     if (!this.graph.dataflow) {
       $("flowToggle").disabled = true;
       $("flowToggle").checked = false;
@@ -492,17 +659,39 @@ class ArchitectureWorkbench {
     }
     if (architecture.traces?.length) this.bindProgram();
     else {
-      for (const id of ["execModeBtn","replayBtn","prevBtn","nextBtn","playBtn","speedSelect","cycleSlider","traceSelect","traceFile","instToggle","cycleViewBtn","timelineToggle","flowToggle"]) {
+      for (const id of ["execModeBtn","replayBtn","prevBtn","nextBtn","playBtn","speedSelect","cycleSlider","traceSelect","traceFile","instToggle","cycleViewBtn","timelineToggle","flowToggle","quietToggle"]) {
         $(id).disabled = true;
         $(id).title = "No trace adapter for this architecture";
       }
+      this.app.classList.add("structure-only");
+      $("sessionSummary").textContent = architecture.sourceLabel;
+      $("execModeBtn").classList.remove("on");
+      $("execModeBtn").setAttribute("aria-pressed","false");
       $("canvasMode").textContent = "STRUCTURE";
       $("canvasCycle").textContent = "No trace";
       this.app.querySelector(".live-state span").textContent = "STRUCTURE READY";
     }
+    if (architecture.mountCycleActivity) {
+      this.graph.fit();
+      let resizeTimer;
+      window.addEventListener("resize",()=>{
+        clearTimeout(resizeTimer);
+        resizeTimer=setTimeout(()=>{
+          const {graph,timing}=this;
+          if (!timing?.active && graph.isFitView()) graph.fit();
+        },100);
+      });
+      this.app.dispatchEvent(new Event("workbench-controls-ready"));
+    }
     if (architecture.timing) await this.bindTiming();
     this.bindShortcuts();
+    if (architecture.mountCycleActivity) window.addEventListener("workbench-language", () => {
+      if (this.timing?.active) this.timing.refresh();
+      else this.inspector.refreshLanguage();
+    });
     await this.restoreBookmark(bookmark);
+    this.reader = architecture.mountReader?.(this,bookmark);
+
   }
 }
 

@@ -81,10 +81,10 @@ static PLI_INT32 start(p_cb_data cb) {
         signals[i].previous = calloc(width + 1, 1);
         if (!signals[i].previous) goto fail;
     }
-    clk = vpi_handle_by_name("riscv_tests_tb.clk", NULL);
-    write_enable = vpi_handle_by_name("riscv_tests_tb.dut.u_core.u_regfile.rd_wen", NULL);
-    write_addr = vpi_handle_by_name("riscv_tests_tb.dut.u_core.u_regfile.rd_addr", NULL);
-    write_data = vpi_handle_by_name("riscv_tests_tb.dut.u_core.u_regfile.rd_data", NULL);
+    clk = vpi_handle_by_name("riscv_tests_ext_tb.clk", NULL);
+    write_enable = vpi_handle_by_name("riscv_tests_ext_tb.dut.u_core.u_regfile.rd_wen", NULL);
+    write_addr = vpi_handle_by_name("riscv_tests_ext_tb.dut.u_core.u_regfile.rd_addr", NULL);
+    write_data = vpi_handle_by_name("riscv_tests_ext_tb.dut.u_core.u_regfile.rd_data", NULL);
     if (!clk || !write_enable || !write_addr || !write_data) goto fail;
     fclose(manifest);
     s_cb_data edge = {.reason = cbValueChange, .cb_rtn = clock_changed, .obj = clk};

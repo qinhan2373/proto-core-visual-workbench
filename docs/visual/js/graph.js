@@ -2,8 +2,8 @@
 // units (both directions merged), orthogonal lane routing, per-cycle
 // handshake state, drag / pan / zoom / selection.
 
-import { formatValue } from "./data.js";
-import { directionProfile, directionText, directionDetail } from "./direction.js";
+import { formatValue } from "./data.js?v=5e832a8284d1e9ce";
+import { directionProfile, directionText, directionDetail } from "./direction.js?v=5e832a8284d1e9ce";
 
 // box anatomy: centred title, a band of instruction chips, then KEY value rows
 const BOX_W = 196, BOX_MIN_H = 60, PAD = 22, ROW = 16, CHIP_Y = 29, ROWS_Y = 51;
@@ -675,19 +675,31 @@ export class Graph {
       if (!panning) return;
       this.hideTip();
       const dx = ev.clientX - panning.x, dy = ev.clientY - panning.y;
-      if (Math.abs(dx) + Math.abs(dy) > 2) panning.moved = true;
+      if (!panning.moved && Math.abs(dx) + Math.abs(dy) > 2) {
+        panning.moved = true;
+        if (this.setPanHover) {
+          this.setPanHover(true);
+          if (ev.buttons === 1) this.svg.setPointerCapture(ev.pointerId);
+        }
+      }
       this.view.x = panning.vx + dx; this.view.y = panning.vy + dy;
       this.applyView();
     });
+    const finish = () => {
+      if (panning) this.setPanHover?.(false);
+      panning = null;
+    };
+    window.addEventListener("pointercancel", finish);
+    window.addEventListener("blur", finish);
     window.addEventListener("pointerup", () => {
       if (panning && !panning.moved) this.select(null, null);
-      panning = null;
+      finish();
     });
     this.svg.addEventListener("wheel", ev => {
       ev.preventDefault();
       this.wheelZoom(ev);
     }, { passive: false });
-    return () => { panning = null; };
+    return finish;
   }
 
   wheelZoom(ev) {
@@ -720,6 +732,27 @@ export class Graph {
       }
     }
     return this._svgRect;
+  }
+
+  keepViewCenter(changeLayout) {
+    const before = this.svg.getBoundingClientRect();
+    changeLayout();
+    const after = this.svg.getBoundingClientRect();
+    this._svgRect = null;
+    if (after.width === before.width && after.height === before.height) return;
+    // Translate by half the viewport delta to keep the same diagram point at its center.
+    const dx=(after.width-before.width)/2, dy=(after.height-before.height)/2;
+    if (this.motionPreference) {
+      this.setCameraView({k:this.view.k,x:this.view.x+dx,y:this.view.y+dy});
+    } else {
+      this.view.x+=dx; this.view.y+=dy;
+      this.applyView();
+    }
+  }
+
+  setCameraView(target) {
+    this.view = target;
+    this.applyView();
   }
 
   applyView() {

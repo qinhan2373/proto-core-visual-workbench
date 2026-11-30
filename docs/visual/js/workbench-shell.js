@@ -1,5 +1,5 @@
 export async function loadWorkbenchShell() {
-  const response = await fetch(new URL("../workbench-shell.html", import.meta.url));
+  const response = await fetch(new URL("../workbench-shell.html?v=5e832a8284d1e9ce", import.meta.url));
   if (!response.ok) throw Error("RTL workbench HTTP " + response.status);
   const source = new DOMParser().parseFromString(await response.text(), "text/html");
   // Keep the cascade and cache versions identical and wait for text metrics
@@ -34,21 +34,38 @@ export async function mountWorkbench(architecture) {
   get("criticalPathBtn").textContent = "Timing";
   get("criticalPathBtn").disabled = true;
   const modes = app.querySelector(".mode-switch");
-  for (const {id: name, label} of architecture.views) {
+  for (const {id: name, label} of architecture.views.filter(view => !view.detail)) {
     const button = document.createElement("button");
     button.className = "mode-button";
     button.dataset.view = name;
     button.textContent = label;
     modes.append(button);
   }
-  get("gatingModeBtn").textContent = "State conditions";
+  if (architecture.views.some(view => view.detail)) {
+    const back = document.createElement("button");
+    back.id = "detailViewBack";
+    back.className = "mode-button";
+    back.hidden = true;
+    modes.append(back);
+  }
+  get("gatingModeBtn").textContent = architecture.stateLabel ?? "State conditions";
   get("gatingModeBtn").title = architecture.stateHint ?? "Current control state and sampled conditions";
+  if (architecture.controller) {
+    const button = get("gatingModeBtn");
+    button.setAttribute("aria-controls","inspectorPanel");
+    const state = document.createElement("span");
+    state.id = "corePhase";
+    button.append(" ",state);
+    const group = button.parentElement;
+    group.classList.add("core-state-entry");
+    app.querySelector(".playback-controls").after(group);
+  }
   const activity = document.createElement("span");
   activity.id = "cycleActivity";
   activity.hidden = true;
-  activity.title = "线路颜色表示信号类型。带光晕的线和模块参与了这一拍。琥珀色光晕表示正在等待 ready。线路数按当前可见范围统计。";
+  activity.title = "连线颜色表示信号类型。带光晕的线和模块参与了这一拍。琥珀色光晕表示正在等待 ready。连线数按当前可见范围统计。";
   get("canvasLoad").after(activity);
-  get("flowToggle").parentElement.title = "播放数据卡片和传输动画。关闭后仍可查看当拍参与的线路与模块。";
+  get("flowToggle").parentElement.title = "沿连线显示传输的数据。关闭动画后仍可查看当拍活动的连线和模块。";
   get("scopeSelect").replaceChildren(
     ...architecture.scopes.map(scope => new Option(scope.label, scope.id))
   );
@@ -127,7 +144,9 @@ export async function mountWorkbench(architecture) {
     .after(editing, get("editWiringToggle").closest("label"), get("arrangeSignalsBtn"));
   get("arrangeSignalsBtn").textContent = "Arrange expanded wires";
   get("arrangeSignalsBtn").className = "menu-action";
-  for (const el of app.querySelectorAll("[data-authoring-only]")) el.removeAttribute("data-authoring-only");
+  const query = new URLSearchParams(location.search);
+  if (["edit","authoring"].some(key => query.get(key) === "1")) document.documentElement.dataset.authoring = "1";
+  else delete document.documentElement.dataset.authoring;
   get("resetLayoutBtn").textContent = "Reset to reference layout";
   for (const [id, label] of [
     ["undo", "Undo layout edit"],
@@ -166,6 +185,11 @@ export async function mountWorkbench(architecture) {
   get("shortcutSheet").querySelector(".shortcut-grid").children[1].textContent = "Previous / next cycle";
   get("shortcutSheet").querySelector(".shortcut-grid").children[9].textContent = "Exit Replay / close details";
   get("shortcutDragHelp").textContent = "Pan · drag a module in Move modules";
-  document.body.replaceChildren(app, tip);
+  if (architecture.id === "multi-cycle") {
+    const { arrangeWorkbench } = await import("./multi-workbench-ui.js?v=5e832a8284d1e9ce");
+    arrangeWorkbench(app);
+  }
+  const boot = architecture.id === "multi-cycle" && document.getElementById("boot");
+  document.body.replaceChildren(...(boot ? [boot] : []), app, tip);
   return app;
 }

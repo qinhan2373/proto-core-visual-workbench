@@ -1,5 +1,5 @@
-import { Trace, formatValue } from "./data.js";
-import { decodeRiscvWord } from "./riscv-decode.js";
+import { Trace, formatValue } from "./data.js?v=5e832a8284d1e9ce";
+import { decodeRiscvWord } from "./riscv-decode.js?v=5e832a8284d1e9ce";
 const core = "top.u_core.";
 const states = ["Fetch", "Decode", "Execute", "Memory", "Divide", "Writeback", "Trap", "Halt"];
 const glyphs = ["F", "D", "E", "M", "÷", "W", "T", "H"];
@@ -159,10 +159,14 @@ export class MultiProgram {
 
         const jump = bit("d_jal") || bit("d_jalr");
         const conditional = ["d_beq","d_bne","d_blt","d_bge","d_bltu","d_bgeu"].some(bit);
+        // ex_result in core.v selects jump, CSR, multiply, then ALU.
+        // Without a known higher-priority select, the sampled output alone cannot identify its producer.
+        const noJump = val("d_jal") === "0" && val("d_jalr") === "0";
+        const arithmetic = noJump && val("is_csr") === "0";
         if (jump) add("decode_result", "pc_plus4");
-        else if (bit("is_csr")) add("class_result", "csr_addr", "csr_old");
-        else if (bit("is_mul")) add("class_result_mul", "ir_mul", "op_u_mul", "mul_result");
-        else {
+        else if (noJump && bit("is_csr")) add("class_result", "csr_addr", "csr_old");
+        else if (arithmetic && bit("is_mul")) add("class_result_mul", "ir_mul", "op_u_mul", "mul_result");
+        else if (arithmetic && val("is_mul") === "0") {
           add("alu_cmd", "alu_result");
           if (bit("d_auipc")) add("pc_alu");
           else if (!bit("d_lui")) add("op_u_alu");
@@ -174,7 +178,7 @@ export class MultiProgram {
           if (!bit("d_jalr") && bit("taken")) add("pc_branch");
         }
         if (bit("d_mret")) add("mepc", "decode_npc");
-        else if (!bit("taken")) add("pc_next");
+        else if (val("d_mret") === "0" && val("taken") === "0") add("pc_next");
         if (bit("is_div")) add("ir_div", "class_div", "op_u_div");
         if (bit("is_csr")) add("class_trap", "known");
         if (bit("is_load") || bit("is_store")) add("class_addr_load", "ir_align");
@@ -188,7 +192,7 @@ export class MultiProgram {
           else if (bit("mem_mis")) add("mem_mis", "class_trap_store");
         }
         if (current) current.unit = unit;
-        if (bit("iflush")) add("flush", "top.u_core>top.g_ibus_bridge.u_ibus_to_axi");
+        if (bit("iflush")) add("flush");
       }
       if (state === 3 && (bit("dbus_valid") || bit("dbus_fire"))) {
         add("inst", "addr", "class_dbus", "top.u_core>top.u_dbus_router");
@@ -225,6 +229,8 @@ export class MultiProgram {
       const waiting =
         (state === 0 && bit("ibus_valid") && val("ibus_ready") === "0") ||
         (state === 3 && bit("dbus_valid") && val("dbus_ready") === "0");
+      const previous = this.frames[k - 1];
+      frame.busWaitCycles = waiting ? 1 + (previous?.state === state ? previous.busWaitCycles ?? 0 : 0) : 0;
       const detail = conditions[state]
         .slice(0, 3)
         .map((p) => p + "=" + val(p))
@@ -251,7 +257,63 @@ export class MultiProgram {
         current = null;
       }
     }
+    this.writeHistory = Array.from({length:32}, () => []);
+    for (let k = 0; k + 1 < this.frames.length; k++) {
+      const event = writes?.get(k + 1), frame = this.frames[k];
+      if (!event && (writes || frame.name !== "Writeback" || !this.trace.bit(core+"rd_wen",k))) continue;
+      const addr = event?.addr ?? this.trace.int(core+"rd",k);
+      if (!(addr > 0 && addr < 32)) continue;
+      // Legacy captures have no edge events. Check the write port against the
+      // register bank after the edge, including writes of an unchanged value.
+      const data = event?.data ?? this.trace.value(core+"rd_data",k);
+      const stored = this.trace.value(core+"u_regfile.regs["+addr+"]",k+1);
+      const verified = !!event || (stored != null && data != null && !/[xz]/i.test(stored+data) &&
+        parseInt(stored,16) === parseInt(data,16));
+      this.writeHistory[addr].push({cycle:k,row:frame.instructions[0],verified});
+    }
     this.trace.instructions = this.rows;
+  }
+  cycleKind(k) {
+    const f = this.frames[k];
+    if (["Reset","Halt","Unknown"].includes(f.name)) return "other";
+    if (f.name === "Trap") return "trap";
+    if (f.busWaitCycles) return f.name === "Fetch" ? "ibus" : "dbus";
+    if (f.name === "Divide" && this.trace.int(core+"div_done", k) === 0) return "div";
+    return "run";
+  }
+  nextKeyCycle(k) {
+    const last = this.frames.length - 1;
+    let next = Math.min(k + 1, last);
+    if (this.frames[k].name === "Reset") return next;
+    const waiting = i => ["ibus","dbus","div"].includes(this.cycleKind(i));
+    while (next < last && waiting(next)) next++;
+    // Fetch acknowledgement precedes delivery of the instruction in Decode.
+    if (this.frames[next-1]?.busWaitCycles && this.frames[next].name === "Fetch" &&
+        this.trace.bit(core+"ibus_fire",next) && this.frames[next+1]?.name === "Decode")
+      next++;
+    return next;
+  }
+  immediateAt(k) {
+    const frame=this.frames[k];
+    if (!frame?.instructions.length || !["Decode","Execute","Divide","Memory","Writeback"].includes(frame.name)) return null;
+    const decoded=decodeRiscvWord(this.trace.int(core+(frame.name==="Decode" ? "ibus_rdata" : "ir"),k));
+    const entry=decoded.fields.find(([name])=>["imm","offset","shamt","imm[31:12]","zimm"].includes(name));
+    return entry && {value:entry[0]==="imm[31:12]" ? Number(entry[1])*4096 : Number(entry[1]),
+      signal:"imm_"+(entry[0]==="zimm" ? "z" : decoded.format.toLowerCase())};
+  }
+  operandSources(k) {
+    const f = this.frames[k], row = this.rows[f.instructions[0]];
+    if (!row || !["Decode","Execute","Divide","Memory","Writeback"].includes(f.name)) return [];
+    const decoding = f.name === "Decode";
+    const word = this.trace.int(core + (decoding ? "ibus_rdata" : "ir"), k);
+    if (word == null) return [];
+    return decodeRiscvWord(word).fields.filter(([field]) => field === "rs1" || field === "rs2").map(([field,alias]) => {
+      const first = field === "rs1", addr = (word >>> (first ? 15 : 20)) & 31;
+      const signal = decoding ? "u_regfile."+field+"_data" : first ? "a_q" : "b_q";
+      const value = addr ? this.trace.value(core+signal,k) : "0";
+      const producer = this.writeHistory[addr].findLast(w => w.cycle < k && w.row !== row.id);
+      return {field,alias,addr,value,producer:producer?.verified ? producer : null};
+    });
   }
   describeInstruction(r) {
     return `fetch T${r.fetch} · ${r.unit || "–"} · complete ${r.complete === null ? "–" : "T" + r.complete}`;

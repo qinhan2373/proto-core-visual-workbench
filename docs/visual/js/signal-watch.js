@@ -1,13 +1,14 @@
 // Sample cells and the ±24-cycle watch strip shared by the RTL inspectors.
-import { formatValue, shortPath } from "./data.js";
-import { registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js";
+import { formatValue, shortPath } from "./data.js?v=5e832a8284d1e9ce";
+import { registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
 
 function esc(value) {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 }
 
 export class SignalWatch {
-  constructor() {
+  constructor(phrase=(_zh,en)=>en) {
+    this.phrase=phrase;
     this.pinned = new Set();
   }
   enumFor(name) {
@@ -18,20 +19,29 @@ export class SignalWatch {
     return this.trace.enums[unit.toUpperCase() + "_OP"] || null;
   }
 
-  valueCell(path, width, name) {
+  reading(value,width) {
+    const known=value!=null && /^[0-9a-f]+$/i.test(value);
+    return {
+      text:formatValue(value,width)+(known && width>1 ? " ("+BigInt("0x"+value)+")" : ""),
+      title:value && /[xz]/i.test(value) ? this.phrase("X：未初始化或未知位。Z：高阻态。","X: uninitialized or unknown bit. Z: high impedance.") : ""
+    };
+  }
+
+  valueCell(path, width, name, compare=false) {
     const t = this.trace,
       k = this.cycle;
     if (!t || !t.has(path)) return `<td class="val missing">–</td>`;
     const v = t.value(path, k);
     const changed = t.changed(path, k);
-    let text = esc(formatValue(v, width));
-    const en = this.enumFor(name);
+    const reading=this.reader ? this.reader.value(t,path,k) : compare ? this.reading(v,width) : {text:formatValue(v,width),title:""};
+    let text = esc(reading.text);
+    const en = !this.reader && this.enumFor(name);
     if (en && !v.includes("x")) {
       const n = en[String(parseInt(v, 16))];
       if (n) text += ` <span class="enum">${esc(n)}</span>`;
     }
     const pin = this.pinned.has(path) ? "pinned" : "";
-    return `<td class="val ${changed ? "changed" : ""} ${width === 1 && v === "1" ? "hi" : ""}"><span class="pin ${pin}" data-pin="${esc(path)}" title="pin to watch list">●</span>${text}</td>`;
+    return `<td title="${esc(reading.title)}" class="val ${changed ? "changed" : ""} ${width === 1 && v === "1" ? "hi" : ""}"><button type="button" class="pin ${pin}" data-pin="${esc(path)}" aria-pressed="${!!pin}" title="${this.phrase("钉选到观察列表","pin to watch list")}"><svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12"><path d="m6 2 7 0-2 3v3l2 2H4l2-2V5L5 2Zm2 8v4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>${text}</td>`;
   }
 
   arrayGrid(owner, signal, { pinnable = false } = {}) {
@@ -69,12 +79,12 @@ export class SignalWatch {
           const v = col ? col[c] : "x";
           const cls =
             w === 1 ? (v === "1" ? "one" : "zero") : c > 0 && col && col[c] !== col[c - 1] ? "edge" : "flat";
-          strip += `<i class="${cls}${c === k ? " now" : ""}" data-cycle="${c}" title="cycle ${c}: ${formatValue(v, w)}"></i>`;
+          strip += `<i class="${cls}${c === k ? " now" : ""}" data-cycle="${c}" title="cycle ${c}: ${esc(this.reader ? this.reader.value(t,p,c).text : formatValue(v,w))}"></i>`;
         }
-        return `<tr><td class="name" title="${esc(p)}">${esc(shortPath(p))}</td>${this.valueCell(p, w, p.split(".").pop())}<td class="strip">${strip}</td></tr>`;
+        return `<tr><td class="name" title="${esc(p)}">${esc(shortPath(p))}</td>${this.valueCell(p, w, p.split(".").pop())}<td class="strip"><div class="watch-cells">${strip}</div></td></tr>`;
       })
       .join("");
-    return `<section class="watch"><h3>watch <span class="muted">±24 cycles</span></h3><table>${rows}</table></section>`;
+    return `<section class="watch"><h3>${this.phrase("观察窗口","watch")} <span class="muted">${this.phrase("±24 拍","±24 cycles")}</span></h3><table>${rows}</table></section>`;
   }
 
   bindWatch(root, refresh, seek) {

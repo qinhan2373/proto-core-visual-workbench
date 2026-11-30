@@ -1,5 +1,5 @@
-import { escape, text } from "./modules.js";
-import { families } from "./catalog-model.js";
+import { escape, text } from "./svg-text.js?v=5e832a8284d1e9ce";
+import { families } from "./catalog-model.js?v=5e832a8284d1e9ce";
 
 // Every specimen uses these same local coordinates. Opening a detail view,
 // changing labels, or scaling the SVG never changes the module's geometry.
@@ -95,34 +95,34 @@ function compute(id, multiCycle, common) {
   );
 }
 
-function ifu() {
+function ifu(issueWidth) {
   let body =
     shell("M 127 40 H 400 V 267 H 100 V 67 Z") +
     detail(
       header("IFU", "FETCH & REDIRECT") +
         rect(124, 117, 111, 113) +
         name(180, 147, "PC", 22) +
-        t(180, 183, "+4 / target", 13, center + " " + mono) +
+        t(180, 183, issueWidth ? "next / target" : "+4 / target", 13, center + " " + mono) +
         arrow("M 160 211 H 205 V 196", 205, 196, true) +
         row(251, 117, 126, "pend") +
-        row(251, 160, 126, "skid") +
-        row(251, 203, 126, "inst hold") +
+        row(251, 160, 126, issueWidth ? "queue" : "skid") +
+        row(251, 203, 126, issueWidth ? "lane valid" : "inst hold") +
         line("M 235 172 H 248"),
     );
   return body + ports(["redirect", "ibus rsp"], ["ibus req", "inst"], 100, 400);
 }
 
-function dispatch() {
+function dispatch(issueWidth) {
   const labels = ["ALU", "BRU", "MLU", "DVU", "CSR", "LSU"];
   let body =
     shell("M 126 34 H 350 L 374 58 V 252 L 350 276 H 126 L 100 250 V 60 Z") +
     detail(
-      header("Dispatch", "SINGLE ISSUE", 235, 66) +
+      header("Dispatch", issueWidth ? issueWidth+"-WIDE IN ORDER" : "SINGLE ISSUE", 235, 66) +
         rect(125, 111, 185, 39, 'stroke-dasharray="5 3"') +
-        t(217, 131, "u_decode", 16, center + " " + mono) +
+        t(217, 131, issueWidth ? issueWidth+" × Decode" : "u_decode", 16, center + " " + mono) +
         rect(125, 175, 185, 62) +
         t(217, 195, "hazard / ready", 15, center + " " + mono) +
-        t(217, 218, "dispatch_fire", 14, center + " " + mono) +
+        t(217, 218, issueWidth ? "prefix issue" : "dispatch_fire", 14, center + " " + mono) +
         line(
           "M 310 207 H 333 V 60 H 374 M 333 99 H 374 M 333 138 H 374 M 333 177 H 374 M 333 216 H 374 M 333 60 V 255 H 374",
         ),
@@ -262,9 +262,9 @@ function lsu() {
   );
 }
 
-function regfile(multiCycle, common) {
+function regfile(multiCycle, common, issueWidth) {
   let inside = header("Regfile", "32 × 32 bit / x0 = 0", 260, 65);
-  const rows = (multiCycle || common) ? ["zero   x0", "ra     x1", "sp     x2", "···", "t6     x31"] : [
+  const rows = (multiCycle || common || issueWidth) ? ["zero   x0", "ra     x1", "sp     x2", "···", "t6     x31"] : [
     "x0   00000000",
     "x1   ········",
     "x2   ········",
@@ -275,7 +275,7 @@ function regfile(multiCycle, common) {
     inside += row(159, 119 + i * 27, 202, value);
   });
   inside += line("M 131 120 V 250 M 390 120 V 250");
-  if (multiCycle) inside += t(260, 266, "2 READ / 1 WRITE", 12, center + " " + mono);
+  if (issueWidth || multiCycle) inside += t(260, 266, issueWidth ? (2*issueWidth)+" READ / "+(issueWidth+2)+" WRITE" : "2 READ / 1 WRITE", 12, center + " " + mono);
   return (
     shell("M 100 36 H 420 V 279 H 100 Z") +
     detail(inside) +
@@ -324,10 +324,10 @@ function fault(orientation = 0) {
   );
 }
 
-function router(id) {
+function router(id, cachePath) {
   const isI = id === "ibus_router",
-    labels = isI ? ["ITCM", "EXT"] : ["DTCM", "ITCM", "EXT"];
-  const ys = isI ? [121, 218] : [113, 168, 223];
+    labels = cachePath ? [isI ? "I-Cache" : "D-Cache"] : isI ? ["ITCM", "EXT"] : ["DTCM", "ITCM", "EXT"];
+  const ys = cachePath ? [174] : isI ? [121, 218] : [113, 168, 223];
   let body =
     shell("M 143 46 H 372 L 398 72 V 244 L 372 270 H 143 L 118 244 V 72 Z") +
     detail(
@@ -415,8 +415,19 @@ function tcm(id) {
   );
 }
 
-function cache(id) {
+function cache(id, multiCycle) {
   const d = id === "dcache";
+  if (multiCycle) {
+    const rows = d ? [["HIT","Read / update line"],["MISS","Refill from AXI"],["EVICT","Write back if dirty"]]
+      : [["HIT","Return instruction"],["MISS","Refill from AXI"]];
+    let inside = header(d ? "D-Cache" : "I-Cache",d ? "LOAD / STORE" : "INSTRUCTION FETCH",260,72);
+    rows.forEach(([label,action],i)=>{
+      const y = 140 + i*44;
+      inside += line(`M 125 ${y-21} H 395`) + t(131,y,label,14,mono) + t(204,y,action,16);
+    });
+    return shell(`M 100 35 H 420 V ${d ? 290 : 271} H 100 Z`) + detail(inside) +
+      ports([d ? "dbus" : "ibus", "hint/ctl"], ["AXI", "status"]);
+  }
   let inside =
     header(
       d ? "D-Cache" : "I-Cache",
@@ -588,7 +599,7 @@ function localSpecimen(module) {
 
 export function renderSymbol(
   module,
-  { labels = true, interior = true, orientation = 0, multiCycle = false } = {},
+  { labels = true, interior = true, orientation = 0, multiCycle = false, cachePath = false, issueWidth } = {},
 ) {
   const family = families[module.family],
     id = module.symbol ?? module.id;
@@ -596,9 +607,9 @@ export function renderSymbol(
   const body = module.glyph ? localSpecimen(module) : ["alu", "mlu", "dvu"].includes(id)
     ? compute(id, multiCycle, common)
     : id === "ifu"
-      ? ifu()
+      ? ifu(issueWidth)
       : id === "dispatch"
-        ? dispatch()
+        ? dispatch(issueWidth)
         : id === "decode"
           ? decode(orientation)
           : id === "scoreboard"
@@ -610,11 +621,11 @@ export function renderSymbol(
                 : id === "lsu"
                   ? lsu()
                   : id === "regfile"
-                    ? regfile(multiCycle, common)
+                    ? regfile(multiCycle, common, issueWidth)
                     : id === "fault_ctrl"
                       ? fault(orientation)
                       : id.endsWith("_router")
-                        ? router(id)
+                        ? router(id, cachePath)
                         : id.endsWith("_arbiter")
                           ? arbiter(id)
                           : id.endsWith("_to_axi")
@@ -622,13 +633,15 @@ export function renderSymbol(
                             : id === "itcm" || id === "dtcm"
                               ? tcm(id)
                               : id === "icache" || id === "dcache"
-                                ? cache(id)
+                                ? cache(id, multiCycle)
                                 : id === "sram_sp"
                                   ? sram()
                                   : id === "core" || id === "top"
                                     ? boundary(id)
                                     : verification(id);
-  const variantTitles = { mlu: "MUL · 组合乘法", dvu: "DIV · 迭代除法", regfile: "Regfile · 两读一写" };
+  const variantTitles = { mlu: "MUL · 组合乘法", dvu: "DIV · 迭代除法", regfile: "Regfile · 两读一写",
+    ...(cachePath ? {ibus_router:"I-Bus Router · I-Cache 取指通路", dbus_router:"D-Bus Router · D-Cache 访存通路"} : {}),
+    icache:"I-Cache · 取指与整行回填",dcache:"D-Cache · 加载、存储与脏行写回" };
   const description = escape((multiCycle && variantTitles[id]) || `${module.title} · ${module.shape}`);
   return `<svg xmlns="http://www.w3.org/2000/svg" class="symbol-svg${labels ? "" : " no-port-labels"}${interior ? "" : " outline-only"}" viewBox="${symbolViewBox}" role="img" aria-label="${description}" style="color:${family.color};--symbol-tint:${family.tint}"><title>${description}</title>${body}</svg>`;
 }

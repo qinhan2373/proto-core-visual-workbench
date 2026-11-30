@@ -1,5 +1,5 @@
-import { catalog, groups, revision } from "./catalog-model.js";
-import { logicGroups, operationFor, operationBadges } from "../../docs/visual/js/multi-logic.js";
+import { catalog, groups, revision } from "./catalog-model.js?v=5e832a8284d1e9ce";
+import { logicGroups, operationFor, operationBadges } from "../../docs/visual/js/multi-logic.js?v=5e832a8284d1e9ce";
 
 const originals = new Map(catalog.map(m => [m.id, m]));
 const unitRoles = {
@@ -102,7 +102,7 @@ function multiEntries(topology) {
 let loading;
 export function loadMultiPage() {
   if (!loading) {
-    const url = new URL("../../docs/visual/data/multi-cycle/topology.json", import.meta.url);
+    const url = new URL("../../docs/visual/data/multi-cycle/topology.json?v=5e832a8284d1e9ce", import.meta.url);
     loading = fetch(url).then(async response => {
       if (!response.ok) throw new Error("Topology HTTP " + response.status);
       const topology = await response.json();

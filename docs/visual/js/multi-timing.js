@@ -1,3 +1,5 @@
+import { timingDecision } from "./multi-analysis.js?v=5e832a8284d1e9ce";
+
 const queryNames = {global:"Global", alu:"ALU result", multiply:"Multiply", divide:"Divide iteration",
   trap:"Trap value capture", branch:"Branch → next PC", "read-a":"Regfile RS1 → A", "read-b":"Regfile RS2 → B"};
 const cornerNames = {ss:"SS · 1.08 V · 125 °C", tt:"TT · 1.20 V · 25 °C", ff:"FF · 1.32 V · −40 °C"};
@@ -6,7 +8,8 @@ const preferredQuery = {branch:"branch", npc:"branch", npc_q:"branch", u_regfile
 
 // Report metadata and RTL sampling rules for this core. The report reader is shared.
 export const multiTiming = {
-  url: "data/multi-cycle/timing.json", filename: "multi-cycle-timing.json", schema: "multi-cycle-timing/v2",
+  url: "data/multi-cycle/timing.json?v=5e832a8284d1e9ce", filename: "multi-cycle-timing.json", schema: "multi-cycle-timing/v2",
+  timingDecision,
   defaultScenario: "synth-ss-setup", scope: "core", queries: queryNames, corners: cornerNames, preferredQuery,
   bookmark(key) { return /^(global|multiply|divide|trap)-/.exec(key)?.[1] ?? key; },
   conditions(ep, scene) {

@@ -6,7 +6,7 @@
 // redirect, kill — not a single IF/ID/EX stage label. The detail panel and the
 // canvas consume the same `Execution` action list.
 
-import { palette } from "./phase.js";
+import { palette } from "./phase.js?v=5e832a8284d1e9ce";
 
 const GUTTER = 96;
 const HEAD = 28;

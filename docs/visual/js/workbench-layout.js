@@ -1,6 +1,6 @@
-import { $ } from "./workbench-dom.js";
-import { WiringEditor } from "./wiring-editor.js";
-import { validateWiring } from "./wiring-model.js";
+import { $ } from "./workbench-dom.js?v=5e832a8284d1e9ce";
+import { WiringEditor } from "./wiring-editor.js?v=5e832a8284d1e9ce";
+import { validateWiring } from "./wiring-model.js?v=5e832a8284d1e9ce";
 
 // Untouched nodes follow the reference. Edited nodes retain the coordinate
 // origin used by exported layouts and by the browser's undo history.
@@ -58,12 +58,26 @@ function readHistory(model, view, storageKey, migrate) {
 
 class LayoutWiringEditor extends WiringEditor {
   select(key) {
-    const field = this.graph.focusedField;
-    super.select(key);
-    if (field) {
-      const entry = this.graph.linkEls.get(key.slice(key.indexOf(":") + 1));
-      if (entry) this.graph.select(entry.e.members ? "bundle" : "link", entry.e.id);
+    // Editor handles have their own selection. Selecting the underlying RTL
+    // link here would drill into a folded pair or change a selection-only view.
+    super.select(key, false);
+  }
+  sharedSegmentRoutes(route, segment, point) {
+    const {graph} = this, id = route.key.slice(route.key.indexOf(":")+1);
+    const a = route.points[segment], b = route.points[segment+1];
+    const along = a.y === b.y ? "x" : "y", across = along === "x" ? "y" : "x";
+    const contains = (p,q) => p[across] === a[across] && q[across] === a[across] &&
+      Math.min(p[along],q[along]) <= point[along] && point[along] <= Math.max(p[along],q[along]);
+    const parts = [...graph.fanoutParts,...(graph.sharedHoverRuns?.get(id) ?? [])];
+    const run = parts.find(p => p.points && p.owners.includes(id) && contains(...p.points));
+    const peers = new Map();
+    for (const owner of run?.owners ?? []) {
+      const peer = graph.editRoutes.get(graph.linkEls.get(owner).g.dataset.editRoute);
+      if (!peer.shown || peer.storeKey === route.storeKey) continue;
+      const at = peer.points.findIndex((p,i,pts) => pts[i+1] && contains(p,pts[i+1]));
+      if (at >= 0) peers.set(peer.storeKey,{route:peer,segment:at});
     }
+    return [...peers.values()];
   }
   undo(redo = false) {
     this.graph.cb.session.layout.stepHistory(redo);
@@ -92,11 +106,13 @@ export class WorkbenchLayout {
 
   storageKey(version) {
     const { architecture, topology } = this.session;
-    return `vis-flow:${architecture.id}:${topology.revision}:${this.view}:layout-v${version}`;
+    const reference = this.viewDefinition.layoutReference ?? architecture.layoutReference;
+    return `vis-flow:${architecture.id}:${topology.revision}:${this.view}${reference ? ":"+reference : ""}:layout-v${version}`;
   }
 
   open(view, fullModel, visibleModel) {
     this.view = view;
+    this.viewDefinition = this.session.architecture.views.find(v=>v.id===view);
     this.model = fullModel;
     if (!this.histories.has(view)) {
       this.histories.set(view, readHistory(fullModel, view, version => this.storageKey(version), this.migrate));
@@ -112,7 +128,7 @@ export class WorkbenchLayout {
     $("undo").disabled = !this.edits.past.length;
     $("redo").disabled = !this.edits.future.length;
     const reset = $("resetNode");
-    if (reset) reset.disabled = !this.edits.current[this.session.graph.selected?.id];
+    if (reset) reset.disabled = !this.edits.current[this.session.graph.model.canvasId(this.session.graph.selected?.id)];
   }
 
   applyEdit(message) {
@@ -167,6 +183,7 @@ export class WorkbenchLayout {
       graph.authoring = $("edit").checked || $("editWiringToggle").checked;
       document.body.dataset.edit = String(graph.authoring);
       this.editor.setEnabled($("editWiringToggle").checked);
+      graph.update();
     };
     for (const id of ["edit", "editWiringToggle"]) $(id).onchange = change;
     this.editor = new LayoutWiringEditor(graph, {
@@ -200,7 +217,7 @@ export class WorkbenchLayout {
     };
     $("exportLayoutBtn").onclick = () => {
       const data = {
-        format: architecture.layoutFormat,
+        format: this.viewDefinition.layoutFormat ?? architecture.layoutFormat,
         version: 3,
         revision: topology.revision,
         view: this.view,
@@ -223,7 +240,7 @@ export class WorkbenchLayout {
         if (this.view !== view) return;
         let next = data.layout;
         if (
-          data.format !== architecture.layoutFormat ||
+          data.format !== (this.viewDefinition.layoutFormat ?? architecture.layoutFormat) ||
           ![1, 2, 3].includes(data.version) ||
           data.revision !== topology.revision ||
           data.view !== this.view ||
@@ -243,14 +260,18 @@ export class WorkbenchLayout {
             throw Error("无效模块位置 " + id);
         }
         const links = new Map([...fullModel.links, ...fullModel.bundles, ...fullModel.lanes].map((e) => [e.id, e]));
+        // Layouts can refer to the logical member or to its visible editing handle.
+        const blocks = (fullModel.logicBlocks ?? []).flatMap(b => [b,...(b.parts ?? [])]);
+        const matches = (saved, logical, key) => saved === logical || saved === fullModel.canvasId(logical) ||
+          (key.startsWith("visible-") && blocks.some(b => b.id === saved && b.members.includes(logical)));
         for (const [key, route] of Object.entries(next.wiring?.routes ?? {})) {
           const e = links.get(key.slice(key.indexOf(":") + 1));
-          if (!e || route.startOwner !== e.from || route.endOwner !== e.to) throw Error("无效线路 " + key);
+          if (!e || !matches(route.startOwner, e.from, key) || !matches(route.endOwner, e.to, key)) throw Error("无效连线 " + key);
         }
         for (const [key, port] of Object.entries(next.wiring?.ports ?? {})) {
-          const parts = /^anchor:(.+):([01])$/.exec(key),
+          const parts = /^(?:visible-)?anchor:(.+):([01])$/.exec(key),
             e = parts && links.get(parts[1]);
-          if (!e || port.owner !== (parts[2] === "0" ? e.from : e.to)) throw Error("无效接线点 " + key);
+          if (!e || !matches(port.owner, parts[2] === "0" ? e.from : e.to, key)) throw Error("无效接线点 " + key);
         }
         this.edits.previous = this.edits.current;
         this.recordLayout(next, "已导入布局");
@@ -266,7 +287,11 @@ export class WorkbenchLayout {
         for (const member of graph.linkEls.get(id)?.e.members ?? []) {
           if (graph.focusedField?.bundle === id && graph.focusedField.id !== member) continue;
           delete next.wiring.routes["signal:" + member];
-          for (const i of [0, 1]) delete next.wiring.ports["anchor:" + member + ":" + i];
+          delete next.wiring.routes["visible-signal:" + member];
+          for (const i of [0, 1]) {
+            delete next.wiring.ports["anchor:" + member + ":" + i];
+            delete next.wiring.ports["visible-anchor:" + member + ":" + i];
+          }
         }
       this.recordLayout(next, "已整理展开的信号线");
     };

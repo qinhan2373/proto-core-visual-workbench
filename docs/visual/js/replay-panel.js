@@ -8,7 +8,7 @@
 // The program-level matrix stays where it was; this panel takes over the
 // timeline strip only while replay is open, so the canvas keeps its size.
 
-import { formatValue } from "./data.js";
+import { formatValue } from "./data.js?v=5e832a8284d1e9ce";
 
 const esc = value => String(value ?? "")
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -28,9 +28,9 @@ const SHORT_TEXT = {
 };
 
 export class ReplayPanel {
-  constructor(root, { onCycle, onStep, onClose, onOpen, onScrub, onSpeed, onCollapse, stepDelay } = {}) {
+  constructor(root, { onCycle, onStep, onClose, onOpen, onScrub, onSpeed, onCollapse, onPlay, onPause, stepDelay } = {}) {
     this.root = root;
-    this.cb = { onCycle, onStep, onClose, onOpen, onScrub, onSpeed, onCollapse, stepDelay };
+    this.cb = { onCycle, onStep, onClose, onOpen, onScrub, onSpeed, onCollapse, onPlay, onPause, stepDelay };
     this.trace = null;
     this.execution = null;
     this.engine = null;
@@ -124,6 +124,13 @@ export class ReplayPanel {
       if (this.inst && !this.playing) this.select(this.cycleIndex, this.stepIndex);
     });
     this.cycles.addEventListener("click", event => {
+      const group=event.target.closest("[data-wait-start]");
+      if(group){
+        const start=Number(group.dataset.waitStart);
+        if(this.expandedWaits.has(start)) this.expandedWaits.delete(start); else this.expandedWaits.add(start);
+        this.renderCycleRail();this.cycles.querySelector('[data-wait-start="'+start+'"]').focus({preventScroll:true});
+        return;
+      }
       const button = event.target.closest("[data-cycle-index]");
       if (button) { this.pause(); this.select(+button.dataset.cycleIndex, 0); }
     });
@@ -151,6 +158,7 @@ export class ReplayPanel {
     if (!data) return null;
     this.pause();
     this.inst = data;
+    this.expandedWaits=new Set();
     this.cycleIndex = 0;
     this.stepIndex = 0;
     this.root.hidden = false;
@@ -172,7 +180,9 @@ export class ReplayPanel {
   }
 
   /** Scrubber is only meaningful for a step that draws a moving transfer. */
-  setScrubEnabled(on) {
+  setScrubEnabled(on, note = "") {
+    const reason = this.detail.querySelector(".rp-motion-note");
+    if (reason) reason.textContent = note ? " · "+note : "";
     this.progress.disabled = !on;
     this.scrub.classList.toggle("off", !on);
     if (!on) {
@@ -204,14 +214,13 @@ export class ReplayPanel {
     this.playBtn.textContent = "❚❚ Pause";
     this.playBtn.classList.add("on");
     this.root.classList.add("is-playing");
-    this.schedule();
+    this.schedule(this.cb.onPlay?.(this.stepMs()));
   }
 
   /** Advance only after the current transfer has finished, so the motion keeps
    *  the same speed from step to step instead of racing the timer. */
-  schedule() {
+  schedule(delay = this.cb.stepDelay?.() ?? this.stepMs()) {
     clearTimeout(this.timer);
-    const delay = this.cb.stepDelay?.() ?? this.stepMs();
     this.timer = setTimeout(() => {
       if (!this.playing) return;
       if (this.atEnd()) { this.pause(); return; }
@@ -224,6 +233,7 @@ export class ReplayPanel {
     if (!this.playing) return;
     clearTimeout(this.timer);
     this.playing = null;
+    this.cb.onPause?.();
     this.playBtn.textContent = "▶ Play";
     this.playBtn.classList.remove("on");
     this.root.classList.remove("is-playing");
@@ -292,14 +302,39 @@ export class ReplayPanel {
   }
 
   renderCycleRail() {
-    this.cycles.innerHTML = this.inst.cycles.map((cycle, index) => `
+    const cycles=this.inst.cycles;
+    const tab=(cycle,index)=> `
       <button class="rp-cycle kind-${esc(cycle.phase.kind)}${index === this.cycleIndex ? " on" : ""}"
         data-cycle-index="${index}" role="tab" aria-selected="${index === this.cycleIndex}"
         title="cycle ${cycle.cycle} · ${esc(cycle.phase.text)} · ${cycle.steps.length} actions">
         <span class="rp-cycle-no">C${cycle.index}</span>
         <span class="rp-cycle-phase">${esc(cycle.phase.text)}</span>
         ${cycle.steps.length > 1 ? `<i class="rp-cycle-count">${cycle.steps.length}</i>` : ""}
-      </button>`).join("");
+      </button>`;
+    const parts=[];
+    for(let start=0;start<cycles.length;){
+      const first=cycles[start];let end=start+1;
+      while(first.waitGroup && cycles[end]?.waitGroup===first.waitGroup && cycles[end].cycle===cycles[end-1].cycle+1) end++;
+      if(end-start>2){
+        const expanded=this.expandedWaits.has(start);
+        parts.push(`<button class="rp-cycle rp-wait-group" data-wait-start="${start}" data-end="${end-1}" aria-expanded="${expanded}">${esc(first.waitGroup)} ×${end-start} (T${first.cycle}–T${cycles[end-1].cycle})</button>`);
+        if(expanded) for(let i=start;i<end;i++) parts.push(tab(cycles[i],i));
+      } else for(let i=start;i<end;i++) parts.push(tab(cycles[i],i));
+      start=end;
+    }
+    this.cycles.innerHTML=parts.join("");
+    this.markCycleTab();
+  }
+
+  markCycleTab() {
+    const index=this.cycleIndex;
+    const tab=this.cycles.querySelector('[data-cycle-index="'+index+'"]') ??
+      [...this.cycles.querySelectorAll("[data-wait-start]")].find(b=>+b.dataset.waitStart<=index && +b.dataset.end>=index);
+    for(const old of this.cycles.querySelectorAll(".on")){
+      if(old!==tab){old.classList.remove("on");old.setAttribute("aria-selected","false");}
+    }
+    if(tab){tab.classList.add("on");tab.setAttribute("aria-selected","true");}
+    return tab;
   }
 
   renderStepRail() {
@@ -324,11 +359,11 @@ export class ReplayPanel {
     const rows = values.map(value => `<span class="rp-value"><b>${esc(value.name)}</b><em>${esc(formatValue(value.value, value.width))}</em><i>${value.width} bit</i></span>`).join("");
     let head;
     if (step) {
-      const modules = [step.module, step.target].filter(Boolean).map(id => esc(String(id).split(".").pop().replace(/^u_/, "")));
+      const modules = (step.routeNodes ?? [step.module, step.target]).filter(Boolean).map(id => esc(String(id).split(".").pop().replace(/^u_/, "")));
       const evidence = step.kind === "evidence"
         ? (step.evidence === "handshake" ? "Handshake" : step.evidence === "wait" ? "Wait" : "Data sample")
         : step.kind === "level" ? "Level sample" : "Recorded action";
-      head = `<span class="rp-detail-kicker">C${this.stepIndex} · ${evidence}</span>
+      head = `<span class="rp-detail-kicker">C${this.stepIndex} · ${evidence}<span class="rp-motion-note"></span></span>
         <strong>${esc(step.detail || step.label)}</strong>
         ${modules.length ? `<span class="rp-detail-modules">${modules.join(" → ")}</span>` : ""}`;
     } else {
@@ -353,18 +388,8 @@ export class ReplayPanel {
     this.counter.textContent = `Cycle ${cycle.index} / ${data.total} · C${this.stepIndex} / ${cycle.steps.length} · cycle ${cycle.cycle}`;
     this.playBtn.textContent = this.playing ? "❚❚ Pause" : "▶ Play";
     this.playBtn.classList.toggle("on", !!this.playing);
-    if (scroll || this.cycles.childElementCount !== data.total) this.renderCycleRail();
-    else {
-      const old = this.cycles.querySelector(".on");
-      const active = this.cycles.children[this.cycleIndex];
-      if (old !== active) {
-        old?.classList.remove("on");
-        old?.setAttribute("aria-selected", "false");
-        active.classList.add("on");
-        active.setAttribute("aria-selected", "true");
-      }
-    }
-    const tab = this.cycles.children[this.cycleIndex];
+    if (scroll) this.renderCycleRail();
+    const tab = this.markCycleTab();
     if (tab) {
       const left = tab.getBoundingClientRect().left - this.cycles.getBoundingClientRect().left;
       if (left < 0 || left + tab.offsetWidth > this.cycles.clientWidth)
@@ -378,7 +403,16 @@ export class ReplayPanel {
     this.root.querySelector("#rpStepNext").disabled = this.atEnd();
     this.root.querySelector("#rpPrev").disabled = this.cycleIndex === 0;
     this.root.querySelector("#rpNext").disabled = this.cycleIndex >= data.cycles.length - 1;
-    if (scroll) {
+    if (scroll && this.root.closest(".mc")) {
+      // Keep horizontal playback navigation inside its rail. Scrolling an ancestor
+      // can place the selected cycle under the sticky replay header.
+      const step = this.steps.querySelector(".on");
+      if (step) {
+        const left=step.getBoundingClientRect().left-this.steps.getBoundingClientRect().left;
+        if (left<0 || left+step.offsetWidth>this.steps.clientWidth)
+          this.steps.scrollLeft += left-(this.steps.clientWidth-step.offsetWidth)/2;
+      }
+    } else if (scroll) {
       this.cycles.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "center" });
       this.steps.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "center" });
     }

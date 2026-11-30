@@ -1,9 +1,9 @@
-import { escape } from "./modules.js";
-import { families } from "./catalog-model.js";
-import { pages, loadMultiPage, catalogHash, implementationId, commonEntry } from "./catalog-pages.js";
-import { renderSymbol } from "./module-symbols.js";
+import { escape } from "./svg-text.js?v=5e832a8284d1e9ce";
+import { families } from "./catalog-model.js?v=5e832a8284d1e9ce";
+import { pages, loadMultiPage, catalogHash, implementationId, commonEntry } from "./catalog-pages.js?v=5e832a8284d1e9ce";
+import { renderSymbol } from "./module-symbols.js?v=5e832a8284d1e9ce";
 
-export function initCatalog() {
+export function initCatalog({allowSingle=true}={}) {
   const root = document.querySelector("#catalog-view");
   const grid = document.querySelector("#catalog-groups");
   const sharedIndex = document.querySelector("#catalog-shared");
@@ -115,7 +115,7 @@ export function initCatalog() {
   function reference(module) {
     if (pageId === "common" && module.commonSymbol) {
       return '<h3>查看具体实现</h3><div class="catalog-implementations">' +
-        ["multi", "single-issue"].map(key => `<a href="${catalogHash(key, implementationId(key, module.id))}">${pages[key].title} · ${escape(module.title)} →</a>`).join("") + '</div>';
+        (allowSingle ? ["multi","single-issue"] : ["multi"]).map(key => `<a href="${catalogHash(key, implementationId(key, module.id))}">${pages[key].title} · ${escape(module.title)} →</a>`).join("") + '</div>';
     }
     const anchor = module.line ? "#L" + module.line : "";
     // The shared system files are identical at both revisions. The common
@@ -167,8 +167,8 @@ export function initCatalog() {
     }).join("");
     document.querySelector("#catalog-stage-filters").innerHTML = buttons(false);
     document.querySelector("#catalog-side-nav").innerHTML =
-      `<div class="side-label">${page().title}</div><nav aria-label="图鉴分组">${buttons(true)}</nav>`;
-    document.querySelector("#catalog-family").innerHTML = '<option value="all">所有功能家族</option>' +
+      `<div class="side-label">${page().title}</div><nav aria-label="模块分组">${buttons(true)}</nav>`;
+    document.querySelector("#catalog-family").innerHTML = '<option value="all">全部类别</option>' +
       Object.entries(families).filter(([id]) => entries().some(m => m.family === id))
         .map(([id, family]) => `<option value="${id}">${family.label}</option>`).join("");
     document.querySelector("#catalog-family").value = state.family;
@@ -176,7 +176,7 @@ export function initCatalog() {
 
   async function open(hash) {
     const [, key = "common", id] = hash.slice(1).split("/");
-    const next = Object.hasOwn(pages, key) ? key : "common";
+    const next = Object.hasOwn(pages,key) && (key!=="single-issue" || allowSingle) ? key : "common";
     const turn = ++generation;
     if (pageId !== next || id) {
       state.group = state.family = "all";
@@ -227,7 +227,7 @@ export function initCatalog() {
         window.scrollTo({ top: 0, behavior: "instant" });
     } else if (data.catalogOpen) {
       if (root.contains(button)) showDetail(data.catalogOpen);
-      else location.hash = catalogHash("single-issue", data.catalogOpen);
+      else location.hash = catalogHash(allowSingle ? "single-issue" : "multi", data.catalogOpen);
     } else if ("catalogClose" in data) {
       dialog.close();
     } else if (data.catalogStep) {

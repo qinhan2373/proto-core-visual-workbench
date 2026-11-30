@@ -105,6 +105,8 @@ header.topbar #staleWarn { order: 8; background: var(--stall-soft); border-color
 .session-popover { top: 38px; right: 0; width: 272px; color: var(--text); }
 header.topbar .icon.ghost { width: 30px; height: 30px; border-color: var(--line); background: transparent; color: var(--muted); }
 header.topbar .icon.ghost:hover { color: var(--text); border-color: var(--line-dark); }
+#fullscreenBtn[aria-pressed="false"] .exit-fullscreen,
+#fullscreenBtn[aria-pressed="true"] .enter-fullscreen { display: none; }
 
 /* ---- command strip ------------------------------------------------------ */
 nav.toolband { grid-row: 2; grid-column: 1 / 4; height: var(--toolbar-h); min-height: 0; padding: 0 14px; gap: 8px; flex-wrap: nowrap; align-items: center; overflow: visible; background: color-mix(in srgb, var(--surface) 96%, var(--bg)); border-bottom: 1px solid var(--line); box-shadow: 0 2px 10px rgba(20,38,42,.04); }

@@ -1,4 +1,4 @@
-import { fieldLabel, visibleFieldGroups } from "./wire-fields.js";
+import { fieldLabel, visibleFieldGroups } from "./wire-fields.js?v=5e832a8284d1e9ce";
 
 // Lay out fields at normal HTML sizes. A 240px card occupies 120 schematic
 // units, about the width of the ALU, at every camera zoom.
@@ -33,12 +33,19 @@ export class WireProbes {
     const bus = edge.members ? edge : this.graph.linkEls.get(edge.bundle)?.e ?? edge;
     const nodes = this.graph.model.nodeById;
     this.open(bus.id, bus.label, bus.layer,
-      nodes.get(bus.from).label + (bus.bidirectional ? " ↔ " : " → ") + nodes.get(bus.to).label,
+      nodes.get(bus.start.owner).label + (bus.bidirectional ? " ↔ " : " → ") + nodes.get(bus.end.owner).label,
       bus.members ? "bundle" : "link", bus.id, event, () => this.groups(bus));
   }
 
   groups(bus) {
-    if (bus.fieldGroups) return visibleFieldGroups(this.graph, bus);
+    if (bus.fieldGroups) {
+      const groups=visibleFieldGroups(this.graph,bus), reader=this.graph.readerWires;
+      const pins=reader?.reading ? reader.edgeSignals(bus).receivers : [];
+      if(!pins.length) return groups;
+      return [{title:reader.session.architecture.phrase("接收端","Receiver"),fields:pins.map(sample=>({
+        id:bus.id,kind:"bundle",sample,label:sample.split(".").at(-1)
+      }))},...groups];
+    }
     if (bus.members) return bus.members.map(id => {
       const child = this.graph.linkEls.get(id).e;
       return {title: child.label, fields: child.fieldGroups
@@ -50,17 +57,65 @@ export class WireProbes {
     }))}];
   }
 
+  pair(pair,event) {
+    const wires = this.graph.pairWires;
+    const groups = () => pair.entries.flatMap(({e}) => {
+      const direction = wires.body(e.from).label + " → " + wires.body(e.to).label;
+      const fields = edge => {
+        if (this.graph.wireHidden(edge.id)) return [];
+        if (edge.members) return edge.members.flatMap(id=>fields(this.graph.linkEls.get(id).e));
+        // Samples for a held operand can include the receiver expression as well.
+        return this.pins(edge,this.graph.logic).map(sample => ({
+          id:edge.id, sample, label:sample.split(".").at(-1)
+        }));
+      };
+      return [{title:direction+" · "+e.label, fields:fields(e)}];
+    }).filter(group=>group.fields.length);
+    const ends = pair.from.label + (pair.bidirectional ? " ↔ " : " → ") + pair.to.label;
+    this.open("pair:"+pair.id,pair.label,pair.layer,ends,"pair",pair.id,event,groups,
+      groups().flatMap(group=>group.fields.map(field=>field.sample)).join("|"));
+  }
+
   shared(key, label, edges, kind, target, event) {
     const nodes = this.graph.model.nodeById;
-    const destinations = [...new Set(edges.map(e => nodes.get(e.to).label))];
-    this.open(key, label, edges[0].layer, nodes.get(edges[0].from).label + " → " + destinations.join(", "),
+    const destinations = [...new Set(edges.map(e => nodes.get(e.end.owner).label))];
+    this.open(key, label, edges[0].layer, nodes.get(edges[0].start.owner).label + " → " + destinations.join(", "),
       kind, target, event, () => [{title: "", fields: edges.map(edge => ({
-        id: edge.id, label: nodes.get(edge.to).label + " · " + (edge.fanout?.net ?? label),
+        id: edge.id, label: nodes.get(edge.end.owner).label + " · " + (edge.fanout?.net ?? label),
         sample: this.pins(edge, this.graph.logic)[0]
       }))}]);
   }
 
-  open(key, label, layer, endpoints, kind, target, event, groups) {
+  auditBus(bus, edges, event) {
+    const nodes = this.graph.model.nodeById;
+    const peer = edge => nodes.get(bus.sink ? edge.start.owner : edge.end.owner).label;
+    const groups = () => edges.flatMap(edge => this.groups(edge).map(group => ({
+      title: [peer(edge),bus.sink && edge.label,group.title].filter(s=>s && s!=="Signals").join(" · "), fields: group.fields
+    })));
+    const ids = edges.map(edge=>edge.id).sort().join("+");
+    const peers = [...new Set(edges.map(peer))].join(", ");
+    const endpoints = bus.sink ? peers+" → "+nodes.get(bus.sink).label : nodes.get(bus.source).label+" → "+peers;
+    this.open("audit:"+ids,bus.label,edges[0].layer,endpoints,"node",bus.sink ?? bus.source,event,groups);
+  }
+
+  controlBus(bus, edges, event) {
+    const {nodeById} = this.graph.model;
+    const receivers = [...new Set(edges.map(e => e.end.owner))].sort();
+    const single = receivers.length === 1, target = single ? receivers[0] : bus.source;
+    const names = receivers.map(id => nodeById.get(id).label);
+    const label = single ? (bus.branchLabels?.[target] ?? names[0]+" · "+bus.label) : bus.label;
+    const bySignal = new Map(edges.map(e => [e.classNet,e]));
+    const fields = [...bySignal].map(([signal,edge]) => ({
+      id:single ? edge.id : signal, kind:single ? "link" : "net", label:signal, sample:this.pins(edge)[0]
+    }));
+    if (this.graph.selected?.kind !== "wireGroup") this.graph.select("node",target,true);
+    this.open("bus:"+bus.source+":"+receivers.join("+"), label, edges[0].layer,
+      nodeById.get(bus.source).label+" → "+names.join(", "), "node", target, event,
+      () => [{title:"",fields}], fields.map(f=>f.id).join("|"));
+  }
+
+  open(key, label, layer, endpoints, kind, target, event, groups, fieldKey) {
+    if (this.graph.selected?.kind === "wireGroup") ({kind,id:target}=this.graph.selected);
     let card = this.cards.get(key);
     if (!card) {
       const box = element(this.layer, "section", "wire-probe reference-bundle layer-" + layer);
@@ -80,13 +135,13 @@ export class WireProbes {
       const changes = element(foot, "button", "probe-changes");
       changes.title = "在卡内定位下一个变化的信号";
       const details = element(foot, "button", "probe-details", "RTL 详情 ↗");
-      card = {box, grip, ends, endpoints, body, cycle, changes, groups, kind, target, samples: [], x: 0, y: 0};
+      card = {box, grip, ends, endpoints, body, cycle, changes, groups, fieldKey, kind, target, samples: [], x: 0, y: 0};
       this.cards.set(key, card);
       close.onclick = () => this.close(key);
       changes.onclick = () => this.nextChange(card);
       details.onclick = () => {
-        const id = this.cardTarget(card);
-        this.pickFrom(card, id === target ? kind : "link", id, true);
+        const field = this.selectedField(card);
+        this.pickFrom(card,field?.kind ?? kind,field?.id ?? target,true);
       };
       box.addEventListener("pointerdown", () => this.raise(card));
       box.addEventListener("focusin", () => this.raise(card));
@@ -104,14 +159,17 @@ export class WireProbes {
       this.place(card, event);
     } else {
       card.groups = groups;
-      if (card.endpoints !== endpoints) {
+      if (card.endpoints !== endpoints || card.fieldKey !== fieldKey) {
         card.endpoints = endpoints;
+        card.fieldKey = fieldKey;
         this.fill(card);
       } else this.refreshGroups(card);
       // An explicit click on the wire can retrieve a card left off screen.
-      const {x,y,w} = this.screenBounds(card);
+      const {x,y,w,h} = this.screenBounds(card);
+      const area = this.graph.readerWires?.reading && this.graph.readerWires.probeBounds(this.layer.getBoundingClientRect());
+      const outsideDrawerArea = area && (x < 0 || y < 0 || x+w > area.width+0.5 || y+h > area.height+0.5);
       const visibleWidth = Math.min(w, this.viewport.width) / 2;
-      if (x+w < visibleWidth || x > this.viewport.width-visibleWidth ||
+      if (outsideDrawerArea || x+w < visibleWidth || x > this.viewport.width-visibleWidth ||
           y < 0 || y + card.grip.offsetHeight * this.scale > this.viewport.height)
         this.place(card, event);
     }
@@ -137,8 +195,13 @@ export class WireProbes {
       const ids = this.graph.linkEls.get(selection.id)?.family ?? [selection.id];
       owner = ids.map(id => this.cards.get(id)).find(Boolean) ??
         [...this.cards.values()].find(card => card.samples.some(row => row.id === selection.id));
+    } else if (selection?.kind === "wireGroup") {
+      owner = [...this.cards.values()].find(card=>card.kind==="wireGroup" && card.target===selection.id);
+    } else if (selection?.kind === "pair") {
+      owner = this.cards.get("pair:"+selection.id);
     } else if (selection?.kind === "net") {
-      owner = this.cards.get("rail:" + selection.id);
+      owner = this.cards.get("rail:" + selection.id) ??
+        [...this.cards.values()].find(card => card.samples.some(row => row.id === selection.id));
     }
     this.setCurrent(owner);
   }
@@ -148,10 +211,10 @@ export class WireProbes {
     this.setCurrent(card);
   }
 
-  cardTarget(card) {
-    // Details follow a selected leaf of this exact bundle when available.
-    const field = this.graph.selected;
-    return field?.kind === "link" && card.samples.some(r => r.id === field.id) ? field.id : card.target;
+  selectedField(card) {
+    const selection = this.graph.selected;
+    return selection && card.samples.some(row => (row.kind ?? "link") === selection.kind && row.id === selection.id)
+      ? selection : null;
   }
 
   refreshGroups(card) {
@@ -184,10 +247,10 @@ export class WireProbes {
         element(button, "span", "probe-name", fieldLabel(field));
         const value = element(button, "span", "probe-value", "—");
         if (sample) value.dataset.sample = sample;
-        card.samples.push({id: field.id, sample, button, value, group});
+        card.samples.push({id: field.id, kind:field.kind, sample, button, value, group});
         button.onclick = () => {
-          const back = field.id !== card.target && this.graph.selected?.id === field.id;
-          this.pickFrom(card, back ? card.kind : "link", back ? card.target : field.id, false);
+          const back = (field.id !== card.target || card.kind === "pair") && this.graph.selected?.kind === (field.kind ?? "link") && this.graph.selected?.id === field.id;
+          this.pickFrom(card, back ? card.kind : (field.kind ?? "link"), back ? card.target : field.id, false);
         };
       }
     }
@@ -200,33 +263,59 @@ export class WireProbes {
     this.k = k;
     for (const card of this.cards.values()) {
       this.refreshGroups(card);
-      const field = this.graph.linkEls.get(this.cardTarget(card))?.e;
+      const reader=this.graph.readerWires?.reading && this.graph.readerWires;
+      const lang=document.documentElement.lang;
+      if(reader && card.language!==lang) {
+        const t=reader.session.architecture.phrase;
+        card.language=lang;this.fill(card);
+        card.box.querySelector(".probe-details").textContent=t("RTL 详情 ↗","RTL details ↗");
+        card.changes.title=t("定位下一个变化信号","Find next changed signal");
+        card.grip.title=t("拖动或使用方向键移动","Drag or use arrow keys to move");
+        card.grip.setAttribute("aria-label",card.grip.title);
+        card.box.querySelector(".probe-close").setAttribute("aria-label",t("关闭信号卡","Close signal card"));
+      }
+      const selection = this.selectedField(card);
+      const field = this.graph.linkEls.get(selection?.id)?.e;
       const nodes = this.graph.model.nodeById;
-      const ends = field && field.id !== card.target
-        ? nodes.get(field.from).label + " → " + nodes.get(field.to).label : card.endpoints;
+      const showEndpoints = field && (field.id !== card.target || card.kind === "pair");
+      const ends = showEndpoints ? nodes.get(field.start.owner).label + " → " + nodes.get(field.end.owner).label : card.endpoints;
       if (card.ends.textContent !== ends) card.ends.textContent = card.ends.title = ends;
       const stamp = program ? "T" + k : "无采样";
       if (card.cycle.textContent !== stamp) card.cycle.textContent = stamp;
       for (const group of card.groupCounts) group.changed = 0;
       const changedRows = new Map();
       for (const {id, sample, button, value, group} of card.samples) {
-        const selected = this.graph.selected?.id === id;
+        const selected = selection?.id === id;
         if (button.getAttribute("aria-pressed") !== String(selected)) button.setAttribute("aria-pressed", String(selected));
-        const text = (sample && program?.values([sample], k)[0]?.[1]) ?? "—";
+        const reading=reader && sample && program && reader.value(program.trace,sample,k);
+        const text = reading ? reading.text : (sample && program?.values([sample], k)[0]?.[1]) ?? "—";
         if (text !== value.textContent) value.textContent = text;
-        const previous = sample && program?.trace.changed(sample, k) ? program.values([sample], k - 1)[0][1] : null;
-        const changed = previous !== null && previous.toLowerCase() !== text.toLowerCase();
+        const previous = sample && program?.trace.changed(sample,k) ?
+          (reader ? reader.value(program.trace,sample,k-1).text : program.values([sample],k-1)[0][1]) : null;
+        const changed = previous !== null && (reader ? !reading?.unknown && !/[xz]/i.test(program.trace.value(sample,k-1)) : previous.toLowerCase() !== text.toLowerCase());
+        if(reader) {
+          button.dataset.rank=String(changed ? 0 : reading?.decoded || reading && !reading.zero && !reading.unknown ? 1 : 2);
+          value.classList.toggle("mc-unknown",!!reading?.unknown);
+        }
         button.classList.toggle("is-changed", changed);
         if (changed && group) group.changed++;
         if (changed && !changedRows.has(sample)) changedRows.set(sample, button);
         const hint = changed ? `${sample} · T${k - 1} → T${k} · ${previous} → ${text}` : sample ?? "";
-        if (value.title !== hint) value.title = hint;
+        const title=reading?.unknown ? hint+" · "+reading.title : hint;
+        if (value.title !== title) value.title = title;
+      }
+      if(reader) {
+        for(const parent of new Set(card.samples.map(r=>r.button.parentElement))) {
+          const current=Array.from(parent.children).filter(b=>b.classList.contains("probe-field"));
+          const ordered=current.slice().sort((a,b)=>Number(a.dataset.rank)-Number(b.dataset.rank));
+          if(ordered.some((b,i)=>b!==current[i])) parent.append(...ordered);
+        }
       }
       card.changedRows = [...changedRows.values()];
       if (newCycle) card.lastChange = null;
       card.changes.hidden = card.samples.length < 2;
       card.changes.disabled = !changedRows.size;
-      const changeCount = "变化 " + changedRows.size;
+      const changeCount = (reader ? reader.session.architecture.phrase("变化 ","Changes ") : "变化 ") + changedRows.size;
       if (card.changes.textContent !== changeCount) card.changes.textContent = changeCount;
       for (const {count, total, changed} of card.groupCounts) {
         const label = changed ? `Δ${changed} / ${total}` : String(total);
@@ -279,8 +368,8 @@ export class WireProbes {
   }
 
   place(card, event) {
-    const bounds = this.layer.getBoundingClientRect();
-    this.viewport = bounds;
+    this.viewport = this.layer.getBoundingClientRect();
+    const bounds = this.graph.readerWires?.probeBounds(this.viewport) ?? this.viewport;
     const line = this.graph.linkEls.get(card.target)?.line;
     const middle = line?.getPointAtLength(line.getTotalLength() / 2);
     const point = middle?.matrixTransform(line.getScreenCTM());

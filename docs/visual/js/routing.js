@@ -46,6 +46,27 @@ export function simplify(points) {
   }
   return out;
 }
+// Fillet only actual right turns. Tee positions and port coordinates are fixed.
+export function roundedPath(points, radii, onBend) {
+  const route = simplify(points);
+  if (route.length < 3) return pathData(route);
+  const xy = p => p.x+" "+p.y;
+  let d = "M "+xy(route[0]);
+  for (let i = 1; i < route.length-1; i++) {
+    const a=route[i-1], b=route[i], c=route[i+1];
+    const dx=b.x-a.x, dy=b.y-a.y, ex=c.x-b.x, ey=c.y-b.y;
+    const cap=radii?.get(xy(b)) ?? 7;
+    if (dx*ex+dy*ey !== 0 || cap===0) {
+      d += " L "+xy(b);
+      continue;
+    }
+    const r=Math.min(cap,Math.hypot(dx,dy)/2,Math.hypot(ex,ey)/2);
+    onBend?.(xy(b),r);
+    d += " L "+(b.x-Math.sign(dx)*r)+" "+(b.y-Math.sign(dy)*r)
+      +" Q "+xy(b)+" "+(b.x+Math.sign(ex)*r)+" "+(b.y+Math.sign(ey)*r);
+  }
+  return d+" L "+xy(route.at(-1));
+}
 export const pathData = points => simplify(points).map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ");
 // Hard invariant for the wiring canvas: no diagonal segments. Near-orthogonal
 // vectors are snapped to the dominant axis; a genuine diagonal gets one bend

@@ -1,7 +1,6 @@
 // Organize existing fields by the RTL consumer or protocol channel. A decode
 // bit can feed more than one expression without gaining a second wire ID.
 const fieldRoles = {
-  "top.u_core>top.g_ibus_bridge.u_ibus_to_axi": [["I-bridge flush and request gating", /^iflush$/]],
   alu_cmd: [
     ["Opcode · alu_op", /^d_(sub|slti?u?|xori?|ori?|andi?|slli?|srli?|srai?|lui)$/],
     ["Operand A · alu_a", /^d_auipc$/],
@@ -10,6 +9,7 @@ const fieldRoles = {
   decode_branch: [
     ["Jump", /^d_jal/], ["Branch compare", /^d_b/], ["Target immediate", /^imm_/]
   ],
+  decode_result: [["Select PC + 4", /^d_(jal|jalr)$/]],
   ex_trap: [
     ["Instruction exceptions", /^d_(undef|ecall|ebreak)$/], ["CSR write intent", /^(d_csrrw|rs1)$/]
   ],

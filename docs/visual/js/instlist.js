@@ -1,7 +1,7 @@
 // Left-hand instruction list: every instruction that reached dispatch, with
 // its state at the current cycle.  Independent of the timeline's rows.
 
-import { status } from "./phase.js";
+import { status } from "./phase.js?v=5e832a8284d1e9ce";
 
 function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
 

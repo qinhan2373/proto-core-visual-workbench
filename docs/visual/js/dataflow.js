@@ -16,7 +16,7 @@
 // marker at the requester (no arrival), and a level change a faint pulse. The
 // sweeps are transient: they never alter routes, ports or the saved wiring.
 
-import { formatValue } from "./data.js";
+import { formatValue } from "./data.js?v=5e832a8284d1e9ce";
 
 const SVG = "http://www.w3.org/2000/svg";
 const MAX_SWEEPS = 10;
@@ -46,11 +46,15 @@ const boxAnchor = (box, px, py) => {
   ];
   return candidates.sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py))[0];
 };
-/** Parse absolute M/L/H/V path data into one polyline. */
-const parsePathPoints = d => {
+function quadraticPoint(curve,t) {
+  const s=1-t, {a,b,c}=curve;
+  return {x:s*s*a.x+2*s*t*b.x+t*t*c.x,y:s*s*a.y+2*s*t*b.y+t*t*c.y};
+}
+/** Sample straight runs and quadratic elbows for the packet's distance table. */
+export const parsePathPoints = d => {
   const points = [];
   let x = 0, y = 0;
-  for (const token of String(d || "").match(/[MLHVmlhv][^MLHVmlhv]*/g) || []) {
+  for (const token of String(d || "").match(/[MLHVQmlhvq][^MLHVQmlhvq]*/g) || []) {
     const command = token[0].toUpperCase();
     const relative = token[0] !== command;
     const numbers = (token.slice(1).match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
@@ -59,6 +63,17 @@ const parsePathPoints = d => {
         x = relative ? x + numbers[i] : numbers[i];
         y = relative ? y + numbers[i + 1] : numbers[i + 1];
         points.push({ x, y });
+      }
+    } else if (command === "Q") {
+      for (let i=0; i+3<numbers.length; i+=4) {
+        const ox=relative?x:0, oy=relative?y:0;
+        const b={x:ox+numbers[i],y:oy+numbers[i+1]}, c={x:ox+numbers[i+2],y:oy+numbers[i+3]};
+        const curve={a:{x,y},b,c};
+        for (let step=1;step<=8;step++) {
+          const t=step/8;
+          points.push({...quadraticPoint(curve,t),curve,t});
+        }
+        x=c.x; y=c.y;
       }
     } else if (command === "H") {
       for (const value of numbers) { x = relative ? x + value : value; points.push({ x, y }); }
@@ -87,7 +102,7 @@ const pointsToPath = points => points
   .map((point, index) => `${index ? "L" : "M"} ${+point.x.toFixed(2)} ${+point.y.toFixed(2)}`).join(" ");
 const polylineLength = points => points.slice(1)
   .reduce((sum, point, index) => sum + Math.hypot(point.x - points[index].x, point.y - points[index].y), 0);
-// A route is always a polyline, so its arc-length table can be built once and
+// The route distance table can be built once per sweep and
 // sampled in JS. getPointAtLength() makes the SVG engine rebuild the path
 // geometry on every frame; with several packets travelling that was the most
 // expensive call of a playback frame.
@@ -110,7 +125,11 @@ const trackPoint = (track, distance) => {
   }
   const a = points[lo - 1], b = points[lo], span = lengths[lo] - lengths[lo - 1];
   const t = span > 0 ? Math.min(1, Math.max(0, (distance - lengths[lo - 1]) / span)) : 0;
-  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  if (b.curve) {
+    const start=a.curve===b.curve ? a.t : 0;
+    return {...quadraticPoint(b.curve,start+(b.t-start)*t),segment:lo-1};
+  }
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, segment:lo-1 };
 };
 
 /** Orthogonal connector: straight when aligned, otherwise vertical then horizontal. */
@@ -449,7 +468,7 @@ export class Dataflow {
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.sweeps = [];
-    this.layer?.replaceChildren();
+    for (const layer of this.flowLayers) layer.replaceChildren();
     this.chipLayer?.replaceChildren();
     this.lastPainted = [];
   }
@@ -464,6 +483,14 @@ export class Dataflow {
     }
     return this.layer;
   }
+
+  get flowLayers() { return this.layer ? [this.layer] : []; }
+
+  flowElements(selector) {
+    return this.flowLayers.flatMap(layer => [...layer.querySelectorAll(selector)]);
+  }
+
+  transferLayer(linkId) { return this.layer; }
 
   /**
    * Narrow the transfer layer to a set of routes / modules without touching
@@ -592,7 +619,7 @@ export class Dataflow {
   applyProgramSpotlight() {
     if (!this.layer) return;
     const elements = [
-      ...this.layer.querySelectorAll(".flow-trail, .flow-sweep, .flow-sweep-casing, .flow-packet"),
+      ...this.flowElements(".flow-trail, .flow-sweep, .flow-sweep-casing, .flow-packet"),
       ...(this.chipLayer?.querySelectorAll(".flow-chip") || []),
     ];
     for (const element of elements) element.classList.remove("is-program-spot", "is-program-dim");
@@ -1133,7 +1160,7 @@ export class Dataflow {
   }
 
   paint(snapshot, animate) {
-    const layer = this.ensureLayer();
+    this.ensureLayer();
     this.clear();
     this.scrub = null;
     this.startedAt = performance.now();
@@ -1150,6 +1177,7 @@ export class Dataflow {
     const labeledSources = new Set();
     for (const item of items) {
       const { view, d, dir, kind } = item;
+      const layer = this.transferLayer(view.linkId);
       const trail = el("path", {
         class: `flow-trail kind-${kind} state-${view.state}`,
         d, "data-flow-link": view.linkId, "data-flow-state": view.state, "data-flow-dir": dir > 0 ? "fwd" : "back",
@@ -1162,9 +1190,13 @@ export class Dataflow {
       }
       const source = item.labelKey ?? this.graph.vis(item.row?.from || view.edge?.from || "");
       const focus = this.focused(view);
-      const label = ((focus && !item.labelKey) || (labels < this.labelLimit && !labeledSources.has(source))) &&
+      let label = ((focus && !item.labelKey) || (labels < this.labelLimit && !labeledSources.has(source))) &&
         (!this.compactChips || labels < this.labelLimit);
       if (label) labeledSources.add(source);
+      if (item.wireCaption && view.state === "stalled") {
+        if (label) { this.drawWireCaption(item); labels += 1; }
+        continue;
+      }
       if (view.state === "stalled") {
         this.drawGate(layer, trail, dir, kind, view, item.row);
         if (label) { this.drawStatic(layer, item, { label: true, stalled: true }); labels += 1; }
@@ -1179,24 +1211,25 @@ export class Dataflow {
       }
       if (label) labels += 1;
     }
-    this.drawLevelRoutes(layer, animate);
+    this.drawLevelRoutes(animate);
     this.drawPin();
     this.applyProgramSpotlight();
   }
 
-  drawLevelRoutes(layer, animate) {
+  drawLevelRoutes(animate) {
     if (this.levelRoutes?.length) {
       for (const item of this.levelRoutes) {
-        this.drawLevelRoute(layer, animate, item.route, item.window);
+        this.drawLevelRoute(animate, item.route, item.window);
       }
       return;
     }
-    this.drawLevelRoute(layer, animate);
+    this.drawLevelRoute(animate);
   }
 
   /** Sweep a verified level path; the chip says it is a sample, not a handshake. */
-  drawLevelRoute(layer, animate, route = this.levelRoute, window = null) {
+  drawLevelRoute(animate, route = this.levelRoute, window = null) {
     if (!route?.linkId || !this.enabled) return;
+    const layer = this.transferLayer(route.linkId);
     // A level route carries its own endpoint order. Using the cycle's global
     // stepEndpoints would orient it by another instruction's request on the
     // same bundle (T2: IFU → router request and router → IFU return).
@@ -1295,7 +1328,8 @@ Sampled data, not a completed handshake transfer.`;
     if (!length) { casing.remove(); sweep.remove(); return; }
     const zoom = Math.max(0.08, this.graph.view?.k || 1);
     const dash = Math.max(8, Math.min(length * 0.55, (faint ? 16 : 34) / zoom));
-    const pattern = `${dash} ${length + dash}`;
+    const dashScale = this.followValues ? zoom : 1;
+    const pattern = `${dash*dashScale} ${(length+dash)*dashScale}`;
     sweep.style.strokeDasharray = pattern;
     casing.style.strokeDasharray = pattern;
     const head = el("circle", { class: `flow-packet kind-${kind}`, r: faint ? 2.8 : 4.6, cx: 0, cy: 0, ...attrs }, layer);
@@ -1315,14 +1349,17 @@ Sampled data, not a completed handshake transfer.`;
       if (station) this.placeChip(chip, station, 1 / zoom, { follow: !chip.classList.contains("detail") });
       chip.style.opacity = "0";
     }
+    const relay = item.captionRelay;
+    if (chip && relay) relay.chip = chip;
+    const handoff = relay && item.window[1] < 1;
     this.sweeps.push({
-      sweep, casing, head, chip, track, length, dash, dir,
+      sweep, casing, head, chip, track, length, dash, dashScale, dir,
       start: performance.now(),
       duration: Math.max(500, faint ? this.duration * 0.7 : this.duration),
       window: item.window || [0, 1],
-      faint,
+      faint, handoff, relay, hopTitle:relay ? this.chipTitle(item) : null,
     });
-    this.drawArrival(layer, track, dir, kind);
+    if (!handoff) this.drawArrival(layer, track, dir, kind);
     this.startTicker();
   }
 
@@ -1363,13 +1400,16 @@ Sampled data, not a completed handshake transfer.`;
     // crossing the route at a constant, abrupt speed.
     const raw = Math.min(1, Math.max(0, (progress - 0.08) / 0.76));
     const move = raw * raw * (3 - 2 * raw);
-    const offset = item.dir > 0
-      ? item.dash - move * (item.length + item.dash)
-      : -item.length + move * (item.length + item.dash);
-    const value = `${offset.toFixed(2)}px`;
+    // Non-scaling SVG strokes measure their dash in screen pixels. Keep its
+    // leading edge on the value packet even at Fit or on a very short hop.
+    const shift = move * (this.followValues ? item.length : item.length+item.dash);
+    const offset = item.dir > 0 ? item.dash-shift : shift-item.length;
+    const value = `${(offset*item.dashScale).toFixed(2)}px`;
     item.sweep.style.strokeDashoffset = value;
     item.casing.style.strokeDashoffset = value;
-    const travel = Math.min(item.length, move * (item.length + item.dash));
+    const off = hidden || (item.handoff && progress >= 1);
+    if (this.followValues) item.sweep.style.visibility = item.casing.style.visibility = off ? "hidden" : "";
+    const travel = Math.min(item.length, shift);
     const distance = item.dir > 0 ? travel : item.length - travel;
     const scale = 1 / Math.max(0.08, this.graph.view?.k || 1);
     // Sample the precomputed polyline. A sweep whose route was rebuilt under
@@ -1377,13 +1417,27 @@ Sampled data, not a completed handshake transfer.`;
     const point = item.track ? trackPoint(item.track, distance) : null;
     if (point) {
       item.head.setAttribute("transform", `translate(${point.x.toFixed(2)} ${point.y.toFixed(2)}) scale(${scale})`);
-      if (item.chip) {
-        this.moveChip(item.chip, point, scale);
-        item.chip.style.opacity = hidden || progress < 0.02 ? "0" : "1";
-        item.chip.classList.toggle("arrived", progress >= 0.965);
+      const chip = item.relay?.chip ?? item.chip;
+      // Only the current hop writes the shared value card. This also holds
+      // when scrubbing backwards or when priority reverses the paint order.
+      if (chip && (!item.relay || !off)) {
+        if (item.relay && chip.dataset.flowLink !== item.sweep.dataset.flowLink) {
+          Object.assign(chip.dataset, item.sweep.dataset);
+          chip.querySelector("title").textContent = item.hopTitle;
+        }
+        const lane = item.captionLanes?.[point.segment] ?? item.captionLanes?.[0];
+        if (lane && chip._chipLane !== lane.offset) {
+          chip._chipLane = lane.offset;
+          chip._chipBody.setAttribute("transform",lane.body);
+          chip._chipLeader.setAttribute("d",lane.leader);
+        }
+        this.moveChip(chip, point, scale);
+        chip.style.opacity = hidden || (!this.followValues && progress < .02) ? "0" : "1";
+        chip.classList.toggle("arrived", !item.handoff && progress >= 0.965);
       }
     }
-    item.head.style.opacity = hidden ? "0" : progress >= 1 ? (item.faint ? ".22" : ".5") : item.faint ? ".55" : ".95";
+    item.head.style.opacity = hidden || (item.handoff && progress >= 1) ? "0"
+      : progress >= 1 ? (item.faint ? ".22" : ".5") : item.faint ? ".55" : ".95";
   }
 
   /**
@@ -1446,7 +1500,14 @@ Sampled data, not a completed handshake transfer.`;
     if (!label) return;
     const chip = this.makeChip(item, stalled ? "stalled" : "static");
     if (!chip) return;
-    this.placeChip(chip, trackPoint(track, track.total * (item.dir > 0 ? .46 : .54)), scale);
+    if (this.followValues && !stalled) {
+      const sink = item.captionRelay?.sink ?? item;
+      const guide = sink === item ? track : polylineTrack(parsePathPoints(sink.d));
+      this.placeChip(chip, trackPoint(guide, sink.dir > 0 ? guide.total : 0), scale);
+      Object.assign(chip.dataset, {flowLink:sink.view.linkId, flowFrom:sink.row.from, flowTo:sink.row.to,
+        flowDir:sink.dir > 0 ? "fwd" : "back"});
+      if (sink !== item) chip.querySelector("title").textContent = this.chipTitle(sink);
+    } else this.placeChip(chip, trackPoint(track, track.total * (item.dir > 0 ? .46 : .54)), scale);
     chip.classList.add("static");
     if (stalled) chip.classList.add("waiting");
   }
@@ -1468,6 +1529,12 @@ Sampled data, not a completed handshake transfer.`;
     };
   }
 
+  chipTitle(item, data = this.chipData(item), macro) {
+    return `${data.from} → ${data.to}
+${macro ? `${macro} · ` : ""}${data.rawName} [${data.width}] = ${data.value}${item.row?.validPort ? `
+valid port ${item.row.validPort}` : ""}`;
+  }
+
   makeChip(item, mode = "moving") {
     // A stalled handshake is a wait, not an arrived value: keep its compact
     // label so the card cannot look like a completed field transfer.
@@ -1479,14 +1546,16 @@ Sampled data, not a completed handshake transfer.`;
     const leader = el("path", { class: "flow-chip-leader" }, group);
     group._chipLeader = leader;
     const body = el("g", { class: "flow-chip-body" }, group);
-    const macro = this.stepDetail?.macro && this.stepDetail.links.has(item.view.linkId)
+    const macro = item.wireCaption && stalled ? item.wireCaption + " · WAIT"
+      : this.stepDetail?.macro && this.stepDetail.links.has(item.view.linkId)
       ? this.stepDetail.macro : null;
     // One line, no source→sink caption: the route, its arrow and its endpoint
     // modules already say where it goes. The second line used to double the
     // card height without adding evidence the canvas did not already show.
-    const height = this.compactChips ? (stalled ? 23 : 14) : (stalled ? 27 : 17);
+    const waitLine = stalled && !item.wireCaption;
+    const height = this.compactChips ? (waitLine ? 23 : 14) : (waitLine ? 27 : 17);
     const top = -height - (this.compactChips ? 4 : 7);
-    const name = this.compactChips ? data.name : `${data.name} [${data.width}]`;
+    const name = item.wireCaption || (this.compactChips ? data.name : `${data.name} [${data.width}]`);
     const value = this.compactChips && /^0x[\da-f ]+$/i.test(data.value)
       ? data.value.replace(/ /g, "").replace(/^0x0+(?=[\da-f])/i, "0x") : data.value;
     const box = el("rect", { x: -5, y: top, width: 10, height, rx: 3 }, body);
@@ -1500,7 +1569,7 @@ Sampled data, not a completed handshake transfer.`;
       el("tspan", { class: "flow-chip-eq" }, title).textContent = " = ";
       el("tspan", { class: "flow-chip-value" }, title).textContent = value;
     }
-    if (stalled) {
+    if (waitLine) {
       el("text", { x: 0, y: top + (this.compactChips ? 19 : 22), "text-anchor": "middle", class: "flow-chip-status" }, body)
         .textContent = "valid=1 · ready=0 · wait";
     }
@@ -1511,7 +1580,7 @@ Sampled data, not a completed handshake transfer.`;
       ? chipTextMeasure(macro, 7.2, 700)
       : chipTextMeasure(name, 7, 600) +
         chipTextMeasure(" = ", 7, 500) + chipTextMeasure(value, 7.2, 700);
-    const waitWidth = this.compactChips && stalled ? chipTextMeasure("valid=1 · ready=0 · wait", 6.4, 700) : 0;
+    const waitWidth = this.compactChips && waitLine ? chipTextMeasure("valid=1 · ready=0 · wait", 6.4, 700) : 0;
     const width = Math.min(240, Math.max(this.compactChips ? 42 : 58,
       Math.ceil(Math.max(measuredWidth, waitWidth)) + (this.compactChips ? 8 : 14)));
     box.setAttribute("x", (-width / 2).toFixed(1));
@@ -1520,9 +1589,7 @@ Sampled data, not a completed handshake transfer.`;
     group._chipHeight = height;
     group._chipTop = top;
     group._chipBody = body;
-    el("title", {}, group).textContent = `${data.from} → ${data.to}
-${macro ? `${macro} · ` : ""}${data.rawName} [${data.width}] = ${data.value}${item.row?.validPort ? `
-valid port ${item.row.validPort}` : ""}`;
+    el("title", {}, group).textContent = this.chipTitle(item,data,macro);
     return group;
   }
 
@@ -1538,7 +1605,7 @@ valid port ${item.row.validPort}` : ""}`;
     group.addEventListener("pointerdown", event => event.stopPropagation());
     group.addEventListener("click", event => {
       event.stopPropagation();
-      this.graph.select("link", item.view.linkId);
+      this.graph.select("link", group.dataset.flowLink);
     });
     return group;
   }
@@ -1698,7 +1765,7 @@ valid port ${item.row.validPort}` : ""}`;
       // read forced a layout pass for every chip a cycle draws.
       const boxLeft = px + chosen[0] - width / 2, boxTop = py + chosen[1] + top;
       this._chipRects ||= [];
-      this._chipRects.push({ left: boxLeft, top: boxTop, right: boxLeft + width, bottom: boxTop + height });
+      this._chipRects.push({ chip, left: boxLeft, top: boxTop, right: boxLeft + width, bottom: boxTop + height });
     }
   }
 
@@ -1770,7 +1837,7 @@ valid port ${item.row.validPort}` : ""}`;
   }
 
   focusLink(linkId, on = true) {
-    for (const item of this.layer?.querySelectorAll("[data-flow-link]") || []) {
+    for (const item of this.flowElements("[data-flow-link]")) {
       item.classList.toggle("is-focus", !!linkId && on && item.dataset.flowLink === linkId);
     }
   }

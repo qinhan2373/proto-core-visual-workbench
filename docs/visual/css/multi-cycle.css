@@ -1,0 +1,430 @@
+/* Compatibility with existing standalone Multi-Cycle pages. */
+@import url("./architecture-workbench.css?v=5e832a8284d1e9ce");
+/* Multi-Cycle reader chrome. Keep the sampled graph in its own viewport. */
+html:has(> body.mc), body.mc {width:100%;height:100dvh;max-height:100dvh;overflow:hidden}
+.mc .app {
+  width:100%;height:100%;max-height:100%;min-width:0;min-height:0;overflow:hidden;
+  --topbar-h:48px; --toolbar-h:44px; --author-row:0px; --activity-row:44px;
+  grid-template-rows:var(--topbar-h) var(--activity-row) var(--author-row) minmax(0,1fr) 44px;
+}
+.mc .app:has(.wiring-toolbar:not([hidden])) {--author-row:38px;grid-template-rows:48px var(--activity-row) 38px minmax(0,1fr) 44px}
+.mc.rtl-workbench .app.mc-timing .mc-cycle-band,
+.mc.rtl-workbench .app.mc-timing .mc-cycle-band #eventStrip {display:flex!important}
+.mc.rtl-workbench .app.mc-timing .mc-cycle-band #gatingModeBtn {display:inline-flex!important}
+.mc .mc-timing .mc-activity-label::before {content:"STA 模式 · "}
+html[lang="en"] .mc .mc-timing .mc-activity-label::before {content:"Trace paused · STA / "}
+@media(max-width:700px) {.mc.rtl-workbench .app.mc-timing .mc-cycle-band {display:grid!important}}
+.mc .app > :is(.inst-wrap,#splitter,.right) {grid-row:4}
+.mc :is(.inst-wrap,.right,.mc-cycle-stage,.graph-wrap,.timeline-wrap,.timeline-canvas,#programDetail) {min-width:0;min-height:0}
+.mc #layoutNotice:empty,.mc #layoutNotice:has(#status:empty) {display:none}
+.mc .app > .mc-cycle-band {grid-column:1/-1;grid-row:2}
+.mc nav.toolband {grid-row:5;height:44px;justify-content:center;border-top:1px solid var(--line);padding:0 14px;z-index:8}
+.mc header.topbar {height:48px;display:flex;gap:8px;padding:0 14px;position:relative;z-index:12}
+.mc header.topbar .brand h1 {font:650 15px/1.1 var(--sans);white-space:nowrap}
+.mc .topbar :is(.brand .mark,.source-label,.canvas-context,.topbar-divider,.live-state),
+.mc .toolband > :is(.spacer,.toolbar-divider,.context-actions),.mc .graph-help,
+.mc #corePhase,.mc .session-dot,.mc #sessionMenu summary b,.mc #cycleLabel,.mc #timelineToggle,
+.mc .session-popover .popover-eyebrow,.mc .atlas-rail-head .atlas-eyebrow {display:none}
+.mc .topbar .mode-switch {position:absolute;left:50%;transform:translateX(-50%)}
+.mc .mc-views {position:relative}
+.mc .mc-views .popover {left:0;right:auto;top:100%;min-width:172px}
+.mc .mc-views button {display:block;width:100%;text-align:left}
+.mc .topbar #themeBtn,.mc .topbar #languageBtn {padding:0 8px;white-space:nowrap}
+.mc .topbar #themeBtn {width:32px}
+.mc #moduleList {margin:4px 12px;width:calc(100% - 24px);max-width:none}
+.mc .toolband .popover,.mc .mc-legend[open] #wireLegend {top:auto;bottom:calc(100% + 7px);right:0;left:auto;max-height:min(55vh,410px);overflow:auto}
+.mc .toolband .popover {position:absolute}
+.mc .mc-legend {position:relative}
+.mc .mc-legend:not([open]) #wireLegend {display:none}
+.mc .mc-legend[open] #wireLegend {position:absolute;right:0;left:auto;width:max-content;min-width:min(260px,92vw);max-width:min(92vw,560px);display:grid;grid-template-columns:repeat(2,minmax(0,auto));gap:10px 18px;padding:14px;border:1px solid var(--line);border-radius:6px;background:var(--surface);opacity:1}
+.mc .mc-canvas-nav {position:absolute;top:8px;left:12px;right:12px;z-index:6;display:flex;align-items:center;gap:6px;background:transparent;pointer-events:none}
+.mc #scenarioGuide {pointer-events:auto}
+.mc .mc-canvas-nav :is(#instToggle,#atlasToggle,.canvas-tools) {position:static;transform:none;margin:0;width:auto;opacity:1;pointer-events:auto}
+.mc .mc-canvas-nav :is(#instToggle,#atlasToggle) {height:27px;padding:0 10px;border:1px solid var(--line);border-radius:5px}
+.mc .mc-canvas-nav .canvas-tools {display:flex;margin-left:auto;height:29px}
+.mc .mc-canvas-nav [aria-expanded="true"] {color:var(--accent);border-color:currentColor}
+.mc .app:not(.timeline-collapsed,.single-mode,.mc-timing) .right {grid-template-rows:minmax(0,var(--vsplit,1fr)) 5px minmax(0,1fr)}
+.mc .app:not(.timeline-collapsed,.single-mode,.mc-timing):not([style*="--vsplit"]) .right {grid-template-rows:minmax(0,1fr) 5px min(30vh,240px)}
+.mc .app .mc-cycle-band #eventStrip {gap:6px}
+.mc .mc-clock-history button {min-width:0;height:28px;padding:0;border:0;border-left:1px solid var(--line);border-radius:0;font:600 10px/14px var(--mono);background:var(--bg)}
+.mc .mc-clock-history button[data-kind="wait"] {color:var(--stall);background:var(--stall-soft)}
+.mc .mc-clock-history button:last-child {color:white;background:#11675e;font-weight:750}
+.mc .mc-clock-history button:last-child[data-kind="wait"] {background:#925109}
+.mc .mc-clock-history button:last-child[data-kind="trap"] {background:#af3041}
+[data-theme="dark"] .mc .mc-clock-history button:last-child {background:#63dac6;color:#102127}
+[data-theme="dark"] .mc .mc-clock-history button:last-child[data-kind="wait"] {background:#ffba62}
+[data-theme="dark"] .mc .mc-clock-history button:last-child[data-kind="trap"] {background:#ff8793}
+.mc .mc-clock-history button::after {display:block;content:attr(data-cycle);font:9px/10px var(--mono)}
+.mc :is(#graph text,.topbar,.toolband,.mc-cycle-band,.mc-canvas-nav,.wiring-toolbar,.canvas-status,#inspectorPanel) {user-select:none}
+.mc #inspectorPanel :is(code,pre,td,.value,.signal-value) {user-select:text}
+.mc [hidden] {display:none!important}
+html[data-theme="dark"] .mc :is(.mode-button.on,.camera-switch button.on,.mc-views button.on,button[aria-pressed="true"]) {background:#334957;color:#e2edf1}
+@media(max-width:900px) {
+  .mc .topbar .mode-switch {position:static;transform:none;margin-inline:auto}
+  .mc header.topbar {gap:3px;padding:0 4px}
+  .mc .mode-switch .mode-button {min-width:0;padding-inline:6px}
+  .mc .brand h1 {max-width:18vw;overflow:hidden}
+}
+.mc #atlasRail .atlas-map-wrap[hidden] {display:none}
+.mc .mc-canvas-nav .canvas-tools {margin-inline-start:auto!important}
+.mc .mc-timing #focusCycleBtn {display:none}
+@media(max-width:700px) {
+  .mc .topbar .brand,.mc .topbar .spacer,.mc .topbar .back-link {display:none}
+  .mc .mc-views summary {max-width:72px;overflow:hidden;white-space:nowrap}
+  .mc header.topbar {justify-content:space-between}
+  .mc .topbar .mode-switch {gap:0;margin:0}
+  .mc .topbar .mode-button,.mc .topbar #languageBtn {padding:0 3px;font-size:10px;min-width:0}
+  .mc .mc-canvas-nav {padding:2px 4px;gap:2px}
+  .mc .mc-canvas-nav :is(#instToggle,#atlasToggle,#focusCycleBtn) {padding-inline:4px;font-size:9px}
+  .mc .mc-canvas-nav .camera-switch button {min-width:0;padding:0 3px}
+  .mc .mc-canvas-nav .canvas-tools {gap:0}
+  .mc .mc-canvas-nav #fitBtn {display:inline-block}
+  .mc .mc-cycle-band {min-height:0}
+}
+.mc .app:not(.mc-timing) .mc-cycle-band #gatingModeBtn {display:inline-flex!important}
+@media(max-width:700px) {
+  .mc .mc-cycle-band {grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:23px 15px;gap:0 4px;padding:2px 5px}
+  .mc .mc-cycle-band #eventStrip {grid-column:1;grid-row:1}
+  .mc .mc-clock-history {grid-column:2;grid-row:1/3;align-self:center}
+  .mc .mc-cycle-band .mc-activity-label {grid-column:1;grid-row:2;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mc .mc-cycle-band #gatingModeBtn {grid-column:3;grid-row:1/3;padding-inline:4px}
+  .mc .mc-division-meter,.mc .mc-quotient {display:none}
+}
+.mc .app #graph .symbol-node:not(.has-internals) .overview-module-name {
+  font-size:min(var(--name-limit,36px),var(--overview-name-size,19px));
+}
+.mc #inspectorPanel {z-index:7}
+@media(min-width:950px) {
+  .mc .mc-cycle-stage:has(#inspectorPanel:not([hidden],.is-collapsed)) .mc-canvas-nav {
+    right:calc(16px + min(100% - 24px, var(--mc-panel-width, 400px)));
+  }
+  .mc .graph-wrap:has(#inspectorPanel:not([hidden])) .mc-canvas-nav .canvas-tools {
+    opacity:1;pointer-events:auto;
+  }
+}
+@media(min-width:950px) and (prefers-reduced-motion:no-preference) {
+  .mc .mc-canvas-nav:not(:has(#scenarioGuide:not([hidden]))) {transition:right .16s ease}
+}
+
+/* Cycle focus uses the sampled activity classes on nodes, folded blocks and their physical conductors. */
+.mc :is(#cycleFocusToggle,#allWiresBtn)[aria-pressed="true"] {color:var(--active);border-color:currentColor;background:color-mix(in srgb,var(--active) 12%,var(--surface))}
+.mc #graph {--mc-idle-wire:.16;--mc-wait:#b45d0b;--mc-trap:#be3947}
+[data-theme="dark"] .mc #graph {--mc-idle-wire:.22;--mc-wait:#ffba62;--mc-trap:#ff8793}
+.mc .app:not(.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) :is(.node,.logic-block):not(.cycle-active,.cycle-wait,.selected,.mc-inspected,.hover-focus) {opacity:.36}
+.mc .app:not(.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) :is(.edge,.operand-tap,.class-tap,.audit-tap):not(.cycle-active,.cycle-wait,.selected,.touches,.focus,.hover-focus) {opacity:var(--mc-idle-wire)}
+.mc .app #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) :is(.node,.logic-block,.edge,.operand-tap,.class-tap,.audit-tap):is(.cycle-active,.cycle-wait,.selected,.touches,.focus,.mc-inspected,.hover-focus) {opacity:1}
+.mc #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .cycle-active {--cycle-ink:var(--mc-package-ink);--wire-glow:var(--bundle-color)}
+.mc #graph.mc-cycle-focus:where(:not(.mc-replay-footprint))[data-trap-capture] .cycle-active:is(.layer-trap,.layer-exception,[data-link="trap_record"],[data-link="trap_pc"]),
+.mc #graph.mc-cycle-focus:where(:not(.mc-replay-footprint))[data-trap-capture] .cycle-active:is([data-node="trap"],[data-node="cause"],[data-link="capture"],[data-link$="_fault"],[data-link$="_trap"]),
+.mc #graph.mc-cycle-focus:where(:not(.mc-replay-footprint))[data-trap-cycle] .cycle-active {--cycle-ink:var(--mc-trap);--wire-glow:var(--mc-trap)}
+.mc #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .cycle-active.cycle-wait {--cycle-ink:var(--mc-wait);--wire-glow:var(--mc-wait)}
+.mc #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .node.cycle-active :is(.box,.module-outline,.face-surface),
+.mc #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .logic-block.cycle-active .logic-block-shell {stroke:var(--cycle-ink);stroke-width:2.2}
+.mc #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .node.cycle-active .halo {stroke:var(--cycle-ink);stroke-width:5;stroke-opacity:.16}
+.mc #graph .layer-operand {--mc-conductor-width:4}
+.mc #graph :is(.layer-memory,.layer-writeback,.operand-run,.class-run,.audit-run) {--mc-conductor-width:3.6}
+.mc #graph :is(.layer-control,.layer-feedback) {--mc-conductor-width:2.8}
+.mc #graph :is(.bundle-spine,[data-pair-wire]) {--mc-conductor-width:4.8}
+.mc #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .edge.cycle-active {color:var(--wire-glow)}
+.mc #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .edge.cycle-active:not(.operand-logical,.class-logical,.audit-logical) :is(.line,.conductor) {stroke:var(--wire-glow);stroke-width:calc(var(--mc-conductor-width,3.2) + .9)}
+.mc #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .edge.cycle-active:not(.operand-logical,.class-logical,.audit-logical) > .wire-halo {stroke:var(--wire-glow);stroke-opacity:.22}
+.mc #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) :is(.operand-tap,.class-tap,.audit-tap).cycle-active:not([data-branch="breakout"]) {fill:var(--wire-glow)}
+.mc .app:not(.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) :is(.node,.logic-block).mc-secondary-activity:not(.selected,.hover-focus,.mc-inspected) {opacity:.36}
+.mc .app:not(.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) :is(.edge,.operand-tap,.class-tap,.audit-tap).mc-secondary-activity:not(.selected,.touches,.focus,.hover-focus) {opacity:var(--mc-idle-wire)}
+.mc #graph .interface .box {fill:#eaf1ef;stroke:#647c79;stroke-dasharray:none}
+.mc #graph .mc-interface-rail {stroke:#557773;stroke-width:3.5;fill:none;pointer-events:none}
+[data-theme="dark"] .mc #graph .interface .box {fill:#233235;stroke:#87a7a4}
+[data-theme="dark"] .mc #graph .mc-interface-rail {stroke:#9ebcb9}
+
+.mc #graph .mc-live-token {--token-tone:var(--bundle-color,var(--bus));--token-bg:#fff;--token-name:#475569;--token-value:#0f172a}
+.mc #graph .mc-live-token[data-tone="wait"] {--token-tone:var(--mc-wait);--token-bg:#fffbeb}
+.mc #graph .mc-live-token[data-tone="trap"] {--token-tone:var(--mc-trap);--token-bg:#fef2f2}
+.mc #graph .flow-chip-leader {pointer-events:none}
+.mc #graph .mc-live-token .flow-chip-body rect {fill:var(--token-bg);fill-opacity:1;stroke:var(--token-tone);stroke-width:1.5;stroke-dasharray:none;filter:drop-shadow(0 2px 5px rgba(15,23,42,.12))}
+[data-theme="dark"] .mc #graph .mc-live-token[data-tone] {--token-bg:#0f172a;--token-name:#f1f5f9;--token-value:#f1f5f9}
+[data-theme="dark"] .mc #graph .mc-live-token .flow-chip-body rect {stroke-width:1.25}
+.mc #graph .mc-live-token .flow-chip-body :is(text,tspan) {fill:var(--token-name)}
+.mc #graph .mc-live-token .flow-chip-body .flow-chip-value {fill:var(--token-value);font-family:var(--mono);font-weight:700}
+.mc #graph .mc-token-dot {fill:var(--token-tone);pointer-events:none}
+.mc #graph .mc-telemetry {display:none;fill:var(--module-ink);font:600 var(--mc-telemetry-size,10.5px) var(--mono);pointer-events:none}
+.mc .app:not(.mc-timing) #graph .mc-has-value:not(.has-internals) > .mc-telemetry {display:inline}
+.mc #graph .mc-has-value:not(.has-internals) > .overview-module-name {transform:translateY(-11px)}
+.mc #graph .mc-has-value .logic-block-detail,.mc #graph .has-internals .mc-divider-progress {display:none}
+.mc #graph .mc-divider-progress .div-track {stroke-width:2;fill:color-mix(in srgb,var(--mc-wait) 20%,var(--surface))}
+.mc #graph .mc-divider-progress .div-fill {fill:var(--mc-wait)}
+
+.mc #scenarioMenu {position:relative;white-space:nowrap}
+.mc #scenarioMenu .popover {left:auto;right:0;min-width:max-content}
+.mc #scenarioMenu button {display:block;width:100%;text-align:left;padding:6px 9px}
+.mc #copyViewLink {width:30px;display:grid;place-items:center;padding:0}
+.mc #scenarioGuide {order:0;display:flex;align-items:center;gap:4px;min-width:0;margin:auto;padding:3px 10px;background:var(--surface);border:1px solid var(--line);border-radius:999px;color:var(--text);font:12px/1.3 var(--sans)}
+.mc #scenarioGuide small {color:var(--muted);font:10px var(--mono)}
+.mc #scenarioGuide span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mc #scenarioGuide button {height:22px;padding:0 5px;line-height:1}
+.mc .mc-canvas-nav .canvas-tools {order:1}
+.mc .mc-cycle-stage:has(#inspectorPanel:not([hidden],.is-collapsed)) .mc-canvas-nav:has(#scenarioGuide:not([hidden])) {flex-wrap:wrap;row-gap:0}
+.mc #shareNotice,.mc #importBookmark {position:fixed;z-index:50;top:50px;right:12px;padding:7px 12px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--text);font:13px var(--sans)}
+.mc #shareNotice {top:auto;bottom:54px;right:auto;left:50%;transform:translateX(-50%);max-width:94vw}
+html:not([data-authoring="1"]) .mc #toolsMenu {display:none!important}
+.mc #inspector .pin {color:var(--muted);opacity:.72}
+.mc #inspector .pin:is(:hover,.pinned) {color:var(--bus);opacity:1}
+.mc #shareNotice input {width:min(46vw,400px)}
+.mc #tooltip[data-token] {white-space:pre-line;font:12px/1.45 var(--mono);pointer-events:none}
+.mc #content > details {margin-block:5px}
+.mc #content > details > summary {cursor:pointer;font-weight:600}
+.mc .mc-module-role {margin-block:6px 9px}
+@media(max-width:1000px){.mc #scenarioMenu summary{max-width:80px;overflow:hidden}.mc .mc-canvas-nav:has(#scenarioGuide:not([hidden])){flex-wrap:wrap}.mc #scenarioGuide{order:2;flex-basis:100%;justify-content:center}}
+@media(max-width:700px){.mc #scenarioMenu summary{font-size:0}.mc #scenarioMenu summary::after{content:"☷";font-size:16px}.mc #copyViewLink{width:24px}.mc .topbar #sessionMenu>summary{padding-inline:3px}}
+/* Static timing and whole-trace measurements share the reader's inspector palette. */
+.mc .mc-timing #inspectorPanel #inspector {--sta-inset-y:26px;--sta-inset-x:18px;padding:var(--sta-inset-y) var(--sta-inset-x)}
+.mc .mc-sta-toolbar {position:sticky;top:calc(-1 * var(--sta-inset-y));margin:calc(-1 * var(--sta-inset-y)) calc(-1 * var(--sta-inset-x)) 8px;padding:12px 48px 10px var(--sta-inset-x);z-index:8;background:var(--surface);border-bottom:1px solid var(--line)}
+.mc .mc-timing #inspectorClose {z-index:9}
+.mc .mc-sta-toolbar button {color:var(--text);font-weight:650}
+.mc .mc-decision-kpis,.mc .mc-ledger-counts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0}
+.mc .mc-decision-kpis .sta-metric,.mc .mc-ledger-counts section {display:grid;align-content:start;gap:4px;min-width:0;border:1px solid var(--line);border-radius:6px;padding:7px;background:var(--surface-2)}
+.mc .mc-decision-kpis .sta-metric span,.mc .mc-decision-kpis small,.mc .mc-ledger-counts small {color:var(--muted);font:600 10px/1.3 var(--sans);letter-spacing:normal}
+.mc .mc-decision-kpis strong,.mc .mc-ledger-counts strong {color:var(--text);font:700 13px/1.3 var(--mono)}
+.mc .mc-decision-kpis .sta-metric > span {white-space:nowrap}
+.mc .mc-decision-kpis .sta-metric strong:is(.bad,.good) {justify-self:start;border:1px solid;border-radius:4px;padding:2px 4px}
+.mc .mc-decision-kpis .sta-metric strong.bad {color:#a82436;background:#fdecef;border-color:#f5bcc4}
+.mc .mc-decision-kpis .sta-metric strong.good {color:#0f5c4d;background:#e6f5ef;border-color:#b5dfd0}
+[data-theme="dark"] .mc .mc-decision-kpis .sta-metric strong.bad {color:#281016;background:#ff94a2;border-color:#ff94a2}
+[data-theme="dark"] .mc .mc-decision-kpis .sta-metric strong.good {color:#102923;background:#7de0bd;border-color:#7de0bd}
+.mc .mc-bottleneck h3,.mc #mcLedger h3 {margin:8px 0 5px;font-size:12px;color:var(--text)}
+.mc .mc-delay-bar {display:flex;overflow:hidden;height:17px;border-radius:4px}
+.mc .mc-delay-bar > * {flex-basis:0;min-width:0;border:0;border-radius:0;height:100%;padding:0}
+.mc .mc-delay-bar > button {cursor:pointer;outline-offset:-2px}
+.mc .mc-delay-legend {display:flex;flex-wrap:wrap;gap:3px 8px;margin:4px 0}
+.mc .mc-delay-legend > * {font:11px/1.4 var(--sans);color:var(--text);border:0;padding:1px 0;background:none}
+.mc .mc-delay-legend > *::before {content:"";display:inline-block;width:8px;height:8px;background:var(--segment);border-radius:2px;margin-right:4px}
+.mc .mc-sta-scenarios {grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,.85fr)}
+/* Grid items blockify inline controls. Keep each native select in normal flow. */
+.mc .mc-timing #inspector :is(.mc-sta-scenarios label,.mc-sta-picker,.mc-rtl-code) {display:block}
+.mc .mc-sta-scenarios label {line-height:16px}
+.mc .mc-sta-picker > select,.mc .mc-rtl-code > select + div {margin-top:5px}
+.mc .mc-timing #inspector :is(.mc-sta-scenarios,.mc-sta-picker,.mc-rtl-code) select {
+  display:flex;align-items:center;width:100%;box-sizing:border-box;min-width:0;height:30px;padding:0 6px;
+  appearance:auto;-webkit-appearance:auto;background-image:none;white-space:nowrap;line-height:normal;vertical-align:top;
+}
+.mc .mc-sta-step {height:auto;padding-block:8px}
+.mc .mc-sta-step .mc-sta-longest {margin:4px 0 3px}
+.mc .atlas-layers label:has(#viaToggle) {display:flex}
+.mc .raw-table :is(td.val,td:nth-child(3)) {overflow-wrap:anywhere;white-space:normal}
+.mc .app.mc-timing #graph .symbol-node .overview-module-name {transform:none}
+.mc .mc-timing #graph .mc-telemetry {display:none}
+.mc #mcLedger {position:relative;flex:none}
+.mc #mcLedger > summary,.mc .mc-advanced > summary {cursor:pointer;color:var(--text);white-space:nowrap}
+.mc #mcLedger > summary {font-size:12px;font-weight:650;padding:4px 6px}
+.mc #mcLedger > .popover {position:absolute;z-index:15;right:0;top:100%;width:min(340px,85vw);max-height:65vh;overflow:auto;padding:10px;background:var(--surface);color:var(--text);box-shadow:0 4px 15px #0002}
+.mc #mcLedger .mc-ledger-row {display:block;width:100%;text-align:left;font:11px var(--mono);padding:5px}
+.mc .mc-cycle-band:has(#mcLedger[open]) {position:relative;z-index:11;overflow:visible}
+.mc .mc-advanced {border-top:1px solid var(--line);padding-top:5px}
+.mc .mc-advanced > summary {font-weight:650}
+.mc #inspector .watch table {width:100%;table-layout:fixed}
+.mc #inspector .watch .name {width:26%;overflow:hidden;text-overflow:ellipsis}
+.mc #inspector .watch .val {width:34%;overflow-wrap:anywhere;white-space:normal}
+.mc #inspector .watch-cells {display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:1px;align-items:center}
+.mc #inspector .watch-cells i {width:100%;min-width:0;margin:0}
+.mc #inspector .pin {display:inline-grid;place-items:center;vertical-align:middle;border:1px solid var(--line);border-radius:4px;height:18px;width:18px;padding:0;margin-right:3px;background:var(--surface)}
+.mc #inspector .pin[aria-pressed="true"] {color:var(--active-ink);background:var(--active-soft);border-color:currentColor}
+.mc .atlas-module > i {width:auto;min-width:30px;flex:none;padding-inline:2px;box-sizing:border-box}
+@media(min-width:900px) {
+  .mc .app:not(.inst-collapsed) {grid-template-columns:max(425px,var(--split)) 4px minmax(0,1fr)}
+}
+.mc .inst-head,.mc .irow {grid-template-columns:22px 32px minmax(0,1fr) 32px 35px 25px 29px 46px 22px;gap:3px}
+.mc .app.single-mode:not(.replay-collapsed) .right {grid-template-rows:minmax(0,1fr) 5px clamp(138px,var(--replay-height,18vh),min(300px,50%))}
+.mc .rp-wait-group {width:auto;padding-inline:8px;white-space:nowrap;color:var(--stall);border-color:currentColor}
+@media(max-width:700px){
+  .mc .mc-cycle-band #mcLedger {grid-column:2;grid-row:2}
+  .mc .mc-cycle-band .mc-clock-history {grid-row:1}
+}
+.mc .mc-timing #graph .edges {opacity:.22}
+.mc .app #graph.mc-replay-footprint.replay-focus-on :is(.node,.logic-block) {opacity:.24}
+.mc .app #graph.mc-replay-footprint.replay-focus-on :is(.edge,.operand-tap,.class-tap,.audit-tap) {opacity:.14}
+.mc .app #graph.mc-replay-footprint.replay-focus-on :is(.node,.logic-block).mc-visited {opacity:.85}
+.mc .app #graph.mc-replay-footprint.replay-focus-on :is(.edge,.operand-tap,.class-tap,.audit-tap).mc-visited {opacity:.62;color:var(--bundle-color)}
+.mc .app #graph.mc-replay-footprint.replay-focus-on .mc-visited :is(.module-outline,.logic-block-shell) {stroke-width:2}
+.mc .app #graph.mc-replay-footprint.replay-focus-on :is(.mc-cursor,.hover-focus,.selected) {opacity:1}
+.mc .app #graph.mc-replay-footprint.replay-focus-on .mc-visited.mc-cursor {opacity:1}
+.mc .app #graph.mc-replay-footprint.replay-focus-on .mc-cursor :is(.module-outline,.box,.logic-block-shell) {stroke:var(--module-ink);stroke-width:2.8}
+.mc .app #graph.mc-replay-footprint.replay-focus-on .edge.mc-cursor :is(.line,.conductor) {stroke-width:4.2}
+.mc #scenarioGuide [hidden] {display:none}
+.mc #sceneStart {color:var(--active-ink);font-weight:650;white-space:nowrap}
+.mc #boot {position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;gap:10px;margin:0;background:var(--canvas,#f3f5f7);color:var(--text,#172a36);font:500 14px system-ui,sans-serif}
+.mc #boot:not(.load-error)::before {content:"";width:15px;height:15px;border:2px solid #c8d4d8;border-top-color:#34796e;border-radius:50%;animation:mc-loading .8s linear infinite}
+@keyframes mc-loading {to {transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.mc #boot::before {animation:none!important}}
+.mc .mc-cycle-track {position:relative;display:flex;align-items:center;--mc-rail-run:#29897a;--mc-rail-wait:#d49339;--mc-rail-trap:#c54754;--mc-rail-idle:#b2bdc4}
+.mc .mc-cycle-rail {position:absolute;height:6px;left:6px;right:6px;top:50%;transform:translateY(-50%);border-radius:4px;pointer-events:none}
+.mc #cycleSlider {appearance:none;position:relative;background:transparent;margin:0;width:clamp(110px,15vw,230px)}
+.mc #cycleSlider::-webkit-slider-runnable-track {height:6px;background:transparent}
+.mc #cycleSlider::-webkit-slider-thumb {appearance:none;width:12px;height:16px;margin-top:-5px;background:var(--text);border:2px solid var(--surface);border-radius:5px;box-shadow:0 0 0 1px var(--muted)}
+/* Compact module faces and folded blocks already carry their own names. */
+.mc #graph.compact-symbols .overview-labels {display:none!important}
+.mc #timelineCollapseBtn {margin-left:auto;flex:none;font-size:17px;line-height:1;padding:0 7px}
+.mc .mc-provenance {margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2)}
+.mc .mc-provenance h3 {margin:0 0 5px}
+.mc .mc-provenance div {display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 7px;padding:4px 0;font:11px/1.45 var(--mono)}
+.mc .mc-provenance code {font:600 12px var(--mono);user-select:text}
+.mc .mc-provenance span {color:var(--muted)}
+.mc .mc-provenance button {padding:1px 6px;min-height:20px;color:var(--active-ink);font-size:11px}
+@media(min-width:1100px){
+  .mc .rp-head {gap:5px}
+  .mc .rp-head :is(.rp-asm,.rp-meta) {flex:none;display:inline;max-width:none}
+  .mc .rp-head .rp-asm {flex:0 1 auto;max-width:32ch}
+  .mc .rp-head .rp-pick select {max-width:17ch}
+  .mc .rp-head :is(.rp-kicker,.rp-speed>span,.rp-pick>span) {display:none}
+}
+.mc .timeline-wrap.replay-on #detailLegend {display:none}
+.mc #inspector .mc-provenance h3 {margin:1px 0 5px}
+.mc #inspector .mc-provenance code {font:600 11px/1.45 var(--mono)}
+.mc .timeline-tools #timelineCollapseBtn {width:25px;height:22px;font:700 16px/1 var(--sans);background:var(--surface-2);color:var(--text);border:1px solid var(--line);border-radius:4px}
+/* Blueprint plates, package faces and routing hierarchy. */
+.mc #graph {
+  --mc-package-shadow: url(#mc-silicon-day);
+  --mc-plate-edge: #93a8b4;
+  --mc-package-ink: #466577;
+  --grid-dot: #e2e8eb;
+}
+[data-theme="dark"] .mc #graph {
+  --mc-package-shadow: url(#mc-silicon-night);
+  --mc-plate-edge: #67808c;
+  --mc-package-ink: #aac1cf;
+  --grid-dot: #1a282e;
+}
+.mc #graph .stages rect {fill-opacity:.67;stroke:var(--mc-plate-edge);stroke-opacity:.38;stroke-width:1}
+.mc #graph .region-name {font-size:15px;font-weight:650;letter-spacing:1.3px;text-transform:uppercase}
+.mc #graph :is(.node > .box,.node .symbol-shell,.combinational .module-outline,.logic-block-shell) {filter:var(--mc-package-shadow)}
+.mc #graph .mc-cache-spec {pointer-events:none}
+.mc #graph .mc-cache-spec rect {fill:var(--surface);fill-opacity:.86;stroke:var(--mc-plate-edge);stroke-opacity:.6;stroke-width:.8}
+.mc #graph .mc-cache-spec text {fill:var(--mc-package-ink);font:600 12px var(--mono);letter-spacing:.3px}
+.mc #graph .has-internals .mc-cache-spec {display:none}
+.mc #graph .mc-offchip-rim {fill:none;stroke:var(--mc-package-ink);stroke-width:1;stroke-opacity:.55;pointer-events:none}
+.mc #graph .mc-service-wire:not(.class-logical,.audit-logical,.operand-logical,.selected,.cycle-active,.hover-focus,.touches,.focus) .line,
+.mc #graph .audit-run:not(.selected,.cycle-active,.hover-focus,.touches,.focus) .conductor {stroke-width:1.55;stroke-opacity:.65}
+.mc #graph .mc-service-wire.bundle-lane:not(.class-logical,.audit-logical,.operand-logical,.selected,.cycle-active,.hover-focus,.touches,.focus) .line {stroke-width:1.15;stroke-opacity:.52}
+.mc #graph .mc-crossing-paper {display:none;fill:none;stroke:var(--surface);stroke-width:6;pointer-events:none}
+.mc #graph[data-service-wires] .mc-crossing-paper {display:inline}
+/* Keep only the controls themselves frosted; the gaps remain open to panning. */
+.mc .mc-cycle-stage {
+  --mc-glass:color-mix(in srgb,var(--surface) 78%,transparent);
+  --mc-glass-rim:color-mix(in srgb,var(--line) 78%,transparent);
+  --mc-glass-shadow:0 2px 7px rgb(25 47 62 / .08);
+}
+[data-theme="dark"] .mc .mc-cycle-stage {
+  --mc-glass:color-mix(in srgb,var(--surface) 82%,transparent);
+  --mc-glass-rim:color-mix(in srgb,var(--muted) 38%,transparent);
+  --mc-glass-shadow:0 2px 8px rgb(0 0 0 / .22);
+}
+.mc .mc-canvas-nav :is(#instToggle,#atlasToggle,#scenarioGuide,.canvas-tools),.mc :is(#layoutNotice,.canvas-status) {
+  background:var(--mc-glass);border:1px solid var(--mc-glass-rim);box-shadow:var(--mc-glass-shadow);
+  backdrop-filter:blur(8px);
+}
+.mc .mc-canvas-nav :is(#instToggle,#atlasToggle,#scenarioGuide button,.canvas-tools button):enabled:hover {
+  background:color-mix(in srgb,var(--surface) 86%,var(--accent));color:var(--text)
+}
+.mc #graph .mc-live-token .flow-chip-body rect {fill-opacity:.91;backdrop-filter:blur(8px)}
+[data-theme="dark"] .mc #graph .mc-live-token .flow-chip-body rect {fill-opacity:.9}
+[data-theme="dark"] .mc #graph .mc-cache-spec rect {fill:#14242e;fill-opacity:.98;stroke:#b5d4e1;stroke-opacity:.95}
+[data-theme="dark"] .mc #graph .mc-cache-spec text {fill:#f1fbff;font-weight:700}
+@media (prefers-reduced-motion: no-preference) {
+  .mc #graph.mc-cycle-focus :is(.node,.logic-block,.edge,.operand-tap,.class-tap,.audit-tap) {
+    transition:opacity 150ms cubic-bezier(.22,1,.36,1);
+  }
+  .mc #graph.mc-cycle-focus :is(.hover-focus,.selected,.mc-inspected,.touches) {transition-duration:0s}
+  .mc #graph .flow-chip-body {animation:var(--mc-chip-enter,mc-chip-enter 110ms ease-out)}
+  .mc #graph[data-panning].mc-cycle-focus :is(.node,.logic-block,.edge,.operand-tap,.class-tap,.audit-tap),
+  .mc .mc-fast-playback #graph.mc-cycle-focus :is(.node,.logic-block,.edge,.operand-tap,.class-tap,.audit-tap) {transition:none}
+  .mc #graph[data-panning],.mc .mc-fast-playback {--mc-chip-enter:none}
+}
+.mc .mc-fast-playback #graph .flow-chip.moving .flow-chip-body rect {backdrop-filter:none}
+@keyframes mc-chip-enter {from {opacity:.72} to {opacity:1}}
+@media (prefers-reduced-motion: reduce) {
+  .mc .mc-canvas-nav {transition:none!important}
+}
+
+@media (max-width:600px) {
+  .mc .graph-wrap:has(.wire-probe) #inspectorPanel:not(.is-collapsed):has([data-open-wire-probe]) {top:42%}
+}
+
+/* Reader surfaces share one numeric grid; probe geometry remains in schematic units. */
+.mc #inspectorPanel #content,.mc .wire-probe,.mc #tooltip {font-variant-numeric:tabular-nums}
+.mc #inspectorPanel:has(#content > h2) #inspector {padding:15px 16px 20px}
+.mc #content > h2 {padding-inline-end:60px;margin:0 0 4px;font-size:21px;line-height:1.18}
+.mc #content :is(.mc-module-role,.mc-wire-description) {font-size:12px;line-height:1.45;margin:6px 0;color:var(--muted)}
+.mc #content .mc-wire-type,.mc #content > h2 ~ code:first-of-type {display:inline-block;font:10px/1.5 var(--mono);color:var(--muted)}
+.mc #content :is(details,.cycle-state-card,.mc-provenance,.mc-wire-history) {border:1px solid var(--line);border-radius:8px;background:var(--surface);min-width:0}
+.mc #content details {padding:0 9px;margin:6px 0}
+.mc #content details > summary {display:flex;align-items:center;gap:6px;list-style:none;cursor:pointer;padding:7px 0;font-size:11px;line-height:1.35;color:var(--ink);font-weight:600}
+.mc #content details > summary::-webkit-details-marker {display:none}
+.mc #content details > summary::after {content:"";width:5px;height:5px;margin-inline:4px 2px;border-right:1.4px solid currentColor;border-bottom:1.4px solid currentColor;transform:rotate(-45deg);flex:none}
+.mc #content details > summary::before {display:none}
+.mc #content details > summary::after,.mc #content .mc-count {margin-left:auto}
+.mc #content .mc-count + * {margin-left:0}
+.mc #content details > summary:has(.mc-count)::after {margin-left:2px}
+.mc #content details[open] > summary::after {transform:rotate(45deg)}
+.mc #content details[open] > summary {border-bottom:1px solid var(--line);margin-bottom:4px}
+.mc #content details code {overflow-wrap:anywhere}
+.mc .mc-count,.mc .mc-cycle-stamp {border-radius:4px;padding:1px 5px;font:600 10px/1.5 var(--mono)}
+.mc .mc-count {color:var(--muted);background:color-mix(in srgb,var(--line) 40%,transparent)}
+.mc #content .cycle-state-card {padding:8px 10px;margin:7px 0}
+.mc #content :is(.cycle-state-heading,.state-seek) {display:flex;align-items:center;justify-content:space-between;gap:6px}
+.mc #content .cycle-state-heading {font-size:10.5px;color:var(--muted)}
+.mc #content .mc-operation {display:block;padding:6px 0;color:var(--ink);font:600 13px/1.4 var(--mono);overflow-wrap:anywhere}
+.mc #content .cycle-facts {margin:4px 0 0}
+.mc #content .mc-internal-preview .symbol-preview {margin:2px auto;max-height:112px}
+.mc #content .mc-provenance {padding:7px 10px;margin:6px 0}
+.mc #content .mc-provenance h3,.mc #content .mc-wire-history h3,.mc #content .sample-block h3 {font-size:11px;margin:2px 0 6px}
+.mc #content .mc-endpoint-flow {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:7px;margin:9px 0 6px}
+.mc .mc-endpoint-flow > div {min-width:0;padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--surface)}
+.mc #content .mc-endpoint-flow small {display:block;font-size:10px;color:var(--muted)}
+.mc #content .mc-endpoint-flow :is(button,select) {display:block;text-align:left;margin:1px 0 0;padding:1px 0;width:100%;min-width:0;min-height:0;border:0;background:transparent;color:var(--ink);font:600 12px/1.4 var(--sans,sans-serif);overflow-wrap:anywhere}
+.mc #content .mc-wire-actions {display:flex;flex-wrap:wrap;gap:4px;margin:5px 0 10px}
+.mc #content .mc-wire-actions button,.mc #content .state-seek button {margin:0;padding:3px 8px;font-size:11px}
+.mc #content .mc-samples {width:100%;table-layout:fixed;border-collapse:collapse;margin:0}
+.mc #content .mc-samples :is(th,td) {padding:4px 2px;vertical-align:middle;overflow-wrap:anywhere;white-space:normal;font-variant-numeric:tabular-nums}
+.mc #content .mc-samples :is(th,td):nth-child(2) {width:10%;text-align:center}
+.mc #content .mc-samples :is(th,td):nth-child(n+3) {text-align:right}
+.mc #content .mc-samples .pin {float:none;vertical-align:middle}
+.mc #content .mc-wire-history {margin:10px 0;padding:8px 10px}
+.mc #content .mc-wire-history code {font:10px/1.5 var(--mono);color:var(--muted)}
+.mc .mc-history-strip {display:flex;gap:2px;height:15px;margin:2px 0 5px}
+.mc #content .mc-history-strip button {flex:1 1 0;min-width:0;min-height:0;height:100%;margin:0;border:0;padding:0;border-radius:2px;background:var(--line)}
+.mc #content .mc-history-strip [data-level=high] {background:color-mix(in srgb,var(--accent) 48%,var(--surface))}
+.mc #content .mc-history-strip [data-level=unknown] {background:repeating-linear-gradient(135deg,transparent 0 2px,var(--line) 2px 4px)}
+.mc #content .mc-history-strip [data-changed] {border-top:3px solid var(--accent)}
+.mc #content .mc-history-strip :is([aria-current],:hover,:focus-visible) {outline:2px solid var(--accent);outline-offset:-1px}
+.mc .mc-unknown {color:var(--muted)}
+.mc #tooltip:not([data-token]) {background:#1b2b38;color:#f1f5f9;border:1px solid #465866;border-radius:9px;padding:10px 12px;box-shadow:0 5px 16px #0b152535;max-width:min(350px,90vw)}
+.mc #tooltip .tip-title {color:#f8fafc;font-weight:650}
+.mc #tooltip .tip-dir {display:inline-block;color:#d9e9ed;background:rgba(142,185,201,.13);border:1px solid #526371;border-radius:4px;line-height:1.45;padding:2px 5px}
+.mc #tooltip .tip-detail,.mc #tooltip .tip-more {color:#bdcbd3}
+.mc #tooltip .mc-tip-samples {margin-top:6px;padding-top:6px;border-top:1px solid #465866}
+.mc #tooltip .mc-cycle-stamp {display:inline-block;color:#c4eee5;background:#304a4e}
+.mc #tooltip .tip-row {display:flex;align-items:baseline;justify-content:space-between;gap:14px;line-height:1.55}
+.mc #tooltip .tip-name {color:#cdd8df}
+.mc #tooltip .tip-val {color:#f8fafc;font:600 11px/1.55 var(--mono)}
+.mc #tooltip .tip-row[data-changed] .tip-name::before {content:"Δ ";color:#8be1c8}
+.mc .wire-probe,.mc .wire-probe[aria-current=true] {border:1px solid var(--line);border-top:3px solid var(--bundle-color,var(--atlas-blue));outline:none;border-radius:8px;background:var(--surface);box-shadow:0 5px 16px #132a3a33}
+.mc .wire-probe[aria-current=true] .probe-head,.mc .wire-probe .probe-head {background:color-mix(in srgb,var(--bundle-color,var(--atlas-blue)) 9%,var(--surface));border-bottom:1px solid var(--line)}
+.mc .wire-probe .probe-ends,.mc .wire-probe .probe-foot {color:var(--muted);border-color:var(--line)}
+.mc .wire-probe .probe-field {padding-block:4px;line-height:1.4}
+.mc .wire-probe .probe-field.is-changed .probe-value {color:var(--accent)}
+.mc .wire-probe .probe-value {text-align:right}
+.mc [data-theme=dark] .wire-probe, [data-theme=dark] .mc .wire-probe {box-shadow:0 5px 18px #0006}
+@media(min-width:950px) {
+  .mc .mc-cycle-stage:has(#inspectorPanel:not([hidden],.is-collapsed)) .mc-canvas-nav {flex-wrap:wrap}
+  .mc .mc-cycle-stage:has(#inspectorPanel:not([hidden],.is-collapsed)) .canvas-tools {max-width:100%}
+}
+.mc .wire-probe[aria-current=true] {outline:2px solid color-mix(in srgb,var(--bundle-color,var(--atlas-blue)) 63%,var(--surface));outline-offset:-2px}
+
+.mc #content .mc-history-axis {display:flex;justify-content:space-between;color:var(--muted);font:10px/1.3 var(--mono)}
+.mc #content .mc-wire-type,.mc #content > h2 ~ code:first-of-type {padding:1px 5px;border:1px solid var(--line);border-radius:4px}
+.mc #content .mc-provenance {font-size:11px}
+.mc #content .mc-provenance code {font-variant-numeric:tabular-nums}
+.mc #content .cycle-state-card .cycle-state-result {margin:2px 0 4px}
+.mc #content :is(.mc-internal-preview,.raw-module-samples,.mc-zero-fields) summary {margin-top:0;min-height:26px;box-sizing:border-box}
+.mc #content .mc-endpoint-flow button:hover {color:var(--accent);text-decoration:underline}
+.mc #content .cycle-state-card > code:not(:empty) {display:inline-block;padding:3px 6px;border:1px solid var(--line);border-radius:4px}
+.mc #content .mc-internal-preview:has([data-reader-diagram]) .symbol-preview {width:100%;height:112px}
+.mc #content .mc-internal-preview:has([data-regfile-preview]) .symbol-preview {height:136px;max-height:136px}

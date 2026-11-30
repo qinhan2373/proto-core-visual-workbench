@@ -1,15 +1,15 @@
-import { simplify } from "./routing.js";
+import { simplify } from "./routing.js?v=5e832a8284d1e9ce";
 
 // Split coincident orthogonal segments at their actual taps. Crossings of
 // independent nets do not become junctions. Owner IDs remain available for
 // inspection, filtering, and selecting a receiver on the shared conductor.
-export function fanoutSegments(entries) {
+export function fanoutSegments(entries, groupOf = e => e.classNet ?? e.fanout.group, joinBends = false) {
   const axes = new Map();
   for (const { e, points } of entries) {
     const path = simplify(points);
     for (let i = 1; i < path.length; i++) {
       const a = path[i-1], b = path[i], vertical = a.x === b.x;
-      const net = e.classNet ?? e.fanout.group;
+      const net = groupOf(e);
       const fixed = vertical ? a.x : a.y;
       const key = [net, vertical, fixed].join("|");
       if (!axes.has(key)) axes.set(key, { net, fixed, vertical, runs: [] });
@@ -35,6 +35,36 @@ export function fanoutSegments(entries) {
         for (const id of owners) vertex.owners.add(id);
       }
     }
+  }
+  // Keep electrical taps separate. A degree-two vertex with the same owners
+  // on both sides is one physical conductor, including its rounded elbow.
+  if (joinBends) {
+    const ends = new Map();
+    const key = (part,p) => [part.net,p.x,p.y].join("|");
+    for (const part of segments) for (const p of part.points) {
+      const k=key(part,p);
+      if (!ends.has(k)) ends.set(k,[]);
+      ends.get(k).push(part);
+    }
+    const consumed=new Set(), chains=[];
+    for (const part of segments) {
+      if (consumed.has(part)) continue;
+      consumed.add(part);
+      const points=[...part.points];
+      const extend=() => {
+        let tail=points.at(-1);
+        while (ends.get(key(part,tail))?.length===2) {
+          const next=ends.get(key(part,tail)).find(s=>!consumed.has(s));
+          if (!next || part.owners.length!==next.owners.length || !next.owners.every(id=>part.owners.includes(id))) break;
+          consumed.add(next);
+          tail=next.points.find(p=>p.x!==tail.x || p.y!==tail.y);
+          points.push(tail);
+        }
+      };
+      extend(); points.reverse(); extend(); points.reverse();
+      chains.push({...part,points});
+    }
+    segments.splice(0,segments.length,...chains);
   }
   return { segments, junctions: [...vertices.values()].filter(v => v.count >= 3) };
 }

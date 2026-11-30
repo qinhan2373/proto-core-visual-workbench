@@ -1,9 +1,10 @@
 // Format the word presented at u_decode.inst (the held IR can differ from
 // ibus_rdata and from the instruction currently named by the fetch PC).
-import { registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js";
+import { registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
 
 const alu = ["add", "sll", "slt", "sltu", "xor", "srl", "or", "and"];
 const mul = ["mul", "mulh", "mulhsu", "mulhu", "div", "divu", "rem", "remu"];
+export const multiplyOperations = mul.slice(0,4).map(name=>name.toUpperCase());
 const branch = ["beq", "bne", null, null, "blt", "bge", "bltu", "bgeu"];
 const loads = ["lb", "lh", "lw", null, "lbu", "lhu"];
 const system = new Map([[0x00000073, "ecall"], [0x00100073, "ebreak"], [0x30200073, "mret"], [0x10500073, "wfi"]]);

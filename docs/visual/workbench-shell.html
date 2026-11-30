@@ -5,16 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proto-Core · RTL Workbench</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/app.css?v=20261112-authoring">
-<link rel="stylesheet" href="css/symbols.css?v=20261115-signallabels3">
-<link rel="stylesheet" href="css/critical.css?v=20261113-copy2">
-<link rel="stylesheet" href="css/workbench.css?v=20261117-fanD">
-<link rel="stylesheet" href="css/dataflow.css?v=20261115-publish1">
-<link rel="stylesheet" href="css/execution.css?v=20261113-t2rail1">
-<link rel="stylesheet" href="css/program-detail.css?v=20261113-pick1">
-<link rel="stylesheet" href="css/replay.css?v=20261112-replay-fold2">
-<link rel="stylesheet" href="css/module-state.css?v=20261111-internals">
-<link rel="stylesheet" href="css/atlas.css?v=20261117-four-families">
+<link rel="stylesheet" href="css/app.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/symbols.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/critical.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/workbench.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/dataflow.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/execution.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/program-detail.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/replay.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/module-state.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/atlas.css?v=5e832a8284d1e9ce">
 </head>
 <body>
 <template id="workbench">
@@ -51,6 +51,12 @@
         <div class="popover-note">The trace drives cycle state and timeline. Critical path and layout do not require a trace.</div>
       </div>
     </details>
+    <button id="fullscreenBtn" class="icon ghost" type="button" title="Enter fullscreen" aria-label="Fullscreen" aria-pressed="false">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path class="enter-fullscreen" d="M7 3H3v4m10-4h4v4M3 13v4h4m6 0h4v-4"/>
+        <path class="exit-fullscreen" d="M3 7h4V3m6 0v4h4M7 17v-4H3m14 0h-4v4"/>
+      </svg>
+    </button>
     <button id="shortcutsBtn" class="icon ghost" title="Shortcuts (?)">?</button>
   </header>
 

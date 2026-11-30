@@ -27,7 +27,7 @@ const add = (parent, name, attrs, value) => {
 };
 export const moduleRole = symbol => ROLES[symbol];
 
-export function addModuleFace(entry, { title, caption, writePorts = 2 } = {}) {
+export function addModuleFace(entry, { title, caption, readPorts = 2, writePorts = 2 } = {}) {
   entry.g.dataset.moduleRole = ROLES[entry.geometry?.specimen?.id] || ROLES[entry.node?.module]
     || (entry.g.classList.contains('family-memory') ? 'memory' : 'neutral');
   if (!entry.geometry?.outline || entry.g.querySelector('.atlas-face')) return;
@@ -39,17 +39,20 @@ export function addModuleFace(entry, { title, caption, writePorts = 2 } = {}) {
   const d = outline.map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join(' ') + ' Z';
   add(group, 'path', { d, class: 'face-surface' });
   const name = title ?? copy[0];
-  const faceScale = type === 'regfile' || entry.node?.architecture === 'multi-cycle' ? Math.min(1, w / 340) : 1;
-  const titleSize = Math.min(38 * faceScale, w / Math.max(6, name.length) * 1.25);
-  const titleX = w / 2;
-  add(group, 'text', { x: titleX, y: Math.min(56, h * .19), 'text-anchor': 'middle', class: 'face-title', 'font-size': titleSize }, name);
-  add(group, 'text', { x: titleX, y: Math.min(87, h * .30), 'text-anchor': 'middle', class: 'face-caption', 'font-size': 19 * faceScale }, caption ?? copy[1]);
+  const lanes = entry.node?.symbolOptions?.issueWidth;
+  const contentWidth = w - (entry.node?.faceRightInset ?? 0);
+  const faceScale = entry.node?.fitFace ? Math.min(1, contentWidth / 260, h / 162)
+    : type === 'regfile' || entry.node?.architecture === 'multi-cycle' ? Math.min(1, w / 340) : 1;
+  const titleSize = Math.min(38 * faceScale, contentWidth / Math.max(6, name.length) * 1.25);
+  const titleX = contentWidth / 2;
+  add(group, 'text', { x: titleX, y: Math.min(56, h * (entry.node?.fitFace ? .24 : .19)), 'text-anchor': 'middle', class: 'face-title', 'font-size': titleSize }, name);
+  add(group, 'text', { x: titleX, y: Math.min(87, h * (entry.node?.fitFace ? .37 : .30)), 'text-anchor': 'middle', class: 'face-caption', 'font-size': 19 * faceScale }, caption ?? copy[1]);
   // Fit the same glyph uniformly in a small horizontal card or a detail view.
-  const gw = w * .72;
+  const gw = contentWidth * .72;
   const gh = h * .48;
   const scale = Math.min(gw / 300, gh / 150);
-  const gx = (w / 2) - 150 * scale;
-  const gy = h * .39 + (gh - 150 * scale) / 2;
+  const gx = titleX - 150 * scale;
+  const gy = h * (entry.node?.fitFace ? .45 : .39) + (gh - 150 * scale) / 2;
   const glyph = add(group, 'g', { transform: `translate(${gx},${gy}) scale(${scale})`, class: 'face-glyph' });
   const text = (x, y, value, size = 20) => add(glyph, 'text', { x, y, 'text-anchor': 'middle', 'font-size': size }, value);
   const rect = (x,y,width,height, cls = '') => add(glyph, 'rect', { x,y,width,height,rx:1.5,class:cls });
@@ -58,14 +61,14 @@ export function addModuleFace(entry, { title, caption, writePorts = 2 } = {}) {
     const cols = 8;
     for (let i = 0; i < 32; i++) rect(5 + (i % cols) * 37, 5 + Math.floor(i / cols) * 33, 31, 26, i === 0 ? 'face-cell-zero' : '');
     text(20,23,'0',14);
-    text(150,150,type === 'regfile' ? `2 READ  /  ${writePorts} WRITE` : 'BUSY REGISTER MAP',16);
+    text(150,150,type === 'regfile' ? `${readPorts} READ  /  ${writePorts} WRITE` : 'BUSY REGISTER MAP',16);
   } else if (type === 'dispatch') {
-    rect(36,0,228,42); text(150,27,'DECODE',19);
+    rect(36,0,228,42); text(150,27,lanes ? lanes+' × DECODE' : 'DECODE',19);
     line('M150 42 V65 M40 65 H260 M40 65 V85 M150 65 V85 M260 65 V85');
     ['HAZARD','READY','IN FLIGHT'].forEach((s,i) => { rect(i*102,85,96,40);text(i*102+48,110,s,16); });
     text(150,150,'ISSUE WHEN CONDITIONS PASS',16);
   } else if (type === 'ifu') {
-    rect(16,10,105,105); text(68,52,'PC',28);text(68,86,'+4 / target',15);
+    rect(16,10,105,105); text(68,52,'PC',28);text(68,86,lanes ? 'next / target' : '+4 / target',15);
     line('M121 62 H167');rect(170,10,116,42);text(228,38,'FETCH',19);rect(170,73,116,42);text(228,100,'BUFFER',18);
   } else if (type === 'alu' || type === 'mlu' || type === 'dvu') {
     const arithmetic = type === 'alu';

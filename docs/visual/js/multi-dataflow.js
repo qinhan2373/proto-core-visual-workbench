@@ -1,4 +1,8 @@
-import { WorkbenchDataflow, inspectionOnly } from "./workbench-dataflow.js";
+import { axiPhase, channelState, payloadSignature, physicalChannels, readReturns } from "./multi-bus.js?v=5e832a8284d1e9ce";
+import { WorkbenchDataflow, inspectionOnly } from "./workbench-dataflow.js?v=5e832a8284d1e9ce";
+import { sampledState } from "./workbench-state.js?v=5e832a8284d1e9ce";
+import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
+import { refillPosition } from "./multi-cache.js?v=5e832a8284d1e9ce";
 
 const latched = new Set([
   "word",
@@ -25,52 +29,193 @@ const valueFields = {
   csr_cmd:["imm_z"], taken:["target"], decode_rd:["rd"], csr_trap_status:["int_cause"],
   target_mis:["target"], mem_mis:["mem_addr","addr_q"]
 };
-// ibus_router.itcm_resp and dbus_router.resp_sel latch the target on a
-// successful request. The core consumes read data in the following state.
-const readReturns = {
-  "top.u_core.ibus_rdata": "fetch",
-  "top.u_ibus_router.itcm_rdata": "fetch-itcm",
-  "top.u_ibus_router.iext_rdata": "fetch-ext",
-  "top.u_core.dbus_rdata": "load",
-  "top.u_dbus_router.dtcm_rdata": "load-0",
-  "top.u_dbus_router.ditcm_rdata": "load-1",
-  "top.u_dbus_router.dext_rdata": "load-2"
-};
-
-function physicalChannels(bus, graph) {
-  const fields = bus.signals.map((binding, index) => {
-    const [src, dst] = binding.replace("（经组合逻辑）", "").split(" → ");
-    const lane = graph.linkEls.get(bus.members?.[index])?.e ?? bus;
-    return { src, dst, lane };
-  });
-  const channels = [];
-  for (const control of fields) {
-    const valid = control.src.endsWith("valid"),
-      enabled = /(?:[._])enable$/.test(control.src);
-    if (!valid && !enabled) continue;
-    const root = control.src.slice(0, valid ? -5 : -6);
-    const readyPin = root + "ready";
-    const ack = fields.find((f) => f.src === readyPin || f.dst === readyPin);
-    const ready = ack ? readyPin : null;
-    if (valid && !ready) continue;
-    const payload = fields.filter(
-      (f) =>
-        [f.src, f.dst].some((path) => path.startsWith(root)) &&
-        f !== control &&
-        !readReturns[f.dst] &&
-        !/(valid|ready|enable)$/.test(f.src) &&
-        !(bus.id.includes("u_core>") && /_next_/.test(f.src))
-    );
-    channels.push({ control, ready, ack, payload, write: root + "write" });
-  }
-  return { channels, returns: fields.filter((f) => readReturns[f.dst]) };
-}
-
 export class MultiDataflow extends WorkbenchDataflow {
+  followValues = true;
+  tokenClearance = 10;
+
+  writebackClearance(id) {
+    return id==="u_regfile" && this.program?.frames[this.k]?.active.has("write") ? 8 : 0;
+  }
+
+  chipTitle(item, data, macro) {
+    const title = super.chipTitle(item,data,macro);
+    const values = (item.row?.payload ?? []).filter(pin=>/^[\da-f]+$/i.test(pin.value)).map(pin=>{
+      const n = BigInt("0x"+pin.value);
+      return pin.name+" = 0x"+n.toString(16).padStart(Math.ceil(pin.width/4),"0")+" ("+n.toString(10)+")";
+    });
+    return [title,...values].join("\n");
+  }
+
+  render() {
+    const freshFastBeat = this.lastCycle !== this.k && !this.replayStepData &&
+      this.graph.session.app.classList.contains("mc-fast-playback");
+    super.render();
+    if (freshFastBeat && this.raf && this.sweeps.some(hop => hop.relay)) {
+      // Paint the source immediately. Inspector/layout work must not consume
+      // the first half of a short two-hop handshake before the browser paints.
+      this.fastRelayProgress = 0;
+      for (const hop of this.sweeps) this.applySweep(hop, 0, hop.window[0] > 0);
+    }
+  }
+
+  tick(now) {
+    if (this.fastRelayProgress != null) {
+      // One sampled transfer, two visible legs. After a long render, advance
+      // at most half a leg per paint so neither leg jumps straight to its sink.
+      const elapsed = Math.max(0, (performance.now() - this.startedAt) / this.runDuration);
+      this.fastRelayProgress = Math.min(elapsed, this.fastRelayProgress + .25);
+      now = this.startedAt + this.fastRelayProgress * this.runDuration;
+    }
+    super.tick(now);
+  }
+
+  clear() {
+    this.fastRelayProgress = null;
+    if(this.graph.tooltip?.hasAttribute("data-token")) this.graph.hideTip();
+    super.clear();
+  }
+
+  makeChip(item, mode) {
+    const chip = super.makeChip(item,mode);
+    const graph=this.graph;
+    const route=graph.linkEls.get(item.view.linkId)?.e;
+    if(route) chip.classList.add("reference-bundle","layer-"+route.layer);
+    chip.addEventListener("pointerenter",event=>{
+      graph.hideTip();
+      const tip=graph.tooltip;
+      tip.dataset.token="";
+      tip.textContent=chip.querySelector("title")?.textContent || this.chipTitle(item);
+      tip.hidden=false; graph._tipW=graph._tipH=0; graph.placeTip(event);
+    });
+    chip.addEventListener("pointermove",event=>graph.moveTip(event));
+    chip.addEventListener("pointerleave",()=>graph.hideTip());
+    if (chip.classList.contains("detail")) return chip;
+    const body = chip._chipBody, box = body.querySelector("rect");
+    const width = chip._chipWidth + 9, left = -width/2;
+    chip._chipWidth = width;
+    box.setAttribute("x",left);
+    box.setAttribute("width",width);
+    box.setAttribute("rx",6);
+    for (const line of body.querySelectorAll("text")) line.setAttribute("x",4.5);
+    draw(body,"circle",{class:"mc-token-dot",cx:left+5,cy:chip._chipTop+chip._chipHeight/2,r:2.5});
+    chip.classList.add("mc-live-token");
+    const frame = this.program.frames[this.k];
+    const trap = (frame.name === "Trap" || frame.active.has("capture")) &&
+      ["u_csr","trap","cause"].some(id=>id===item.row.from || id===item.row.to);
+    chip.dataset.tone = item.view.state === "stalled" ? "wait" : trap ? "trap" : "data";
+    return chip;
+  }
+
+  get restrictToSelection() {
+    return this.graph.session.app.classList.contains("atlas-spotlight");
+  }
+
+  replayPlan(step) {
+    if (step.axiPhase) {
+      return this.sampledTransfers(this.events.filter(event => event.state === "fired" &&
+        step.linkIds.includes(event.bus.id) && axiPhase(event.validPort) === step.axiPhase), null);
+    }
+    // The step selects a qualified event. Panel evidence can also include
+    // enables and receiver aliases, which are useful to read but never travel.
+    const local = () => {
+      if (!step.linkId || !step.evidence) return [];
+      const matches = this.events.flatMap(event => {
+        if (event.validPort || this.channels.has(event.bus)) return [];
+        const fields = event.fields.filter(f => event.bus.id === step.linkId || f.lane.id === step.linkId);
+        return fields.length ? [{...event, fields}] : [];
+      });
+      return this.sampledTransfers(matches, {kind:"link", id:step.linkId});
+    };
+    if (!step.router) return local();
+    const returning = step.evidence === "data";
+    const events = this.events.filter(({bus, validPort, state}) =>
+      [bus.from,bus.to].includes(step.router) && (returning ? !validPort : !!validPort) &&
+      state === (step.stalled ? "stalled" : "fired"));
+    const hops = this.sampledTransfers(events, null);
+    return returning ? [...local(), ...hops] : hops;
+  }
+
+  replayMotionNote(step) {
+    if (!step.animatable || this.sweeps.length) return "";
+    if (!this.enabled) return "Flow off";
+    if (this.graph.wireEditor?.enabled) return "Editing wiring";
+    if (this.reduced) return "Reduced motion";
+    const entry = this.graph.linkEls.get(step.linkId);
+    if (!entry) return "";
+    if (entry.e.internal) {
+      const owner = this.graph.model.nodeById.get(this.graph.model.canvasId(entry.e.from));
+      return "Inside "+owner.label;
+    }
+    return this.lastPainted.some(item => item.view.state === "stalled") ? "Waiting" : "No visible transfer";
+  }
+
+  presentTransfers(items) {
+    const selection = this.graph.selected;
+    const visible = this.restrictToSelection ? items.filter(item => item.focused) : items;
+    const accepted = new Map();
+    for (const item of visible) {
+      const {bus, row} = item;
+      const inspecting = !this.replayStepData && item.focused && ["link","bundle","pair","net","logic"].includes(selection?.kind);
+      const waiting = item.view.state === "stalled";
+      const axi = bus.from === "top.u_axi_arbiter" || bus.to === "top.u_axi_arbiter";
+      const front = [bus.from, bus.to].find(id => id === "top.u_ibus_router" || id === "top.u_dbus_router");
+      let channel;
+      if (axi) {
+        const phase = axiPhase(row.validPort);
+        if (!phase) continue;
+        channel = "AXI " + phase.toUpperCase();
+        // On a refill the real beat deserves a label even while the CPU waits.
+        // Prefer the cache-facing hop so its destination is clear on a return.
+        if (!inspecting) item.priority = (waiting ? -.5 : -1.5) + (bus.to === "top" ? .1 : 0);
+      } else if (front) {
+        channel = front === "top.u_ibus_router" ? "I-Bus" : "D-Bus";
+        if (!inspecting && bus.from === front) item.priority += .1;
+      } else if (bus.id === "fetch" || waiting) {
+        // The held core address and store operand are visible upstream of the
+        // very same I/D request. Keep their activity without another WAIT box.
+        channel = bus.id === "fetch" ? "I-Bus" : "D-Bus";
+        if (!inspecting) item.priority += .3;
+      } else continue;
+      const pin = row.payload[0];
+      item.wireCaption = inspecting ? pin.name : channel;
+      if (!inspecting && !waiting && channel === "AXI R" && row.to === bus.from) {
+        const cache = this.graph.model.nodeById.get(row.to);
+        if (cache?.configuration) {
+          const trace = this.program.trace;
+          const position = refillPosition(cache.rtlPath, trace, this.k, sampledState(cache.stateMachine, trace, this.k));
+          if (position) item.wireCaption += ` · ${position.beat}/${position.total}`;
+        }
+      }
+      // One annotation per channel/phase. All accepted hops retain their own
+      // direction, packet and trace sample, including the two sides of AXI.
+      const phase = waiting ? "wait" : /rdata$/.test(pin.name) ? "return" : "request";
+      item.labelKey = channel + "/" + phase;
+      if ((axi || front) && item.view.state === "fired" && item.view.linkId === bus.id) {
+        const key = item.labelKey+"/"+payloadSignature(row.payload);
+        const hops = accepted.get(key) ?? [];
+        hops.push(item);
+        accepted.set(key,hops);
+      }
+    }
+    // The two links are sampled on the same clock. Follow the payload through
+    // the intermediate router/arbiter in one animation, in its actual direction.
+    for (const hops of accepted.values()) {
+      if (hops.length !== 2) continue;
+      const [a,b] = hops;
+      if (b.row.to === a.row.from) hops.reverse();
+      const [first,second] = hops;
+      if (first.row.to !== second.row.from) continue;
+      first.captionRelay = second.captionRelay = {sink:second};
+      first.window = [0,.5];
+      second.window = [.5,1];
+    }
+    return visible.sort((a,b) => (a.priority ?? 0) - (b.priority ?? 0));
+  }
+
   bindSignals(graph) {
     this.channels = new Map(graph.model.links
       .filter(bus => bus.signals?.[0]?.startsWith("top."))
-      .map(bus => [bus, physicalChannels(bus, graph)]));
+      .map(bus => [bus, physicalChannels(bus, i => graph.linkEls.get(bus.members?.[i])?.e ?? bus)]));
   }
 
   qualify(frame, trace, k) {
@@ -113,10 +258,11 @@ export class MultiDataflow extends WorkbenchDataflow {
         returns.filter((f) => returning.has(readReturns[f.dst]) && trace.has(f.src)),
         "fired"
       );
-      for (const { control, ready, ack, payload, write } of channels) {
-        if (!trace.bit(control.src, k)) continue;
-        const readyValue = ready ? trace.value(ready, k) : "1";
-        const state = readyValue === "1" ? "fired" : readyValue === "0" ? "stalled" : "offered";
+      for (const channel of channels) {
+        const { control, ack, payload, write } = channel;
+        // Older traces can sample the router without the Cache at its far end.
+        const state = channelState(channel, trace, k);
+        if (!state) continue;
         const writing = trace.bit(write, k),
           from = control.lane.from;
         if (ack && state !== "offered") {
@@ -124,7 +270,7 @@ export class MultiDataflow extends WorkbenchDataflow {
           if (state === "stalled") this.waiting.add(ack.lane.id);
         }
         const req = payload.filter(
-          (f) => f.lane.from === from && (writing || !trace.has(write) || !/_w(data|mask)$/.test(f.src))
+          (f) => f.lane.from === from && (writing || axiPhase(control.src) || !/_w(data|mask)$/.test(f.src))
         );
         const response = payload.filter((f) => f.lane.from !== from && !(writing && /rdata$/.test(f.src)));
         if (state === "offered") {
@@ -133,8 +279,10 @@ export class MultiDataflow extends WorkbenchDataflow {
         } else record(bus, [...req, control], state, control.src.split(".").at(-1));
         if (state === "fired") record(bus, response, "fired");
       }
+      if (bus.id === "top.g_dcache.u_dcache>top.g_icache.u_icache" && trace.bit("top.g_dcache.u_dcache.flush_busy", k))
+        this.active.add(bus.id);
       // FENCE.I fans out a control pulse; there is no payload to transport.
-      if (!channels.length && bus.from === "iflush" && trace.bit("top.u_core.iflush", k)) {
+      if (!channels.length && bus.from === "iflush" && trace.bit(bus.to + ".iflush", k)) {
         this.active.add(bus.id);
         for (const id of bus.members ?? []) this.active.add(id);
       }
@@ -188,6 +336,16 @@ export class MultiDataflow extends WorkbenchDataflow {
           this.waiting.add(lane.id);
           if (leaf) this.waiting.add(leaf);
         }
+      }
+      // S_DECODE latches IR on the edge into Execute. Later stages can use
+      // its combinational decode without delivering another instruction word.
+      if (bus.id === "inst" && (frame.name !== "Execute" || this.program.frames[k-1]?.name !== "Decode")) continue;
+      if (["decode_rd","rd","write","result_wb","load_wb"].includes(bus.id) &&
+          !(bit("rd_wen") && trace.int("top.u_core.rd", k) > 0)) continue;
+      if (["fetch","addr","op_dbus"].includes(bus.id)) {
+        const prefix = bus.id === "fetch" ? "ibus" : "dbus";
+        const ready = trace.value("top.u_core."+prefix+"_ready", k);
+        if (!bit(prefix+"_valid") || !["0","1"].includes(ready) || (bus.id === "op_dbus" && !bit("dbus_write"))) continue;
       }
       let payload = fields;
       if (valueFields[bus.id]) payload = fields.filter(f => valueFields[bus.id].includes(f.src.split(".").at(-1)));

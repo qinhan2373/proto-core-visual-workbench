@@ -81,6 +81,7 @@ export class Workbench {
 
     for (const [id, elements] of this.graph.nodeEls) {
       const node = elements.node;
+      if (node?.representedBy) continue;
       const specimen = elements.geometry?.specimen;
       const name = node?.external ? "Top Ports" : node?.displayName || specimen?.title || node?.label || elements.cluster?.label || id.split(".").at(-1);
       const family = familyOf(node?.module, node?.external);
@@ -210,11 +211,7 @@ export class Workbench {
     for (const { group, id } of this.labels) {
       const focus = !!ids?.has(id);
       group.classList.toggle("hover-focus", focus);
-      if (!ids) {
-        if (group.classList.contains("hover-dim")) group.classList.remove("hover-dim");
-      } else if (!focus && !group.classList.contains("camera-dim") && group.style.display !== "none" && !group.classList.contains("hover-dim")) {
-        group.classList.add("hover-dim");
-      }
+      group.classList.toggle("hover-dim",!!ids && !focus && !group.classList.contains("camera-dim") && group.style.display !== "none");
     }
   }
 
@@ -278,7 +275,7 @@ export class Workbench {
     const topInset = stageCamera ? 84 : 10, bottomInset = stageCamera ? 26 : 10;
     const height = Math.max(1, rect.height - topInset - bottomInset);
     const k = Math.min(width / Math.max(1, x1 - x0), height / Math.max(1, y1 - y0), 1.4);
-    this.graph.view = { k: Math.max(0.04, k), x: (width - (x1 - x0) * k) / 2 - x0 * k + 12, y: topInset + (height - (y1 - y0) * k) / 2 - y0 * k };
+    const target = { k: Math.max(0.04, k), x: (width - (x1 - x0) * k) / 2 - x0 * k + 12, y: topInset + (height - (y1 - y0) * k) / 2 - y0 * k };
     const focused = new Set(ids);
     // The writeback nodes are logic helpers, not nodeEls; keep their routes in
     // the Core camera instead of dimming the final hop to Regfile.
@@ -294,7 +291,7 @@ export class Workbench {
       const d = this.graph.linkById(id);
       elements.g.classList.toggle("camera-dim", kind !== "all" && !!d && !(focused.has(d.a) && focused.has(d.b)));
     }
-    this.graph.applyView();
+    this.graph.setCameraView(target);
     const scope = $("canvasScope");
     if (scope) scope.textContent = this.cameraLabel(kind);
     document.querySelectorAll("[data-camera]").forEach(button => button.classList.toggle("on", button.dataset.camera === kind));
@@ -324,6 +321,33 @@ export function bindWorkbenchMenus() {
   $("shortcutSheet").addEventListener("click", event => { if (event.target === $("shortcutSheet")) $("shortcutSheet").hidden = true; });
   const notice = $("layoutNotice");
   const noticeText = notice.querySelector("output") || notice;
+  const fullscreen = $("fullscreenBtn");
+  const root = document.documentElement;
+  const syncFullscreen = () => {
+    const active = document.fullscreenElement === root;
+    fullscreen.setAttribute("aria-pressed", String(active));
+    fullscreen.disabled = !document.fullscreenEnabled && !active;
+    fullscreen.title = fullscreen.disabled ? "Fullscreen unavailable in this browser context"
+      : active ? "Exit fullscreen (Esc)" : "Enter fullscreen";
+  };
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement === root) await document.exitFullscreen();
+      else await root.requestFullscreen();
+    } catch (error) {
+      noticeText.textContent = "Fullscreen unavailable · " + error.message;
+    }
+  };
+  syncFullscreen();
+  document.addEventListener("fullscreenchange", syncFullscreen);
+  fullscreen.addEventListener("click", toggleFullscreen);
+  window.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || document.fullscreenElement !== root) return;
+    // Some browsers deliver Escape to the page. Exit before the inspector or replay consumes it.
+    event.stopPropagation();
+    event.preventDefault();
+    toggleFullscreen();
+  }, true);
   let noticeTimer = 0, noticeFade = 0;
   const armNoticeFade = () => {
     clearTimeout(noticeTimer); clearTimeout(noticeFade);

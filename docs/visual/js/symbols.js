@@ -1,5 +1,5 @@
-import { catalog } from "../../../interactive/proto-core-visual-lab/catalog-model.js";
-import { renderSymbol, symbolGeometry } from "../../../interactive/proto-core-visual-lab/module-symbols.js";
+import { catalog } from "../../../interactive/proto-core-visual-lab/catalog-model.js?v=5e832a8284d1e9ce";
+import { renderSymbol, symbolGeometry } from "../../../interactive/proto-core-visual-lab/module-symbols.js?v=5e832a8284d1e9ce";
 
 const specimens = new Map(catalog.map(s => [s.id, s]));
 const byType = new Map(catalog.map(s => [s.type, s]));
@@ -49,10 +49,11 @@ function sizedGeometry(specimen, label, position, options = {}) {
       .replace(/<g class="symbol-ports"[^>]*>.*?<\/g>/g, "");
     if (position.h !== undefined) {
       // Size the shell and pins to the authored box. Fit the catalog lettering
-      // and diagrams uniformly inside that shell, around its original center.
-      const fit = Math.min(scaleX, scaleY), sx = fit / scaleX, sy = fit / scaleY;
+      // and sampled state uniformly in the space beside any terminal column.
+      const inset = position.faceRightInset ?? 0;
+      const fit = Math.min((width - inset) / source.bounds.w, scaleY), sx = fit / scaleX, sy = fit / scaleY;
       const cx = source.bounds.x + source.bounds.w / 2, cy = source.bounds.y + source.bounds.h / 2;
-      interiorTransform = `matrix(${sx} 0 0 ${sy} ${cx * (1 - sx)} ${cy * (1 - sy)})`;
+      interiorTransform = `matrix(${sx} 0 0 ${sy} ${cx * (1 - sx) - inset / (2 * scaleX)} ${cy * (1 - sy)})`;
       body = body.replaceAll('<g class="symbol-interior">', `<g class="symbol-interior" transform="${interiorTransform}">`);
     }
     markup = `<g class="module-art" style="color:${svg.match(/style="color:([^;]+)/)[1]};--symbol-tint:${svg.match(/--symbol-tint:([^"]+)/)[1]}" transform="scale(${scaleX},${scaleY}) translate(${-source.bounds.x},${-source.bounds.y})">${body}</g>`;
@@ -87,12 +88,25 @@ export function mountModuleSymbol(group, geometry, { nativeArt = true } = {}) {
   return { halo, box };
 }
 
+export function roundedBoxGeometry(width,height,radius) {
+  return {width,height,radius:Math.min(radius,width/2,height/2),
+    outline:[[0,0],[width,0],[width,height],[0,height],[0,0]]};
+}
+
 // Connect a horizontal/vertical ray to the *real* polygon. This handles ALU's
 // notch, Dispatch's bevels and portrait Fault Ctrl without rectangular pins.
 export function boundaryPoint(geometry, side, fraction = 0.5) {
   const horizontal = side === "left" || side === "right";
-  const f = Math.min(1 - 1e-5, Math.max(1e-5, fraction));
+  const f = geometry.radius ? Math.min(1,Math.max(0,fraction)) : Math.min(1 - 1e-5, Math.max(1e-5, fraction));
   const coordinate = f * (horizontal ? geometry.height : geometry.width);
+  if (geometry.radius) {
+    const {width,height,radius}=geometry;
+    const along=horizontal ? height : width, across=horizontal ? width : height;
+    const offset=Math.max(0,radius-Math.min(coordinate,along-coordinate));
+    const inset=radius-Math.sqrt(radius*radius-offset*offset);
+    const depth=side==="left" || side==="top" ? inset : across-inset;
+    return horizontal ? {x:depth,y:coordinate,side} : {x:coordinate,y:depth,side};
+  }
   const hits = [];
   for (let i = 1; i < geometry.outline.length; i++) {
     const a = geometry.outline[i - 1], b = geometry.outline[i];

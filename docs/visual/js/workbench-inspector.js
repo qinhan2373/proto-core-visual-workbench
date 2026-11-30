@@ -1,7 +1,9 @@
-import { $, draw, addText, drawInstance } from "./workbench-dom.js";
-import { fieldLabel, visibleFieldGroups } from "./wire-fields.js";
-import { catalogGeometry } from "./symbols.js";
-import { buildInternalModel } from "./module-state.js";
+import { $, draw, addText, drawInstance } from "./workbench-dom.js?v=5e832a8284d1e9ce";
+import { fieldLabel, visibleFieldGroups } from "./wire-fields.js?v=5e832a8284d1e9ce";
+import { catalogGeometry } from "./symbols.js?v=5e832a8284d1e9ce";
+import { buildInternalModel } from "./module-state.js?v=5e832a8284d1e9ce";
+import { formatValue } from "./data.js?v=5e832a8284d1e9ce";
+import { changedSample, mountCycleState } from "./workbench-state.js?v=5e832a8284d1e9ce";
 
 function sourceLink(host, source) {
   const link = addText(host, "a", source.label ?? "RTL source ↗");
@@ -62,10 +64,12 @@ function fieldReader(graph, host, bundle, selected, previous) {
   }
 }
 
-function pinList(host, title, rows) {
+function pinList(host, title, rows, caption) {
   if (!rows?.length) return;
   const details = addText(host, "details", "");
-  addText(details, "summary", title + " (" + rows.length + ")");
+  const count = " (" + rows.length + ")";
+  const heading = addText(details, "summary", title + count);
+  caption?.(heading,title,count);
   for (const row of rows) addText(details, "code", row);
 }
 
@@ -80,10 +84,15 @@ export class WorkbenchInspector {
     const toggle = $("toggleWireHidden");
     if (!toggle) return;
     const id = toggle.dataset.wire, entry = graph.linkEls.get(id);
-    const noun = entry ? (entry.e.members ? "bundle" : "wire") : "signal";
-    const parent = entry?.family.find(key => key !== id && graph.hiddenWires.has(key));
-    toggle.textContent = parent ? (parent.startsWith("net:") ? "Show signal" : "Show containing bundle")
-      : (graph.hiddenWires.has(id) ? "Show " : "Hide ") + noun;
+    const noun = id.startsWith("pair:") ? "cable" : entry ? (entry.e.members ? "bundle" : "wire") : "signal";
+    const cable = entry && graph.pairWires?.byWire.get(id);
+    const parent = (cable && graph.hiddenWires.has("pair:"+cable.id) && "pair:"+cable.id) ||
+      entry?.family.find(key => key !== id && graph.hiddenWires.has(key));
+    const hidden=graph.hiddenWires.has(id);
+    const english = parent ? (parent.startsWith("pair:") ? "Show containing cable" : parent.startsWith("net:") ? "Show signal" : "Show containing bundle")
+      : (hidden ? "Show " : "Hide ") + noun;
+    const chinese = parent ? "显示所属连线" : hidden ? "显示此线" : "隐藏此线";
+    toggle.textContent = this.session.architecture.id==="multi-cycle" ? this.session.architecture.phrase(chinese,english) : english;
   }
 
   wireVisibilityButton(host, id) {
@@ -93,7 +102,9 @@ export class WorkbenchInspector {
     button.dataset.wire = id;
     button.onclick = () => {
       const family = graph.linkEls.get(id)?.family ?? [id];
-      if (family.some(key => graph.hiddenWires.has(key))) {
+      const cable = graph.pairWires?.byWire.get(id);
+      if (cable && graph.hiddenWires.has("pair:"+cable.id)) graph.hiddenWires.delete("pair:"+cable.id);
+      else if (family.some(key => graph.hiddenWires.has(key))) {
         for (const key of family) graph.hiddenWires.delete(key);
       } else graph.hiddenWires.add(id);
       graph.dataflow?.invalidate();
@@ -104,7 +115,17 @@ export class WorkbenchInspector {
     this.syncHiddenWireControls();
   }
 
-  inspect(kind, id) {
+  refreshLanguage() {
+    const {graph}=this.session, selection=graph.selected;
+    if((selection?.kind!=="node" && !(selection?.kind==="state" && graph.readerWires?.reading) && !graph.readerWires?.edges(selection)) || $("inspectorPanel").hidden) return this.renderSamples();
+    const host=$("content"), scroll=$("inspector").scrollTop;
+    const open=[...host.querySelectorAll("details")].map(d=>d.open);
+    this.inspect(selection.kind,selection.id,false);
+    [...host.querySelectorAll("details")].forEach((d,i)=>{if(open[i]) d.open=true;});
+    this.renderSamples(); $("inspector").scrollTop=scroll;
+  }
+
+  inspect(kind, id, reveal=true) {
     const { graph, topology, player, timing, watch, explorer, layout, architecture } = this.session;
     if (timing?.active) { timing.inspect(kind,id); return; }
     const host = $("content");
@@ -114,23 +135,37 @@ export class WorkbenchInspector {
       open: new Set([...oldReader.querySelectorAll("details[open]")].map(d => d.dataset.group))
     };
     host.replaceChildren();
+    this.cyclePanel = null;
     this.session.syncLocation();
-    $("inspectorPanel").hidden = (graph.usingProbe || !kind) && !watch.pinned.size;
-    $("moduleList").value = kind === "node" ? id : "";
+    const floatingState = kind === "state" && graph.gating?.open;
+    $("inspectorPanel").hidden = (graph.usingProbe || !kind || floatingState) && !watch.pinned.size;
+    $("moduleList").value = kind === "node" ? graph.model.canvasId(id) : "";
     explorer?.schedule();
     $("gatingModeBtn").setAttribute("aria-pressed", String(kind === "state"));
     const signal = graph.linkEls.get(id)?.e;
-    player?.matrix.setHighlightModules(kind === "node" ? [id] : signal ? [signal.from, signal.to] : []);
-    if (!kind || (graph.usingProbe && $("inspectorPanel").hidden)) {
+    player?.matrix.setHighlightModules(kind === "node" ? graph.model.nodeById.get(id).rtlMembers ?? [id] : signal ? [signal.from, signal.to] : []);
+    if (!kind || floatingState || (graph.usingProbe && $("inspectorPanel").hidden)) {
       this.renderSamples();
       return;
     }
     if (kind === "state") {
-      addText(host, "h2", "State conditions");
+      addText(host, "h2", architecture.stateLabel ?? "State conditions");
+      if (architecture.controller) this.cyclePanel = mountCycleState(host,{
+        machine:architecture.controller(topology),player:()=>this.session.player,reader:graph.readerWires?.reading && graph.readerWires,
+        phrase:architecture.phrase, localize:architecture.inspectorText
+      });
       this.renderSamples();
+      $("inspector").scrollTop = 0;
       return;
     }
     const { model } = graph;
+    const readerEdges = graph.readerWires?.edges({kind,id});
+    if (readerEdges) {
+      graph.readerWires.heading(this,host,readerEdges,kind,id);
+      this.renderSamples();
+      $("inspector").scrollTop=0;
+      return;
+    }
     if (kind === "logic") {
       const group = model.logicGroups.get(id);
       addText(host, "h2", group.name);
@@ -154,6 +189,20 @@ export class WorkbenchInspector {
       $("inspector").scrollTop = 0;
       return;
     }
+    const pair = kind === "pair" && graph.pairWires?.byWire.get(id);
+    if (pair) {
+      addText(host,"h2",pair.label);
+      addText(host,"p",pair.from.label + (pair.bidirectional ? " ↔ " : " → ") + pair.to.label);
+      this.wireVisibilityButton(host,"pair:"+pair.id);
+      const probe = addText(host,"button","打开信号卡");
+      probe.onclick = () => { graph.select("pair",pair.id,true); graph.probes.pair(pair); };
+      for (const {e} of pair.entries) {
+        const endpoints = graph.pairWires.body(e.from).label + " → " + graph.pairWires.body(e.to).label;
+        connection(host,e.label,endpoints,()=>graph.select(e.members ? "bundle" : "link",e.id));
+      }
+      this.renderSamples();
+      return;
+    }
     if (kind === "net") {
       const branches = model.links.filter(e => e.classNet === id);
       addText(host, "h2", id);
@@ -164,7 +213,7 @@ export class WorkbenchInspector {
       connection(host, model.nodeById.get(source.from).label, "发送端", () => graph.select("node", source.from));
       addText(host, "h3", "Receivers (" + branches.length + ")");
       for (const e of branches)
-        connection(host, model.nodeById.get(e.to).label, e.detail, () => graph.select("link", e.id));
+        connection(host, model.nodeById.get(e.end.owner).label, e.detail, () => graph.select("link", e.id));
       player?.matrix.setHighlightModules([source.from, ...branches.map(e => e.to)]);
       this.renderSamples();
       $("inspector").scrollTop = 0;
@@ -172,43 +221,98 @@ export class WorkbenchInspector {
     }
     if (kind === "node") {
       const n = model.nodeById.get(id);
-      addText(host, "h2", n.label);
-      addText(
-        host,
-        "code",
-        [n.kindLabel ?? n.kind, n.rtlPath].filter(Boolean).join(" · ")
-      );
-      if (n.geometry?.specimen) {
+      const owner = model.nodeById.get(model.canvasId(id));
+      const block = graph.logicBlocks?.byMember.get(id);
+      const part = block?.merged ? block : null;
+      const multi = architecture.id === "multi-cycle";
+      addText(host, "h2", part?.label ?? owner.label);
+      if (multi && n.description) {
+        const role=addText(host,"p",architecture.phrase(n.description,n.roleEnglish));
+        role.className="mc-module-role";
+        role.dataset.roleZh=n.description;role.dataset.roleEn=n.roleEnglish;
+      }
+      // The cache diagram links its full instance.state path below the graph.
+      if (!n.configuration) {
+        const kind = n.kindLabel ?? n.kind, path = n.rtlPath ? " · " + n.rtlPath : "";
+        const instance = addText(host,"code",kind + path);
+        architecture.caption?.(instance,kind,path);
+      }
+      const rtlMembers = part?.members ?? owner.rtlMembers?.filter(key=>model.nodeById.has(key)).map(key=>model.nodeById.get(key));
+      if (rtlMembers) {
+        const members = addText(host,"div","");
+        members.className = "logic-members";
+        for (const member of rtlMembers) {
+          const button = addText(members,"button",member.label);
+          button.setAttribute("aria-pressed",String(member.id === id));
+          button.onclick = () => graph.select("node",member.id);
+        }
+      }
+      this.cyclePanel = mountCycleState(host,{
+        node:n,machine:n.stateMachine,reader:graph.readerWires?.reading && graph.readerWires,emphasize:multi,player:()=>this.session.player,phrase:architecture.phrase, localize:architecture.inspectorText
+      });
+      if (n.geometry?.specimen && (!multi || n.kind==="unit")) {
+        const previewHost=multi ? addText(host,"details","") : host;
+        if(multi) {
+          previewHost.className="mc-internal-preview";
+          previewHost.open=!!graph.readerWires?.reading && ["u_alu","u_decode","u_regfile","u_mul","u_div","u_csr"].includes(id);
+          architecture.caption(addText(previewHost,"summary",""),"Module internals");
+        }
         const symbol = n.geometry.specimen.id;
         const geometry = catalogGeometry(symbol, { w: 360, orientation: n.orientation }, n.symbolOptions);
         // Stacked TCM banks extend left and below the front face.
         const stacked = symbol === "itcm" || symbol === "dtcm";
         const padding = stacked ? 52 : 5;
-        const preview = draw(host, "svg", {
+        const preview = draw(previewHost, "svg", {
           class: "symbol-preview",
           role: "img",
           "aria-label": n.label,
           viewBox: `${-padding} -5 ${geometry.width + padding + 5} ${geometry.height + padding + 5}`
         });
         const artwork = draw(preview, "g", {});
-        drawInstance(artwork, geometry);
+        const standalone=multi && previewHost.open;
+        if (standalone) artwork.classList.add("symbol-node");
+        else drawInstance(artwork, geometry);
+        if(multi) for(const title of artwork.querySelectorAll("title")) title.textContent=n.label;
         if (n.kind === "unit") {
-          const holder = draw(artwork.querySelector(".module-art"), "g", {class:"module-internals"});
+          const holder = draw(standalone ? artwork : artwork.querySelector(".module-art"), "g", {class:"module-internals"});
+          if (standalone) holder.dataset.readerDiagram="";
           holder.dataset.modulePreview = id;
           if (n.registerBank) holder.dataset.regfilePreview = "";
         }
       }
-      addText(host, "p", n.description ?? n.sub);
+      if (!multi) addText(host, "p", n.description ?? n.sub);
+      for (const view of architecture.views) {
+        const detail = view.detail;
+        if (detail?.owner !== id) continue;
+        const section = addText(host,"section","");
+        section.className = "register-detail";
+        addText(section,"strong",detail.field);
+        addText(section,"code","—").dataset.fieldSample = detail.sample;
+        if (view.id === this.session.mode) continue;
+        const open = addText(section,"button",detail.action);
+        open.dataset.openDetail = view.id;
+        open.onclick = () => this.session.showView(view.id);
+      }
       const groups = [...model.logicGroups.values()].filter(group => group.node === id);
       if (groups.length) {
-        addText(host, "h3", "Local logic");
+        const heading=addText(host,"h3","Local logic");
+        architecture.caption?.(heading,"Local logic");
         for (const group of groups) {
           const button = addText(host, "button", group.name);
           button.className = "logic-choice";
           button.onclick = () => graph.select("logic", group.id);
         }
       }
-      if (n.source) sourceLink(host, n.source);
+      let sourceHost=host;
+      if (n.source || n.children?.some(child=>child.source)) {
+        sourceHost=multi ? addText(host,"details","") : host;
+        if(multi) architecture.caption(addText(sourceHost,"summary",""),"Upstream RTL source");
+        if(n.source) sourceLink(sourceHost,n.source);
+      }
+      for (const child of n.children ?? []) {
+        if (child.source) sourceLink(sourceHost, child.source);
+        pinList(host, child.label + " · internal port bindings", child.pins);
+      }
       if (n.classes) {
         addText(host, "h3", n.equationsTitle);
         for (const [flag, inputs] of Object.entries(n.classes))
@@ -216,23 +320,28 @@ export class WorkbenchInspector {
       }
       if (n.registerBank) {
         const bank = addText(host, "details", "");
-        addText(bank, "summary", n.registerBank.title);
+        addText(bank, "summary", architecture.inspectorText?.(n.registerBank.title) ?? n.registerBank.title);
         addText(bank, "div", "").className = "abi-bank";
-        addText(bank, "small", n.registerBank.note);
+        addText(bank, "small", architecture.inspectorText?.(n.registerBank.note) ?? n.registerBank.note);
       }
-      const reset = addText(host, "button", "复位此模块");
+      const reset = addText(host, "button", architecture.phrase?.("复位此模块","Reset module layout") ?? "复位此模块");
       reset.id = "resetNode";
-      reset.disabled = !layout.edits.current[id];
+      reset.setAttribute("data-authoring-only","");
+      reset.disabled = !layout.edits.current[owner.id];
       reset.onclick = () => {
         const next = { ...layout.edits.current };
-        delete next[id];
-        layout.recordLayout(next, n.label + " 已复位");
+        delete next[owner.id];
+        layout.recordLayout(next, owner.label + " 已复位");
       };
-      const links = [...model.bundles, ...model.links.filter((e) => !e.bundle)].filter(
-        (e) => id === e.from || id === e.to
-      );
+      const wholeUnit = owner === n && !!owner.rtlMembers;
+      const overviewBody = graph.pairWires?.body(id);
+      const shell = graph.logicBlocks?.byMember.get(id);
+      const links = [...model.bundles, ...model.links.filter((e) => !e.bundle)].filter(e =>
+        shell?.owner === id && graph.pairWires ? id === e.from || id === e.to ||
+          (shell === graph.pairWires.body(e.from)) !== (shell === graph.pairWires.body(e.to)) :
+        wholeUnit ? !e.internal && (id === e.start.owner || id === e.end.owner) : id === e.from || id === e.to);
       if (n.fanoutSource && model.fanoutBundles.some(key => graph.linkEls.has(key))) {
-        const button = addText(host, "button", graph.fanoutOpen ? "收起操作数主干" : "展开操作数主干");
+        const button = addText(host, "button", graph.fanoutOpen ? (architecture.phrase?.("收起操作数主干","Collapse operand trunks") ?? "收起操作数主干") : (architecture.phrase?.("展开操作数主干","Expand operand trunks") ?? "展开操作数主干"));
         button.dataset.operandToggle = "";
         button.onclick = () => {
           graph.setBundleOpen(model.fanoutBundles.find(key => graph.linkEls.has(key)), !graph.fanoutOpen);
@@ -242,18 +351,48 @@ export class WorkbenchInspector {
       const outputs = new Set(links.filter(e => e.from === id && e.classNet).map(e => e.classNet));
       if (outputs.size) {
         addText(host, "h3", "Output signals (" + outputs.size + ")");
+        if (model.controlBus?.source === id) {
+          const button = addText(host,"button",graph.splitControlBus ? "Bundle class signals" : "Split class signals");
+          button.dataset.classToggle = "";
+          button.setAttribute("aria-pressed",String(graph.splitControlBus));
+          button.onclick = () => {
+            graph.splitControlBus = !graph.splitControlBus;
+            graph.select("node",id);
+          };
+        }
         for (const net of outputs) {
-          const receivers = links.filter(e => e.classNet === net).map(e => model.nodeById.get(e.to).label);
-          connection(host, net, receivers.join(" · "), () => graph.select("net", net));
+          const receivers = new Set(links.filter(e => e.classNet === net).map(e => model.nodeById.get(e.end.owner).label));
+          connection(host, net, [...receivers].join(" · "), () => graph.select("net", net));
         }
       }
-      const connections = links.filter(e => !outputs.has(e.classNet));
-      addText(host, "h3", "相连路径 (" + connections.length + ")");
+      const seen = new Set();
+      const connections = links.filter(e => {
+        if (outputs.has(e.classNet)) return false;
+        const pair = graph.pairWires?.byWire.get(e.id);
+        if (!pair || (owner !== n && !shell)) return true;
+        if (seen.has(pair)) return false;
+        seen.add(pair);
+        return true;
+      });
+      const count = " (" + connections.length + ")";
+      const pathsHost=multi ? addText(host,"details","") : host;
+      if(multi) pathsHost.className="mc-connected-paths";
+      const pathsTitle = addText(pathsHost, multi ? "summary" : "h3", "相连路径" + count);
+      architecture.caption?.(pathsTitle,"Connected paths",count);
       for (const e of connections) {
-        const outgoing = e.from === id;
+        const pair = graph.pairWires?.byWire.get(e.id);
+        if (pair && seen.has(pair)) {
+          const outgoing = pair.from === overviewBody;
+          const peer = outgoing ? pair.to : pair.from;
+          connection(pathsHost,(pair.bidirectional ? "↔ " : outgoing ? "→ " : "← ")+peer.label,
+            pair.label,()=>graph.select("pair",pair.id));
+          continue;
+        }
+        const outgoing = wholeUnit ? e.start.owner === id : e.from === id;
         const arrow = e.bidirectional ? "↔" : outgoing ? "→" : "←";
-        const peer = model.nodeById.get(outgoing ? e.to : e.from);
-        connection(host, arrow + " " + peer.label, e.label, () => graph.select(e.members ? "bundle" : "link", e.id));
+        const other = outgoing ? e.to : e.from;
+        const peer = model.nodeById.get(wholeUnit ? model.canvasId(other) : other);
+        connection(pathsHost, arrow + " " + peer.label, e.label, () => graph.select(e.members ? "bundle" : "link", e.id));
       }
       if (n.showPortConsumers) {
         const outputs = topology.pins[id].filter(([, dir]) => dir === "out");
@@ -264,14 +403,17 @@ export class WorkbenchInspector {
             sinks.get(path).add(model.nodeById.get(edge.to).label);
           }
         }
-        pinList(host, "Input ports", topology.pins[id].filter(([,dir]) => dir === "in").map(([pin,,net]) => pin + " ← " + net));
-        pinList(host, "Output ports", outputs.map(([pin,,net]) => {
+        const ports=multi ? addText(host,"details","") : host;
+        if(multi) architecture.caption(addText(ports,"summary",""),"Instance port bindings"," ("+topology.pins[id].length+")");
+        pinList(ports, "Input ports", topology.pins[id].filter(([,dir]) => dir === "in").map(([pin,,net]) => pin + " ← " + net),architecture.caption);
+        pinList(ports, "Output ports", outputs.map(([pin,,net]) => {
           const uses = sinks.get(n.bindingPrefix + net);
-          return pin + " → " + net + " · " + (uses ? [...uses].join(", ") : "当前视图无接收端");
-        }));
+          return pin + " → " + net + " · " + (uses ? [...uses].join(", ") : architecture.phrase?.("当前视图无接收端","No receiver in this view") ?? "当前视图无接收端");
+        }),architecture.caption);
       } else {
-        const pins = topology.pins?.[id]?.map(([pin, dir, expr]) => pin + (dir === "in" ? " ← " : " → ") + expr);
-        pinList(host, "实例端口绑定", pins);
+        const pins = (n.portBindings ?? topology.pins?.[id])?.map(([pin, dir, expr]) => pin + (dir === "in" ? " ← " : " → ") + expr);
+        pinList(host, multi ? "Instance port bindings" : "实例端口绑定", pins, architecture.caption);
+        pinList(host, multi ? "RTL connection audit" : "RTL 连接核对", n.dependencies, architecture.caption);
       }
     } else {
       const { e, g } = graph.linkEls.get(id);
@@ -283,6 +425,14 @@ export class WorkbenchInspector {
       }
       addText(host, "code", architecture.layers[e.layer] + (e.bidirectional ? " · 双向接口" : ""));
       if (e.detail) addText(host, "p", graph.logic?.labels?.[id] ? graph.logic.reads : e.detail);
+      if (e.internal) {
+        const owner = model.nodeById.get(model.canvasId(e.from));
+        addText(host,"h3",owner.label + " · Internal RTL");
+        for (const member of [e.from,e.to])
+          connection(host,model.nodeById.get(member).label,member === e.from ? "发送端" : "接收端",()=>graph.select("node",member));
+        this.renderSamples();
+        return;
+      }
       const bundle = e.members ? e : graph.linkEls.get(e.bundle)?.e;
       const inReader = bundle && graph.fieldPanels.has(bundle.id);
       const producer = model.nodeById.get(e.from);
@@ -292,7 +442,7 @@ export class WorkbenchInspector {
         pinList(host, producer.label + " output bindings", pins.map(([pin,,net]) => producer.id + "." + pin + " → " + producer.bindingLabel + net));
       }
       this.wireVisibilityButton(host, id);
-      const probe = addText(host, "button", "打开信号卡");
+      const probe = addText(host, "button", architecture.phrase?.("打开信号卡","Open signal card") ?? "打开信号卡");
       probe.onclick = () => { graph.select(kind, id, true); graph.probes.wire(e); };
       if (inReader) fieldReader(graph, host, bundle, e === bundle ? null : e, previous);
       else if (bundle) {
@@ -314,14 +464,15 @@ export class WorkbenchInspector {
       for (const [index, end] of [e.from, e.to].entries()) {
         const node = model.nodeById.get(end);
         const role = e.bidirectional ? "接口端 " + (index + 1) : index ? "接收端" : "发送端";
-        connection(host, node.label, role, () => graph.select("node", end));
+        const owner = model.nodeById.get(model.canvasId(end));
+        connection(host, owner.label, owner === node ? role : role + " · " + node.label, () => graph.select("node", end));
       }
       if (!inReader || !e.members) pinList(host, "RTL 端口连接", e.signals);
       if (g.classList.contains("blocked")) addText(host, "p", "端口周围空间不足，拖开相邻模块可重新布线。");
     }
     this.renderSamples();
     $("inspector").scrollTop = previous && host.querySelector(".field-reader")?.dataset.fieldBundle === previous.id ? previous.scroll : 0;
-    if (kind === "node" && !graph.usingProbe) graph.reveal(id);
+    if (reveal && kind === "node" && !graph.usingProbe) graph.reveal(id);
   }
 
   renderSamples() {
@@ -331,28 +482,39 @@ export class WorkbenchInspector {
       sel = graph?.selected,
       host = $("content");
     graph?.probes?.sync(p, player?.k);
+    if (this.cyclePanel?.card.isConnected && !$("inspectorPanel").hidden)
+      this.cyclePanel.update(p,player?.k);
     if (!p || !host || $("inspectorPanel").hidden) return;
-    let block = host.querySelector(".sample-block");
+    architecture.renderOperandProvenance?.(host,this.session,sel);
+    let block = host.querySelector(":scope > .sample-block");
     if (!block) {
       block = document.createElement("section");
       block.className = "sample-block";
       host.append(block);
     }
+    const openZeros=!!block.querySelector(".mc-zero-fields[open]");
     block.replaceChildren();
     const k = player.k;
     for (const value of host.querySelectorAll("[data-field-sample]")) {
       const row = p.values([value.dataset.fieldSample], k)[0];
       value.textContent = row?.[1] ?? "—";
-      value.title = row ? value.dataset.fieldSample + " · T" + k : "此轨迹没有采样该字段";
+      value.title = row ? value.dataset.fieldSample + " · T" + k : "当前 Trace 未采样该信号";
     }
     const preview = host.querySelector("[data-module-preview]");
     if (preview) {
       const id = preview.dataset.modulePreview;
       const state = buildInternalModel(graph.model, p.trace, id, k);
       preview.closest(".symbol-node").classList.toggle("has-internals", !!state);
-      if (state) graph.moduleState.paint(preview, state, graph.model.nodeById.get(id).orientation);
-      else preview.replaceChildren();
+      if (state) {
+        graph.moduleState.paint(preview,state,graph.model.nodeById.get(id).orientation);
+        if (preview.hasAttribute("data-reader-diagram") && preview.closest("details").open) {
+          const box=preview.getBBox();
+          if (box.width && box.height) preview.ownerSVGElement.setAttribute("viewBox",
+            [box.x-5,box.y-5,box.width+10,box.height+10].join(" "));
+        }
+      } else preview.replaceChildren();
     }
+    watch.reader=graph.readerWires?.reading && graph.readerWires;
     watch.trace = p.trace;
     watch.cycle = k;
     const array = host.querySelector(".abi-bank");
@@ -362,7 +524,8 @@ export class WorkbenchInspector {
     }
     host.querySelector(".watch")?.remove();
     host.insertAdjacentHTML("afterbegin", watch.renderWatch());
-    if (!sel || (graph.fieldPanels.has(sel.id) && host.querySelector(".field-reader"))) {
+    const readerEdges = graph.readerWires?.edges(sel);
+    if (!sel || (sel.kind === "state" && graph.gating?.open) || (!readerEdges && graph.fieldPanels.has(sel.id) && host.querySelector(".field-reader"))) {
       block.remove();
       watch.bindWatch(
         host,
@@ -374,38 +537,75 @@ export class WorkbenchInspector {
       );
       return;
     }
-    const keys = architecture.samplePins?.(sel, this.session) ?? (sel.kind === "node"
-      ? graph.model.nodeById.get(sel.id)?.pins ?? []
-      : graph.linkEls.has(sel.id) ? this.session.pins(graph.linkEls.get(sel.id).e, graph.logic) : []);
-    const rows = p.values(keys, k);
     const frame = p.frames[k];
     const owners = sel.kind === "node" ? frame.instructions.filter(id =>
-      p.actionsFor(id, k).some(action => action.module === sel.id)) : [];
+      p.actionsFor(id, k).some(action => action.module === sel.id || graph.model.canvasId(action.module) === sel.id)) : [];
     for (const id of player.replay.isOpen() ? [] : owners) {
-      const jump = addText(block, "button", "Show T" + k + " in Timeline" + (owners.length > 1 ? " · #" + id : ""));
+      const label = "Show T"+k+" in Timeline";
+      const jump = addText(block,"button",(architecture.phrase?.("在时间轴定位 T"+k,label) ?? label) + (owners.length > 1 ? " · #" + id : ""));
       jump.className = "action-jump";
       jump.onclick = () => {
         player.showTimeline();
         player.pickAction(id, k);
       };
     }
-    addText(block, "h3", "RTL samples · T" + k);
-    if (sel.kind === "state") {
+    const bindSamples = ()=>watch.bindWatch(host,()=>this.renderSamples(),t=>{ player.stop(); player.seek(t); });
+    if(readerEdges) {
+      graph.readerWires.samples(block,readerEdges,this.session,openZeros);
+      bindSamples();
+      return;
+    }
+    let sampleHost = block;
+    const multi = architecture.id === "multi-cycle";
+    if (multi && sel.kind === "node") {
+      let raw = host.querySelector(".raw-module-samples");
+      if (!raw) {
+        raw = addText(host,"details","");
+        raw.className = "raw-module-samples";
+        (host.querySelector(".mc-provenance") ?? host.querySelector(".mc-internal-preview") ?? this.cyclePanel?.card)?.after(raw);
+        addText(raw,"summary","");
+        addText(raw,"div","").className = "sample-block raw-table";
+        raw.ontoggle = ()=>{ if (raw.isConnected) this.renderSamples(); };
+      }
+      const keys = this.session.architecture.samplePins(sel,this.session);
+      const count=keys.filter(path=>p.trace.has(path)).length;
+      raw.querySelector("summary").textContent = this.session.architecture.phrase("RTL 采样明细","RTL sample details")+" ("+count+") · T"+k;
+      sampleHost = raw.querySelector(".raw-table");
+      sampleHost.replaceChildren();
+      if (!raw.open) {
+        bindSamples();
+        return;
+      }
+    } else addText(block, "h3", (multi ? (document.documentElement.lang === "en" ? "RTL sample details" : "RTL 采样明细") : "RTL samples") + " · T" + k);
+    const pair = sel.kind === "pair" && graph.pairWires?.byWire.get(sel.id);
+    const keys = pair ? [...new Set(pair.entries.flatMap(({e})=>this.session.pins(e,graph.logic)))]
+      : architecture.samplePins?.(sel, this.session) ?? (sel.kind === "node"
+      ? graph.model.nodeById.get(sel.id)?.pins ?? []
+      : graph.linkEls.has(sel.id) ? this.session.pins(graph.linkEls.get(sel.id).e, graph.logic) : []);
+    const rows = p.values(keys,k);
+    if (sel.kind === "state" && architecture.renderState) {
+      architecture.renderState(block, this.session);
+    } else if (sel.kind === "state" && !architecture.controller) {
       addText(block, "p", p.frames[k].name + " → " + (p.frames[k + 1]?.name ?? "end of capture"));
       addText(block, "p", p.transitionReason(k));
     }
     if (!rows.length) {
-      addText(block, "p", "此轨迹没有采样该路径。");
-      watch.bindWatch(host, () => this.renderSamples(), (k) => {
-        player.stop();
-        player.seek(k);
-      });
+      if (!(sel.kind === "state" && architecture.renderState)) addText(sampleHost, "p", architecture.phrase?.("当前 Trace 未采样该路径。","This trace has no sample for this path.") ?? "当前 Trace 未采样该路径。");
+      bindSamples();
       return;
     }
-    const table = addText(block, "table", ""),
+    const table = addText(sampleHost, "table", ""),
       head = table.createTHead().insertRow();
-    for (const label of ["Signal", "Width", "Value"]) addText(head, "th", label);
+    const compare = multi && sel.kind === "node";
+    for (const label of (compare ? ["Signal","Width",k ? "T"+(k-1) : "—","T"+k] : ["Signal","Width","Value"]))
+      addText(head,"th",multi ? ({Signal:architecture.phrase("信号","Signal"),Width:architecture.phrase("位宽","Width"),Value:architecture.phrase("值","Value")})[label] ?? label : label);
     const body = table.createTBody();
+    const changes = multi ? new Set(rows.filter(([path])=>changedSample(p.trace,path,k)).map(([path])=>path)) : null;
+    if (compare && k>0) {
+      const comparable=rows.filter(([path])=>[k-1,k].every(i=>/^[0-9a-f]+$/i.test(p.trace.value(path,i) ?? ""))).length;
+      table.createCaption().textContent=architecture.phrase("已知变化信号 ","Known changes in detailed rows ")+changes.size+" / "+comparable;
+    }
+    if (changes?.size) rows.sort(([a],[b])=>Number(changes.has(b))-Number(changes.has(a)));
     for (const [path] of rows) {
       const row = body.insertRow(),
         pin = path.split(".").at(-1),
@@ -413,12 +613,14 @@ export class WorkbenchInspector {
       const name = addText(row, "td", pin);
       name.className = "name";
       name.title = path;
+      if (changes?.has(path)) row.dataset.changed = "";
       addText(row, "td", width).className = "w";
-      row.insertAdjacentHTML("beforeend", watch.valueCell(path, width, pin));
+      if (compare) {
+        const previous=watch.reader ? watch.reader.value(p.trace,path,k-1) : watch.reading(k ? p.trace.value(path,k-1) : null,width);
+        addText(row,"td",previous.text).title=previous.title;
+      }
+      row.insertAdjacentHTML("beforeend", watch.valueCell(path,width,pin,compare));
     }
-    watch.bindWatch(host, () => this.renderSamples(), (k) => {
-      player.stop();
-      player.seek(k);
-    });
+    bindSamples();
   }
 }

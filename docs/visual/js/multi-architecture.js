@@ -1,13 +1,21 @@
-import { catalogGeometry } from "./symbols.js";
-import { resultLogicGeometry } from "./writeback.js";
-import { validateWiring } from "./wiring-model.js";
-import { MultiProgram } from "./multi-program.js";
-import { MultiReplay } from "./multi-replay.js";
-import { multiTiming } from "./multi-timing.js";
-import { MultiDataflow } from "./multi-dataflow.js";
-import { bundleFieldGroups, hasFieldRoles } from "./multi-bundle-fields.js";
-import { bindOperandFanout, operandBundles } from "./operand-fanout.js";
-import { logicGroupsFor, operationFor, operationBadges } from "./multi-logic.js";
+import { inspectorText } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
+import { mountReader, renderOperandProvenance } from "./multi-reader.js?v=5e832a8284d1e9ce";
+import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
+import { sampledState } from "./workbench-state.js?v=5e832a8284d1e9ce";
+import { bindMachine, busMachines, coreMachine, multiDivider, systemStatusPins } from "./proto-core-fsm.js?v=5e832a8284d1e9ce";
+import { cacheMachines, cacheActivity, cacheConfiguration } from "./multi-cache.js?v=5e832a8284d1e9ce";
+import { catalogGeometry } from "./symbols.js?v=5e832a8284d1e9ce";
+import { resultLogicGeometry } from "./writeback.js?v=5e832a8284d1e9ce";
+import { validateWiring } from "./wiring-model.js?v=5e832a8284d1e9ce";
+import { MultiProgram } from "./multi-program.js?v=5e832a8284d1e9ce";
+import { decorateOverview, scaleOverview, updateOverview, mountCycleActivity } from "./multi-cycle-activity.js?v=5e832a8284d1e9ce";
+import { MultiReplay } from "./multi-replay.js?v=5e832a8284d1e9ce";
+import { multiTiming } from "./multi-timing.js?v=5e832a8284d1e9ce";
+import { MultiDataflow } from "./multi-dataflow.js?v=5e832a8284d1e9ce";
+import { bundleFieldGroups, hasFieldRoles } from "./multi-bundle-fields.js?v=5e832a8284d1e9ce";
+import { bindOperandFanout, operandBundles } from "./operand-fanout.js?v=5e832a8284d1e9ce";
+import { caption, translate, phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
+import { logicGroupsFor, operationFor, operationBadges } from "./multi-logic.js?v=5e832a8284d1e9ce";
 
 // Branches share the editor anchor of one stable receiver of each RTL signal.
 const sharedClassAnchor = { is_store: "class_dbus", is_load: "class_wb", is_csr: "class_csr" };
@@ -21,9 +29,10 @@ const regionColors = {
   execute: "#edf3ee",
   csr: "#f3efe8",
   control: "#f4eef1",
+  writeback: "#eaf2ef",
   memory: "#f0f2ed"
 };
-const kinds = { unit: "核内 RTL 实例", memory: "存储系统 RTL 实例", local: "核内逻辑", interface: "接口" };
+const kinds = { unit: "Core RTL instance", memory: "Memory system RTL instance", local: "Core logic", interface: "Interface" };
 const layers = {
   instruction: "Instruction",
   operand: "Operands",
@@ -57,7 +66,7 @@ function logicGeometry(n, design) {
       { npc: "npc", pc_write: "pc_update", ex_result: "latch", wb: "write" }[n.id]
     ]?.[0];
   if (!output) return resultLogicGeometry(w, h, true);
-  const inset = Math.min(h * 0.2, 12);
+  const inset = n.muxInset ?? Math.min(h * 0.2, 12);
   if (output[1] === n.y + h) return resultLogicGeometry(w, h, true, inset);
   const right = [
     [0, 0],
@@ -129,6 +138,19 @@ function localPins(topology, id) {
   const nets = edge?.classFlag ? topology.nodes.instruction_class.classes[edge.classFlag] : edge?.nets;
   return (nets ?? coreWirePins[id]?.split(" "))?.map(pin => "top.u_core." + pin);
 }
+
+// Ordered like the probe fields. These are source bits at the drawn port,
+// including cases where the waveform samples the downstream expression.
+const sourceFields = {
+  word:"ibus_rdata", rs:"ibus_rdata[19:15] ibus_rdata[24:20]",
+  inst:"ir", ir_mul:"ir[13:12]", ir_div:"ir[12] ir[13]", ir_csr_new:"ir[14]",
+  ir_dbus:"ir[13:12]", ir_align:"ir[13:12]", ir_load:"ir[14:12]", ir_trap:"ir", csr_addr:"ir[31:20]",
+  branch_inputs:"a_q b_q", op_u_alu:"a_q b_q", op_u_mul:"a_q b_q", op_u_div:"a_q b_q",
+  op_address:"a_q", op_dbus:"b_q", csr_a:"a_q", read:"u_regfile.rs1_data u_regfile.rs2_data",
+  pc_alu:"pc", pc_branch:"pc", pc_next:"pc", pc_trap:"pc", trap_pc:"pc", fetch:"pc", pc_plus4:"pc",
+  csr_feedback:"csr_rdata", csr_old:"csr_rdata", csr_fetch:"int_request", int:"int_request int_cause", known:"csr_known",
+  taken:"taken target", target_mis:"target_mis target", reset_pc:"in_reset_vector[31:2]", reset_pc_write:"in_reset_vector[31:2]"
+};
 
 // Older With Traps layouts gave these two pieces of core logic separate bodies.
 const mergedCsrNodes = new Map([["csr_src","csr_new"],["csr_enable","u_csr"]]);
@@ -247,13 +269,13 @@ const corePins = {
   ex_result: "ex_result",
   result_q: "result_q",
   address: "mem_addr addr_q",
-  dbus: "dbus_addr dbus_valid dbus_ready dbus_rdata dbus_wdata dbus_wmask dbus_fault",
-  wb: "rd_wen rd rd_data",
+  dbus: "mem_addr addr_q dbus_addr dbus_valid dbus_ready dbus_fire dbus_write dbus_wmask dbus_wdata dbus_rdata dbus_fault",
+  wb: "result_q load_data rd_wen rd rd_data",
   load: "load_data addr_q dbus_rdata",
   iflush: "iflush",
   reset_vector: "in_reset_vector",
   cause: "cause_q tval_q",
-  trap: "ex_trap ex_cause ex_tval int_request int_cause",
+  trap: "ex_trap ex_cause ex_tval int_request int_cause cause_q tval_q",
   irq: "irq_external irq_software irq_timer"
 };
 function wirePins(e, logic, session) {
@@ -323,15 +345,53 @@ const pilot = new Set(["pc", "ibus", "ir", "u_decode", "instruction_class", "u_r
 const rtlFile = (revision, path) =>
   "https://github.com/openecos-projects/proto-core/blob/" + revision + "/rtl/" + path;
 
+const moduleRoles = {
+  csr_new:"Selects the register operand or immediate and computes the CSR replacement, set or clear value.",
+  csr_wdata_q:"Holds the CSR write value captured at the end of Execute.",
+  instruction_class:"Combines decoder matches into instruction classes that steer the core FSM.",
+  branch:"Compares source operands and computes the branch or jump target.",
+  npc:"Selects the taken target or the sequential PC + 4.",
+  npc_q:"Holds the next instruction address captured at the end of Execute.",
+  pc:"Supplies the current instruction fetch address.",
+  ibus:"Issues instruction addresses and receives instruction words and bus responses.",
+  u_regfile:"Supplies two source operands and accepts the writeback result. Reads of x0 return zero.",
+  u_decode:"Decodes the 32-bit instruction into register indices, immediates and instruction matches.",
+  ir:"Latches the I-Bus instruction word on the rising edge at the end of Decode.",
+  operands:"Latch the two Regfile read ports at the end of Decode for subsequent execution.",
+  u_alu:"Performs the integer operation or comparison selected by alu_op and feeds the result selector.",
+  u_mul:"Selects the high or low product according to mul_op and feeds the result selector.",
+  u_csr:"Writes enabled CSR values during Writeback and records trap state through a separate port.",
+  u_div:"Iterates after start. The done signal marks a valid quotient or remainder.",
+  address:"Adds the offset to a_q, checks alignment and latches the effective address at the end of Execute.",
+  dbus:"Issues the captured address in Memory. A valid/ready handshake completes the request.",
+  ex_result:"Selects the link address, previous CSR value, product or ALU result.",
+  result_q:"Holds the sampled execution result, including the divider output when division completes.",
+  wb:"Selects aligned load data or result_q for register writeback.",
+  load:"Aligns returned bytes and applies the sign or zero extension selected by the instruction.",
+  "top.u_ibus_router":"Checks execute permission, routes external fetches to I-Cache and returns responses to the core.",
+  "top.u_dbus_router":"Routes external load, store and cache-block requests to D-Cache.",
+  "top.u_axi_arbiter":"Arbitrates cache reads and routes return data by transaction ID. D-Cache owns the write channels.",
+  top:"Carries instruction and data refills, writebacks and uncached accesses on the external AXI interface.",
+  pc_write:"Selects the next PC for normal writeback, trap entry or reset.",
+  cause:"Hold the sampled cause and additional trap value for an exception or interrupt.",
+  trap:"Selects the cause and trap value for faults and interrupts arising during fetch, execution or memory access.",
+  irq:"Carries the software, timer and external interrupt requests.",
+  iflush:"Invalidates I-Cache and starts the D-Cache dirty-line scan. Fetch waits while flush_busy is asserted.",
+  reset_vector:"Supplies the instruction address used on reset.",
+  "top.g_icache.u_icache":"Serves instruction hits and refills missing lines over AXI. FENCE.I invalidates cached instructions.",
+  "top.g_dcache.u_dcache":"Serves data accesses, writes back dirty victims before refill and forwards uncached requests to AXI."
+};
+
 function bindNode(n, design, topology) {
+  n.roleEnglish = moduleRoles[n.id];
   const {id} = n;
   if (n.kind === "unit" || n.kind === "memory") {
     const type = id.split(".").at(-1).replace(/^u_/, "");
     const symbol = { mul: "mlu", div: "dvu" }[type] ?? type;
-    n.geometry = catalogGeometry(symbol, { w: n.w, orientation: n.orientation }, { multiCycle: true });
+    n.geometry = catalogGeometry(symbol, n, { multiCycle: true, cachePath: true });
+    n.architecture = "multi-cycle";
     if (n.kind === "unit") {
       n.module = symbol;
-      n.architecture = "multi-cycle";
       n.tracePath = "top.u_core." + id;
       if (symbol === "regfile") n.regfileInterface = "2r1w";
     }
@@ -339,14 +399,65 @@ function bindNode(n, design, topology) {
     n.operation = operationFor(id);
     if (n.operation) n.geometry = logicGeometry(n, design);
   }
-  n.symbolOptions = { multiCycle: true };
+  n.symbolOptions = { multiCycle: true, cachePath: true };
   n.writePorts = 1;
-  n.kindLabel = kinds[n.kind];
+  n.kindLabel = n.inlineRegister ? "Clock register" : kinds[n.kind];
   n.rtlPath = n.kind === "unit" ? "top.u_core." + id : id.startsWith("top") ? id : "top.u_core";
   const file = n.kind === "unit" ? "core/" + id.slice(2)
-    : n.kind === "memory" ? (["itcm", "dtcm"].includes(n.geometry?.specimen.id) ? "mem/tcm" : "bus/" + id.split(".").at(-1).slice(2))
+    : n.kind === "memory" ? ((["icache", "dcache"].includes(n.geometry.specimen.id) ? "cache/" : "bus/") + n.geometry.specimen.id)
     : id === "top" ? "top" : "core/core";
-  n.source = {href: rtlFile(topology.revision, file + ".v") + (n.classes ? "#L213-L221" : "")};
+  const lines = n.inlineRegister ? "#L485-L490" : n.classes ? "#L213-L221" :
+    ({address:"#L492-L496", dbus:"#L383-L394"})[id] ?? "";
+  n.source = {href: rtlFile(topology.revision, file + ".v") + lines};
+  const type = id.split(".").at(-1).replace(/^u_/,"");
+  const router = type === "ibus_router" || type === "dbus_router";
+  // The routers' response-select registers include alternate address windows.
+  // In the cache view expose the actual external request/response handshake.
+  const machine = id === "u_div" ? multiDivider : cacheMachines[type] ?? (!router && busMachines[type]);
+  n.stateMachine = bindMachine(machine,n.rtlPath,topology.revision);
+  if (n.kind === "memory" && n.stateMachine) {
+    n.sampleSummary = (trace,k) => {
+      const state = sampledState(n.stateMachine,trace,k);
+      return state && (n.stateMachine.register ?? "state")+" · "+state;
+    };
+  }
+  if (cacheMachines[type]) {
+    n.configuration = cacheConfiguration;
+    n.activity = (trace,k,state)=>cacheActivity(type,n.rtlPath,trace,k,state);
+  }
+  if (router) {
+    const bus = type === "ibus_router" ? "ibus" : "dbus", ext = bus === "ibus" ? "iext" : "dext";
+    n.statusTitle = bus === "ibus" ? "I-Bus → I-Cache" : "D-Bus → D-Cache";
+    n.sampleSummary = (trace,k)=>{
+      const valid = trace.int(n.rtlPath+"."+ext+"_valid",k);
+      const ready = trace.int(n.rtlPath+"."+ext+"_ready",k);
+      return valid == null && ready == null ? null : `VALID ${valid ?? "—"} · READY ${ready ?? "—"}`;
+    };
+    n.statusLabel = (program,k)=>{
+      const value = pin=>program.trace.int(n.rtlPath+"."+pin,k);
+      if (value(ext+"_valid") === 1) {
+        const ready = value(ext+"_ready");
+        return ready === 1 ? "Cache 通路握手" : ready === 0 ? "请求已送达，等待 Cache 应答" : "Cache 请求有效";
+      }
+      if (value(bus+"_valid") === 0) return "等待总线请求";
+      return value(ext+"_valid") === 0 ? "本拍无外部 Cache 请求" : "缺少 Cache 请求采样";
+    };
+  }
+  const status = corePins[id] ?? systemStatusPins[type] ?? {
+    u_alu:"alu_op alu_a alu_b alu_result", u_decode:"inst decode_rd decode_rs1 decode_rs2 decode_undef",
+    u_mul:"mul_op mul_a mul_b mul_result", u_csr:"csr_addr csr_wen csr_wdata csr_rdata mepc mtvec",
+    "top.u_ibus_router":"ibus_addr ibus_valid exec_ok iext_valid iext_ready ibus_fault",
+    "top.u_dbus_router":"dbus_addr dbus_valid dbus_write dext_valid dext_ready dbus_fault",
+    u_regfile:"rs1_data rs2_data rd_wen rd_addr rd_data"
+  }[id];
+  const pins = n.classes ? Object.keys(n.classes) : status?.split(" ");
+  if (pins) n.statusPins = pins.map(name=>n.rtlPath+"."+name);
+  if (["pc","ir","npc_q","operands","result_q","cause","csr_wdata_q"].includes(id)) n.statusTitle = "Register state";
+  else if (id === "address") n.statusTitle = "Effective address & captured value";
+  else if (id === "dbus") n.statusTitle = "Address register & D-Bus handshake";
+  else if (id === "trap") n.statusTitle = "Exception decision & trap registers";
+  else if (id === "wb") n.statusTitle = "Result register & writeback";
+  else if (n.operation || ["u_alu","u_mul","u_decode"].includes(id)) n.statusTitle = "Combinational signals";
   if (n.classes) n.equationsTitle = "Class equations · core.v";
   if (n.operation) { n.subtitle = logicSignals[id]; n.badge = operationBadges[n.operation]; }
   if (id === "u_decode") Object.assign(n, {showPortConsumers: true, bindingPrefix: "top.u_core.", bindingLabel: "core."});
@@ -359,35 +470,67 @@ function bindNode(n, design, topology) {
 }
 
 export const multiCycle = {
+  controller:topology=>bindMachine(coreMachine,"top.u_core",topology.revision),
   id: "multi-cycle", label: "Multi-cycle · RISC-V", sourceLabel: "multi",
-  topology: "data/multi-cycle/topology.json", layoutFormat: "proto-core-multi-cycle-layout",
+  overviewInsets: [44, 6], compactOverviewInsets: [44, 6],
+  initialCycles: {trap:42},
+  topology: "data/multi-cycle/topology.json?v=5e832a8284d1e9ce", layoutFormat: "proto-core-multi-cycle-horizontal-layout", layoutReference: "horizontal-column",
   views: [
-    {id: "normal", label: "Base Datapath", url: "data/multi-cycle/normal.json", trace: "datapath"},
-    {id: "traps", label: "With Traps", url: "data/multi-cycle/traps.json", trace: "trap"}
+    {id: "normal", label: "Base Datapath", url: "data/multi-cycle/normal.json?v=5e832a8284d1e9ce", trace: "datapath"},
+    {id: "traps", label: "With Traps", url: "data/multi-cycle/traps.json?v=5e832a8284d1e9ce", trace: "trap"}
   ],
   scopes: [
     {id: "all", label: "Whole system"},
     {id: "core", label: "Core", node: n => isCore(n.id), region: r => r.group !== "memory"},
-    {id: "pilot", label: "ALU datapath", node: n => pilot.has(n.id), region: r => ["fetch","decode","execute"].includes(r.group)}
+    {id: "pilot", label: "ALU datapath", node: n => pilot.has(n.id), region: r => ["fetch","decode","execute","writeback"].includes(r.group)}
   ],
   stages: [
     ["F", "Fetch", "--tl-fetch"], ["D", "Decode", "--tl-head"], ["EX", "Execute", "--tl-alu"],
     ["M", "Memory", "--bus"], ["÷", "Divide", "--tl-alu"], ["WB", "Writeback", "--active"],
     ["S", "Bus wait", "--tl-stall"], ["T", "Trap", "--tl-bad"]
   ],
-  waitLabel: "Bus wait cycles", stateHint: "Current FSM state, transition condition and sampled inputs",
-  layers, isCore, explorerSections, stateId: "fsm", peer: {href: "../../interactive/proto-core-visual-lab/#catalog/multi", label: "Module catalog ↗"},
-  traceNote: "周期、模块状态和时间轴来自多周期 RTL 的时钟采样。",
+  waitLabel: "Bus wait cycles", stateLabel:"Core FSM", stateHint: "查看整核控制状态、本拍转移和 RTL 条件",
+  layers, isCore, explorerSections, caption, translate, phrase, stateId: "fsm", peer: {href: "../../interactive/proto-core-visual-lab/#catalog/multi", label: "Module catalog ↗"},
+  traceNote: "内置程序在 I-Cache、D-Cache 各 4 KiB 的多周期 RTL 上逐拍采样。",
   traces: [
-    {id: "datapath", label: "Datapath", url: "data/multi-cycle/datapath-trace.json"},
-    {id: "trap", label: "Trap handler", url: "data/multi-cycle/trap-trace.json"}
+    {id: "datapath", label: "Datapath", url: "data/multi-cycle/datapath-trace.json?v=5e832a8284d1e9ce"},
+    {id: "trap", label: "Trap handler", url: "data/multi-cycle/trap-trace.json?v=5e832a8284d1e9ce"}
   ],
   timing: multiTiming,
+  inspectorText, mountReader, renderOperandProvenance,
+  mountCycleActivity,
+  scaleOverview,
+  updateNodeDecorations: updateOverview,
+  roundedWires: true,
+  regionRadius: 12,
+  decorateDefs(defs) {
+    for (const [id,blur,opacity] of [["day",1.6,.16],["night",2.3,.48]]) {
+      const filter=draw(defs,"filter",{id:"mc-silicon-"+id,x:"-20%",y:"-30%",width:"140%",height:"170%",
+        "color-interpolation-filters":"sRGB"});
+      draw(filter,"feDropShadow",{dx:0,dy:2,stdDeviation:blur,"flood-color":"#102435","flood-opacity":opacity});
+    }
+  },
+  decorateNode(entry) {
+    const {g, node} = entry;
+    decorateOverview(entry);
+    if (!node.geometry?.specimen) return;
+    const name = draw(g, "text", {class:"overview-module-name", x:node.w / 2, y:node.h / 2,
+      "text-anchor":"middle", "dominant-baseline":"central",
+      ...(node.label.length > 9 ? {textLength:node.w - 18, lengthAdjust:"spacingAndGlyphs"} : {})}, node.label);
+    if (!name.hasAttribute("textLength")) {
+      const room = (node.w - 16) / Math.max(1, node.label.length * .68);
+      name.style.setProperty("--name-limit", Math.max(19,room)+"px");
+    }
+  },
   createProgram: (json, revision) => new MultiProgram(json, revision),
   createReplay: (program, links) => new MultiReplay(program, links),
   createDataflow: (graph, pins) => new MultiDataflow(graph, pins),
   wirePins, samplePins, migrateBookmark,
   migrateLayout(saved, model, view, version) {
+    if (saved?.address && model.canvasId("address") === "dbus") {
+      const { address, ...rest } = saved;
+      saved = { ...rest, dbus: rest.dbus ?? address };
+    }
     const migrated = migrateCsrLayout(saved, model, view);
     return version < 3 ? migrateDecodeWiring(migrated, model, version) : migrated;
   },
@@ -404,18 +547,27 @@ export const multiCycle = {
       href: rtlFile(topology.revision, "core/core.v#L" + group.lines)};
     return groups;
   },
+  pairWires: {
+    op_address:"Load / store operands", load:"Load return", csr_cmd:"CSR decode",
+    csr_addr:"CSR instruction fields", decode_addr:"Load / store decode", ir_dbus:"Access width",
+    csr_trap_status:"CSR trap interface", dbus_fault:"Memory faults",
+    npc:"PC steering", mtvec:"Trap PC interface", decode_branch:"Control-flow decode"
+  },
   model: {
     node: bindNode, fieldGroups: bundleFieldGroups, fanout: bindOperandFanout, fanoutBundles: operandBundles,
     railLabels: {compare: {name: "a_q / b_q", caption: "Branch · a_q / b_q"},
       a_q: {caption: "a_q [32]"}, b_q: {caption: "b_q [32]"}},
     region(r) {
-      return {...r, fill: regionColors[r.group], section: r.group === "memory",
-        heading: r.group === "fetch" ? {x: r.x + 14, y: 117, label: "Core Datapath"} : undefined};
+      return {...r, fill: regionColors[r.group], section: r.group === "memory"};
     },
     link(id, e, topology) {
       const classNet = e.from === "instruction_class" ? e.nets[0] : null;
       const equation = name => name + " = " + topology.nodes.instruction_class.classes[name].join(" || ");
-      return {classNet, sharedAnchor: sharedClassAnchor[classNet], pins: localPins(topology, id),
+      const pins = localPins(topology, id);
+      const sources = sourceFields[id]?.split(" ").map(name => "top.u_core."+name) ??
+        (e.classFlag || e.nets ? pins : undefined);
+      return {classNet, sharedAnchor: sharedClassAnchor[classNet], pins, fieldDrivers:sources?.map(name => [name]),
+        routeChannel:["ir","u_decode","operands"].includes(e.from) ? e.from : undefined,
         detail: e.classFlag ? equation(e.classFlag) : e.detail,
         equation: classNet && equation(classNet), netPath: classNet && "top.u_core." + classNet,
         system: ["irq","reset_pc","reset_pc_write"].includes(id),

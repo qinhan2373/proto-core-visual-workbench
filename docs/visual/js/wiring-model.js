@@ -1,5 +1,7 @@
 // Geometry edits only: none of these operations can create an RTL connection.
-import { directions, simplify, crosses, routeOrthogonal, orthogonalize, EPSILON } from "./routing.js";
+import { directions, simplify, crosses, routeOrthogonal, orthogonalize, EPSILON } from "./routing.js?v=5e832a8284d1e9ce";
+
+import { boundaryPoint } from "./symbols.js?v=5e832a8284d1e9ce";
 
 const sides = Object.keys(directions);
 // Sub-pixel offsets from averaged ports or reconnected leads must not turn one
@@ -56,6 +58,16 @@ export function segmentRuns(points) {
 }
 
 export function projectPort(geometry, target) {
+  if (geometry.radius) {
+    const {width,height,radius}=geometry;
+    const cx=Math.max(radius,Math.min(width-radius,target.x));
+    const cy=Math.max(radius,Math.min(height-radius,target.y));
+    const dx=target.x-cx, dy=target.y-cy, length=Math.hypot(dx,dy);
+    if (length) {
+      const side=Math.abs(dx)>=Math.abs(dy) ? (dx<0 ? "left" : "right") : (dy<0 ? "top" : "bottom");
+      return {x:(cx+radius*dx/length)/width,y:(cy+radius*dy/length)/height,side};
+    }
+  }
   let best;
   const area = geometry.outline.slice(1).reduce((sum, p, i) => sum + geometry.outline[i][0] * p[1] - p[0] * geometry.outline[i][1], 0);
   for (let i = 1; i < geometry.outline.length; i++) {
@@ -74,7 +86,10 @@ export function projectPort(geometry, target) {
 
 export function savedPort(layout, key, geometry, position) {
   const p = layout.wiring?.ports?.[key];
-  return p ? { x: position.x + p.x * geometry.width, y: position.y + p.y * geometry.height, side: p.side, owner: p.owner } : null;
+  if (!p) return null;
+  const point=geometry.radius ? boundaryPoint(geometry,p.side,["left","right"].includes(p.side) ? p.y : p.x)
+    : {x:p.x*geometry.width,y:p.y*geometry.height};
+  return {x:position.x+point.x,y:position.y+point.y,side:p.side,owner:p.owner};
 }
 
 // Snap every near-straight run to one coordinate. Real steps larger than
@@ -282,17 +297,17 @@ export function validateWiring(wiring) {
     result.trunks = [...new Set(wiring.trunks)];
   }
   for (const [key, value] of Object.entries(wiring.routes || {})) {
-    if (!/^(bundle:|signal:)/.test(key) || !Array.isArray(value?.points) || value.points.length < 2 || value.points.length > 512 ||
+    if (!/^(?:visible-)?(?:bundle|signal):/.test(key) || !Array.isArray(value?.points) || value.points.length < 2 || value.points.length > 512 ||
         !value.points.every(p => p && Number.isFinite(p.x) && Number.isFinite(p.y)) ||
         !value.points.slice(1).every((p, i) => Math.abs(p.x - value.points[i].x) < EPSILON || Math.abs(p.y - value.points[i].y) < EPSILON) ||
         !sides.includes(value.startSide) || !sides.includes(value.endSide) ||
-        [value.startOwner, value.endOwner].some(owner => owner !== undefined && typeof owner !== "string")) throw new Error("手工线路必须是有效的正交路径。");
+        [value.startOwner, value.endOwner].some(owner => owner !== undefined && typeof owner !== "string")) throw new Error("手工连线必须是有效的正交路径。");
     const points = simplify(value.points);
-    if (points.length < 2) throw new Error("手工线路不能退化为一个点。");
+    if (points.length < 2) throw new Error("手工连线不能退化为一个点。");
     result.routes[key] = routeEntry(points, { side: value.startSide, owner: value.startOwner }, { side: value.endSide, owner: value.endOwner });
   }
   for (const [key, value] of Object.entries(wiring.ports || {})) {
-    if (!/^(pin:|anchor:)/.test(key) || !value || typeof value.owner !== "string" ||
+    if (!/^(?:pin:|(?:visible-)?anchor:)/.test(key) || !value || typeof value.owner !== "string" ||
         ![value.x, value.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1) || !sides.includes(value.side)) throw new Error("端口位置无效。");
     result.ports[key] = { owner: value.owner, x: value.x, y: value.y, side: value.side };
   }

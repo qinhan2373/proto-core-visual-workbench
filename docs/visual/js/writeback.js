@@ -1,6 +1,6 @@
 // Display bindings for core.v's combinational writeback paths. Values come
 // from the RTL trace; this file neither arbitrates nor simulates instructions.
-import { formatValue } from "./data.js";
+import { formatValue } from "./data.js?v=5e832a8284d1e9ce";
 
 export const writebacks = {
   wb0: {
@@ -46,7 +46,15 @@ export function writebackGeometry(id, layout) {
 
 // The result-select body represents combinational logic inside the core.
 // Its drawing and its wire attachment points must use the same trapezoid.
-export function resultLogicGeometry(width, height, select, inset = 40) {
+export function resultLogicGeometry(width, height, select, inset = 40, outputSide = "bottom") {
+  if (select && (outputSide === "left" || outputSide === "right")) {
+    const inputX = outputSide === "right" ? 0 : width;
+    const outputX = width - inputX;
+    const trim = Math.min(inset, height * .25);
+    return { width, height, ports: [], outline: [
+      [inputX, 0], [outputX, trim], [outputX, height - trim], [inputX, height], [inputX, 0]
+    ] };
+  }
   const outline = select ? [[0, 0], [width, 0], [width - inset, height], [inset, height], [0, 0]] :
     [[0, 0], [width, 0], [width, height], [0, height], [0, 0]];
   return { width, height, outline, ports: [] };

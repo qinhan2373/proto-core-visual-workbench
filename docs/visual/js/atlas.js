@@ -1,4 +1,4 @@
-import { addModuleFace } from "./module-faces.js?v=20261117-four-families";
+import { addModuleFace } from "./module-faces.js?v=5e832a8284d1e9ce";
 // Navigation belongs to the viewport; the diagram remains the RTL graph.
 // No alternate topology, inferred timing or persistent layout is created here.
 const NS = 'http://www.w3.org/2000/svg';
@@ -25,17 +25,16 @@ const COPY = {
 // Search, selection and the design map operate on a graph's visible bodies.
 // Each architecture supplies its sections, labels and camera policy.
 export class AtlasExplorer {
-  constructor(graph, app, { sections, focus, refit, isCore, beforeNavigate }) {
+  constructor(graph, app, { sections, focus, isCore, beforeNavigate, caption }) {
     this.graph = graph; this.app = app;
-    this.sections = sections; this.focus = focus; this.refit = refit;
+    this.sections = sections; this.focus = focus; this.caption = caption;
     this.isCore = isCore; this.beforeNavigate = beforeNavigate;
     this.rail = $('atlasRail'); this.map = $('atlasMap'); this.entries = [];
     $('atlasSearch').addEventListener('input', event => this.filter(event.target.value));
-    $('atlasToggle').addEventListener('click', () => {
+    $('atlasToggle').addEventListener('click', () => graph.keepViewCenter(() => {
       const closed = this.app.classList.toggle('atlas-collapsed');
       $('atlasToggle').setAttribute('aria-expanded', String(!closed));
-      requestAnimationFrame(refit);
-    });
+    }));
     this.map.addEventListener('pointerdown', event => {
       if (event.button !== 0 || !this.bounds) return;
       const r = this.map.getBoundingClientRect(), b = this.bounds;
@@ -67,13 +66,17 @@ export class AtlasExplorer {
       if (!items.length) continue;
       const section = document.createElement('section');
       const heading = document.createElement('h3'); heading.textContent = label;
+      this.caption?.(heading,label);
       section.append(heading);
       for (const item of items) {
+        if (item.e.node?.representedBy) continue;
         const { copy } = item;
         const button = document.createElement('button'); button.type = 'button';
         button.className = 'atlas-module'; button.dataset.module = item.id;
         button.dataset.moduleRole = item.e.g.dataset.moduleRole || 'neutral';
-        const icon = document.createElement('i'); icon.textContent = copy[0].slice(0, 2).toUpperCase();
+        const icon = document.createElement('i');
+        const shortLabel = this.graph.session?.architecture.id === "multi-cycle" && /^([ID])-(Bus|Cache)\b/i.exec(copy[0]);
+        icon.textContent = shortLabel ? (shortLabel[1] + shortLabel[2][0]).toUpperCase() : copy[0].slice(0, 2).toUpperCase();
         const text = document.createElement('span'), name = document.createElement('strong'), detail = document.createElement('small');
         name.textContent = copy[0]; detail.textContent = copy[1]; text.append(name, detail);
         button.append(icon, text); button.title = `${copy[0]} · ${copy[1]} · ${item.id}`;
@@ -85,13 +88,16 @@ export class AtlasExplorer {
       }
       this.rail.querySelector('.atlas-modules').append(section);
     }
-    if ($('atlasSearch').value) this.filter($('atlasSearch').value);
+    if ($('atlasSearch').value || this.graph.auxiliaryNodes?.size) this.filter($('atlasSearch').value);
     this.mapSignature = null; this.selectionSignature = undefined; this.schedule();
   }
 
   filter(query) {
     const text = query.trim().toLowerCase(); let count = 0;
-    for (const entry of this.entries) { entry.button.hidden = !entry.search.includes(text); if (!entry.button.hidden) count++; }
+    for (const entry of this.entries) {
+      entry.button.hidden = !entry.search.includes(text) || (entry.item.e.node?.auxiliaryOnly && !this.graph.showAuxiliaryNodes);
+      if (!entry.button.hidden) count++;
+    }
     this.rail.querySelectorAll('.atlas-modules section').forEach(section => {
       section.hidden = ![...section.querySelectorAll('button')].some(button => !button.hidden);
     });
@@ -112,17 +118,18 @@ export class AtlasExplorer {
 
   update() {
     const selected = this.graph.selected;
+    const selectedNode = selected?.kind === 'node' ? (this.graph.model.canvasId?.(selected.id) ?? selected.id) : null;
     const signature = selected && selected.kind + ":" + selected.id;
     if (signature !== this.selectionSignature) {
       this.selectionSignature = signature;
       for (const entry of this.entries) {
-        const active = selected?.kind === 'node' && entry.item.id === selected.id;
+        const active = entry.item.id === selectedNode;
         entry.button.classList.toggle('selected', active);
         entry.button.setAttribute('aria-pressed', String(active));
       }
       const selection = $('atlasSelection');
       if (selection) {
-        const active = this.entries.find(entry => selected?.kind === 'node' && entry.item.id === selected.id);
+        const active = this.entries.find(entry => entry.item.id === selectedNode);
         const logic = selected?.kind === 'logic' && this.graph.model.logicGroups?.get(selected.id);
         selection.textContent = active ? active.item.copy[0] : logic ? logic.name : selected?.kind === 'net' ? selected.id
           : selected?.kind === 'link' ? 'Connection selected' : 'Explore the core';
@@ -134,7 +141,7 @@ export class AtlasExplorer {
   drawMap() {
     if (this.app.classList.contains('atlas-collapsed')) return;
     const g = this.graph;
-    const boxes = [...g.nodeEls].map(([id]) => ({ id, ...g.body(id) }));
+    const boxes = g.logicBlocks?.obstacles ?? g.visibleNodeBoxes ?? [...g.nodeEls].map(([id]) => ({ id, ...g.body(id) }));
     if (!boxes.length) return;
     const signature = boxes.map(b => `${b.id}:${b.x}:${b.y}:${b.w}:${b.h}`).join('|');
     if (signature !== this.mapSignature) {
@@ -151,6 +158,17 @@ export class AtlasExplorer {
       this.viewport = node('rect', { class: 'map-viewport', 'vector-effect': 'non-scaling-stroke' }, this.map);
     }
     const r = this.size || g.svg.getBoundingClientRect(), k = g.view.k;
+    if (this.app.closest("body.mc")) {
+      const {x,y} = g.view;
+      const layers = [g.gNodes,g.gEdges];
+      if ($("stageToggle").checked) layers.push(g.gStages);
+      const fits = layers.every(layer => {
+        const b = layer.getBBox();
+        return x+b.x*k >= -1 && y+b.y*k >= -1 &&
+          x+(b.x+b.width)*k <= r.width+1 && y+(b.y+b.height)*k <= r.height+1;
+      });
+      this.map.closest(".atlas-map-wrap").hidden = fits;
+    }
     Object.entries({ x: -g.view.x / k, y: -g.view.y / k, width: r.width / k, height: r.height / k }).forEach(([key, value]) => this.viewport.setAttribute(key, value));
   }
 }
@@ -168,7 +186,6 @@ export class Atlas extends AtlasExplorer {
     super(workbench.graph, workbench.app, {
       sections: singleIssueSections, isCore: id => id.startsWith('top.u_core.'),
       focus: id => this.focusModule(id), beforeNavigate: () => workbench.clearCamera(),
-      refit: () => workbench.setCamera(workbench.camera || 'all'),
     });
     workbench.atlas = this;
     this.app.classList.add('atlas-cards');

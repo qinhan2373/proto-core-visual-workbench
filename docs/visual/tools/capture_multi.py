@@ -13,8 +13,9 @@ from vcd import Vcd, sample_cycles
 
 VISUAL = Path(__file__).resolve().parents[1]
 DATA = VISUAL / 'data/multi-cycle'
-DUT = 'riscv_tests_tb.dut.'
-ITCM, DTCM, TCM_SIZE = 0x80000000, 0x80100000, 16384
+TB = 'riscv_tests_ext_tb'
+DUT = TB + '.dut.'
+CODE_BASE, DATA_BASE, REGION_SIZE = 0x80000000, 0x80100000, 16384
 
 
 def run(args, cwd):
@@ -25,13 +26,33 @@ def run(args, cwd):
     return result.stdout
 
 
+def cache_sim_command(core, work, output):
+    rtl = core / 'rtl'
+    cmd = ['iverilog', '-g2012', '-DICACHE_KB=4', '-DDCACHE_KB=4', '-DLINE_BYTES=32',
+           '-s', TB, '-o', output]
+    for directory in sorted(p for p in rtl.iterdir() if p.is_dir()):
+        cmd.extend(['-I', directory])
+    # Icarus needs the vector declared before its first continuous-assignment use.
+    # Reorder only that declaration in a simulation copy of the pinned source.
+    dcache = rtl / 'cache/dcache.v'
+    source = dcache.read_text()
+    declaration = '    wire [AXI_DATA_WIDTH-1:0] wb_data;'
+    insert_at = '    wire wb_state ='
+    if source.count(declaration) != 1 or source.count(insert_at) != 1:
+        raise ValueError('Unexpected dcache declaration order in the pinned RTL')
+    compat = work / 'dcache.v'
+    compat.write_text(source.replace(declaration, '').replace(insert_at, declaration + '\n' + insert_at))
+    return [*cmd, *(compat if p == dcache else p for p in sorted(rtl.rglob('*.v'))),
+            core / 'tb/program' / (TB + '.v')]
+
+
 def load_elf(elf, work):
     """Load ELF32 PT_LOAD segments by address, including zero-filled BSS."""
     raw = elf.read_bytes()
     if len(raw) < 52 or raw[:7] != b'\x7fELF\x01\x01\x01':
         raise ValueError('需要小端 RV32 裸机 ELF，或提供 .S 汇编源文件')
     kind, machine, _, entry, phoff, _, flags, _, stride, count = struct.unpack_from('<HHIIIIIHHH', raw, 16)
-    if (kind, machine, entry) != (2, 243, ITCM) or flags & 0xf:
+    if (kind, machine, entry) != (2, 243, CODE_BASE) or flags & 0xf:
         raise ValueError('程序须为 RV32IM 裸机可执行文件，软浮点 ABI，无压缩指令，入口 0x80000000')
     if stride < 32 or phoff + count * stride > len(raw):
         raise ValueError('ELF 程序头表不完整')
@@ -44,8 +65,8 @@ def load_elf(elf, work):
         if typ != 1 or not memsize:
             continue
         if (vaddr != addr or size > memsize or offset + size > len(raw) or
-                not any(base <= addr and addr + memsize <= base + TCM_SIZE for base in (ITCM, DTCM))):
-            raise ValueError(f'不支持的 ELF 加载段 0x{addr:08x}，请使用多周期 ITCM/DTCM 链接脚本')
+                not any(base <= addr and addr + memsize <= base + REGION_SIZE for base in (CODE_BASE, DATA_BASE))):
+            raise ValueError(f'不支持的 ELF 加载段 0x{addr:08x}，请使用多周期程序链接脚本')
         executable_entry |= bool(perms & 1 and addr <= entry and entry + 4 <= addr + size)
         for address, byte in enumerate(raw[offset:offset + size] + bytes(memsize - size), addr):
             if address in memory and memory[address] != byte:
@@ -54,8 +75,8 @@ def load_elf(elf, work):
     if not executable_entry:
         raise ValueError('复位地址没有可执行的指令')
     args = []
-    for name, base in [('itcm', ITCM), ('dtcm', DTCM)]:
-        words = sorted({address & ~3 for address in memory if base <= address < base + TCM_SIZE})
+    for name, base in [('itcm', CODE_BASE), ('dtcm', DATA_BASE)]:
+        words = sorted({address & ~3 for address in memory if base <= address < base + REGION_SIZE})
         if words:
             with (work / f'{name}.hex').open('w') as out:
                 previous = None
@@ -72,7 +93,7 @@ def load_elf(elf, work):
 def program_image(program, work):
     if program.suffix.lower() != '.s':
         return load_elf(program, work)
-    compiler = next((cc for prefix in ('riscv64-unknown-elf', 'riscv32-unknown-elf', 'riscv64-linux-gnu')
+    compiler = next((cc for prefix in ('riscv64-unknown-elf', 'riscv32-unknown-elf', 'riscv32-none-elf', 'riscv64-linux-gnu')
                      if (cc := shutil.which(prefix + '-gcc'))), None)
     if not compiler:
         raise ValueError('从汇编构建需要 RISC-V GCC，也可以直接传入已链接的 ELF')
@@ -166,11 +187,11 @@ def verify_wave(work, trace):
         raise ValueError('VPI 写回事件与 VCD 沿前写口不符')
 
 
-def capture(program, core, limit, check_wave, work):
+def capture(program, core, limit, check_wave, work, *, stimulus=None):
     revision = json.loads((DATA / 'topology.json').read_text())['revision']
     if not core.is_dir() or run(['git', 'rev-parse', 'HEAD'], core).strip() != revision:
         raise ValueError(f'--rtl 需要 proto-core 的多周期检出 {revision}')
-    tb = 'tb/program/riscv_tests_tb.v'
+    tb = 'tb/program/' + TB + '.v'
     if run(['git', 'status', '--porcelain', '--untracked-files=all', '--', 'rtl/*.v', 'rtl/*.vh', tb], core):
         raise ValueError('RTL 或程序 testbench 有本地改动，无法标记为网页使用的 RTL 版本')
     images = program_image(program, work)
@@ -179,16 +200,16 @@ def capture(program, core, limit, check_wave, work):
     (work / 'capture.list').write_text(f'{len(signals)} {limit}\n' + ''.join(
         f"{DUT}{s['path'][4:]} {s['width']}\n" for s in signals))
     run(['iverilog-vpi', VISUAL / 'harness/multi_capture.c'], work)
-    rtl = core / 'rtl'
-    includes = [arg for path in sorted(rtl.iterdir()) if path.is_dir() for arg in ('-I', path)]
-    cmd = ['iverilog', '-g2012', '-s', 'riscv_tests_tb', '-o', 'sim', *includes, *sorted(rtl.rglob('*.v')), core / tb]
+    cmd = cache_sim_command(core, work, 'sim')
+    if stimulus is not None:
+        cmd.extend(['-s', stimulus.stem, stimulus])
     if check_wave:
         regs = ', '.join(f'{DUT}u_core.u_regfile.regs[{i}]' for i in range(32))
         (work / 'wave.v').write_text('module wave; initial begin $dumpfile("reference.vcd"); '
-                                    f'$dumpvars(0,riscv_tests_tb.dut); $dumpvars(0,{regs}); end endmodule')
+                                    f'$dumpvars(0,{TB}.dut); $dumpvars(0,{regs}); end endmodule')
         cmd.extend(['-s', 'wave', 'wave.v'])
     run(cmd, work)
-    result = subprocess.run(['vvp', '-M.', '-mmulti_capture', 'sim', *images], cwd=work,
+    result = subprocess.run(['vvp', '-M.', '-mmulti_capture', 'sim', '+seed=1', *images], cwd=work,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     log = result.stdout
     if 'VIS_CAPTURE_ERROR' in log:
@@ -205,7 +226,9 @@ def capture(program, core, limit, check_wave, work):
         raise ValueError(f'仿真异常结束\n{log.strip()}')
     cycles, values, writes = read_delta(work, signals)
     meta = {'architecture': 'multi-cycle', 'rtl_revision': revision, 'name': program.name,
-            'simulator': 'Icarus VPI', 'sample_phase': 'posedge-readonly', 'stop_reason': stop}
+            'memory_config': 'split-cache-4k', 'simulator': 'Icarus VPI', 'sample_phase': 'posedge-readonly', 'stop_reason': stop}
+    if stimulus is not None:
+        meta['testbench_stimulus'] = stimulus.name
     detail = re.search(r'RISCV TEST FAIL[^\n]*', log)
     if detail:
         meta['stop_detail'] = detail.group()

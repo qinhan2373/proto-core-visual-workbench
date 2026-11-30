@@ -19,6 +19,7 @@
 .rtl-workbench .node:hover .box {stroke:#384f61}
 .rtl-workbench .node .sub {font:12px var(--sans);fill:#4e606a}
 .rtl-workbench .node .title {font:700 16px var(--sans);fill:var(--ink)}
+.rtl-workbench .inline-register .title {font:600 14px var(--mono);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}
 .rtl-workbench .node.muted,.rtl-workbench .edge.muted {opacity:.24}
 .rtl-workbench .edge {color:var(--bundle-color)}
 .rtl-workbench .edge .line {stroke:currentColor;opacity:1;stroke-width:3.2;stroke-linejoin:round}
@@ -28,13 +29,16 @@
 .rtl-workbench .edge.layer-feedback .line {stroke-width:2.8;stroke-dasharray:9 4 2 4}
 .rtl-workbench .edge.blocked .line {stroke-dasharray:3 3}
 .rtl-workbench .edge.selected .line,.rtl-workbench .edge:hover .line {stroke:currentColor!important;stroke-width:4.4;filter:none}
-.rtl-workbench .edge.bundle-spine .line {stroke-width:4.8}
+.rtl-workbench .edge.bundle-spine .line, .rtl-workbench .edge[data-pair-wire] .line {stroke-width:4.8}
 .rtl-workbench .bundle-spine[aria-expanded="true"] .line {visibility:hidden}
 .rtl-workbench .bundle-spine[aria-expanded="true"] .hit {stroke-width:6}
 .rtl-workbench .bundle-lane .hit {stroke-width:13}
 .rtl-workbench .connection {width:100%;height:auto;min-height:35px;display:grid;justify-content:start;text-align:left;white-space:normal;margin:5px 0;padding:6px 10px}
 .rtl-workbench .connection small {font-weight:400;color:var(--muted)}
 .rtl-workbench .logic-choice {display:block;width:100%;height:auto;text-align:left;padding:5px 10px;margin:4px 0}
+.rtl-workbench .logic-members {display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.rtl-workbench .logic-members button {height:auto;padding:3px 8px}
+.rtl-workbench .logic-members [aria-pressed="true"] {border-color:var(--bus);color:var(--ink);font-weight:700}
 .rtl-workbench #logicView {min-width:0;max-width:65%}
 .rtl-workbench .symbol-node .module-art { color: var(--module-ink) !important; --symbol-tint: var(--module-fill) !important; }
 .rtl-workbench .symbol-shell { stroke: var(--module-border); }
@@ -53,6 +57,8 @@
 .rtl-workbench #content p { font-size:13px; line-height:1.6; }
 .rtl-workbench .wire-legend span::before { background:none; border-top:2px solid var(--bundle-color); height:0; }
 .rtl-workbench .wire-legend :is(.layer-feedback,.layer-control)::before { border-top-style:dashed; }
+.rtl-workbench .wire-symbol-key {display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.rtl-workbench .wire-legend .wire-symbol-key::before {display:none}
 .rtl-workbench .app:not(.stages-on) .stages { display:none; }
 .rtl-workbench .app:not(.directions-on) .edge path { marker-end:none;marker-start:none; }
 .rtl-workbench .atlas-spotlight :is(.edge,.node).muted { opacity:.1; }
@@ -64,7 +70,10 @@
 .rtl-workbench .node .title,.rtl-workbench .region-name.section-name {fill:var(--text)}
 .rtl-workbench .region-name,.rtl-workbench .node .sub {fill:var(--muted)}
 .rtl-workbench .combinational .module-outline,.rtl-workbench .local .box {fill:var(--surface-2);stroke:var(--muted)}
+.rtl-workbench .inline-register .box {fill:color-mix(in srgb,var(--muted) 16%,var(--surface));stroke-width:1.65}
+.rtl-workbench .inline-register .clock-mark {stroke:var(--muted)}
 .rtl-workbench .interface .box {fill:var(--surface);stroke:var(--muted)}
+.rtl-workbench .interface-unit .box {fill:color-mix(in srgb,var(--bus) 12%,var(--module-base));stroke:var(--module-border);stroke-dasharray:none}
 .rtl-workbench .node.combinational :is(.title,.sub),.rtl-workbench .operator-mark {fill:var(--text)}
 .rtl-workbench[data-edit="true"] .node {cursor:grab}
 @media(max-width:1050px){.rtl-workbench #moduleList {display:inline-block;max-width:105px}.rtl-workbench .wire-legend{max-width:96%}}
@@ -88,39 +97,45 @@
 
 /* Logical paths retain endpoints for the editor and flow animations. Their
    arrowheads terminate the single visible conductor at each receiver. */
-.rtl-workbench :is(.operand-logical,.class-logical) .line {stroke-opacity:0;pointer-events:none}
-.rtl-workbench :is(.operand-logical,.class-logical) .hit,.rtl-workbench .operand-bundle[aria-expanded="true"] .hit {pointer-events:none}
-.rtl-workbench :is(.operand-tree,.class-tree) .conductor {fill:none;stroke:var(--bundle-color);stroke-width:3.6;pointer-events:none}
+.rtl-workbench :is(.operand-logical,.class-logical,.audit-logical) .line {stroke-opacity:0;pointer-events:none}
+.rtl-workbench :is(.operand-logical,.class-logical,.audit-logical) .hit,.rtl-workbench .operand-bundle[aria-expanded="true"] .hit {pointer-events:none}
+.rtl-workbench :is(.operand-tree,.class-tree,.audit-tree) .conductor {fill:none;stroke:var(--bundle-color);stroke-width:3.6;pointer-events:none}
 .rtl-workbench .class-tree .conductor {stroke-width:2.8;stroke-dasharray:8 4}
 .rtl-workbench .class-tree .shared-run .conductor {stroke-width:3.4}
+.rtl-workbench .class-tree .control-bus-run .conductor {stroke-width:3.6}
+.rtl-workbench .class-tree .control-bus-run[data-receiver=""] .conductor {stroke-width:4.6}
+.rtl-workbench .audit-tree .layer-control .conductor {stroke-width:2.8;stroke-dasharray:8 4}
+.rtl-workbench .audit-tree .layer-feedback .conductor {stroke-width:2.8;stroke-dasharray:9 4 2 4}
+.rtl-workbench .audit-tree .audit-run[data-receiver=""] .conductor {stroke-width:3.8}
 .rtl-workbench #cycleActivity {color:var(--text);border-inline-start:1px solid var(--line);padding-inline-start:6px}
 .rtl-workbench #cycleActivity::before {content:"";display:inline-block;width:13px;height:3px;vertical-align:middle;margin-inline-end:5px;border-radius:2px;background:var(--wire-control);box-shadow:0 0 4px var(--wire-control)}
 .rtl-workbench #cycleActivity[hidden] {display:none}
+.rtl-workbench .logic-block > .halo {fill:none;stroke:transparent;pointer-events:none}
 .rtl-workbench #graph .node.cycle-active {--cycle-ink:var(--active)}
 .rtl-workbench #graph .node.cycle-wait {--cycle-ink:var(--stall)}
-.rtl-workbench [data-wire-contrast="inactive"].directions-on #graph.has-cycle-activity .edge:not(.cycle-active) .line[marker-end] {marker-end:url(#tip-idle)}
-.rtl-workbench [data-wire-contrast="inactive"].directions-on #graph.has-cycle-activity .edge:not(.cycle-active) .line[marker-start] {marker-start:url(#tip-idle)}
+.rtl-workbench [data-wire-contrast="inactive"].directions-on #graph.has-cycle-activity .edge:not(.cycle-active,.hover-focus) .line[marker-end] {marker-end:url(#tip-idle)}
+.rtl-workbench [data-wire-contrast="inactive"].directions-on #graph.has-cycle-activity .edge:not(.cycle-active,.hover-focus) .line[marker-start] {marker-start:url(#tip-idle)}
 /* Folded routes share physical segments. Mix opaque idle ink once so the
    overlapping strokes have the same tone as a single receiver branch. */
 .rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity .reference-bundle {--cycle-idle-ink:color-mix(in srgb,var(--bundle-color) 32%,var(--surface-2))}
-.rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity .edge:not(.cycle-active) {color:var(--cycle-idle-ink)}
-.rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity .edge:not(.cycle-active) :is(.line,.conductor) {stroke:currentColor}
-.rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity :is(.operand-tap,.class-tap):not(.cycle-active) {fill:var(--cycle-idle-ink)}
-.rtl-workbench [data-wire-contrast="secondary"] :is(.edge,.class-tap).secondary:not(.cycle-active,.selected,.touches,.focus,.hover-focus,:hover) {--wire-opacity:.35}
-.rtl-workbench .app:not([data-wire-contrast="inactive"],.atlas-spotlight,.mc-timing) #graph :is(.edge,.operand-tap,.class-tap):not(.camera-dim) {opacity:var(--wire-opacity,1)}
+.rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity .edge:not(.cycle-active,.hover-focus) {color:var(--cycle-idle-ink)}
+.rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity .edge:not(.cycle-active,.hover-focus) :is(.line,.conductor) {stroke:currentColor}
+.rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity :is(.operand-tap,.class-tap,.audit-tap):not(.cycle-active,.hover-focus) {fill:var(--cycle-idle-ink)}
+.rtl-workbench [data-wire-contrast="secondary"] :is(.edge,.class-tap,.audit-tap).secondary:not(.cycle-active,.selected,.touches,.focus,.hover-focus,:hover) {--wire-opacity:.35}
+.rtl-workbench .app:not([data-wire-contrast="inactive"],.atlas-spotlight,.mc-timing) #graph:where(:not(.mc-replay-footprint)) :is(.edge,.operand-tap,.class-tap,.audit-tap):not(.camera-dim) {opacity:var(--wire-opacity,1)}
 .rtl-workbench #graph .cycle-active {--wire-glow:var(--bundle-color)}
 .rtl-workbench #graph .cycle-wait {--wire-glow:var(--stall)}
-.rtl-workbench #graph .edge.cycle-active:not(.operand-logical,.class-logical) :is(.line,.conductor) {
+.rtl-workbench #graph .edge.cycle-active:not(.operand-logical,.class-logical,.audit-logical) :is(.line,.conductor) {
   stroke:var(--bundle-color);stroke-width:5.4;stroke-opacity:1
 }
 .rtl-workbench .wire-halo {display:none;fill:none;pointer-events:none;stroke-linecap:round;stroke-linejoin:round}
-.rtl-workbench #graph .edge.cycle-active:not(.operand-logical,.class-logical) > .wire-halo {display:inline;stroke:var(--wire-glow);stroke-width:10;stroke-opacity:.24}
-.rtl-workbench #graph :is(.operand-tap,.class-tap).cycle-active {stroke:var(--wire-glow);stroke-width:4;stroke-opacity:.24}
+.rtl-workbench #graph .edge.cycle-active:not(.operand-logical,.class-logical,.audit-logical) > .wire-halo {display:inline;stroke:var(--wire-glow);stroke-width:10;stroke-opacity:.24}
+.rtl-workbench #graph :is(.operand-tap,.class-tap,.audit-tap).cycle-active {stroke:var(--wire-glow);stroke-width:4;stroke-opacity:.24}
 .rtl-workbench #graph .node.cycle-active :is(.box,.module-outline,.face-surface) {stroke:var(--cycle-ink);stroke-width:2.8}
 .rtl-workbench #graph .node.cycle-active .halo {stroke:var(--cycle-ink);stroke-width:7;stroke-opacity:.22;animation:none}
-.rtl-workbench #graph :is(.edge,.node,.operand-tap,.class-tap).cycle-active:not(.muted,.hover-dim,.camera-dim) {opacity:1}
-.rtl-workbench #graph.replay-focus-on .node.cycle-active:not(.replay-focus),
-.rtl-workbench [data-wire-contrast="inactive"] #graph.replay-focus-on .edge.cycle-active:not(.replay-focus) {opacity:.82}
+.rtl-workbench #graph :is(.edge,.node,.operand-tap,.class-tap,.audit-tap).cycle-active:not(.muted,.hover-dim,.camera-dim) {opacity:1}
+.rtl-workbench #graph.replay-focus-on:where(:not(.mc-replay-footprint)) .node.cycle-active:not(.replay-focus),
+.rtl-workbench [data-wire-contrast="inactive"] #graph.replay-focus-on:where(:not(.mc-replay-footprint)) .edge.cycle-active:not(.replay-focus) {opacity:.82}
 .rtl-workbench #graph.replay-focus-on .edge.replay-focus .line {stroke-width:6}
 /* The conductor halo and the moving sweep's casing already supply contrast.
    A blur on the animated dash repaints the bounds of its entire route. */
@@ -128,12 +143,16 @@
 .rtl-workbench :is(.flow-trail,.flow-sweep,.flow-arrive).kind-instruction,
 .rtl-workbench .flow-chip.kind-instruction:not(.waiting) :is(rect,.flow-chip-leader) {stroke:var(--bus)}
 .rtl-workbench .flow-packet.kind-instruction {fill:var(--bus)}
-.rtl-workbench :is(.operand-tree,.class-tree) .hit {fill:none;stroke:transparent;stroke-width:10;pointer-events:stroke;cursor:pointer}
-.rtl-workbench :is(.operand-tap,.class-tap) {fill:var(--bundle-color);pointer-events:none}
-.rtl-workbench :is(.operand-tree,.class-tree) .muted {opacity:.28}
-.rtl-workbench :is(.operand-run,.class-run).focus .conductor {stroke-width:4}
-.rtl-workbench .editing-wiring :is(.operand-tree,.class-tree) .hit {pointer-events:none}
-.rtl-workbench .editing-wiring :is(.operand-logical,.class-logical) .hit {pointer-events:stroke}
+.rtl-workbench .wire-callout .flow-chip-leader {stroke-width:1;opacity:.8;pointer-events:none}
+.rtl-workbench .wire-callout.waiting :is(.flow-chip-value,.flow-chip-leader) {color:var(--stall)}
+.rtl-workbench .wire-callout.waiting .flow-chip-value {fill:currentColor}
+.rtl-workbench .wire-callout.waiting .flow-chip-leader {stroke:currentColor}
+.rtl-workbench :is(.operand-tree,.class-tree,.audit-tree) .hit {fill:none;stroke:transparent;stroke-width:10;pointer-events:stroke;cursor:pointer}
+.rtl-workbench :is(.operand-tap,.class-tap,.audit-tap) {fill:var(--bundle-color);pointer-events:none}
+.rtl-workbench #graph :is(.operand-tap,.class-tap,.audit-tap)[data-branch="breakout"] {fill:var(--surface);stroke:var(--bundle-color);stroke-width:2.2;stroke-opacity:1}
+.rtl-workbench :is(.operand-tree,.class-tree,.audit-tree) .muted {opacity:.28}
+.rtl-workbench :is(.operand-run,.class-run,.audit-run).focus .conductor {stroke-width:4}
+.rtl-workbench .editing-wiring [data-edit-route] > .hit {cursor:crosshair}
 
 .rtl-workbench .decode-overview-face, .rtl-workbench .decode-overview .decode-detail-face {display:none}
 .rtl-workbench .decode-overview .decode-overview-face {display:inline}
@@ -248,4 +267,166 @@
 
 @media (max-width:600px) {
   .rtl-workbench .probe-grip,.rtl-workbench .probe-close {min-height:30px}
+}
+
+.rtl-workbench .register-detail {display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:10px 0}
+.rtl-workbench .register-detail code {font:12px var(--mono)}
+.rtl-workbench .register-detail button {width:100%;text-align:left}
+.rtl-workbench .mode-button[hidden] {display:none}
+
+.rtl-workbench .cycle-state-card {
+  margin:12px 0 16px; padding:10px 12px; border:1px solid var(--line); border-radius:5px;
+  background:var(--surface-2); color:var(--text); min-width:0
+}
+.rtl-workbench .cycle-state-heading,.rtl-workbench .state-seek {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rtl-workbench .cycle-state-heading span,.rtl-workbench .cycle-state-card small {
+  font:11px/1.45 var(--mono);color:var(--muted)
+}
+.rtl-workbench .cycle-state-result {display:block;margin-top:6px;font:600 13px/1.5 var(--mono);overflow-wrap:anywhere}
+.rtl-workbench .cycle-state-card :is(strong,small,code):empty {display:none}
+.rtl-workbench .cycle-state-card a,.rtl-workbench .cycle-state-card small {display:block;overflow-wrap:anywhere}
+.rtl-workbench .cycle-state-card a {font:11px/1.45 var(--mono);margin-top:4px;color:var(--bus)}
+.rtl-workbench .cycle-state-card button {margin-top:8px;height:auto;min-height:25px;font-size:11px}
+.rtl-workbench .cycle-state-card .fsm-diagram {display:block;width:100%;margin:5px 0;overflow:visible}
+.rtl-workbench .fsm-edge {fill:none;stroke:var(--muted);stroke-width:1.2;stroke-opacity:.65;stroke-linejoin:round}
+.rtl-workbench .fsm-tip.idle {fill:var(--muted)}
+.rtl-workbench .fsm-edge[data-active],.rtl-workbench .fsm-reset path {stroke:var(--wire-writeback);stroke-width:2.8;stroke-opacity:1}
+.rtl-workbench .fsm-tip.active {fill:var(--wire-writeback)}
+.rtl-workbench .fsm-reset text {font:600 10px var(--mono);fill:var(--wire-writeback);paint-order:stroke;stroke:var(--surface-2);stroke-width:3px}
+.rtl-workbench .fsm-state rect {fill:var(--surface);stroke:var(--line);stroke-width:1.4}
+.rtl-workbench .fsm-state text {fill:var(--text);font:600 11px var(--mono)}
+.rtl-workbench .fsm-state:has(.fsm-caption) text:first-of-type {font-size:13px}
+.rtl-workbench .fsm-state .fsm-caption {fill:var(--muted);font:11px var(--sans)}
+.mc .app:not(.mc-timing) .core-state-entry button {
+  display:inline-flex!important;align-items:center;gap:5px;white-space:nowrap
+}
+.mc .core-state-entry button[aria-pressed="true"] {color:var(--text);background:var(--surface-2);box-shadow:inset 0 -2px var(--wire-writeback)}
+.mc #corePhase {min-width:9ch;text-align:left;color:var(--text);font:600 10px var(--mono)}
+@media (max-width:1000px) { .mc #corePhase {display:none} }
+@media (max-width:700px) { .mc .core-state-entry {order:1} }
+.rtl-workbench .fsm-state[data-previous] rect {stroke:var(--wire-writeback);stroke-dasharray:3 2}
+.rtl-workbench .fsm-state[data-current] rect {
+  fill:color-mix(in srgb,var(--wire-writeback) 17%,var(--surface));stroke:var(--wire-writeback);stroke-width:2.6
+}
+.rtl-workbench .cycle-facts {width:100%;table-layout:fixed;border-collapse:collapse;margin:6px 0 0;font:11px/1.45 var(--mono)}
+.rtl-workbench .cycle-facts th,.rtl-workbench .cycle-facts td {overflow-wrap:anywhere;text-align:right;padding:3px 0 3px 4px;color:var(--text)}
+.rtl-workbench .cycle-facts th:first-child {width:38%;text-align:left;padding-left:0}
+.rtl-workbench .cycle-facts thead th,.rtl-workbench .cycle-facts tbody th {color:var(--muted);font-weight:500}
+.rtl-workbench .cycle-facts [data-changed] td:last-child {color:var(--bus);font-weight:750}
+.rtl-workbench .cycle-facts[hidden] {display:none}
+
+.mc .cache-geometry {display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:10px}
+.mc .cache-geometry div {display:grid;gap:3px}
+.mc .cache-geometry strong {font:650 14px var(--sans);color:var(--text)}
+.mc .cache-geometry div:first-child strong {font-size:20px}
+.mc .cache-activity {margin:2px 0 5px;color:var(--text);font:13px/1.45 var(--sans)}
+.mc .cache-activity:empty {display:none}
+.mc .signal-changes {display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 5px;margin:6px 0;font:11px/1.5 var(--mono)}
+.mc .signal-changes:empty {display:none}
+.mc .signal-changes span {color:var(--muted)}
+.mc .signal-changes b {color:var(--text);background:color-mix(in srgb,var(--wire-writeback) 14%,var(--surface));padding:0 4px;border-radius:2px}
+.mc .fsm-cases {font-size:12px;color:var(--muted)}
+.mc .fsm-cases strong {display:block;color:var(--text);margin-top:8px}
+.mc .fsm-cases code {display:block;overflow-wrap:anywhere}
+.mc .cycle-facts caption {text-align:left;color:var(--muted);font:600 12px var(--sans);padding:10px 0 5px}
+.mc :is(.sample-block,.cycle-facts) tr[data-changed] {background:color-mix(in srgb,var(--wire-writeback) 12%,var(--surface))}
+.mc .cycle-facts tr[data-changed] :is(th,td),.mc .sample-block tr[data-changed] .name {color:var(--text);font-weight:700}
+.mc :is(.sample-block,.cycle-facts) tr[data-changed] > :first-child {box-shadow:inset 3px 0 var(--wire-writeback);padding-left:7px}
+.mc :is(.sample-block,.cycle-facts) tr[data-changed] > :first-child::before {content:"Δ ";color:var(--wire-writeback)}
+
+.mc #graph .region-name {font-size:19px}
+:is(.mc,.single-issue,.wide-issue) .overview-module-name {display:none;pointer-events:none}
+:is(.single-issue,.wide-issue) #graph.compact-symbols .symbol-node:not(.selected) :is(.symbol-interior,.module-internals,.face-title,.face-caption,.face-glyph) {visibility:hidden}
+.mc .app #graph .symbol-node :is(.symbol-interior,.face-title,.face-caption,.face-glyph) {display:none}
+.mc #graph .module-internals .summary-title {fill:var(--module-ink);font:650 15px var(--sans)}
+.mc #graph .module-internals .summary-cycle {fill:var(--module-muted);font:10px var(--mono)}
+.mc #graph .module-internals .summary-value {fill:var(--module-ink);font:11px var(--sans)}
+.mc .app #graph .symbol-node:not(.has-internals) .overview-module-name,
+:is(.single-issue,.wide-issue) #graph.compact-symbols .symbol-node:not(.selected) .overview-module-name {display:block;visibility:visible;fill:var(--module-ink);font:650 19px var(--sans)}
+:is(.mc,.single-issue,.wide-issue) #graph.compact-symbols .node:not(.selected) > .sub {visibility:hidden}
+:is(.mc,.single-issue,.wide-issue) #graph.compact-symbols .node > .title {visibility:visible}
+
+.rtl-workbench .logic-block {cursor:pointer;outline:none}
+.rtl-workbench :is([data-block="next-pc-select"],[data-block="pc-registers"]) {--block-accent:var(--wire-data)}
+.mc [data-node="wb"] .module-outline {fill:color-mix(in srgb,var(--wire-writeback) 10%,var(--module-base))}
+.mc [data-node="trap"] .module-outline {fill:color-mix(in srgb,var(--wire-feedback) 10%,var(--module-base))}
+.rtl-workbench .node .title.unit-name {font:700 20px var(--sans)}
+.rtl-workbench .logic-block-shell {fill:color-mix(in srgb,var(--block-accent,var(--bus)) 11%,var(--module-base));stroke:var(--module-border);stroke-width:1.8}
+.rtl-workbench .logic-block-title {fill:var(--module-ink);font:700 21px var(--sans)}
+.rtl-workbench .logic-block-detail {fill:var(--muted);font:550 14px var(--mono)}
+.rtl-workbench .logic-block-open {fill:none;stroke:var(--muted);stroke-width:1.4}
+.rtl-workbench .logic-block:is(.selected,:hover,:focus-visible) .logic-block-shell {stroke:var(--bus);stroke-width:3}
+.rtl-workbench .logic-block.cycle-active .logic-block-shell {stroke:var(--wire-writeback);stroke-width:3;filter:drop-shadow(0 0 3px var(--wire-writeback))}
+.rtl-workbench .logic-block.cycle-wait .logic-block-shell {stroke:var(--tl-stall)}
+.rtl-workbench .logic-block.muted {opacity:.42}
+.rtl-workbench #graph.replay-focus-on .logic-block:not(.replay-focus) {opacity:.5}
+
+/* Trace a connection in its layer color. A stationary outer ring identifies
+   its modules while their inner outlines can still show activity or a wait. */
+.rtl-workbench #graph :is(.edge,.node,.logic-block,.mc-caption).hover-focus {opacity:1;--wire-opacity:1}
+.rtl-workbench #graph .edge.hover-focus:not(.operand-logical,.class-logical,.audit-logical) > :is(.line,.conductor) {
+  stroke:var(--bundle-color);stroke-width:6.4;stroke-opacity:1
+}
+.rtl-workbench #graph .edge.hover-focus:not(.operand-logical,.class-logical,.audit-logical) > .wire-halo {
+  display:inline;stroke:var(--bundle-color);stroke-width:13;stroke-opacity:.34
+}
+.rtl-workbench #graph :is(.node,.logic-block).hover-focus > .halo {
+  stroke:var(--accent);stroke-width:12;stroke-opacity:.42;animation:none;pointer-events:none
+}
+.rtl-workbench #graph :is(.node,.logic-block).hover-focus:not(.cycle-active,.sta-node)
+  :is(.box,.module-outline,.face-surface,.logic-block-shell) {stroke:var(--accent);stroke-width:3}
+
+
+/* A topology without a trace starts in its architecture view. */
+.rtl-workbench .structure-only :is(.playback-controls,#execModeBtn,#replayBtn,#instToggle,#timelineToggle,#cycleViewBtn,#flowToggle:disabled),
+.rtl-workbench .structure-only :is(#criticalPathBtn,#gatingModeBtn):disabled,
+.rtl-workbench .structure-only label:has(> #flowToggle:disabled) {display:none}
+
+/* Multi-cycle activity has its own row above the canvas, including on narrow screens. */
+.mc-cycle-stage {display:flex;flex-direction:column;min-height:0;min-width:0}
+.mc-cycle-stage > .graph-wrap {flex:1;min-height:0}
+.mc-cycle-band {
+  --activity-ink:var(--active);display:flex;align-items:center;gap:12px;min-width:0;
+  min-height:34px;padding:3px 14px;box-sizing:border-box;border-bottom:1px solid var(--line);
+  background:var(--surface);color:var(--text);
+}
+.mc-cycle-band[data-mode="wait"] {--activity-ink:var(--stall);background:color-mix(in srgb,var(--stall) 7%,var(--surface))}
+.mc-division-meter {width:clamp(82px,12vw,180px);height:10px;accent-color:var(--activity-ink);flex:none}
+.mc-division-meter[hidden],.mc-quotient[hidden] {display:none}
+.mc-quotient {display:inline-flex;align-items:center;gap:1px}
+.mc-quotient small {font:10px var(--mono);color:var(--muted);margin-right:4px}
+.mc-quotient i {display:block;width:3px;height:11px;background:var(--line)}
+.mc-quotient i:nth-of-type(4n+1) {margin-left:2px}
+.mc-quotient i[data-one] {background:var(--activity-ink)}
+.mc-cycle-band[data-mode="trap"] {--activity-ink:var(--tl-bad)}
+.mc-cycle-band #eventStrip {
+  position:static;inset:auto;transform:none;display:flex;flex-wrap:nowrap;
+  justify-content:flex-start;max-width:40%;min-width:0;overflow:hidden;
+}
+.mc-cycle-band #eventStrip .chip {font-size:10px;white-space:nowrap}
+.mc-activity-label {min-width:0;font:600 12px/1.4 var(--sans);border-left:3px solid var(--activity-ink);padding-left:8px}
+.mc-clock-history {
+  position:relative;display:grid;grid-template-columns:repeat(8,24px);gap:0;margin-left:auto;
+  padding-bottom:0;color:var(--muted);font:600 10px/16px var(--mono);text-align:center;
+}
+.mc-clock-history span {min-height:25px;border-left:1px solid var(--line);background:var(--bg)}
+.mc-clock-history span[data-kind="wait"] {color:var(--stall);background:color-mix(in srgb,var(--stall) 13%,var(--surface))}
+.mc-clock-history span:last-child {font-weight:800;color:var(--surface);background:var(--activity-ink)}
+.mc-clock-history span::after {content:attr(data-cycle);display:block;font:9px/9px var(--mono)}
+.mc-divider-progress {display:none;pointer-events:none}
+.mc-cycle-stage[data-div-count] .mc-divider-progress {display:inline}
+.mc-divider-progress .div-track {fill:var(--surface);stroke:var(--stall);stroke-width:1}
+.mc-divider-progress .div-fill {fill:var(--stall);transform-box:fill-box;transform-origin:left;transform:scaleX(var(--div-fill))}
+.mc-cycle-stage[data-dividing] .node[data-symbol="dvu"] .module-outline {stroke:var(--stall);stroke-width:3}
+.mc-timing .mc-cycle-band,.mc-timing .mc-divider-progress {display:none!important}
+@media(max-width:760px){
+  .mc-cycle-band {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 6px;padding:4px 8px}
+  .mc-cycle-band #eventStrip {grid-column:1;grid-row:1;max-width:100%}
+  .mc-cycle-band #eventStrip .chip {overflow:hidden;text-overflow:ellipsis}
+  .mc-cycle-band #eventStrip .chip:first-child {flex:none}
+  .mc-activity-label {grid-column:1/-1;grid-row:2}
+  .mc-cycle-band:has(.mc-division-meter:not([hidden])) .mc-activity-label {grid-column:1}
+  .mc-quotient {display:none}
+  .mc-division-meter {grid-column:2;grid-row:2;justify-self:end;width:100%}
+  .mc-clock-history {grid-column:2;grid-row:1;grid-template-columns:repeat(8,17px);font-size:9px}
 }

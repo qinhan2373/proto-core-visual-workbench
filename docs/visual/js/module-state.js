@@ -12,10 +12,11 @@
 // posedge k. A write port active in cycle k is therefore shown as a pending
 // (orange) cell in cycle k and as a changed (green) cell in cycle k+1.
 
-import { renderCompactInternals } from "../../../interactive/proto-core-visual-lab/module-state-views.js";
-import { internalTitles, formatWord, registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js";
+import { renderCompactInternals } from "../../../interactive/proto-core-visual-lab/module-state-views.js?v=5e832a8284d1e9ce";
+import { internalTitles, formatWord, registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
 
-import { decodeRiscvWord } from "./riscv-decode.js";
+import { decodeRiscvWord } from "./riscv-decode.js?v=5e832a8284d1e9ce";
+import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 
 const TYPES = new Set(["ifu", "dispatch", "regfile", "scoreboard", "alu", "bru", "mlu", "dvu", "csr", "lsu", "fault"]);
 const LSU_STATES = ["IDLE", "EXEC", "LOAD_WB"];
@@ -45,6 +46,10 @@ const maskBit = (mask, index) => (mask == null ? null : (mask >>> index) & 1);
 export function buildInternalModel(model, trace, moduleId, cycle) {
   if (!trace || cycle === null || cycle === undefined) return null;
   const node = model?.nodeById?.get(moduleId);
+  if (node?.sampleSummary) {
+    const summary = node.sampleSummary(trace,cycle);
+    return summary ? {title:node.label,cycle,summary,w:node.w,h:node.h} : null;
+  }
   const type = internalType(node);
   const multi = node?.architecture === "multi-cycle";
   if (!type) return null;
@@ -157,9 +162,8 @@ export function buildInternalModel(model, trace, moduleId, cycle) {
     // A sampled X in IR is worth displaying even before the first fetch.
     if (trace.has(node.tracePath + ".inst")) sampled++;
   } else if (type === "alu" && multi) {
-    const operations = ["ADD","SUB","SLT","SLTU","XOR","OR","AND","SLL","SRL","SRA","LUI"];
     base.frame = { ...frame, rs1Data: mark(num("alu_a")), rs2Data: mark(num("alu_b")) };
-    base.data = { operation: operations[mark(num("alu_op"))] ?? "—", result: mark(num("alu_result")) };
+    base.data = { operation: multiAluOperations[mark(num("alu_op"))] ?? "—", result: mark(num("alu_result")) };
   } else if (type === "mlu" && multi) {
     // Keep the low 64 bits as hex: a 66-bit product exceeds Number precision.
     const product = readAt("prod", cycle)?.padStart(16, "0");
@@ -286,10 +290,10 @@ export class ModuleState {
     const elements = this.graph.nodeEls?.get(id);
     if (!elements) return null;
     if (!elements.internals) {
-      const art = elements.g.querySelector(".module-art") || elements.g;
+      const art = elements.node.sampleSummary ? elements.g : elements.g.querySelector(".module-art") || elements.g;
       elements.internals = document.createElementNS("http://www.w3.org/2000/svg", "g");
       elements.internals.setAttribute("class", "module-internals");
-      if (elements.geometry?.interiorTransform) {
+      if (!elements.node.sampleSummary && elements.geometry?.interiorTransform) {
         elements.internals.setAttribute("transform", elements.geometry.interiorTransform);
       }
       elements.internals.style.display = "none";
@@ -309,7 +313,16 @@ export class ModuleState {
   }
 
   paint(holder, model, orientation = 0) {
-    holder.innerHTML = renderCompactInternals(model, { orientation });
+    if (model.summary) {
+      holder.replaceChildren();
+      const {w,h,title,cycle,summary} = model;
+      const attrs = {x:w/2,"text-anchor":"middle","dominant-baseline":"central"};
+      draw(holder,"text",{...attrs,y:h*.26,class:"summary-title"},title);
+      draw(holder,"text",{...attrs,y:h*.51,class:"summary-cycle"},"T"+cycle);
+      draw(holder,"text",{...attrs,y:h*.75,class:"summary-value"},summary);
+      return;
+    }
+    holder.innerHTML = renderCompactInternals(model, { orientation, standalone: holder.hasAttribute("data-reader-diagram") });
     if (model.id === "regfile") this.appendReadPorts(holder, model);
   }
 
@@ -358,14 +371,15 @@ export class ModuleState {
   place() {
     const graph = this.graph;
     const k = Math.max(0.05, graph.view?.k || 1);
-    const critical = !!graph.criticalMode;
+    const critical = !!graph.criticalMode || !!(graph.session?.timing?.active && graph.session.timing.profile.timingDecision);
     for (const [id, elements] of graph.nodeEls || []) {
       const type = internalType(elements.node);
-      if (!type) continue;
+      if (!type && !elements.node.sampleSummary) continue;
       const body = graph.body(id);
-      const visible = !critical && (type === "decode" ||
+      const selected = elements.node.architecture === "multi-cycle" &&
+        graph.selected?.kind === "node" && graph.selected.id === id;
+      const visible = !critical && (selected ||
         (k >= 0.5 && body && body.w * k >= 260 && body.h * k >= 180));
-      if (type === "decode") elements.g.classList.toggle("decode-overview", body.w * k < 260);
       const holder = this.holder(id);
       if (!holder) continue;
       if (!visible) {
@@ -402,3 +416,5 @@ export class ModuleState {
     }
   }
 }
+
+export const multiAluOperations = ["ADD","SUB","SLT","SLTU","XOR","OR","AND","SLL","SRL","SRA","LUI"];

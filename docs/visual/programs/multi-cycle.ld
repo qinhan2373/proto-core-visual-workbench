@@ -3,13 +3,13 @@
 OUTPUT_ARCH("riscv")
 ENTRY(_start)
 MEMORY {
-    ITCM (rx) : ORIGIN = 0x80000000, LENGTH = 16K
-    DTCM (rw) : ORIGIN = 0x80100000, LENGTH = 16K
+    CODE (rx) : ORIGIN = 0x80000000, LENGTH = 16K
+    DATA (rw) : ORIGIN = 0x80100000, LENGTH = 16K
 }
 SECTIONS {
-    .text : { *(.text.init) *(.text .text.*) } > ITCM
-    .tohost : { PROVIDE(tohost = .); KEEP(*(.tohost)) . = MAX(., 4); } > DTCM
-    .rodata : { *(.rodata .rodata.* .srodata .srodata.*) } > DTCM
-    .data : { *(.data .data.* .sdata .sdata.*) } > DTCM
-    .bss (NOLOAD) : { *(.bss .bss.* .sbss .sbss.*) *(COMMON) } > DTCM
+    .text : { *(.text.init) *(.text .text.*) } > CODE
+    .tohost : { PROVIDE(tohost = .); KEEP(*(.tohost)) . = MAX(., 4); } > DATA
+    .rodata : { *(.rodata .rodata.* .srodata .srodata.*) } > DATA
+    .data : { *(.data .data.* .sdata .sdata.*) } > DATA
+    .bss (NOLOAD) : { *(.bss .bss.* .sbss .sbss.*) *(COMMON) } > DATA
 }

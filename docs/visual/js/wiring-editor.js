@@ -1,6 +1,5 @@
-import { moveSegment, dogleg, projectPort, pinKey, routeEntry, retargetRoute, runOrientation, segmentRuns, straightenRoute } from "./wiring-model.js";
-import { editReferenceSegment, editReferencePort } from "./reference-layout.js?v=20261117-perf1";
-import { pathData } from "./routing.js";
+import { moveSegment, dogleg, projectPort, pinKey, routeEntry, retargetRoute, runOrientation, segmentRuns, straightenRoute } from "./wiring-model.js?v=5e832a8284d1e9ce";
+import { pathData } from "./routing.js?v=5e832a8284d1e9ce";
 
 const SVG = "http://www.w3.org/2000/svg";
 const element = (tag, attributes, parent) => {
@@ -53,9 +52,6 @@ export class WiringEditor {
     this.controls.bar.hidden = !enabled;
     this.controls.help.textContent = enabled ? "选中线段并拖动 · 圆点调整端口 · 空白处平移 · Ctrl+Z 撤销" : "点击粗线展开 · 点击细线查看单信号 · 放大查看名称";
     if (!enabled) this.clearSelection();
-    // The shared operand source bus is a viewing abstraction. In edit mode the
-    // full per-signal routes return so their handles remain connected to the
-    // real Regfile pins.
     this.graph.routeLinks();
     this.render();
   }
@@ -89,12 +85,12 @@ export class WiringEditor {
     this.render();
   }
 
-  select(key) {
+  select(key, selectLink = true) {
     const route = this.graph.editRoutes.get(key);
     if (!route) return;
     this.selection = key;
     this.segment = null;
-    this.graph.selected = route.link ? { kind: "link", id: route.link } : null;
+    if (selectLink) this.graph.selected = route.link ? { kind: "link", id: route.link } : null;
     this.graph.hideTip();
     this.graph.update();
     this.controls.notice.textContent = `${route.label} · 拖动线段调整走向；圆点沿模块轮廓移动接线点。`;
@@ -134,11 +130,12 @@ export class WiringEditor {
     const saved = Object.keys(this.graph.layout.wiring?.routes || {});
     for (const key of saved) {
       if (!this.graph.layout.wiring?.routes[key]) continue;
-      const route = this.graph.editRoutes.get(key);
+      const route = this.graph.editRoutes.get(key) ?? [...this.graph.editRoutes.values()].find(r => r.storeKey === key && r.shown);
+      if (route?.storeKey && route.storeKey !== key) continue;
       if (!route || route.reference || key.startsWith("trunk:")) continue;
       const next = straightenRoute(route.points);
       if (JSON.stringify(next) === JSON.stringify(route.points)) continue;
-      this.storeRoute(route, next, { invalidateSignals: !key.startsWith("signal:") });
+      this.storeRoute(route, next, { invalidateSignals: !route.key.startsWith("signal:") });
       this.graph.routeLinks(); this.graph.update();
       count++;
     }
@@ -177,10 +174,11 @@ export class WiringEditor {
     // follow stale bends and cross the newly moved bundle. Explicit port
     // overrides remain intact, so a deliberate landing point still follows
     // the module surface.
+    const prefix = route.storeKey?.startsWith("visible-") ? "visible-signal:" : "signal:";
     for (const key of Object.keys(wiring.routes)) {
-      if (!key.startsWith("signal:")) continue;
-      const detail = this.graph.editRoutes.get(key);
-      const signal = this.graph.signals?.get(key.slice("signal:".length));
+      if (!key.startsWith(prefix)) continue;
+      const id = key.slice(prefix.length), detail = this.graph.editRoutes.get("signal:"+id);
+      const signal = this.graph.signals?.get(id);
       if (links.has(detail?.link) || links.has(signal?.link)) delete wiring.routes[key];
     }
   }
@@ -188,7 +186,7 @@ export class WiringEditor {
   storeRoute(route, points, { invalidateSignals = false } = {}) {
     const wiring = this.graph.layout.wiring ||= { routes: {}, ports: {} };
     if (invalidateSignals) this.invalidateSignalRoutes(route);
-    wiring.routes[route.key] = routeEntry(points, ...route.ends);
+    wiring.routes[route.storeKey ?? route.key] = routeEntry(points, ...route.ends);
   }
 
   location(event) {
@@ -220,6 +218,7 @@ export class WiringEditor {
     this.segment = segment;
     const horizontal = runOrientation(route.points, segment) === "horizontal";
     const port = end === null ? null : route.ends[end];
+    const peers = !port && !route.reference ? this.sharedSegmentRoutes?.(route,segment,start) ?? [] : [];
     // Keep the pointer origin stable while the graph is rebuilt on every
     // animation frame. `route.ends` is updated with the new endpoint below;
     // using that mutable object as the next frame's origin would accumulate
@@ -239,7 +238,7 @@ export class WiringEditor {
       invalid = null;
       try {
         if (port) {
-          const g = this.graph.geometries.get(port.owner), p = this.graph.pos(port.owner);
+          const g = port.geometry ?? this.graph.geometries.get(port.owner), p = port.position ?? this.graph.pos(port.owner);
           const projection = projectPort(g, { x: portOrigin.x + dx - p.x, y: portOrigin.y + dy - p.y });
           const target = { x: p.x + projection.x * g.width, y: p.y + projection.y * g.height };
           layout.wiring.ports[port.editKey] = { owner: port.owner, ...projection };
@@ -260,7 +259,7 @@ export class WiringEditor {
           route.ends[end] = { ...route.ends[end], x: target.x, y: target.y, side: projection.side };
           if (route.reference) {
             this.invalidateSignalRoutes(route);
-            editReferencePort(layout, route.reference, this.graph.body(port.owner), target);
+            this.graph.editReferencePort(layout, route.reference, this.graph.body(port.owner), target);
           } else {
             // Never drop a hand-adjusted route just because the port moved.
             // Reattach the endpoint and keep the user's corridor; a crossing
@@ -271,10 +270,13 @@ export class WiringEditor {
           const amount = Math.round((horizontal ? dy : dx) / 4) * 4;
           if (route.reference) {
             this.invalidateSignalRoutes(route);
-            editReferenceSegment(layout, route.reference, segment, amount, this.graph.body(route.ends[0].owner));
+            this.graph.editReferenceSegment(layout, route.reference, segment, amount, this.graph.body(route.ends[0].owner));
           } else {
             const coarse = !route.key.startsWith("signal:");
             this.storeRoute(route, moveSegment(route.points, segment, amount), { invalidateSignals: coarse });
+            for (const peer of peers)
+              this.storeRoute(peer.route,moveSegment(peer.route.points,peer.segment,amount),
+                {invalidateSignals:!peer.route.key.startsWith("signal:")});
           }
         }
       } catch (error) {
@@ -305,7 +307,7 @@ export class WiringEditor {
         this.graph.cb.onLayoutChange();
         const target = this.graph.editRoutes.get(route.key);
         const blocked = target && this.graph.routes.some(r => r.link === target.link && r.manual && r.blocked);
-        this.controls.notice.textContent = blocked ? "已保存手工布线；红色线路穿过模块，请继续调整。" : "布线已自动保存；可撤销，或通过“布局”导出 JSON。";
+        this.controls.notice.textContent = blocked ? "已保存手工布线；红色连线穿过模块，请继续调整。" : "布线已自动保存；可撤销，或通过“布局”导出 JSON。";
       }
       this.render();
     };
