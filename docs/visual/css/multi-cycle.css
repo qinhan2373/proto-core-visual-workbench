@@ -61,10 +61,19 @@ html[lang="en"] .mc .mc-timing .mc-activity-label::before {content:"Trace paused
 .mc .app:not(.timeline-collapsed,.single-mode,.mc-timing) .right {grid-template-rows:minmax(0,var(--vsplit,1fr)) 5px minmax(0,1fr)}
 .mc .app:not(.timeline-collapsed,.single-mode,.mc-timing):not([style*="--vsplit"]) .right {grid-template-rows:minmax(0,1fr) 5px clamp(148px,21vh,174px)}
 .mc .app .mc-cycle-band #eventStrip {gap:6px}
-@media(min-width:761px) {
+@media(min-width:601px) {
   .mc .app {--activity-row:38px}
+  .mc .mc-cycle-band {display:flex;align-items:center}
   .mc .mc-clock-history {grid-template-columns:repeat(8,28px)}
   .mc .mc-cycle-band #eventStrip .chip:first-child,.mc .mc-cycle-band .mc-activity-label {font-size:13px;font-weight:650;line-height:1.4}
+}
+@media(min-width:601px) and (max-width:900px) {
+  .mc .mc-cycle-band {gap:6px;padding:0 8px}
+  .mc .mc-cycle-band #eventStrip {max-width:40%}
+  .mc .mc-cycle-band .mc-activity-label {flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mc .mc-clock-history {grid-template-columns:repeat(8,21px)}
+  .mc .mc-division-meter {width:64px}
+  .mc .mc-quotient {display:none}
 }
 .mc .mc-clock-history button {display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;height:28px;padding:0;border:0;border-left:1px solid var(--line);border-radius:0;font:600 10px/14px var(--mono);background:var(--bg)}
 .mc .mc-clock-history button[data-kind="wait"] {color:var(--stall);background:var(--stall-soft)}
@@ -101,7 +110,7 @@ html[data-theme="dark"] .mc :is(.mode-button.on,.camera-switch button.on,.mc-vie
   .mc .mc-canvas-nav #fitBtn {display:inline-block}
 }
 .mc .app:not(.mc-timing) .mc-cycle-band #gatingModeBtn {display:inline-flex!important}
-@media(max-width:760px) {
+@media(max-width:600px) {
   .mc.rtl-workbench .app.mc-timing .mc-cycle-band {display:grid!important}
   .mc .mc-cycle-band {grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:auto auto;gap:1px 4px;padding:2px 5px}
   .mc .mc-cycle-band #eventStrip {grid-column:1;grid-row:1}

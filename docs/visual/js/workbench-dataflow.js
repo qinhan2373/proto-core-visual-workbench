@@ -6,7 +6,28 @@ import { placeSignalLabels } from "./signal-labels.js?v=5e832a8284d1e9ce";
 export const inspectionOnly = 5;
 const kindOf = layer => ({ operand: "data", memory: "valid" })[layer] ?? layer;
 
-function captionLane(segments,w,h,chipTop,mag,obstacles,viewport,allowDetour) {
+// Test the leader against the face itself. The clearance around a face is
+// for the pill; a leader may legitimately start on the receiver's boundary.
+function crossesFace(seg, dx, dy, face) {
+  if (seg.x + seg.w + Math.max(0,dx) <= face.x || seg.x + Math.min(0,dx) >= face.x + face.w ||
+      seg.y + seg.h + Math.max(0,dy) <= face.y || seg.y + Math.min(0,dy) >= face.y + face.h) return false;
+  let enter = 0, exit = 1;
+  for (const [start, delta, low, high] of [
+    [seg.x, dx, face.x - seg.w, face.x + face.w],
+    [seg.y, dy, face.y - seg.h, face.y + face.h]
+  ]) {
+    if (!delta) {
+      if (start <= low || start >= high) return false;
+      continue;
+    }
+    const a = (low - start) / delta, b = (high - start) / delta;
+    enter = Math.max(enter, Math.min(a,b));
+    exit = Math.min(exit, Math.max(a,b));
+  }
+  return enter < exit;
+}
+
+function captionLane(segments,w,h,chipTop,mag,obstacles,viewport,bodies) {
   const area = (a,b) => Math.max(0, Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)) *
     Math.max(0, Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
   const above = h/2+6, beside = w/2+6;
@@ -15,61 +36,64 @@ function captionLane(segments,w,h,chipTop,mag,obstacles,viewport,allowDetour) {
   const shifts = new Set([0,-above,above]);
   for (const box of obstacles) {
     if (box.x>maxX+w+6 || box.x+box.w<minX-w-6) continue;
-    // Clear the exact edge of a nearby face, at the current zoom.
     for (const dy of [box.y-maxY-h/2-4, box.y+box.h-minY+h/2+4]) {
       if (Math.abs(dy)<=Math.max(w,5*h)) shifts.add(dy);
     }
   }
-  const lanes = [0,-beside,beside].flatMap(dx => [...shifts].map(dy=>[dx,dy]))
-    .filter(([dx,dy])=>dx || Math.abs(dy)>=above)
+  const across = new Set([0,-beside,beside]);
+  if (bodies && segments.length===1 && !segments[0].w && !segments[0].h) {
+    for (const b of obstacles) {
+      if (b.y+b.h < minY-h-24 || b.y > maxY+h+24) continue;
+      for (const dx of [b.x-minX-w/2-3,b.x+b.w-minX+w/2+3]) {
+        if (Math.abs(dx)<=w/2+24) across.add(dx);
+      }
+    }
+  }
+  const lanes = [...across].flatMap(dx => [...shifts].map(dy=>[dx,dy]))
+    .filter(([dx,dy])=>Math.abs(dx)>=beside || Math.abs(dy)>=above)
     .sort(([x,y],[u,v])=>Math.hypot(x,y)-Math.hypot(u,v));
   const near = (center,half) => Math.sign(center)*Math.max(0,Math.abs(center)-half);
   let best, lowest = Infinity;
   for (const [dx,dy] of lanes) {
+    const lx = near(dx,w/2), ly = near(dy,h/2);
+    if (bodies && Math.hypot(lx,ly)>24) continue;
+    const blocked = bodies?.some(face=>segments.some(seg=>crossesFace(seg,lx,ly,face)));
     const boxes = segments.map(s => ({x:s.x+dx-w/2-2,y:s.y+dy-h/2-2,w:w+s.w+4,h:h+s.h+4}));
     let cost = 0;
     for (const box of boxes) {
       cost += box.w*box.h - area(box,viewport);
       for (const obstacle of obstacles) cost += area(box,obstacle) * (obstacle.chip ? 3 : 1);
     }
-    if (cost < lowest) { best = {dx,dy,boxes}; lowest = cost; }
+    // While animating through a tight bend, omit an obstructed leader.
+    // A parked label instead tries the next station on its own conductor.
+    if (blocked) cost += w*h;
+    if (cost < lowest) {
+      best = {dx,dy,boxes,leader:blocked ? "" : `M0 0 L ${lx/mag} ${ly/mag}`};
+      lowest = cost;
+    }
     if (cost < .01) break;
   }
-  // A crowded endpoint can require a diagonal offset. Search the free
-  // horizontal intervals at each obstacle boundary, nearest the wire first.
-  if (allowDetour && lowest >= .01 && segments.length === 1) {
-    const seg = segments[0], bw = w+seg.w+4, bh = h+seg.h+4;
-    const x0 = seg.x-w/2-2, y0 = seg.y-h/2-2;
-    const right = viewport.x+viewport.w-bw, bottom = viewport.y+viewport.h-bh;
-    const ys = new Set([Math.min(bottom,Math.max(viewport.y,y0)),viewport.y,bottom]);
-    for (const b of obstacles) { ys.add(b.y-bh-1); ys.add(b.y+b.h+1); }
-    let nearest = Infinity;
-    for (const y of ys) {
-      if (y < viewport.y || y > bottom || Math.abs(y-y0) >= nearest) continue;
-      const blocked = obstacles.filter(b=>b.y<y+bh && b.y+b.h>y)
-        .map(b=>[b.x-bw,b.x+b.w]).sort((a,b)=>a[0]-b[0]);
-      let start = viewport.x;
-      const visit = end => {
-        if (end < start) return;
-        const x = Math.max(start,Math.min(end,x0)), d = Math.hypot(x-x0,y-y0);
-        if (d >= nearest) return;
-        nearest = d;
-        best = {dx:x-x0,dy:y-y0,boxes:[{x,y,w:bw,h:bh}]};
-        lowest = 0;
-      };
-      for (const [left,end] of blocked) {
-        if (end < start) continue;
-        visit(Math.min(right,left-1));
-        start = Math.max(start,end+1);
-        if (start > right) break;
-      }
-      visit(right);
+  const {dx,dy,boxes,leader} = best;
+  const offsetY = dy-chipTop*mag-h/2;
+  return {boxes, cost:lowest, distance:Math.hypot(near(dx,w/2),near(dy,h/2)),
+    offset:[dx,offsetY], body:`translate(${dx/mag} ${offsetY/mag})`,leader};
+}
+
+// Walk from the receiving port back along the rendered route. Sample only
+// straight runs; a chord across a rounded elbow is not a real wire station.
+function* parkingStations(chip,project) {
+  yield project(chip._station);
+  const route = chip._arrivalRoute;
+  if (!route) return;
+  const dir = chip.dataset.flowDir === "fwd" ? -1 : 1;
+  for (let i=dir<0 ? route.length-1 : 0; route[i+dir]; i+=dir) {
+    const a=project(route[i]), b=project(route[i+dir]);
+    if (a.x!==b.x && a.y!==b.y) continue;
+    const count = Math.ceil(Math.hypot(a.x-b.x,a.y-b.y)/10);
+    for (let n=1;n<=count;n++) {
+      yield {x:a.x+(b.x-a.x)*n/count, y:a.y+(b.y-a.y)*n/count};
     }
   }
-  const {dx,dy,boxes} = best;
-  const top = chipTop*mag, offsetY = dy-top-h/2;
-  return {boxes, cost:lowest, offset:[dx,offsetY], body:`translate(${dx/mag} ${offsetY/mag})`,
-    leader:`M0 0 L ${near(dx,w/2)/mag} ${near(dy,h/2)/mag}`};
 }
 
 export class WorkbenchDataflow extends Dataflow {
@@ -114,7 +138,7 @@ export class WorkbenchDataflow extends Dataflow {
   }
 
   // Reserve the path of each moving value before placing other cards and WAIT.
-  movingChipBoxes(obstacles) {
+  movingChipBoxes(obstacles,bodies) {
     const {svg,view} = this.screen, mag = this.chipMagnification();
     const reserved = [];
     const viewport = {x:svg.left,y:svg.top,w:svg.width,h:svg.height};
@@ -129,7 +153,7 @@ export class WorkbenchDataflow extends Dataflow {
       });
       const w = chip._chipWidth*mag, h = chip._chipHeight*mag;
       const avoid = [...obstacles,...reserved.filter(b=>b.chip!==chip)];
-      const choose = parts => captionLane(parts,w,h,chip._chipTop,mag,avoid,viewport,!!this.tokenClearance);
+      const choose = parts => captionLane(parts,w,h,chip._chipTop,mag,avoid,viewport,bodies);
       const shared = choose(segments);
       // Prefer one offset throughout. At a bend in a crowded route each
       // straight run can use its own free side.
@@ -150,13 +174,14 @@ export class WorkbenchDataflow extends Dataflow {
     const box = b => ({...project(b), w:b.w*k, h:b.h*k});
     const rect = r => ({x:r.left, y:r.top, w:r.right-r.left, h:r.bottom-r.top});
     const margin = this.tokenClearance ?? 0;
-    const bodies = (graph.logicBlocks?.obstacles ?? graph.visibleNodeBoxes).map(node=>{
-      const b=box(node), extra=this.writebackClearance?.(node.id) ?? 0;
+    const nodes = graph.logicBlocks?.obstacles ?? graph.visibleNodeBoxes;
+    const bodies = nodes.map(box);
+    const keepouts = bodies.map((b,i)=>{
+      const extra=this.writebackClearance?.(nodes[i].id) ?? 0;
       return {x:b.x-margin,y:b.y-margin,w:b.w+margin*2,h:b.h+margin*2+extra};
     });
     const parked = chip => margin && chip.classList.contains("mc-live-token") && chip._station && !chip._wirePoints && !chip._follow;
-    const obstacles = [
-      ...bodies,
+    const surroundings = [
       ...(graph.headingBoxes ?? []).map(b=>{
         const r=box(b), pad=margin ? 8 : 0;
         return {x:r.x-pad,y:r.y-pad,w:r.w+2*pad,h:r.h+2*pad};
@@ -165,17 +190,36 @@ export class WorkbenchDataflow extends Dataflow {
       ...screen.overlays.map(rect),
       ...this._chipRects.filter(r => !r.chip._wirePoints && !r.chip._follow && !parked(r.chip)).map(rect)
     ];
-    obstacles.push(...this.movingChipBoxes(obstacles));
+    const obstacles = [...keepouts,...surroundings];
+    const moving = this.movingChipBoxes(obstacles,margin ? bodies : null);
+    obstacles.push(...moving);
+    const tight = [...bodies,...surroundings,...moving];
     const mag = this.chipMagnification();
     const viewport = {x:screen.svg.left,y:screen.svg.top,w:screen.svg.width,h:screen.svg.height};
     for (const chip of this.chipLayer.children) {
       if (!parked(chip)) continue;
-      const origin = {...project(chip._station),w:0,h:0};
-      const lane = captionLane([origin],chip._chipWidth*mag,chip._chipHeight*mag,chip._chipTop,mag,obstacles,viewport,true);
+      let placement;
+      for (const avoid of [obstacles,tight]) {
+        for (const anchor of parkingStations(chip,project)) {
+          if (anchor.x<viewport.x || anchor.x>viewport.x+viewport.w ||
+              anchor.y<viewport.y || anchor.y>viewport.y+viewport.h) continue;
+          const lane = captionLane([{...anchor,w:0,h:0}],chip._chipWidth*mag,chip._chipHeight*mag,
+            chip._chipTop,mag,avoid,viewport,bodies);
+          if (lane.cost >= .01) continue;
+          if (!placement || lane.distance < placement.lane.distance) placement = {lane,anchor};
+          if (lane.distance<=8) break;
+        }
+        if (placement) break;
+      }
+      chip.style.display = placement ? "" : "none";
+      if (!placement) continue;
+      const {lane,anchor} = placement;
       chip._chipLane = lane.offset;
+      chip.setAttribute("transform",`translate(${(anchor.x-ox)/k} ${(anchor.y-oy)/k}) scale(${mag/k})`);
       chip._chipBody.setAttribute("transform",lane.body);
       chip._chipLeader.setAttribute("d",lane.leader);
       obstacles.push(...lane.boxes);
+      tight.push(...lane.boxes);
     }
     if (!chips.length) return;
     const wires = Array.from(chips, (chip, i) => ({key:String(i), points:chip._wirePoints.map(project),
@@ -193,7 +237,7 @@ export class WorkbenchDataflow extends Dataflow {
         let nearest, distance = Infinity;
         for (let n=1;n<pts.length;n++) {
           const a=pts[n-1], b=pts[n], x=(a.x+b.x)/2, y=(a.y+b.y)/2;
-          const lane = captionLane([{x,y,w:0,h:0}],chip._chipWidth*mag,chip._chipHeight*mag,chip._chipTop,mag,obstacles,viewport,true);
+          const lane = captionLane([{x,y,w:0,h:0}],chip._chipWidth*mag,chip._chipHeight*mag,chip._chipTop,mag,obstacles,viewport,bodies);
           const d = Math.hypot(lane.offset[0],lane.offset[1]+mag*(chip._chipTop+chip._chipHeight/2));
           if (lane.cost<.01 && d<distance) { nearest={x,y,lane}; distance=d; }
         }

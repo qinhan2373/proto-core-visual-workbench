@@ -67,6 +67,18 @@ export class MultiDataflow extends WorkbenchDataflow {
       now = this.startedAt + this.fastRelayProgress * this.runDuration;
     }
     super.tick(now);
+    if (!this.raf && !this.replayStepData) {
+      // Park just the captions. Keep the completed transfer and its sink marker.
+      for (const hop of this.sweeps) {
+        const chip = hop.relay?.chip ?? hop.chip;
+        if (!chip?._follow || hop.handoff) continue;
+        chip._follow = false;
+        chip._arrivalRoute = hop.track.points;
+        chip._station = hop.dir > 0 ? hop.track.points.at(-1) : hop.track.points[0];
+      }
+      this.placeWireCaptions();
+      this.syncWireCaptions();
+    }
   }
 
   clear() {

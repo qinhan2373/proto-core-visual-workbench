@@ -1503,6 +1503,7 @@ Sampled data, not a completed handshake transfer.`;
     if (this.followValues && !stalled) {
       const sink = item.captionRelay?.sink ?? item;
       const guide = sink === item ? track : polylineTrack(parsePathPoints(sink.d));
+      chip._arrivalRoute = guide.points;
       this.placeChip(chip, trackPoint(guide, sink.dir > 0 ? guide.total : 0), scale);
       Object.assign(chip.dataset, {flowLink:sink.view.linkId, flowFrom:sink.row.from, flowTo:sink.row.to,
         flowDir:sink.dir > 0 ? "fwd" : "back"});
