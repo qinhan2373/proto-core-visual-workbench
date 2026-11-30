@@ -68,20 +68,14 @@ export function scaleOverview(graph) {
   const zoom = graph.view.k;
   graph.svg.style.setProperty("--mc-telemetry-size",Math.max(10.5,10.5/zoom)+"px");
   for (const text of graph.svg.querySelectorAll(".mc-telemetry:not(:empty)")) fitTelemetry(text,zoom);
-  // Right-anchor the engraving and keep it legible at desktop Fit.
-  for (const {node,capacity} of graph.nodeEls.values()) if (capacity) {
-    const scale=Math.min(1.45,Math.max(1,.72/zoom));
-    capacity.parentNode.setAttribute("transform",`translate(${node.w-7-49*scale} 5) scale(${scale})`);
-  }
 }
 
 export function decorateOverview(entry) {
   const {g,node} = entry;
   if (node.kind === "interface") draw(g,"path",{class:"mc-interface-rail",d:`M2.5 4 V${node.h-4}`});
   if (node.configuration) {
-    const badge=draw(g,"g",{class:"mc-cache-spec",transform:`translate(${node.w-56} 5)`});
-    draw(badge,"rect",{width:49,height:15,rx:4});
-    entry.capacity=draw(badge,"text",{x:24.5,y:11,"text-anchor":"middle"});
+    const spec = draw(g,"g",{class:"mc-cache-spec"});
+    entry.capacity = draw(spec,"text",{x:node.w-8,y:14,"text-anchor":"end"});
   }
   if (node.id==="top") draw(g,"rect",{class:"mc-offchip-rim",x:6,y:5,width:node.w-12,height:node.h-10,rx:3});
   if (node.id === "u_div") drawDividerProgress(entry);
