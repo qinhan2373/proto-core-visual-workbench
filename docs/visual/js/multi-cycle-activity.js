@@ -64,18 +64,6 @@ function fitTelemetry(text,zoom) {
   else text.removeAttribute("textLength");
 }
 
-function placePcText(block,zoom) {
-  const title=block.g.querySelector(".logic-block-title"), active=block.g.classList.contains("mc-has-value");
-  title.dataset.originalY ??= title.getAttribute("y");
-  title.setAttribute("x",active ? block.w/2 : 15);
-  title.setAttribute("text-anchor",active ? "middle" : "start");
-  if(!active) { title.setAttribute("y",title.dataset.originalY); return; }
-  // The title is 21 diagram units. Telemetry stays legible at 10.5 screen pixels.
-  const valueSize=Math.max(10.5,10.5/zoom), baseline=block.h/2+7-.65*valueSize;
-  title.setAttribute("y",baseline);
-  block.telemetry.setAttribute("y",baseline+5+1.28*valueSize);
-}
-
 export function scaleOverview(graph) {
   const zoom = graph.view.k;
   graph.svg.style.setProperty("--mc-telemetry-size",Math.max(10.5,10.5/zoom)+"px");
@@ -85,8 +73,6 @@ export function scaleOverview(graph) {
     const scale=Math.min(1.45,Math.max(1,.72/zoom));
     capacity.parentNode.setAttribute("transform",`translate(${node.w-7-49*scale} 5) scale(${scale})`);
   }
-  const pc=graph.logicBlocks?.blocks.find(block=>block.id==="pc-registers");
-  if(pc?.telemetry) placePcText(pc,zoom);
 }
 
 export function decorateOverview(entry) {
@@ -135,7 +121,7 @@ export function measurement(id,frame,read) {
   if (id === "u_csr") {
     if (frame.name === "Trap" && read("u_csr.trap_valid") === 1) {
       const cause = word("u_csr.trap_mcause");
-      return cause ? "mcause="+cause : "";
+      return cause ? phrase("写入请求 ","Write request ")+"mcause ← "+cause : "";
     }
     if (read("u_csr.csr_wen") === 1) {
       const value = word("u_csr.csr_wdata");
@@ -202,11 +188,16 @@ export function updateOverview({graph,player}, {frame,pathCount,participating,fo
   for (const block of graph.logicBlocks?.blocks ?? []) {
     block.g.classList.toggle("mc-inspected",block.closed && block.members.some(node=>focus.has(node.id)));
     if (block.id !== "pc-registers") continue;
-    block.telemetry ??= overviewLine(block.g,block.w,block.h,block.h*.21);
-    const before=block.g.classList.contains("mc-has-value");
+    if (!block.telemetry) {
+      const second=block.g.querySelector(".logic-block-detail");
+      for (const line of [block.g.querySelector(".logic-block-title"),second]) {
+        line.setAttribute("x",block.w/2);
+        line.setAttribute("text-anchor","middle");
+      }
+      block.telemetry=overviewLine(block.g,block.w,block.h);
+      block.telemetry.setAttribute("y",second.getAttribute("y"));
+    }
     show(block.id,block);
-    const measured=block.g.classList.contains("mc-has-value");
-    if(before!==measured) placePcText(block,graph.view.k);
   }
 }
 

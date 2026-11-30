@@ -1165,6 +1165,7 @@ export class WorkbenchGraph extends Graph {
       });
       this.captions.set(key, group);
     }
+    this.dataflow?.syncWireCaptions?.();
     if (this.hover) this.styleHoverCaptions();
   }
 

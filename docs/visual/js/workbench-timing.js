@@ -64,6 +64,14 @@ export class WorkbenchTiming {
     this.available = this.paths.length > 0 && this.scenarios.length > 0;
   }
 
+  get pointTimes() {
+    const {timing,report}=this.path;
+    const pins=report.source_path, times=timing.point_ns;
+    if (pins?.length && (times?.length!==pins.length || !times.every(Number.isFinite)) &&
+        pins.every(pin=>Number.isFinite(pin.arrival))) return pins.map(pin=>pin.arrival*1e9);
+    return times ?? [];
+  }
+
   related() {
     if (!this.player?.replay.inst || !this.profile.replayMatch) return null;
     let best = null;
@@ -175,7 +183,7 @@ export class WorkbenchTiming {
 
   touches(path, node) {
     return path.steps.some(s=>this.nodesAt(s).some(id=>id === node || this.graph.model.canvasId(id) === node)) ||
-      path.report.source_path.some(p=>p.instance.startsWith(node+"/"));
+      path.report.source_path?.some(p=>p.instance?.startsWith(node+"/"));
   }
 
   get candidates() {
@@ -289,7 +297,7 @@ export class WorkbenchTiming {
   renderSource(host) {
     const t = this.translate;
     const p = this.path, index = Math.max(0,this.index), step = p.steps[index];
-    const anchor = this.rawIndex ?? step.point, points = p.report.source_path, pin = points[anchor];
+    const anchor = this.rawIndex ?? step.point, points = p.report.source_path ?? [], pin = points[anchor];
     const section = element(host,"section",null,"mc-sta-rtl");
     section.id = "mcTimingSource";
     const heading = element(section,"div",null,"mc-sta-section");
@@ -303,14 +311,14 @@ export class WorkbenchTiming {
       b.disabled = n<0 || n>=p.steps.length;
     }
     element(section,"strong",this.rawIndex==null ? step.label : "Reported pin "+(anchor+1));
-    element(section,"code",pin.pin+" · "+pin.cell+" · "+pin.net,"mc-rtl-pin");
+    if (pin) element(section,"code",pin.pin+" · "+pin.cell+" · "+pin.net,"mc-rtl-pin");
     const context = this.rtl;
     if (!context) { element(section,"p","RTL source for this report revision is unavailable."); return; }
-    const refs = this.rawIndex==null ? [...(step.rtl ?? [])] : [context.nets[pin.net]];
-    if (this.rawIndex==null && step.gap) refs.push(...(p.steps[index-1].rtl ?? []));
+    const refs = this.rawIndex==null ? [...(step.rtl ?? [])] : [context.nets[pin?.net]];
+    if (this.rawIndex==null && step.gap) refs.push(...(p.steps[index-1]?.rtl ?? []));
     const locations = [...new Set(refs)].map(id=>context.locations[id]).filter(Boolean);
     if (!locations.length) {
-      element(section,"p",(pin.instance.includes("/")?pin.instance.split("/")[0]:"core")+" · Mapped cell. The netlist retains no source location for this pin.");
+      element(section,"p",(pin?.instance?.includes("/")?pin.instance.split("/")[0]:"core")+" · Mapped cell. The netlist retains no source location for this pin.");
     } else {
       const panel = element(section,"div",null,"mc-rtl-code");
       let picker;
@@ -350,16 +358,18 @@ export class WorkbenchTiming {
       render(locations[0]);
       if (picker) picker.onchange = ()=>render(locations[picker.selectedIndex]);
     }
-    if (this.rawIndex!=null) return;
+    if (this.rawIndex!=null || !pin || !points[0] || !points.at(-1)) return;
     if (index===p.steps.length-1 && points[0].instance===points.at(-1).instance)
       element(section,"p","Q feeds the D input of the same mapped register. The RTL lists its write sites.");
 
-    if (!step.gap) return;
+    if (!step.gap || !points[p.steps[index-1]?.point]) return;
     const from = p.steps[index-1].point, to = step.point;
     element(section,"p",step.gap);
     element(section,"code",points[from].net+" → "+(to===points.length-1 ? endpoint(p.capture) : pin.net),"mc-rtl-pin");
     const interval = element(section,"details",null,"mc-rtl-interval");
-    element(interval,"summary",t("Interval evidence")+" · "+(to-from+1)+" "+t("pins")+" · "+nsFine(p.timing.point_ns[to]-p.timing.point_ns[from])+" ns");
+    const times=this.pointTimes, duration=times[to]-times[from];
+    element(interval,"summary",t("Interval evidence")+" · "+(to-from+1)+" "+t("pins")+
+      (Number.isFinite(duration) ? " · "+nsFine(duration)+" ns" : ""));
     const list = element(interval,"ol");
     list.start = from+1;
     for (let i=from;i<=to;i++) button(element(list,"li"),points[i].pin+" · "+points[i].net,()=>this.pickPin(i),"mc-sta-pin");
@@ -481,46 +491,48 @@ export class WorkbenchTiming {
     const header = element(nav,"div",null,"mc-sta-section");
     element(header,"h3",t("Propagation"));
     button(header,t("Fit path"),()=>this.fit(),"sta-back-link");
-    const times = p.steps.map(step=>p.timing.point_ns[step.point]);
+    const pointTimes = this.pointTimes;
+    const times = p.steps.map(step=>pointTimes[step.point]);
     const deltas = times.map((t,i)=>t-(i?times[i-1]:0));
-    const largest = deltas.indexOf(Math.max(...deltas));
+    const largest = deltas.indexOf(Math.max(...deltas.filter(Number.isFinite)));
     const columns = element(nav,"div",null,"mc-sta-columns");
     for (const title of ["Landmark","Interval","Arrival"]) element(columns,"span",t(title));
     p.steps.forEach((s,i) => {
-      const point = r.source_path[s.point];
+      const point = r.source_path?.[s.point];
       const row = button(nav,"",()=>{
         this.focus(i);
         $("mcTimingSource").scrollIntoView({block:"nearest"});
       },"mc-sta-step");
       row.setAttribute("aria-controls","mcTimingSource");
       row.dataset.step = i;
-      row.title = point.pin + " · " + point.cell;
+      row.title = point ? point.pin + " · " + point.cell : s.label;
       row.setAttribute("aria-pressed",String(this.index===i));
       element(row,"b",i===0?"Q":i===p.steps.length-1?"D":String(i));
       const where = element(row,"span");
       element(where,"strong",s.label);
-      const name = i===0?endpoint(p.launch):i===p.steps.length-1?endpoint(p.capture):point.net;
+      const name = i===0?endpoint(p.launch):i===p.steps.length-1?endpoint(p.capture):point?.net ?? "—";
       element(where,"small",name);
       if (s.gap) element(where,"small","Synthesized interval · inspect pins");
-      const delta = element(row,"em",ns(deltas[i])+" ns");
-      delta.title = nsFine(deltas[i])+" ns since "+(i?p.steps[i-1].label:"launch clock edge");
+      const delta = element(row,"em",Number.isFinite(deltas[i]) ? ns(deltas[i])+" ns" : "—");
+      if(Number.isFinite(deltas[i])) delta.title = nsFine(deltas[i])+" ns since "+(i?p.steps[i-1].label:"launch clock edge");
       if (i===largest) {
         row.classList.add("largest");
         element(where,"small",t("Longest interval"),"mc-sta-longest").title = delta.title;
       }
-      element(row,"em",ns(times[i])+" ns").title = nsFine(times[i])+" ns from launch clock";
+      const time=element(row,"em",Number.isFinite(times[i]) ? ns(times[i])+" ns" : "—");
+      if(Number.isFinite(times[i])) time.title=nsFine(times[i])+" ns from launch clock";
     });
     for (const note of this.profile.pathNotes?.(p) ?? []) element(nav,"p",note);
     this.renderSource(host);
     const raw = element(host,"details",null,"mc-sta-raw");
     raw.open = !!rawOpen;
-    element(raw,"summary",t("OpenSTA evidence")+" · "+r.source_path.length+" "+t("pins"));
+    element(raw,"summary",t("OpenSTA evidence")+" · "+(r.source_path?.length ?? 0)+" "+t("pins"));
     const scroller = element(raw,"div",null,"mc-sta-pin-list");
     const table = element(scroller,"table");
     const headerRow = table.createTHead().insertRow();
     for (const name of ["Pin / net","Cell","Δ (ns)","Arrival (ns)"]) element(headerRow,"th",name);
     const body = table.createTBody();
-    r.source_path.forEach((point,i) => {
+    r.source_path?.forEach((point,i) => {
       const row = body.insertRow();
       row.classList.toggle("current",i===(this.rawIndex ?? p.steps[this.index]?.point));
       const pin = row.insertCell();
@@ -528,8 +540,9 @@ export class WorkbenchTiming {
       element(pick,"strong",point.pin);
       element(pin,"small",point.net);
       row.insertCell().textContent = point.cell;
-      row.insertCell().textContent = nsFine(p.timing.point_ns[i]-(i?p.timing.point_ns[i-1]:0));
-      row.insertCell().textContent = nsFine(p.timing.point_ns[i]);
+      const delta=pointTimes[i]-(i ? pointTimes[i-1] : 0);
+      row.insertCell().textContent = Number.isFinite(delta) ? nsFine(delta) : "—";
+      row.insertCell().textContent = Number.isFinite(pointTimes[i]) ? nsFine(pointTimes[i]) : "—";
     });
     const showPoint = () => {
       const current = body.querySelector(".current");

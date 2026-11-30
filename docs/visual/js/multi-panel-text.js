@@ -45,7 +45,7 @@ export function panelText(value) {
   if (!value || phrase("zh","en")==="en") return value;
   if (words[value]) return words[value];
   if (value.endsWith(" · wait")) return panelText(value.slice(0,-7))+" · 等待";
-  return value.replace(/^Inside /,"模块内部 · ").replace(/^GPR write input · /,"写回输入 · ").replace(/^(AXI \w+) handshake$/,"$1 握手")
+  return value.replace(/^Start DIV · /,"启动 DIV · ").replace(/^Write request · /,"写入请求 ").replace(/^Inside /,"模块内部 · ").replace(/^GPR write input · /,"写回输入 · ").replace(/^(AXI \w+) handshake$/,"$1 握手")
     .replace("sampled write edge","采样写入沿").replace("write port and post-edge register","写端口与沿后寄存器");
 }
 

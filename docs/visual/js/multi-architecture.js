@@ -470,6 +470,7 @@ function bindNode(n, design, topology) {
   }
 }
 
+let titleMeasure;
 export const multiCycle = {
   controller:topology=>bindMachine(coreMachine,"top.u_core",topology.revision),
   id: "multi-cycle", label: "Multi-cycle · RISC-V", sourceLabel: "multi",
@@ -516,12 +517,12 @@ export const multiCycle = {
     decorateOverview(entry);
     if (!node.geometry?.specimen) return;
     const name = draw(g, "text", {class:"overview-module-name", x:node.w / 2, y:node.h / 2,
-      "text-anchor":"middle", "dominant-baseline":"central",
-      ...(node.label.length > 9 ? {textLength:node.w - 18, lengthAdjust:"spacingAndGlyphs"} : {})}, node.label);
-    if (!name.hasAttribute("textLength")) {
-      const room = (node.w - 16) / Math.max(1, node.label.length * .68);
-      name.style.setProperty("--name-limit", Math.max(19,room)+"px");
-    }
+      "text-anchor":"middle", "dominant-baseline":"central"}, node.label);
+    // Measure natural glyph advances even when the overview face is hidden.
+    const ctx=titleMeasure ??= document.createElement("canvas").getContext("2d");
+    ctx.font="650 100px "+getComputedStyle(document.body).getPropertyValue("--sans");
+    const advance=ctx.measureText(node.label).width;
+    if(advance>0) name.style.setProperty("--name-limit",(node.w-20)*100/advance+"px");
   },
   createProgram: (json, revision) => new MultiProgram(json, revision),
   createReplay: (program, links) => new MultiReplay(program, links),

@@ -106,6 +106,32 @@ export class MultiDataflow extends WorkbenchDataflow {
     return chip;
   }
 
+  sync(force) {
+    super.sync(force);
+    this.syncWireCaptions();
+  }
+
+  syncWireCaptions() {
+    const {captions,captionOwners,linkEls}=this.graph;
+    if (!captions?.size) return;
+    const namesByWire=new Map();
+    const signalName=text=>text.trim().replace(/\s+\[\d+\]$/,"");
+    for (const chip of this.chipLayer?.children ?? []) {
+      const name=chip.querySelector(".flow-chip-name")?.textContent;
+      if (!name || chip.style.display==="none") continue;
+      const id=chip.dataset.flowLink;
+      if (!namesByWire.has(id)) namesByWire.set(id,new Set());
+      namesByWire.get(id).add(signalName(name));
+    }
+    for (const [key,label] of captions) {
+      const owners=captionOwners.get(key);
+      label.classList.toggle("mc-caption-active",owners.some(id=>
+        linkEls.get(id)?.g.matches(".cycle-active:not(.mc-secondary-activity),.cycle-wait")));
+      const name=signalName(label.querySelector(".wire-name").textContent);
+      label.classList.toggle("mc-caption-duplicate",owners.some(id=>namesByWire.get(id)?.has(name)));
+    }
+  }
+
   get restrictToSelection() {
     return this.graph.session.app.classList.contains("atlas-spotlight");
   }

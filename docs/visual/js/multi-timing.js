@@ -19,7 +19,7 @@ export const multiTiming = {
     const notes = [], r = p.report;
     if ([p.launch,p.capture].some(e=>e.signal==="u_regfile/regs[0]"))
       notes.push("The mapped regfile retains storage for regs[0]. RTL masks its read data to zero and suppresses writes to x0.");
-    if (p.query === "divide") {
+    if (p.query === "divide" && r.source_path?.length) {
       const count = new Set(r.source_path.slice(1,-1).map(point=>point.instance)).size;
       notes.push(`One DIV iteration · ${count} combinational cells between the launch and capture registers. RTL shifts the partial remainder, subtracts the divisor and selects the next remainder.`);
     }
@@ -57,7 +57,7 @@ export const multiTiming = {
       detail = show("u_csr.trap_valid");
       if (sample("u_csr.trap_valid") === 1) { match = "Trap capture enabled"; score = 2; }
     } else if (phase === "Execute" && has("alu_result") && path.query === "alu") {
-      const selector = path.report.source_path.map(pt=>pt.net).find(n=>/^u_decode\/decode_\w+$/.test(n));
+      const selector = path.report.source_path?.map(pt=>pt.net).find(n=>/^u_decode\/decode_\w+$/.test(n));
       if (selector) {
         const pin = selector.replace("/",".");
         detail = show(pin);

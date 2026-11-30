@@ -8,7 +8,7 @@ const scenes = [
   ["alu",26,"ALU 运算","ALU calculation","li t0,21 操作数已就绪，ALU 算出 0x15 等待写回。","ALU computes 0x15 for li t0,21, ready for writeback."],
   ["writeback",27,"寄存器写回","Register writeback","Regfile 写入 t0 = 0x15，时钟沿更新 PC。","Regfile writes 0x15 to t0 and PC advances at the clock edge."],
   ["divide",58,"多周期除法","Iterative division","除法执行到 16/32 拍，等待 div_done，本拍无总线访问。","Division is 16/32 iterations complete. The core waits for div_done with no bus transfer."],
-  ["trap",42,"异常入口 (Trap)","Trap entry","ecall 进入 Trap，CSR 捕获 mcause=0xb，PC 转向 mtvec。","On ecall trap entry, CSR captures mcause=0xb and PC takes mtvec."],
+  ["trap",42,"异常入口 (Trap)","Trap entry","ecall 进入 Trap，CSR 准备写入 mcause ← 0xb，沿后 PC 转向 mtvec。","On ecall trap entry, CSR requests mcause ← 0xb. PC takes mtvec after the clock edge."],
   ["timing",26,"关键路径 → RTL","Critical timing → RTL","已标出最差路径，点击右侧节点可定位对应 RTL 代码。","Select a landmark on the worst OpenSTA path to inspect its RTL source lines."]
 ];
 const closedKey = "vis-flow:multi:guide-closed";

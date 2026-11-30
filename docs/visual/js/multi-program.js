@@ -280,6 +280,8 @@ export class MultiProgram {
     const value=pin=>this.trace.int(core+pin,k);
     const hex=pin=>{const n=value(pin);return n==null ? "—" : "0x"+n.toString(16);};
     if(step.kind==="stall") return step.label;
+    if(name==="Execute" && value("u_div.start")===1)
+      return "Start DIV · "+hex("u_div.dividend")+" ÷ "+hex("u_div.divisor");
     if(name==="Execute" && active.has("alu_result")) {
       const op=multiAluOperations[value("u_alu.alu_op")];
       const sign={ADD:"+",SUB:"−",SLL:"<<",SRL:">>",SRA:">>>",AND:"&",OR:"|",XOR:"^"}[op];
@@ -289,7 +291,7 @@ export class MultiProgram {
     if(name==="Writeback" && value("rd_wen")===1 && value("rd")>0) return registerAliases[value("rd")]+" ← "+hex("rd_data");
     if(name==="Writeback") return "PC ← "+hex("npc_q");
     if(name==="Divide") return value("div_done")===1 ? "DIV → "+hex("div_result") : "Divide iteration";
-    if(name==="Trap") return "mcause ← "+hex("u_csr.trap_mcause");
+    if(name==="Trap" && value("u_csr.trap_valid")===1) return "Write request · mcause ← "+hex("u_csr.trap_mcause");
     if(name==="Memory" && value("dbus_valid")===1) return "D-Bus · "+hex("dbus_addr");
     if(name==="Fetch" && value("ibus_valid")===1) return "I-Bus · "+hex("ibus_addr");
     if(name==="Decode") return "IR ← "+hex("ibus_rdata");
