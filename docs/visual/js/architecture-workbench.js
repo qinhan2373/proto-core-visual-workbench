@@ -171,7 +171,15 @@ class ArchitectureWorkbench {
     const { timing } = this;
     if (timing?.active && timing.path) { timing.refresh(); timing.fit(); }
     else graph.fit();
-    $("status").value = (model.logicBlocks.length ? "RTL 拓扑 · " : "") + `${model.nodes.length} 个节点 · ${model.links.length} 条连接`;
+    this.showTopologyStatus();
+  }
+
+  showTopologyStatus() {
+    const {logicBlocks,nodes,links} = this.graph.model;
+    const zh = (logicBlocks.length ? "RTL 拓扑 · " : "") + `${nodes.length} 个节点 · ${links.length} 条连接`;
+    const en = (logicBlocks.length ? "RTL topology · " : "") + `${nodes.length} nodes · ${links.length} links`;
+    this.topologyStatus = this.architecture.phrase?.(zh,en) ?? zh;
+    $("status").value = this.topologyStatus;
   }
 
   syncLocation() {
@@ -688,6 +696,7 @@ class ArchitectureWorkbench {
     if (architecture.timing) await this.bindTiming();
     this.bindShortcuts();
     if (architecture.mountCycleActivity) window.addEventListener("workbench-language", () => {
+      if ($("status").value === this.topologyStatus) this.showTopologyStatus();
       if (this.timing?.active) this.timing.refresh();
       else this.inspector.refreshLanguage();
     });

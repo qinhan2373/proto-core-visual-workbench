@@ -1,5 +1,6 @@
 import { axiPhase, channelState, payloadSignature, physicalChannels, readReturns } from "./multi-bus.js?v=5e832a8284d1e9ce";
 import { WorkbenchDataflow, inspectionOnly } from "./workbench-dataflow.js?v=5e832a8284d1e9ce";
+import { parsePathPoints } from "./dataflow.js?v=5e832a8284d1e9ce";
 import { sampledState } from "./workbench-state.js?v=5e832a8284d1e9ce";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { refillPosition } from "./multi-cache.js?v=5e832a8284d1e9ce";
@@ -73,7 +74,6 @@ export class MultiDataflow extends WorkbenchDataflow {
         const chip = hop.relay?.chip ?? hop.chip;
         if (!chip?._follow || hop.handoff) continue;
         chip._follow = false;
-        chip._arrivalRoute = hop.track.points;
         chip._station = hop.dir > 0 ? hop.track.points.at(-1) : hop.track.points[0];
       }
       this.placeWireCaptions();
@@ -89,6 +89,13 @@ export class MultiDataflow extends WorkbenchDataflow {
 
   makeChip(item, mode) {
     const chip = super.makeChip(item,mode);
+    chip._flowItem = item;
+    if (item.view.state !== "stalled") {
+      const relay = item.captionRelay;
+      chip._arrivalRoutes = (relay ? [relay.sink,relay.source] : [item]).map(hop=>({
+        item:hop, points:hop.track?.points ?? parsePathPoints(hop.d)
+      }));
+    }
     const graph=this.graph;
     const route=graph.linkEls.get(item.view.linkId)?.e;
     if(route) chip.classList.add("reference-bundle","layer-"+route.layer);
@@ -194,6 +201,7 @@ export class MultiDataflow extends WorkbenchDataflow {
     for (const item of visible) {
       const {bus, row} = item;
       const inspecting = !this.replayStepData && item.focused && ["link","bundle","pair","net","logic"].includes(selection?.kind);
+      item.inspected = inspecting;
       const waiting = item.view.state === "stalled";
       const axi = bus.from === "top.u_axi_arbiter" || bus.to === "top.u_axi_arbiter";
       const front = [bus.from, bus.to].find(id => id === "top.u_ibus_router" || id === "top.u_dbus_router");
@@ -243,9 +251,10 @@ export class MultiDataflow extends WorkbenchDataflow {
       if (b.row.to === a.row.from) hops.reverse();
       const [first,second] = hops;
       if (first.row.to !== second.row.from) continue;
-      first.captionRelay = second.captionRelay = {sink:second};
       first.window = [0,.5];
       second.window = [.5,1];
+      if (!first.inspected && !second.inspected)
+        first.captionRelay = second.captionRelay = {source:first,sink:second};
     }
     return visible.sort((a,b) => (a.priority ?? 0) - (b.priority ?? 0));
   }

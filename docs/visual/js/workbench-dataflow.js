@@ -27,7 +27,7 @@ function crossesFace(seg, dx, dy, face) {
   return enter < exit;
 }
 
-function captionLane(segments,w,h,chipTop,mag,obstacles,viewport,bodies) {
+function captionLane(segments,w,h,chipTop,mag,obstacles,viewport,bodies,maxLeader=24) {
   const area = (a,b) => Math.max(0, Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)) *
     Math.max(0, Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
   const above = h/2+6, beside = w/2+6;
@@ -43,9 +43,9 @@ function captionLane(segments,w,h,chipTop,mag,obstacles,viewport,bodies) {
   const across = new Set([0,-beside,beside]);
   if (bodies && segments.length===1 && !segments[0].w && !segments[0].h) {
     for (const b of obstacles) {
-      if (b.y+b.h < minY-h-24 || b.y > maxY+h+24) continue;
+      if (b.y+b.h < minY-h-maxLeader || b.y > maxY+h+maxLeader) continue;
       for (const dx of [b.x-minX-w/2-3,b.x+b.w-minX+w/2+3]) {
-        if (Math.abs(dx)<=w/2+24) across.add(dx);
+        if (Math.abs(dx)<=w/2+maxLeader) across.add(dx);
       }
     }
   }
@@ -56,7 +56,7 @@ function captionLane(segments,w,h,chipTop,mag,obstacles,viewport,bodies) {
   let best, lowest = Infinity;
   for (const [dx,dy] of lanes) {
     const lx = near(dx,w/2), ly = near(dy,h/2);
-    if (bodies && Math.hypot(lx,ly)>24) continue;
+    if (bodies && Math.hypot(lx,ly)>maxLeader) continue;
     const blocked = bodies?.some(face=>segments.some(seg=>crossesFace(seg,lx,ly,face)));
     const boxes = segments.map(s => ({x:s.x+dx-w/2-2,y:s.y+dy-h/2-2,w:w+s.w+4,h:h+s.h+4}));
     let cost = 0;
@@ -81,17 +81,36 @@ function captionLane(segments,w,h,chipTop,mag,obstacles,viewport,bodies) {
 
 // Walk from the receiving port back along the rendered route. Sample only
 // straight runs; a chord across a rounded elbow is not a real wire station.
-function* parkingStations(chip,project) {
-  yield project(chip._station);
-  const route = chip._arrivalRoute;
-  if (!route) return;
-  const dir = chip.dataset.flowDir === "fwd" ? -1 : 1;
+function* parkingStations(route,dir,project) {
+  if (!route.length) return;
+  yield project(dir<0 ? route.at(-1) : route[0]);
   for (let i=dir<0 ? route.length-1 : 0; route[i+dir]; i+=dir) {
     const a=project(route[i]), b=project(route[i+dir]);
     if (a.x!==b.x && a.y!==b.y) continue;
     const count = Math.ceil(Math.hypot(a.x-b.x,a.y-b.y)/10);
     for (let n=1;n<=count;n++) {
       yield {x:a.x+(b.x-a.x)*n/count, y:a.y+(b.y-a.y)*n/count};
+    }
+  }
+}
+
+function findParking(chip,project,mag,viewport,bodies,keepouts,tight) {
+  const routes = chip._arrivalRoutes ?? [{item:chip._flowItem,points:[chip._station]}];
+  const w = chip._chipWidth*mag, h = chip._chipHeight*mag;
+  for (const radius of [24,chip._flowItem?.inspected ? 56 : 48]) {
+    for (const route of routes) {
+      for (const obstacles of [keepouts,tight]) {
+        let best;
+        for (const anchor of parkingStations(route.points,-route.item.dir,project)) {
+          if (anchor.x<viewport.x || anchor.x>viewport.x+viewport.w ||
+              anchor.y<viewport.y || anchor.y>viewport.y+viewport.h) continue;
+          const lane = captionLane([{...anchor,w:0,h:0}],w,h,chip._chipTop,mag,obstacles,viewport,bodies,radius);
+          if (lane.cost >= .01) continue;
+          if (!best || lane.distance < best.lane.distance) best = {lane,anchor,item:route.item};
+          if (lane.distance<=8) break;
+        }
+        if (best) return best;
+      }
     }
   }
 }
@@ -167,6 +186,8 @@ export class WorkbenchDataflow extends Dataflow {
   placeWireCaptions() {
     if (!this.screen || !this.chipLayer) return;
     if (!this.followValues || !this.chipLayer.childElementCount) return;
+    // Reconsider the original priority order after a camera or panel resize.
+    for (const chip of this.chipLayer.querySelectorAll(".mc-spare-token")) chip.remove();
     const chips = this.chipLayer.querySelectorAll(".wire-callout");
     const {graph, screen} = this;
     const {k,x,y} = graph.view, ox = screen.svg.left + x, oy = screen.svg.top + y;
@@ -188,6 +209,8 @@ export class WorkbenchDataflow extends Dataflow {
       }),
       ...Array.from(graph.captionPositions?.values() ?? [], p => box(p.box)),
       ...screen.overlays.map(rect),
+      ...Array.from(graph.probes?.cards.values() ?? []).filter(card=>!card.box.inert)
+        .map(card=>box({x:card.x,y:card.y,w:card.width,h:card.height})),
       ...this._chipRects.filter(r => !r.chip._wirePoints && !r.chip._follow && !parked(r.chip)).map(rect)
     ];
     const obstacles = [...keepouts,...surroundings];
@@ -196,38 +219,33 @@ export class WorkbenchDataflow extends Dataflow {
     const tight = [...bodies,...surroundings,...moving];
     const mag = this.chipMagnification();
     const viewport = {x:screen.svg.left,y:screen.svg.top,w:screen.svg.width,h:screen.svg.height};
-    for (const chip of this.chipLayer.children) {
-      if (!parked(chip)) continue;
-      let placement;
-      for (const avoid of [obstacles,tight]) {
-        for (const anchor of parkingStations(chip,project)) {
-          if (anchor.x<viewport.x || anchor.x>viewport.x+viewport.w ||
-              anchor.y<viewport.y || anchor.y>viewport.y+viewport.h) continue;
-          const lane = captionLane([{...anchor,w:0,h:0}],chip._chipWidth*mag,chip._chipHeight*mag,
-            chip._chipTop,mag,avoid,viewport,bodies);
-          if (lane.cost >= .01) continue;
-          if (!placement || lane.distance < placement.lane.distance) placement = {lane,anchor};
-          if (lane.distance<=8) break;
-        }
-        if (placement) break;
-      }
+    const park = chip => {
+      const placement = findParking(chip,project,mag,viewport,bodies,obstacles,tight);
       chip.style.display = placement ? "" : "none";
-      if (!placement) continue;
-      const {lane,anchor} = placement;
+      if (!placement) return false;
+      const {lane,anchor,item} = placement;
+      if (chip.dataset.flowLink !== item.view.linkId) {
+        Object.assign(chip.dataset,{flowLink:item.view.linkId,flowFrom:item.row.from,flowTo:item.row.to,
+          flowDir:item.dir>0 ? "fwd" : "back"});
+        chip.querySelector("title").textContent = this.chipTitle(item);
+      }
       chip._chipLane = lane.offset;
       chip.setAttribute("transform",`translate(${(anchor.x-ox)/k} ${(anchor.y-oy)/k}) scale(${mag/k})`);
       chip._chipBody.setAttribute("transform",lane.body);
       chip._chipLeader.setAttribute("d",lane.leader);
       obstacles.push(...lane.boxes);
       tight.push(...lane.boxes);
+      return true;
+    };
+    for (const chip of this.chipLayer.children) {
+      if (parked(chip)) park(chip);
     }
-    if (!chips.length) return;
     const wires = Array.from(chips, (chip, i) => ({key:String(i), points:chip._wirePoints.map(project),
       width:chip._chipWidth*mag, height:chip._chipHeight*mag}));
     const s = screen.svg;
     const positions = placeSignalLabels(wires, obstacles, {shortCallouts:true,
       bounds:{left:s.left+5, top:s.top+5, right:s.right-5, bottom:s.bottom-5}});
-    for (const p of positions.values()) obstacles.push(p.box);
+    for (const p of positions.values()) { obstacles.push(p.box); tight.push(p.box); }
     for (const [i, chip] of chips.entries()) {
       const p = positions.get(String(i));
       if (!p && margin) {
@@ -248,6 +266,7 @@ export class WorkbenchDataflow extends Dataflow {
           chip._chipBody.setAttribute("transform",lane.body);
           chip._chipLeader.setAttribute("d",lane.leader);
           obstacles.push(...lane.boxes);
+          tight.push(...lane.boxes);
           continue;
         }
       }
@@ -258,6 +277,33 @@ export class WorkbenchDataflow extends Dataflow {
       chip._chipBody.setAttribute("transform", `translate(${(p.x-anchor.x)/scale} ${(p.box.y-anchor.y)/scale-chip._chipTop})`);
       chip._chipLeader.setAttribute("d", p.leader.map((pt,i) =>
         `${i ? "L" : "M"} ${(pt.x-anchor.x)/scale} ${(pt.y-anchor.y)/scale}`).join(" "));
+    }
+    if (margin && !this.replayStepData) this.fillCaptionSlots(park);
+  }
+
+  fillCaptionSlots(park) {
+    const primary = Array.from(this.chipLayer.children).filter(chip=>chip._flowItem);
+    const visible = primary.filter(chip=>chip.style.display !== "none");
+    let remaining = Math.min(primary.length,this.labelLimit) - visible.length;
+    if (remaining<=0) return;
+    const source = item => item.labelKey ?? this.graph.vis(item.row.from);
+    const used = new Set(visible.map(chip=>source(chip._flowItem)));
+    const tried = new Set(primary.map(chip=>chip._flowItem.captionRelay ?? chip._flowItem));
+    for (const item of this.lastPainted) {
+      const candidate = item.captionRelay ?? item;
+      if (tried.has(candidate) || used.has(source(item)) || item.view.state === "changed") continue;
+      tried.add(candidate);
+      const stalled = item.view.state === "stalled";
+      const chip = this.makeChip(item,stalled ? "stalled" : "static");
+      if (stalled) {
+        // A held request can be labelled on its own wire without a transfer.
+        chip._arrivalRoutes = [{item,points:parsePathPoints(item.d)}];
+        chip.classList.add("waiting");
+      }
+      if (!park(chip)) { chip.remove(); continue; }
+      chip.classList.add("mc-spare-token");
+      used.add(source(item));
+      if (--remaining===0) break;
     }
   }
 

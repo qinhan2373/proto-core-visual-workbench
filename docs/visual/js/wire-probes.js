@@ -380,6 +380,12 @@ export class WireProbes {
     const gap = 12;
     const neighbors = [...this.cards.values()].filter(c => c !== card && !c.box.inert)
       .map(c => this.screenBounds(c));
+    if (this.graph.readerWires?.reading) {
+      for (const pill of this.graph.dataflow?.chipLayer?.querySelectorAll(".mc-live-token .flow-chip-body rect") ?? []) {
+        const r = pill.getBoundingClientRect();
+        if (r.width) neighbors.push({x:r.left-bounds.left,y:r.top-bounds.top,w:r.width,h:r.height});
+      }
+    }
     const xs = [x + gap, x - w - gap, ...neighbors.flatMap(c => [c.x + c.w + gap, c.x - w - gap])];
     const ys = [y + gap, y - h - gap, ...neighbors.flatMap(c => [c.y + c.h + gap, c.y - h - gap])];
     const topMargin = Math.min(54, bounds.height * .12, Math.max(0, bounds.height - h));
