@@ -3,13 +3,17 @@ import {changedSample, sampledState} from "./workbench-state.js?v=5e832a8284d1e9
 import {phrase} from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import {multiplyOperations} from "./riscv-decode.js?v=5e832a8284d1e9ce";
 
+export function unknownReading(raw) {
+  if (raw == null || !/[xz]/i.test(raw)) return null;
+  const text = /^x+$/i.test(raw) ? "X" : /^z+$/i.test(raw) ? "Z" : raw.toUpperCase();
+  return {text, unknown:true, title:phrase("X：未初始化或未知位。Z：高阻态。","X: uninitialized or unknown bit. Z: high impedance.")};
+}
+
 export function reading(trace,path,k,machines) {
   const raw = k >= 0 ? trace?.value(path,k) : null;
   if (raw == null) return {text:"—",title:""};
-  if (/[xz]/i.test(raw)) {
-    const text=/^x+$/i.test(raw) ? "X" : /^z+$/i.test(raw) ? "Z" : raw.toUpperCase();
-    return {text,title:phrase("X：未初始化或未知位。Z：高阻态。","X: uninitialized or unknown bit. Z: high impedance."),unknown:true};
-  }
+  const unknown = unknownReading(raw);
+  if (unknown) return unknown;
   const number=BigInt("0x"+raw), name=path.split(".").at(-1), machine=machines.get(path);
   const decoded=machine ? sampledState(machine,trace,k) : trace.enums?.[name.toUpperCase()]?.[number] ??
     (name==="alu_op" ? multiAluOperations[number] : name==="mul_op" ? multiplyOperations[number] : null);

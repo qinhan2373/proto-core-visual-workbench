@@ -53,9 +53,11 @@ export function buildInternalModel(model, trace, moduleId, cycle) {
   const type = internalType(node);
   const multi = node?.architecture === "multi-cycle";
   if (!type) return null;
+  let hasSampleColumn = false;
   const readAt = (name, at) => {
     const path = `${node.tracePath ?? moduleId}.${name}`;
     if (!trace.has(path)) return null;
+    if (at === cycle) hasSampleColumn = true;
     const value = trace.value(path, at);
     return value == null || /[xz]/i.test(value) ? null : value;
   };
@@ -159,8 +161,6 @@ export function buildInternalModel(model, trace, moduleId, cycle) {
   } else if (type === "decode" && multi) {
     const word = mark(num("inst"));
     base.data = { word, ...decodeRiscvWord(word) };
-    // A sampled X in IR is worth displaying even before the first fetch.
-    if (trace.has(node.tracePath + ".inst")) sampled++;
   } else if (type === "alu" && multi) {
     base.frame = { ...frame, rs1Data: mark(num("alu_a")), rs2Data: mark(num("alu_b")) };
     base.data = { operation: multiAluOperations[mark(num("alu_op"))] ?? "—", result: mark(num("alu_result")) };
@@ -269,7 +269,8 @@ export function buildInternalModel(model, trace, moduleId, cycle) {
     };
   }
 
-  base.observed = sampled > 0;
+  // These diagrams can show their wiring before the first known operand arrives.
+  base.observed = sampled > 0 || (multi && hasSampleColumn && ["decode", "alu", "mlu", "dvu"].includes(type));
   return base.observed ? base : null;
 }
 

@@ -395,6 +395,7 @@ html:not([data-authoring="1"]) .mc #toolsMenu {display:none!important}
 .mc #content .mc-history-strip [data-changed] {border-top:3px solid var(--accent)}
 .mc #content .mc-history-strip :is([aria-current],:hover,:focus-visible) {outline:2px solid var(--accent);outline-offset:-1px}
 .mc .mc-unknown {color:var(--muted)}
+.mc #tooltip .tip-val.mc-unknown {color:#bdcbd3}
 .mc #tooltip:not([data-token]) {background:#1b2b38;color:#f1f5f9;border:1px solid #465866;border-radius:9px;padding:10px 12px;box-shadow:0 5px 16px #0b152535;max-width:min(350px,90vw)}
 .mc #tooltip .tip-title {color:#f8fafc;font-weight:650}
 .mc #tooltip .tip-dir {display:inline-block;color:#d9e9ed;background:rgba(142,185,201,.13);border:1px solid #526371;border-radius:4px;line-height:1.45;padding:2px 5px}

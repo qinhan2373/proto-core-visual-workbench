@@ -82,7 +82,9 @@ export function wireSamples(block,edges,session,openZeros) {
       const name=addText(tr,"td",names.get(r.path));name.title=r.aliases.join("\n");name.className="name";
       addText(tr,"td",String(trace.width(r.path))).className="w";
       const prev=reader.value(trace,r.path,k-1);
-      addText(tr,"td",prev.text).title=prev.title;
+      const before=addText(tr,"td",prev.text);
+      before.title=prev.title;
+      if (prev.unknown) before.className="mc-unknown";
       tr.insertAdjacentHTML("beforeend",watch.valueCell(r.path,trace.width(r.path),r.leaf,true));
     }
   }

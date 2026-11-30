@@ -213,9 +213,10 @@ export class MultiWireReader {
         const row=addText(samples,"div","");
         row.className="tip-row"; row.dataset.samplePath=item.path;
         if(item.changed) row.dataset.changed="";
-        addText(row,"span",(item.receiver ? phrase("接收端 · ","Receiver · ") : "")+labels.get(item.path)).className="tip-name";
+        const name=addText(row,"span",(item.receiver ? phrase("接收端 · ","Receiver · ") : "")+labels.get(item.path));
+        name.className="tip-name";name.title=item.aliases.join("\n");
         const cell=addText(row,"span",item.value.text);
-        cell.className="tip-val";cell.title=item.value.title;
+        cell.className=item.value.unknown ? "tip-val mc-unknown" : "tip-val";cell.title=item.value.title;
       }
       if(rows.length>4) addText(samples,"div","+"+(rows.length-4)+phrase(" 项"," more")).className="tip-more";
     }

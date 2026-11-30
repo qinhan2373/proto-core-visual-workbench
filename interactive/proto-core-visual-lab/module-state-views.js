@@ -368,6 +368,8 @@ export function internalGraphic(model) {
       flag(225, 230, "wb_valid", d.wbValid)
     );
   if (id === "dvu") {
+    const unknownStatus = multi && (d.busy == null || (d.busy === 1 ? d.count == null : d.validQ == null));
+    const status = unknownStatus ? "—" : d.busy === 1 ? `${32 - d.count}/32` : d.validQ ? "Ready" : "Idle";
     const progress =
       d.busy === 1 && d.count != null
         ? (32 - d.count) / 32
@@ -375,7 +377,7 @@ export function internalGraphic(model) {
           ? 1
           : 0;
     return (
-      `<g class="state-iteration"><circle class="state-ring-track" cx="82" cy="77" r="54"/><circle class="state-ring-fill" cx="82" cy="77" r="54" pathLength="100" stroke-dasharray="${progress * 100} 100" transform="rotate(-90 82 77)"/>${centered(82, 73, d.busy === 1 ? `${32 - d.count}/32` : d.validQ ? "Ready" : "Idle", 21)}${centered(82, 97, `cnt ${d.count ?? "—"}`, 13)}</g>` +
+      `<g class="state-iteration"><circle class="state-ring-track" cx="82" cy="77" r="54"/><circle class="state-ring-fill" cx="82" cy="77" r="54" pathLength="100" stroke-dasharray="${progress * 100} 100" transform="rotate(-90 82 77)"/>${centered(82, 73, status, 21)}${centered(82, 97, `cnt ${d.count ?? "—"}`, 13)}</g>` +
       box(159, 12, 245, 55, "div_b", formatWord(d.divisor)) +
       flag(170, 93, "busy", d.busy) +
       flag(285, 93, multi ? "done" : "wb_valid", d.wbValid) +

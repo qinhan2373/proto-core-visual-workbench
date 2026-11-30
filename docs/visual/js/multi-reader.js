@@ -1,4 +1,5 @@
 import { MultiWireReader } from "./multi-wire-reader.js?v=5e832a8284d1e9ce";
+import { unknownReading } from "./multi-reader-signals.js?v=5e832a8284d1e9ce";
 import { mountLedger } from "./multi-analysis.js?v=5e832a8284d1e9ce";
 import { $, addText } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase, onLanguage } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
@@ -164,10 +165,13 @@ export function renderOperandProvenance(host,session,sel) {
   }
   if (!sources.length && !imm) return;
   addText(card,"h3",phrase("操作数来源","Operand provenance"));
-  if (imm) addText(card,"code","imm · 0x"+(imm.value>>>0).toString(16)+" ("+imm.value+")");
+  if (imm) addText(card,"code","imm = 0x"+(imm.value>>>0).toString(16)+" ("+imm.value+")");
   for (const {field,alias,addr,value,producer} of sources) {
-    const line=addText(card,"div",""), v=value==null?"—":"0x"+value.replace(/^0+(?=[0-9a-f])/i,"");
-    addText(line,"code",field+" · "+alias+" (x"+addr+") = "+v);
+    const line=addText(card,"div","");
+    const unknown=unknownReading(value);
+    const v=unknown?.text ?? (value==null ? "—" : "0x"+value.replace(/^0+(?=[0-9a-f])/i,""));
+    const source=addText(line,"code",field+" · "+alias+" (x"+addr+") = "+v);
+    if (unknown) {source.className="mc-unknown";source.title=unknown.title;}
     if (producer) {
       const row=p.rows[producer.row], label=row?"#"+row.id+" "+row.asm:phrase("寄存器写入","GPR write");
       addText(line,"span","← "+label+" @ T"+producer.cycle);

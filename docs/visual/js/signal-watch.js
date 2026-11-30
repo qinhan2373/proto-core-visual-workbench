@@ -41,7 +41,7 @@ export class SignalWatch {
       if (n) text += ` <span class="enum">${esc(n)}</span>`;
     }
     const pin = this.pinned.has(path) ? "pinned" : "";
-    return `<td title="${esc(reading.title)}" class="val ${changed ? "changed" : ""} ${width === 1 && v === "1" ? "hi" : ""}"><button type="button" class="pin ${pin}" data-pin="${esc(path)}" aria-pressed="${!!pin}" title="${this.phrase("钉选到观察列表","pin to watch list")}"><svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12"><path d="m6 2 7 0-2 3v3l2 2H4l2-2V5L5 2Zm2 8v4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>${text}</td>`;
+    return `<td title="${esc(reading.title)}" class="val ${reading.unknown ? "mc-unknown" : ""} ${changed ? "changed" : ""} ${width === 1 && v === "1" ? "hi" : ""}"><button type="button" class="pin ${pin}" data-pin="${esc(path)}" aria-pressed="${!!pin}" title="${this.phrase("钉选到观察列表","pin to watch list")}"><svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12"><path d="m6 2 7 0-2 3v3l2 2H4l2-2V5L5 2Zm2 8v4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>${text}</td>`;
   }
 
   arrayGrid(owner, signal, { pinnable = false } = {}) {
@@ -55,11 +55,13 @@ export class SignalWatch {
       observed ||= sampled;
       const alias = signal.name === "regs" && registerAliases[i];
       const label = alias ? `${alias} · x${i}` : signal.name === "regs" ? `x${i}` : i;
-      const value = formatValue(this.trace.value(path, this.cycle), signal.width).replace(/^0x/, "");
+      const raw = this.trace.value(path, this.cycle);
+      const unknown = this.reader && /[xz]/i.test(raw ?? "") ? this.reader.value(this.trace,path,this.cycle) : null;
+      const value = unknown?.text ?? formatValue(raw,signal.width).replace(/^0x/,"");
       const tag = pinnable && sampled ? "button" : "div";
       const pin = tag === "button" ? ` type="button" data-pin="${esc(path)}" aria-pressed="${this.pinned.has(path)}"` : "";
       const changed = this.trace.changed(path, this.cycle) ? " changed" : "";
-      cells.push(`<${tag} class="cell${changed}"${pin} title="${esc(path)}"><span class="idx">${esc(label)}</span>${esc(value)}</${tag}>`);
+      cells.push(`<${tag} class="cell${changed}${unknown ? " mc-unknown" : ""}"${pin} title="${esc(unknown ? path+" · "+unknown.title : path)}"><span class="idx">${esc(label)}</span>${esc(value)}</${tag}>`);
     }
     return observed ? `<div class="grid">${cells.join("")}</div>` : '<div class="muted">not in trace</div>';
   }

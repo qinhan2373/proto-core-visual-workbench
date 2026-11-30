@@ -274,6 +274,12 @@ export class WorkbenchInspector {
         else drawInstance(artwork, geometry);
         if(multi) for(const title of artwork.querySelectorAll("title")) title.textContent=n.label;
         if (n.kind === "unit") {
+          if (multi) {
+            const note = addText(previewHost, "p", architecture.phrase("当前 Trace 未采样模块内部信号。", "Internal signals are unavailable in this trace."));
+            note.className = "muted";
+            note.dataset.previewUnavailable = "";
+            note.hidden = true;
+          }
           const holder = draw(standalone ? artwork : artwork.querySelector(".module-art"), "g", {class:"module-internals"});
           if (standalone) holder.dataset.readerDiagram="";
           holder.dataset.modulePreview = id;
@@ -484,7 +490,16 @@ export class WorkbenchInspector {
     graph?.probes?.sync(p, player?.k);
     if (this.cyclePanel?.card.isConnected && !$("inspectorPanel").hidden)
       this.cyclePanel.update(p,player?.k);
-    if (!p || !host || $("inspectorPanel").hidden) return;
+    if (!host || $("inspectorPanel").hidden) return;
+    const preview = host.querySelector("[data-module-preview]");
+    const previewSection = preview?.closest(".mc-internal-preview");
+    const id = preview?.dataset.modulePreview;
+    const state = preview && buildInternalModel(graph.model, p?.trace, id, player?.k);
+    if (previewSection) {
+      preview.ownerSVGElement.toggleAttribute("hidden", !state);
+      previewSection.querySelector("[data-preview-unavailable]").hidden = !!state;
+    }
+    if (!p) return;
     architecture.renderOperandProvenance?.(host,this.session,sel);
     let block = host.querySelector(":scope > .sample-block");
     if (!block) {
@@ -500,10 +515,7 @@ export class WorkbenchInspector {
       value.textContent = row?.[1] ?? "—";
       value.title = row ? value.dataset.fieldSample + " · T" + k : "当前 Trace 未采样该信号";
     }
-    const preview = host.querySelector("[data-module-preview]");
     if (preview) {
-      const id = preview.dataset.modulePreview;
-      const state = buildInternalModel(graph.model, p.trace, id, k);
       preview.closest(".symbol-node").classList.toggle("has-internals", !!state);
       if (state) {
         graph.moduleState.paint(preview,state,graph.model.nodeById.get(id).orientation);
