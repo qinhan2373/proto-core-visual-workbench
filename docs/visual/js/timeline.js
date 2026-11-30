@@ -211,15 +211,17 @@ export class Timeline {
     if (cell.row !== null) {
       const record = this.rows[cell.row];
       const actions = this.actionsAt(cell.row, cell.col);
+      const t=this.cb.panelText ?? (value=>value);
+      const phrase=this.cb.phrase ?? ((_zh,en)=>en);
       const lines = [`#${record.id}  ${record.pc}  ${record.asm || "(no code)"}`,
-        this.execution?.describeInstruction?.(record) ?? `fetch ${record.fetch ?? "–"} · data ${record.data ?? "–"} · head ${record.head} · dispatch ${record.dispatch ?? "–"} → ${record.unit || "–"}`];
+        this.cb.panelText ? phrase("取指","Fetch")+" T"+record.fetch+" · "+phrase("完成","Complete")+" "+(record.complete==null?"—":"T"+record.complete) : this.execution?.describeInstruction?.(record) ?? `fetch ${record.fetch ?? "–"} · data ${record.data ?? "–"} · head ${record.head} · dispatch ${record.dispatch ?? "–"} → ${record.unit || "–"}`];
       if (cell.col !== null) {
-        lines.push(`cycle ${cell.col}${actions.length ? "" : " · no recorded action"}`);
+        lines.push(phrase("第 "+cell.col+" 拍","cycle "+cell.col)+(actions.length ? "" : phrase(" · 无采样动作"," · no recorded action")));
         for (const item of actions) {
-          lines.push(`${item.short}  ${item.label}${item.detail ? ` · ${item.detail}` : ""}`);
+          lines.push(`${item.short}  ${t(item.label)}${item.detail ? ` · ${item.detail}` : ""}`);
           if (item.values?.length) lines.push(`     ${item.values.map(value => value.label || `${value.name}=${value.value}`).join(" · ")}`);
         }
-        if (actions.length) lines.push("Click cell: locate this action");
+        if (actions.length) lines.push(t("Click cell: locate this action"));
       }
       this.tooltip.innerHTML = lines.map(line => `<div class="tip-row">${escapeHTML(line)}</div>`).join("");
       this.tooltip.hidden = false;

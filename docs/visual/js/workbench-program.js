@@ -15,6 +15,7 @@ export class ProgramControls {
     this.ticket = 0;
     this.app = document.querySelector(".app");
     this.replay = new ReplayPanel($("replayPanel"), {
+      panelText: architecture.panelText, phrase: architecture.phrase,
       onOpen: data => {
         this.stop();
         if (!this.previousPanels) {
@@ -87,6 +88,7 @@ export class ProgramControls {
     };
     this.pickAction = pick;
     const cb = {
+      panelText: architecture.panelText, phrase: architecture.phrase,
       onCycle: (k) => {
         this.stop();
         this.seek(k);
@@ -106,6 +108,11 @@ export class ProgramControls {
       onReplay: id => this.openReplay(id),
       startCycle: row => row.fetch,
       startLabel: "fetch",
+      waitCounts: architecture.id==="multi-cycle" ? row=>{
+        const counts={ibus:0,dbus:0};
+        for(const k of row.stalls) counts[this.program.cycleKind(k)]++;
+        return counts;
+      } : null,
       stallLabel: architecture.waitLabel ?? "Wait cycles"
     });
     for (const [id, delta] of [
@@ -139,7 +146,8 @@ export class ProgramControls {
       const on = document.querySelector(".timeline-wrap").classList.toggle("program-detail-on");
       $("timeline").parentElement.classList.toggle("detail-on", on);
       $("detailLegend").hidden = !on;
-      $("programViewToggle").textContent = on ? "Compact" : "Detail";
+      const label = on ? "Compact" : "Detail";
+      $("programViewToggle").textContent = architecture.panelText?.(label) ?? label;
       $("programViewToggle").setAttribute("aria-pressed", on);
       this.matrix.resize();
       if (on && this.program && this.detail.follow) this.detail.revealCycle(this.k);
@@ -191,6 +199,7 @@ export class ProgramControls {
         handle.onpointermove = null;
       };
     }
+    architecture.bindPanelLanguage?.(this);
   }
   setReplayButtons(on) {
     for (const [id, pressed] of [["replayBtn", on], ["execModeBtn", !on]]) {
@@ -202,7 +211,8 @@ export class ProgramControls {
     this.app.classList.toggle("replay-collapsed", collapsed);
     $("rpCollapse").setAttribute("aria-expanded", String(!collapsed));
     $("rpCollapse").textContent = collapsed ? "⌃" : "⌄";
-    $("rpCollapse").title = collapsed ? "Expand replay panel" : "Collapse replay panel";
+    const label = collapsed ? "Expand replay panel" : "Collapse replay panel";
+    $("rpCollapse").title = this.architecture.panelText?.(label) ?? label;
   }
   openReplay(id) {
     if (!this.program?.rows.length) return;

@@ -135,6 +135,10 @@ export class MultiWireReader {
     const read=name=>program.trace.int("top.u_core."+name,k);
     if(!active || frame.name==="Reset") return phrase("本拍无有效操作","No active operation this cycle");
     const line=measurement(id,frame,read);
+    if(id==="u_mul" && frame.active.has("mul_result")) {
+      const [op,a,b,result]=["mul_op","mul_a","mul_b","mul_result"].map(pin=>this.value(program.trace,"top.u_core.u_mul."+pin,k));
+      return (op.decoded ?? op.text)+" · "+a.text.split(" ")[0]+" × "+b.text.split(" ")[0]+" → "+result.text;
+    }
     if(id==="u_alu" && frame.active.has("alu_result")) {
       const [op,a,b,result]=["alu_op","alu_a","alu_b","alu_result"].map(pin=>this.value(program.trace,"top.u_core.u_alu."+pin,k));
       const sign=({ADD:"+",SUB:"−",SLL:"<<",SRL:">>",SRA:">>>",AND:"&",OR:"|",XOR:"^",SLT:"<",SLTU:"<ᵤ"})[op.decoded];

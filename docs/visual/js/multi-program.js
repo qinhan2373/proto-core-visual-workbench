@@ -1,5 +1,7 @@
 import { Trace, formatValue } from "./data.js?v=5e832a8284d1e9ce";
 import { decodeRiscvWord } from "./riscv-decode.js?v=5e832a8284d1e9ce";
+import { multiAluOperations } from "./module-state.js?v=5e832a8284d1e9ce";
+import { registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
 const core = "top.u_core.";
 const states = ["Fetch", "Decode", "Execute", "Memory", "Divide", "Writeback", "Trap", "Halt"];
 const glyphs = ["F", "D", "E", "M", "÷", "W", "T", "H"];
@@ -273,6 +275,27 @@ export class MultiProgram {
     }
     this.trace.instructions = this.rows;
   }
+  stepSummary(step,k) {
+    const {active,name}=this.frames[k];
+    const value=pin=>this.trace.int(core+pin,k);
+    const hex=pin=>{const n=value(pin);return n==null ? "—" : "0x"+n.toString(16);};
+    if(step.kind==="stall") return step.label;
+    if(name==="Execute" && active.has("alu_result")) {
+      const op=multiAluOperations[value("u_alu.alu_op")];
+      const sign={ADD:"+",SUB:"−",SLL:"<<",SRL:">>",SRA:">>>",AND:"&",OR:"|",XOR:"^"}[op];
+      return sign ? "ALU: "+hex("u_alu.alu_a")+" "+sign+" "+hex("u_alu.alu_b") : (op ?? "ALU")+" → "+hex("alu_result");
+    }
+    if(name==="Execute" && active.has("mul_result")) return "MUL → "+hex("mul_result");
+    if(name==="Writeback" && value("rd_wen")===1 && value("rd")>0) return registerAliases[value("rd")]+" ← "+hex("rd_data");
+    if(name==="Writeback") return "PC ← "+hex("npc_q");
+    if(name==="Divide") return value("div_done")===1 ? "DIV → "+hex("div_result") : "Divide iteration";
+    if(name==="Trap") return "mcause ← "+hex("u_csr.trap_mcause");
+    if(name==="Memory" && value("dbus_valid")===1) return "D-Bus · "+hex("dbus_addr");
+    if(name==="Fetch" && value("ibus_valid")===1) return "I-Bus · "+hex("ibus_addr");
+    if(name==="Decode") return "IR ← "+hex("ibus_rdata");
+    return step.label;
+  }
+
   cycleKind(k) {
     const f = this.frames[k];
     if (["Reset","Halt","Unknown"].includes(f.name)) return "other";

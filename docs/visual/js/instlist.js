@@ -42,9 +42,14 @@ export class InstList {
     this.trace = trace;
     this.records = new Map(trace.instructions.map(record => [record.id, record]));
     this.follow = true;
+    const waits=this.cb.waitCounts;
+    const maxLatency=waits ? trace.instructions.reduce((max,r)=>Math.max(max,(r.complete ?? r.fetch)-r.fetch),1) : 1;
     this.root.innerHTML = trace.instructions.map(r => {
       const start = this.startCycle(r);
       const lat = r.complete != null && start != null ? r.complete - start : null;
+      const busWaits=waits?.(r);
+      const waitTitle=busWaits ? "I-Bus: "+busWaits.ibus+" · D-Bus: "+busWaits.dbus : this.cb.stallLabel || "cycles stalled at dispatch";
+      const durationStyle=busWaits && lat!==null ? ' style="--span:'+100*lat/maxLatency+'%"' : "";
       const dispTitle = start == null ? "never dispatched (wrong path, killed by a redirect)" : `${this.cb.startLabel || "dispatched"} in cycle ${start}`;
       return `<div class="irow ic-${r.colour ?? "none"}" data-id="${r.id}">
         <span class="iid">${r.id}</span>
@@ -52,8 +57,8 @@ export class InstList {
         <span class="iasm" title="${esc(r.pc)}  ${esc(r.asm || "")}">${esc(r.asm || "(no code)")}</span>
         <span class="iunit u-${r.unit || "none"}">${r.unit || ""}</span>
         <span class="inum idisp" title="${dispTitle}">${start ?? "–"}</span>
-        <span class="inum iex" title="cycles from ${this.cb.startLabel || "dispatch"} to completion">${lat !== null ? "+" + lat : ""}</span>
-        <span class="inum ist" title="${this.cb.stallLabel || "cycles stalled at dispatch"}">${r.stalls.length ? "s" + r.stalls.length : ""}</span>
+        <span class="inum iex"${durationStyle} title="cycles from ${this.cb.startLabel || "dispatch"} to completion">${lat !== null ? "+" + lat : ""}</span>
+        <span class="inum ist" title="${waitTitle}">${busWaits ? r.stalls.length : r.stalls.length ? "s" + r.stalls.length : ""}</span>
         <span class="istat"></span>${this.cb.onReplay ? `<button class="iplay" data-replay="${r.id}" title="Replay this instruction only">▶</button>` : ""}</div>`;
     }).join("");
     this.rows = [...this.root.querySelectorAll(".irow")];

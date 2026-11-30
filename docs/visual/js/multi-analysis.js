@@ -12,7 +12,9 @@ function segments(host,items,total,onPick) {
     const percent=total>0 ? 100*item.value/total : 0;
     const description=item.label+" · "+percent.toFixed(1)+"% · "+item.detail;
     const tag=onPick?"button":"span";
-    const key=addText(legend,tag,item.label+" "+percent.toFixed(1)+"%");
+    const share=percent.toFixed(1)+"%";
+    const key=addText(legend,tag,item.label+" "+(onPick ? share : item.detail+" · "+share));
+    if(!onPick && percent.toFixed(1)==="0.0") key.classList.add("mc-zero-share");
     key.style.setProperty("--segment",colors[i%colors.length]);key.title=description;
     if(onPick) key.onclick=()=>onPick(item);
     if(!item.value) continue;
@@ -65,8 +67,13 @@ export function timingDecision(view,host) {
 function ledger(program) {
   const totals={run:0,ibus:0,dbus:0,div:0,trap:0,other:0};
   for (let k = 0; k < program.frames.length; k++) totals[program.cycleKind(k)]++;
-  const top=program.rows.map(row=>({row,count:row.steps.length,
-    jump:row.steps.find(s=>program.frames[s.cycle].name==="Execute")?.cycle ?? row.fetch}))
+  const top=program.rows.map(row=>{
+    const counts={ibus:0,dbus:0,div:0,trap:0,run:0,other:0};
+    for(const {cycle} of row.steps) counts[program.cycleKind(cycle)]++;
+    const reason=Object.keys(counts).reduce((best,key)=>counts[key]>counts[best] ? key : best);
+    return {row,count:row.steps.length,reason,amount:counts[reason],
+      jump:row.steps.find(s=>program.frames[s.cycle].name==="Execute")?.cycle ?? row.fetch};
+  })
     .sort((a,b)=>b.count-a.count || a.row.id-b.row.id).slice(0,4);
   return {cycles:program.frames.length,completed:program.rows.filter(r=>r.complete!=null).length,totals,top};
 }
@@ -91,12 +98,26 @@ export function mountLedger(session) {
     const names={run:phrase("正常执行","Execution"),ibus:phrase("I-Bus 等待","I-Bus wait"),dbus:phrase("D-Bus 等待","D-Bus wait"),div:phrase("除法迭代","Divide iterations"),trap:"Trap",other:phrase("复位 / 停机 / 未知","Reset / halt / unknown")};
     segments(box,Object.entries(totals).map(([k,value])=>({label:names[k],value,detail:value+phrase(" 拍"," cycles")})),cycles);
     addText(box,"h3",phrase("耗时最高指令","Longest instructions"));
-    for(const {row,count,jump} of top){
-      const b=addText(box,"button","#"+row.id+" "+(row.asm || "0x"+row.pc)+" · "+count+phrase(" 拍"," cycles"));b.className="mc-ledger-row";b.dataset.jump=jump;
+    for(const {row,count,jump,reason,amount} of top){
+      const b=addText(box,"button","");b.className="mc-ledger-row";b.dataset.jump=jump;
+      addText(b,"span","#"+row.id+" "+(row.asm || "0x"+row.pc)).className="mc-ledger-asm";
+      addText(b,"span",count+phrase(" 拍"," cycles"));
+      const tag=addText(b,"small",names[reason]+" "+amount);
+      tag.className="mc-cost-cause";
+      const bar=addText(b,"span","");bar.className="mc-cost-bar";
+      bar.style.setProperty("--share",(count ? 100*amount/count : 0)+"%");
+      bar.style.setProperty("--segment",colors[Object.keys(totals).indexOf(reason)]);
+      b.title=tag.textContent+" / "+count+phrase(" 拍"," cycles");
       b.onclick=()=>{menu.open=false;session.timing?.close();if(session.player.replay.isOpen())session.player.replay.close();session.player.stop();session.player.seek(jump);};
     }
   }
-  menu.ontoggle=paint;onLanguage(paint);paint();
+  document.querySelector(".mc .topbar").addEventListener("toggle",event=>{
+    if(event.target.open && event.target.matches("details")) menu.open=false;
+  },true);
+  menu.ontoggle=()=>{
+    if(menu.open) for(const other of document.querySelectorAll(".mc .topbar details[open]")) other.open=false;
+    paint();
+  };onLanguage(paint);paint();
   return ()=>{
     if(!last || session.player.program===last) return;
     if(menu.open) paint();

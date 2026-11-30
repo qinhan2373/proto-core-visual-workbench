@@ -51,6 +51,19 @@ export function arrangeWorkbench(app) {
   advanced.append(advancedLabel,byId("logicView").parentElement);
   display.append(byId("spotlightToggle").parentElement, byId("flowToggle").parentElement, byId("collapseSignalsBtn"));
 
+  const displaySections = [
+    ["视图范围", "View scope", [byId("scopeSelect").parentElement, advanced]],
+    ["画面元素", "Canvas elements", ["moduleStyleToggle","stageToggle","spotlightToggle"].map(id=>byId(id).parentElement)],
+    ["连线与动效", "Wires and motion", [
+      ...["wireVisibility","wireContrast","directionToggle","systemWiresToggle","viaToggle","quietToggle","flowToggle"].map(id=>byId(id).parentElement),
+      byId("restoreHiddenWires"),byId("collapseSignalsBtn")
+    ]]
+  ].map(([zh,en,controls])=>{
+    const group=element("section","mc-display-section"), heading=element("h3","");
+    display.append(group); group.append(heading,...controls);
+    return [heading,zh,en];
+  });
+
   const light = element("button","ghost");
   light.id = "cycleFocusToggle";
   light.type = "button";
@@ -110,6 +123,7 @@ export function arrangeWorkbench(app) {
     if (!panel.hidden && !panel.classList.contains("is-collapsed")) app.style.setProperty("--mc-panel-width",panel.offsetWidth+"px");
   }).observe(panel);
   const labels = [
+    ...displaySections,
     [advancedLabel,"高级 / 局部逻辑","Advanced / local logic"],[focus,"聚焦当拍","Frame cycle"],[light,"当拍高亮","Cycle focus"],[allWires,"完整连线","All wires"],[find('[data-camera="fault"]'),"Trap","Trap"],
     [byId("wireVisibility").parentElement.firstChild,"连线","Wires"],
     [byId("wireContrast").parentElement.firstChild,"非活动线","Wire contrast"],
@@ -126,8 +140,6 @@ export function arrangeWorkbench(app) {
     [byId("directionToggle").nextElementSibling,"信号方向","Signal directions"],
     [byId("viaToggle").nextElementSibling,"全部辅助线","All auxiliary wires"],
     [find(".atlas-layers .popover-eyebrow"),"显示选项","Display and signals"],
-    [find(".atlas-rail-foot .atlas-eyebrow"),"当前选择","Selection"],
-    [find(".atlas-rail-foot p"),"选择模块查看信号与状态","Select a module to inspect its signals and state"],
     [find(".inst-foot"),"点击指令跳至取指拍，▶ 回放该指令","Click an instruction to jump to fetch · ▶ replay"],
     [traceLabel,"Trace ▾","Traces ▾"],[legendLabel,"图例","Legend"],
     [find(".atlas-layers summary"),"显示 ▾","Display ▾"],[byId("execModeBtn"),"程序","Program"],
@@ -215,11 +227,21 @@ function installDisabledHints(app) {
     focusCycleBtn:"本拍没有可聚焦的可见模块 / No visible active module at this cycle",
     cycleFocusToggle:"当拍高亮需要阅读模式下的活动采样 / Cycle focus requires an active sample in reader mode",
     criticalPathBtn:"没有与当前 RTL 匹配的报告 / No matching RTL timing report",
-    rpPrev:"已到指令首拍 / First cycle of this instruction",rpStepPrev:"已到第一步 / First replay step",
-    rpNext:"已到指令末拍 / Last cycle of this instruction",rpStepNext:"已到最后一步 / Last replay step"
   };
+  const replayHints = {
+    rpPrev:["上一拍（←）","Previous cycle (←)","已到指令首拍","First cycle of this instruction"],
+    rpNext:["下一拍（→）","Next cycle (→)","已到指令末拍","Last cycle of this instruction"],
+    rpStepPrev:["上一步（Shift+←）","Previous step in this cycle (Shift+←)","已到第一步","First replay step"],
+    rpStepNext:["下一步（Shift+→）","Next step in this cycle (Shift+→)","已到最后一步","Last replay step"]
+  };
+  onLanguage(()=>app.querySelectorAll("#replayPanel button").forEach(update));
   const plainTitles = new WeakMap();
   function update(button) {
+    const hint=replayHints[button.id];
+    if (hint) {
+      button.title=button.disabled ? phrase(hint[2],hint[3]) : phrase(hint[0],hint[1]);
+      return;
+    }
     if (!button.disabled) {
       if (plainTitles.has(button)) { button.title = plainTitles.get(button); plainTitles.delete(button); }
       return;

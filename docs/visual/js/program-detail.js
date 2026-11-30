@@ -64,6 +64,8 @@ export function buildProgramRows(trace, replay) {
 export class ProgramDetail {
   constructor(root, callbacks = {}) {
     this.root = root;
+    this.t=callbacks.panelText ?? (value=>value);
+    this.phrase=callbacks.phrase ?? ((_zh,en)=>en);
     this.cb = callbacks; // onCycle(k), onInstruction(id), onAction(inst, k, stepIndex)
     this.trace = null;
     this.replay = null;
@@ -107,7 +109,8 @@ export class ProgramDetail {
     const target = window.innerWidth <= 620 ? 1.05 : window.innerWidth <= 900 ? 1.8 : 2.8;
     const fit = Math.max(0, Math.floor((window.innerWidth - label - 18) / (slots * target)));
     const base = window.innerWidth <= 620 ? 58 : window.innerWidth <= 900 ? 64 : 72;
-    const slot = Math.max(46, Math.min(180, Math.round(base * this.zoom), fit || 180));
+    const slot = this.replay?.stepSummary ? Math.round(122 * this.zoom)
+      : Math.max(46, Math.min(180, Math.round(base * this.zoom), fit || 180));
     this.root.style.setProperty("--pd-slot", `${slot}px`);
   }
 
@@ -220,12 +223,12 @@ export class ProgramDetail {
     if (!model) { this.root.innerHTML = ""; return; }
     const counts = model.counts;
     const header = `<div class="pd-head">
-      <div class="pd-corner"><b>Instruction</b><small>${model.rows.length} inst · ${counts.length} cycles</small></div>
-      ${counts.map((count, cycle) => `<div class="pd-head-cycle${count > 1 ? " multi" : ""}" data-cycle="${cycle}" title="T${cycle} · up to ${count} step${count === 1 ? "" : "s"} for one instruction"><b>T${cycle}</b></div>`).join("")}
+      <div class="pd-corner"><b>${this.t("Instruction")}</b><small>${model.rows.length}${this.phrase(" 条指令"," inst")} · ${counts.length}${this.phrase(" 拍"," cycles")}</small></div>
+      ${counts.map((count, cycle) => `<div class="pd-head-cycle${count > 1 ? " multi" : ""}" data-cycle="${cycle}" title="T${cycle} · ${this.phrase("单条指令最多 "+count+" 步","up to "+count+" step"+(count === 1 ? "" : "s")+" for one instruction")}"><b>T${cycle}</b></div>`).join("")}
     </div>`;
     const rows = model.rows.map(row => {
       const record = row.record;
-      const label = `<button type="button" class="pd-label" data-inst="${row.id}" title="${this.trace.meta?.architecture === "multi-cycle" ? "fetch" : "dispatch"} T${record.dispatch ?? "–"} · ${esc(record.asm || "")}">
+      const label = `<button type="button" class="pd-label" data-inst="${row.id}" title="${this.trace.meta?.architecture === "multi-cycle" ? this.t("Fetch") : "dispatch"} T${record.dispatch ?? "–"} · ${esc(record.asm || "")}">
         <span class="pd-id">#${row.id}</span><span class="pd-pc">${esc(String(record.pc || "").slice(-4))}</span>
         <span class="pd-asm">${esc(record.asm || "(no code)")}</span><span class="pd-unit">${esc(record.unit || "")}</span>
       </button>`;
@@ -236,7 +239,7 @@ export class ProgramDetail {
       }).join("");
       return `<div class="pd-row" data-inst="${row.id}">${label}${cells}</div>`;
     }).join("");
-    this.root.innerHTML = `<div class="pd-scroll" role="region" aria-label="Detailed program schedule">
+    this.root.innerHTML = `<div class="pd-scroll" role="region" aria-label="${this.t("Detailed program schedule")}">
       <div class="pd-track">${header}<div class="pd-rows">${rows}</div></div>
     </div>`;
     this.scroll = this.root.querySelector(".pd-scroll");
@@ -253,6 +256,13 @@ export class ProgramDetail {
 
   card(inst, cycle, step, index, total) {
     const cls = KIND_CLASS[step.kind] || "idle";
+    if(this.replay?.stepSummary) {
+      const label=this.t(step.label), summary=this.t(this.replay.stepSummary(step,cycle));
+      const title="T"+cycle+" · C"+step.ordinal+" · "+label+"\n"+summary+(step.detail ? "\n"+step.detail : "");
+      return `<button type="button" class="pd-step kind-${esc(cls)}" data-inst="${inst}" data-cycle="${cycle}" data-step="${index}" data-c="${step.ordinal}" title="${esc(title)}">
+        <span class="pd-step-top"><b class="pd-step-c">C${step.ordinal}</b><i>${esc(step.short)}</i></span>
+        <span class="pd-step-action">${esc(label)}</span>${summary!==label ? '<span class="pd-step-detail">'+esc(summary)+'</span>' : ""}</button>`;
+    }
     const value = step.values?.[0];
     const where = [step.module, step.target].filter(Boolean).map(shortModule).join(" → ");
     const detail = step.detail || (value?.label ? String(value.label) : "") || where;

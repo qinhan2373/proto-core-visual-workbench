@@ -14,6 +14,7 @@ import { multiTiming } from "./multi-timing.js?v=5e832a8284d1e9ce";
 import { MultiDataflow } from "./multi-dataflow.js?v=5e832a8284d1e9ce";
 import { bundleFieldGroups, hasFieldRoles } from "./multi-bundle-fields.js?v=5e832a8284d1e9ce";
 import { bindOperandFanout, operandBundles } from "./operand-fanout.js?v=5e832a8284d1e9ce";
+import { panelText, bindPanelLanguage } from "./multi-panel-text.js?v=5e832a8284d1e9ce";
 import { caption, translate, phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { logicGroupsFor, operationFor, operationBadges } from "./multi-logic.js?v=5e832a8284d1e9ce";
 
@@ -490,7 +491,7 @@ export const multiCycle = {
     ["S", "Bus wait", "--tl-stall"], ["T", "Trap", "--tl-bad"]
   ],
   waitLabel: "Bus wait cycles", stateLabel:"Core FSM", stateHint: "查看整核控制状态、本拍转移和 RTL 条件",
-  layers, isCore, explorerSections, caption, translate, phrase, stateId: "fsm", peer: {href: "../../interactive/proto-core-visual-lab/#catalog/multi", label: "Module catalog ↗"},
+  layers, isCore, explorerSections, caption, translate, phrase, panelText, bindPanelLanguage, stateId: "fsm", peer: {href: "../../interactive/proto-core-visual-lab/#catalog/multi", label: "Module catalog ↗"},
   traceNote: "内置程序在 I-Cache、D-Cache 各 4 KiB 的多周期 RTL 上逐拍采样。",
   traces: [
     {id: "datapath", label: "Datapath", url: "data/multi-cycle/datapath-trace.json?v=5e832a8284d1e9ce"},

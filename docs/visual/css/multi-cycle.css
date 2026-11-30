@@ -429,3 +429,50 @@ html:not([data-authoring="1"]) .mc #toolsMenu {display:none!important}
 .mc #content .cycle-state-card > code:not(:empty) {display:inline-block;padding:3px 6px;border:1px solid var(--line);border-radius:4px}
 .mc #content .mc-internal-preview:has([data-reader-diagram]) .symbol-preview {width:100%;height:112px}
 .mc #content .mc-internal-preview:has([data-regfile-preview]) .symbol-preview {height:136px;max-height:136px}
+
+/* Reader popovers */
+.mc .atlas-layers .popover {
+  width:min(336px,92vw); padding:12px 14px; max-height:calc(100dvh - 150px);
+  color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:10px;
+}
+.mc .atlas-layers .popover-eyebrow {display:none}
+.mc .mc-display-section {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 12px}
+.mc .mc-display-section + .mc-display-section {margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.mc .mc-display-section h3 {grid-column:1/-1;margin:0 0 3px;color:var(--muted);font:650 11px/1.4 var(--sans)}
+.mc .mc-display-section :is(.scope-label,.field-line,.mc-advanced,#restoreHiddenWires) {grid-column:1/-1}
+.mc .mc-display-section :is(.scope-label,.field-line) {display:flex;align-items:center;justify-content:space-between;gap:8px;height:auto;padding:0;margin:0;color:var(--text)}
+.mc .mc-display-section select {min-width:0;max-width:75%;height:27px}
+.mc .mc-display-section .mc-advanced {padding:2px 0;border:0}
+.mc .mc-display-section label.toggle, .mc .mc-display-section label.toggle:has(input:checked) {
+  min-height:25px;height:auto;margin:0;padding:2px 4px;gap:7px;box-sizing:border-box;
+  background:transparent;color:var(--text);border:0;box-shadow:none;
+}
+.mc .mc-display-section label.toggle:hover {background:var(--surface-2)}
+.mc .mc-display-section #collapseSignalsBtn {justify-self:end;grid-column:-2/-1}
+.mc .mc-legend[open] #wireLegend {padding:16px 20px 19px;gap:12px 24px;border-radius:9px}
+.mc #mcLedger>.popover {width:min(368px,88vw);padding:14px 16px;border:1px solid var(--line);border-radius:10px}
+.mc #mcLedger .mc-delay-legend {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 10px;margin-block:8px 12px;font-variant-numeric:tabular-nums}
+.mc #mcLedger .mc-zero-share {opacity:.55}
+.mc #mcLedger .mc-ledger-row {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 8px;align-items:center;padding:6px 8px;height:auto;background:transparent;color:var(--text);border:1px solid var(--line);border-radius:5px;margin-top:3px}
+.mc #mcLedger .mc-ledger-row:hover {background:var(--surface-2);border-color:var(--line-dark)}
+.mc .mc-ledger-asm {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.mc .mc-cost-cause {color:var(--text);background:var(--surface-2);border:1px solid var(--line);border-radius:4px;padding:1px 4px}
+.mc .mc-cost-bar {grid-column:1/-1;display:block;height:3px;border-radius:2px;background:linear-gradient(to right,var(--segment) var(--share),var(--line) var(--share))}
+.mc .inst-head,.mc .irow {grid-template-columns:20px 32px minmax(0,1fr) 47px 32px 28px 30px 40px 23px}
+.mc .irow .iplay {opacity:.85;pointer-events:auto}
+.mc .irow .iasm {display:block;min-width:0;margin-right:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.mc .irow .iex {position:relative;padding-bottom:3px;font-variant-numeric:tabular-nums}
+.mc .irow .iex[style]::after {content:"";position:absolute;bottom:0;left:0;width:var(--span);height:2px;background:var(--bus);opacity:.55}
+.mc .irow :is(.iunit,.istat) {min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.mc #graph:focus:not(:focus-visible), .mc #graph [tabindex]:focus:not(:focus-visible) {outline:none}
+.mc #graph:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+.mc .pd-step {align-items:stretch;justify-content:center;text-align:left;height:auto;min-height:66px}
+.mc .pd-step :is(.pd-step-detail,.pd-step-action) {display:block;text-transform:none;white-space:normal;overflow:visible;overflow-wrap:anywhere;text-overflow:clip;line-height:1.35}
+.mc .pd-step-detail {font-variant-numeric:tabular-nums;color:var(--text)}
+.mc .rp-head .rp-asm {display:none}
+.mc .rp-head .rp-pick {order:-1;flex:0 1 auto;min-width:0}
+.mc .rp-head .rp-pick select {width:clamp(17ch,19vw,29ch);max-width:100%}
+.mc .rp-head .rp-meta {flex:0 0 auto;font-variant-numeric:tabular-nums}
+.mc .rp-head {flex-wrap:wrap;row-gap:5px}
+.mc .rp-head .rp-controls {margin-left:auto}
+.mc .rp-foot {font-size:10px;line-height:1.45;color:var(--muted)}

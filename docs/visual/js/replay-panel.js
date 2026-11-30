@@ -28,8 +28,10 @@ const SHORT_TEXT = {
 };
 
 export class ReplayPanel {
-  constructor(root, { onCycle, onStep, onClose, onOpen, onScrub, onSpeed, onCollapse, onPlay, onPause, stepDelay } = {}) {
+  constructor(root, { onCycle, onStep, onClose, onOpen, onScrub, onSpeed, onCollapse, onPlay, onPause, stepDelay, panelText, phrase } = {}) {
     this.root = root;
+    this.t=panelText ?? (value=>value);
+    this.phrase=phrase ?? ((_zh,en)=>en);
     this.cb = { onCycle, onStep, onClose, onOpen, onScrub, onSpeed, onCollapse, onPlay, onPause, stepDelay };
     this.trace = null;
     this.execution = null;
@@ -182,7 +184,7 @@ export class ReplayPanel {
   /** Scrubber is only meaningful for a step that draws a moving transfer. */
   setScrubEnabled(on, note = "") {
     const reason = this.detail.querySelector(".rp-motion-note");
-    if (reason) reason.textContent = note ? " · "+note : "";
+    if (reason) reason.textContent = note ? " · "+this.t(note) : "";
     this.progress.disabled = !on;
     this.scrub.classList.toggle("off", !on);
     if (!on) {
@@ -306,9 +308,9 @@ export class ReplayPanel {
     const tab=(cycle,index)=> `
       <button class="rp-cycle kind-${esc(cycle.phase.kind)}${index === this.cycleIndex ? " on" : ""}"
         data-cycle-index="${index}" role="tab" aria-selected="${index === this.cycleIndex}"
-        title="cycle ${cycle.cycle} · ${esc(cycle.phase.text)} · ${cycle.steps.length} actions">
+        title="${this.phrase("T","cycle ")}${cycle.cycle} · ${esc(this.t(cycle.phase.text))} · ${cycle.steps.length}${this.phrase(" 个动作"," actions")}">
         <span class="rp-cycle-no">C${cycle.index}</span>
-        <span class="rp-cycle-phase">${esc(cycle.phase.text)}</span>
+        <span class="rp-cycle-phase">${esc(this.t(cycle.phase.text))}</span>
         ${cycle.steps.length > 1 ? `<i class="rp-cycle-count">${cycle.steps.length}</i>` : ""}
       </button>`;
     const parts=[];
@@ -317,7 +319,7 @@ export class ReplayPanel {
       while(first.waitGroup && cycles[end]?.waitGroup===first.waitGroup && cycles[end].cycle===cycles[end-1].cycle+1) end++;
       if(end-start>2){
         const expanded=this.expandedWaits.has(start);
-        parts.push(`<button class="rp-cycle rp-wait-group" data-wait-start="${start}" data-end="${end-1}" aria-expanded="${expanded}">${esc(first.waitGroup)} ×${end-start} (T${first.cycle}–T${cycles[end-1].cycle})</button>`);
+        parts.push(`<button class="rp-cycle rp-wait-group" data-wait-start="${start}" data-end="${end-1}" aria-expanded="${expanded}">${esc(this.t(first.waitGroup))} ×${end-start} (T${first.cycle}–T${cycles[end-1].cycle})</button>`);
         if(expanded) for(let i=start;i<end;i++) parts.push(tab(cycles[i],i));
       } else for(let i=start;i<end;i++) parts.push(tab(cycles[i],i));
       start=end;
@@ -343,12 +345,12 @@ export class ReplayPanel {
       const value = step.values?.[0];
       return `<button class="rp-step kind-${esc(step.kind === "evidence" ? step.evidence : KIND_CLASS[step.kind] || "idle")}${index === this.stepIndex ? " on" : ""}${step.stalled ? " stalled" : ""}"
         data-step-index="${index}" role="tab" aria-selected="${index === this.stepIndex}"
-        title="${esc(step.detail || step.label)}">
+        title="${esc(this.t(step.detail || step.label))}">
         <span class="rp-step-no">C${index}</span>
-        <span class="rp-step-label">${esc(step.kind === "evidence" ? step.label : (step.label || SHORT_TEXT[step.kind] || step.kind))}</span>
+        <span class="rp-step-label">${esc(this.t(step.label || SHORT_TEXT[step.kind] || step.kind))}</span>
         <span class="rp-step-value">${esc(value ? value.label || `${value.name} = ${formatValue(value.value, value.width)}` : (step.module ? String(step.module).split(".").pop().replace(/^u_/, "") : ""))}</span>
       </button>`;
-    }).join("") : `<span class="rp-empty">No action this cycle</span>`;
+    }).join("") : `<span class="rp-empty">${this.t("No action this cycle")}</span>`;
   }
 
   renderDetail() {
@@ -356,22 +358,22 @@ export class ReplayPanel {
     const step = cycle.steps[this.stepIndex] || null;
     const values = step?.values?.length ? step.values
       : cycle.state.filter(item => item.owned).map(item => ({ name: item.name, width: item.width, value: item.value, label: item.label }));
-    const rows = values.map(value => `<span class="rp-value"><b>${esc(value.name)}</b><em>${esc(formatValue(value.value, value.width))}</em><i>${value.width} bit</i></span>`).join("");
+    const rows = values.map(value => `<span class="rp-value"><b>${esc(value.name)}</b><em>${esc(formatValue(value.value, value.width))}</em><i>${value.width}${this.phrase(" 位"," bit")}</i></span>`).join("");
     let head;
     if (step) {
       const modules = (step.routeNodes ?? [step.module, step.target]).filter(Boolean).map(id => esc(String(id).split(".").pop().replace(/^u_/, "")));
       const evidence = step.kind === "evidence"
         ? (step.evidence === "handshake" ? "Handshake" : step.evidence === "wait" ? "Wait" : "Data sample")
         : step.kind === "level" ? "Level sample" : "Recorded action";
-      head = `<span class="rp-detail-kicker">C${this.stepIndex} · ${evidence}<span class="rp-motion-note"></span></span>
-        <strong>${esc(step.detail || step.label)}</strong>
+      head = `<span class="rp-detail-kicker">C${this.stepIndex} · ${this.t(evidence)}<span class="rp-motion-note"></span></span>
+        <strong>${esc(this.t(step.detail || step.label))}</strong>
         ${modules.length ? `<span class="rp-detail-modules">${modules.join(" → ")}</span>` : ""}`;
     } else {
-      head = `<span class="rp-detail-kicker">C0</span><strong>No action this cycle</strong>`;
+      head = `<span class="rp-detail-kicker">C0</span><strong>${this.t("No action this cycle")}</strong>`;
     }
     this.detail.innerHTML = `
       <div class="rp-detail-main">${head}</div>
-      <div class="rp-detail-values">${rows || `<span class="rp-value empty">No sampled value for this instruction in this cycle</span>`}</div>`;
+      <div class="rp-detail-values">${rows || `<span class="rp-value empty">${this.t("No sampled value for this instruction in this cycle")}</span>`}</div>`;
   }
 
   render(scroll = false) {
@@ -381,11 +383,12 @@ export class ReplayPanel {
     const lastCycle = data.cycles[data.cycles.length - 1];
     const span = data.start === data.end ? `C${data.cycles[0].index}` : `C${data.cycles[0].index}–${lastCycle.index}`;
     this.asm.textContent = `#${data.inst} ${data.record.asm || "(no code)"}`;
-    this.meta.innerHTML = `${esc(data.timing ?? (span+" · "+data.total+" cycles"))}${data.unit ? ` · <b>${esc(data.unit.toUpperCase())}</b>` : ""}`;
-    this.meta.title = `PC ${data.record.pc} · ${data.timing ?? span}`;
-    this.phase.textContent = `C${cycle.index} · ${cycle.phase.text}`;
+    const timing=data.replayFootprint ? this.phrase(`T${data.start}–T${data.end} · 相隔 ${data.end-data.start} 拍 · ${data.total} 个采样点`,data.timing) : data.timing;
+    this.meta.innerHTML = `${esc(timing ?? (span+" · "+data.total+" cycles"))}${data.unit ? ` · <b>${esc(data.unit.toUpperCase())}</b>` : ""}`;
+    this.meta.title = `PC ${data.record.pc} · ${timing ?? span}`;
+    this.phase.textContent = `C${cycle.index} · ${this.t(cycle.phase.text)}`;
     this.phase.className = `rp-phase kind-${cycle.phase.kind}`;
-    this.counter.textContent = `Cycle ${cycle.index} / ${data.total} · C${this.stepIndex} / ${cycle.steps.length} · cycle ${cycle.cycle}`;
+    this.counter.textContent = this.phrase(`第 ${cycle.index}/${data.total} 拍 · 步骤 ${Math.min(this.stepIndex+1,cycle.steps.length)}/${cycle.steps.length} · T${cycle.cycle}`,`Cycle ${cycle.index} / ${data.total} · C${this.stepIndex} / ${cycle.steps.length} · cycle ${cycle.cycle}`);
     this.playBtn.textContent = this.playing ? "❚❚ Pause" : "▶ Play";
     this.playBtn.classList.toggle("on", !!this.playing);
     if (scroll) this.renderCycleRail();
