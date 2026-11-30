@@ -14,12 +14,12 @@ body.mc {
 html:has(> body.mc), body.mc {width:100%;height:100dvh;max-height:100dvh;overflow:hidden}
 .mc .app {
   width:100%;height:100%;max-height:100%;min-width:0;min-height:0;overflow:hidden;
-  --topbar-h:48px; --toolbar-h:44px; --author-row:0px; --activity-row:44px;
+  --topbar-h:48px; --toolbar-h:44px; --author-row:0px; --activity-row:auto;
   --split:336px; --mc-panel-width:376px;
   grid-template-rows:var(--topbar-h) var(--activity-row) var(--author-row) minmax(0,1fr) var(--toolbar-h);
 }
 @media(min-width:701px) {
-  .mc .app {--activity-row:38px;--toolbar-h:38px}
+  .mc .app {--toolbar-h:38px}
 }
 .mc .app.single-mode:not(.mc-timing) {--activity-row:0px}
 .mc .app.single-mode:not(.mc-timing) > .mc-cycle-band {display:none}
@@ -29,7 +29,6 @@ html:has(> body.mc), body.mc {width:100%;height:100dvh;max-height:100dvh;overflo
 .mc.rtl-workbench .app.mc-timing .mc-cycle-band #gatingModeBtn {display:inline-flex!important}
 .mc .mc-timing .mc-activity-label::before {content:"STA 模式 · "}
 html[lang="en"] .mc .mc-timing .mc-activity-label::before {content:"Trace paused · STA / "}
-@media(max-width:700px) {.mc.rtl-workbench .app.mc-timing .mc-cycle-band {display:grid!important}}
 .mc .app > :is(.inst-wrap,#splitter,.right) {grid-row:4}
 .mc :is(.inst-wrap,.right,.mc-cycle-stage,.graph-wrap,.timeline-wrap,.timeline-canvas,#programDetail) {min-width:0;min-height:0}
 .mc #layoutNotice:empty,.mc #layoutNotice:has(#status:empty) {display:none}
@@ -62,11 +61,12 @@ html[lang="en"] .mc .mc-timing .mc-activity-label::before {content:"Trace paused
 .mc .app:not(.timeline-collapsed,.single-mode,.mc-timing) .right {grid-template-rows:minmax(0,var(--vsplit,1fr)) 5px minmax(0,1fr)}
 .mc .app:not(.timeline-collapsed,.single-mode,.mc-timing):not([style*="--vsplit"]) .right {grid-template-rows:minmax(0,1fr) 5px clamp(148px,21vh,174px)}
 .mc .app .mc-cycle-band #eventStrip {gap:6px}
-@media(min-width:701px) {
+@media(min-width:761px) {
+  .mc .app {--activity-row:38px}
   .mc .mc-clock-history {grid-template-columns:repeat(8,28px)}
-  .mc .mc-clock-history button {flex-direction:column;align-items:center;justify-content:center}
+  .mc .mc-cycle-band #eventStrip .chip:first-child,.mc .mc-cycle-band .mc-activity-label {font-size:13px;font-weight:650;line-height:1.4}
 }
-.mc .mc-clock-history button {min-width:0;height:28px;padding:0;border:0;border-left:1px solid var(--line);border-radius:0;font:600 10px/14px var(--mono);background:var(--bg)}
+.mc .mc-clock-history button {display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;height:28px;padding:0;border:0;border-left:1px solid var(--line);border-radius:0;font:600 10px/14px var(--mono);background:var(--bg)}
 .mc .mc-clock-history button[data-kind="wait"] {color:var(--stall);background:var(--stall-soft)}
 .mc .mc-clock-history button:last-child {color:white;background:#11675e;font-weight:750}
 .mc .mc-clock-history button:last-child[data-kind="wait"] {background:#925109}
@@ -99,15 +99,18 @@ html[data-theme="dark"] .mc :is(.mode-button.on,.camera-switch button.on,.mc-vie
   .mc .mc-canvas-nav .camera-switch button {min-width:0;padding:0 3px}
   .mc .mc-canvas-nav .canvas-tools {gap:0}
   .mc .mc-canvas-nav #fitBtn {display:inline-block}
-  .mc .mc-cycle-band {min-height:0}
 }
 .mc .app:not(.mc-timing) .mc-cycle-band #gatingModeBtn {display:inline-flex!important}
-@media(max-width:700px) {
-  .mc .mc-cycle-band {grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:23px 15px;gap:0 4px;padding:2px 5px}
+@media(max-width:760px) {
+  .mc.rtl-workbench .app.mc-timing .mc-cycle-band {display:grid!important}
+  .mc .mc-cycle-band {grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:auto auto;gap:1px 4px;padding:2px 5px}
   .mc .mc-cycle-band #eventStrip {grid-column:1;grid-row:1}
-  .mc .mc-clock-history {grid-column:2;grid-row:1/3;align-self:center}
-  .mc .mc-cycle-band .mc-activity-label {grid-column:1;grid-row:2;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mc .mc-clock-history {grid-column:2;grid-row:1;grid-template-columns:repeat(8,20px)}
+  .mc .mc-clock-history button {height:24px;line-height:12px}
+  .mc .mc-cycle-band .mc-activity-label {grid-column:1;grid-row:2;font-size:11px;overflow-wrap:anywhere}
+  .mc .mc-cycle-band #mcLedger {grid-column:2;grid-row:2;justify-self:end}
   .mc .mc-cycle-band #gatingModeBtn {grid-column:3;grid-row:1/3;padding-inline:4px}
+  .mc .mc-cycle-band .mc-trap-notice {grid-column:1/-1;grid-row:3;font-size:10px}
   .mc .mc-division-meter,.mc .mc-quotient {display:none}
 }
 .mc .app #graph .symbol-node:not(.has-internals) .overview-module-name {
@@ -270,10 +273,6 @@ html:not([data-authoring="1"]) .mc #toolsMenu {display:none!important}
 .mc .app.single-mode:not(.replay-collapsed,.mc-timing) .right {grid-template-rows:minmax(0,1fr) 5px var(--replay-height,fit-content(50%))}
 .mc .app.single-mode.mc-timing .right {grid-template-rows:minmax(0,1fr)}
 .mc .rp-wait-group {width:auto;padding-inline:8px;white-space:nowrap;color:var(--stall);border-color:currentColor}
-@media(max-width:700px){
-  .mc .mc-cycle-band #mcLedger {grid-column:2;grid-row:2}
-  .mc .mc-cycle-band .mc-clock-history {grid-row:1}
-}
 .mc .mc-timing #graph .edges {opacity:.22}
 .mc .app #graph.mc-replay-footprint.replay-focus-on :is(.node,.logic-block) {opacity:.24}
 .mc .app #graph.mc-replay-footprint.replay-focus-on :is(.edge,.operand-tap,.class-tap,.audit-tap) {opacity:.14}
@@ -570,9 +569,6 @@ html:not([data-authoring="1"]) .mc #toolsMenu {display:none!important}
   display:flex;align-items:center;gap:8px;color:var(--mc-trap,var(--bad));font:600 12px/1.25 var(--sans)
 }
 .mc #showTrapPath {padding:3px 8px;min-height:24px;font:inherit;color:var(--bad);border:1px solid currentColor;background:var(--surface);border-radius:5px}
-@media(min-width:701px) {
-  .mc .mc-cycle-band #eventStrip .chip:first-child,.mc .mc-cycle-band .mc-activity-label {font-size:13px;font-weight:650;line-height:1.4}
-}
 @media(max-width:480px) {
   .mc .app {--topbar-h:76px}
   .mc header.topbar {height:var(--topbar-h);flex-wrap:wrap;align-content:center;gap:2px 5px;padding:3px 8px}
@@ -581,5 +577,4 @@ html:not([data-authoring="1"]) .mc #toolsMenu {display:none!important}
   .mc header.topbar::before {content:"";width:100%;height:0;order:-1}
   .mc header.topbar .mode-switch .mode-button {font-size:12px;padding-inline:8px}
   .mc header.topbar .popover {position:fixed;left:8px;right:8px;top:var(--topbar-h);width:auto;max-width:none}
-  .mc .mc-cycle-band .mc-trap-notice {grid-row:2;grid-column:1/-1;background:var(--surface);z-index:1;font-size:10px}
 }
