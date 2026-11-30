@@ -312,10 +312,6 @@ export class MultiProgram {
     if (this.frames[k].name === "Reset") return next;
     const waiting = i => ["ibus","dbus","div"].includes(this.cycleKind(i));
     while (next < last && waiting(next)) next++;
-    // Fetch acknowledgement precedes delivery of the instruction in Decode.
-    if (this.frames[next-1]?.busWaitCycles && this.frames[next].name === "Fetch" &&
-        this.trace.bit(core+"ibus_fire",next) && this.frames[next+1]?.name === "Decode")
-      next++;
     return next;
   }
   immediateAt(k) {

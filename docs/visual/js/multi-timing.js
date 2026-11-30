@@ -1,5 +1,7 @@
 import { timingDecision } from "./multi-analysis.js?v=5e832a8284d1e9ce";
 
+import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
+
 const queryNames = {global:"Global", alu:"ALU result", multiply:"Multiply", divide:"Divide iteration",
   trap:"Trap value capture", branch:"Branch → next PC", "read-a":"Regfile RS1 → A", "read-b":"Regfile RS2 → B"};
 const cornerNames = {ss:"SS · 1.08 V · 125 °C", tt:"TT · 1.20 V · 25 °C", ff:"FF · 1.32 V · −40 °C"};
@@ -13,15 +15,17 @@ export const multiTiming = {
   defaultScenario: "synth-ss-setup", scope: "core", queries: queryNames, corners: cornerNames, preferredQuery,
   bookmark(key) { return /^(global|multiply|divide|trap)-/.exec(key)?.[1] ?? key; },
   conditions(ep, scene) {
-    return `core · RTL ${ep.revision.slice(0,12)} · ${ep.clock} at ${ep.period_ns} ns. Register-to-register ${scene.mode} checks with an ideal clock. ${scene.stage==="routed"?"Detailed signal routing · SPEF from nominal technology LEF RC shared across cell corners. "+ep.physical.unannotated_drivers+" unannotated drivers outside the reported paths.":"Post-synthesis · no routed parasitics."}`;
+    const zh="core · RTL "+ep.revision.slice(0,12)+" · "+ep.clock+" 周期 "+ep.period_ns+" ns。寄存器间 "+scene.mode+" 检查，采用理想时钟。"+
+      (scene.stage==="routed" ? "布线后 SPEF 使用各工艺角共用的标称 LEF RC。所报路径以外有 "+ep.physical.unannotated_drivers+" 个驱动端未标注寄生参数。" : "综合后，未计入布线寄生参数。");
+    return phrase(zh,`core · RTL ${ep.revision.slice(0,12)} · ${ep.clock} at ${ep.period_ns} ns. Register-to-register ${scene.mode} checks with an ideal clock. ${scene.stage==="routed"?"Detailed signal routing · SPEF from nominal technology LEF RC shared across cell corners. "+ep.physical.unannotated_drivers+" unannotated drivers outside the reported paths.":"Post-synthesis · no routed parasitics."}`);
   },
   pathNotes(p) {
     const notes = [], r = p.report;
     if ([p.launch,p.capture].some(e=>e.signal==="u_regfile/regs[0]"))
-      notes.push("The mapped regfile retains storage for regs[0]. RTL masks its read data to zero and suppresses writes to x0.");
+      notes.push(phrase("映射后的寄存器堆保留 regs[0] 存储单元。RTL 将 x0 的读值固定为 0，并禁止写入 x0。","The mapped regfile retains storage for regs[0]. RTL masks its read data to zero and suppresses writes to x0."));
     if (p.query === "divide" && r.source_path?.length) {
       const count = new Set(r.source_path.slice(1,-1).map(point=>point.instance)).size;
-      notes.push(`One DIV iteration · ${count} combinational cells between the launch and capture registers. RTL shifts the partial remainder, subtracts the divisor and selects the next remainder.`);
+      notes.push(phrase(`一次 DIV 迭代经过 ${count} 个组合逻辑单元。RTL 对部分余数移位、减去除数，再选择下一轮余数。`,`One DIV iteration · ${count} combinational cells between the launch and capture registers. RTL shifts the partial remainder, subtracts the divisor and selects the next remainder.`));
     }
     return notes;
   },

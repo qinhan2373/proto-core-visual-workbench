@@ -241,6 +241,19 @@ export class ProgramControls {
       this.replay.pick.focus({preventScroll: true});
     return opened;
   }
+  updateTraceNote() {
+    const {trace}=this.program;
+    const phrase=this.architecture.phrase ?? ((zh)=>zh);
+    const labels={
+      "tohost-pass":["tohost 报告通过","tohost reported a pass"],
+      "tohost-fail":["tohost 报告失败","tohost reported a failure"],
+      "halted":["CPU 已停机","CPU halted"],
+      "cycle-limit":["已达到采集上限，显示截至此拍的运行结果","Capture limit reached"]
+    };
+    const result=labels[trace.meta.stop_reason];
+    $("sessionMenu").querySelector(".popover-note").textContent=result
+      ? trace.cycles+phrase(" 拍 · "," cycles · ")+phrase(...result) : this.architecture.traceNote;
+  }
   async load(name, file) {
     const request = ++this.ticket;
     this.stop();
@@ -269,14 +282,7 @@ export class ProgramControls {
       if (file) select.add(new Option(file.name, "file"));
       select.value = name;
       $("sessionSummary").textContent = file?.name ?? name;
-      const stopLabels = {
-        "tohost-pass": "tohost 报告通过", "tohost-fail": "tohost 报告失败",
-        "halted": "CPU 已停机", "cycle-limit": "已达到采集上限，显示截至此拍的运行结果"
-      };
-      const stop = stopLabels[json.meta.stop_reason];
-      $("sessionMenu").querySelector(".popover-note").textContent = stop
-        ? `${json.cycles} 拍 · ${stop}`
-        : this.architecture.traceNote;
+      this.updateTraceNote();
       $("instCount").textContent = program.rows.length;
       this.list.setTrace(program.trace);
       this.list.setExecution(program);

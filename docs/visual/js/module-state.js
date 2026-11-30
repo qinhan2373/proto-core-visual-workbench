@@ -379,33 +379,42 @@ export class ModuleState {
       const body = graph.body(id);
       const selected = elements.node.architecture === "multi-cycle" &&
         graph.selected?.kind === "node" && graph.selected.id === id;
-      const visible = !critical && (selected ||
-        (k >= 0.5 && body && body.w * k >= 260 && body.h * k >= 180));
+      const gated = type && !elements.node.sampleSummary && elements.node.architecture === "multi-cycle";
       const holder = this.holder(id);
       if (!holder) continue;
-      if (!visible) {
-        holder.style.display = "none";
-        elements.g.classList.remove("has-internals");
-        continue;
+      const orientation = elements.geometry?.orientation || 0;
+      let visible = !critical && (gated ? k >= (elements.stampZoom ?? 0) :
+        selected || (k >= 0.5 && body && body.w*k >= 260 && body.h*k >= 180));
+      if (visible) {
+        let cached = this.built.get(id);
+        if (!holder.firstChild || cached?.trace !== graph.trace || cached.cycle !== graph.cycle || cached.orientation !== orientation) {
+          const model = buildInternalModel(graph.model, graph.trace, id, graph.cycle);
+          visible = !!model;
+          if (model) {
+            this.ensure(id, model, orientation);
+            cached = this.built.get(id);
+            if (gated) {
+              // The cycle stamp has a fixed size. Below its threshold, a pan or
+              // a new sample needs no new drawing. Operand text can vary by sample.
+              holder.style.display = "";
+              const glyph = holder.firstElementChild;
+              const face = glyph.querySelector(".decode-detail-face") ?? glyph;
+              const stamp = face.querySelector(".internal-cycle-stamp");
+              const diagram = face.querySelector(":scope > g:last-child");
+              const screenFont = el => {
+                const m = el.getScreenCTM();
+                return parseFloat(getComputedStyle(el).fontSize)*Math.hypot(m.c,m.d);
+              };
+              elements.stampZoom = 9.5*k/screenFont(stamp);
+              const dataLabels = Array.from(diagram.querySelectorAll("text"),screenFont);
+              cached.readableZoom = Math.max(elements.stampZoom,9.5*k/Math.min(...dataLabels));
+            }
+          }
+        }
+        if (gated && visible) visible = k >= cached.readableZoom;
       }
-      // Pan/zoom calls place() many times per second; only the cycle change
-      // needs a new model/graphic, not every frame.
-      const cached = this.built.get(id);
-      if (cached?.trace === graph.trace && cached.cycle === graph.cycle && cached.orientation === (elements.geometry?.orientation || 0) &&
-          holder.firstChild) {
-        holder.style.display = "";
-        elements.g.classList.add("has-internals");
-        continue;
-      }
-      const model = buildInternalModel(graph.model, graph.trace, id, graph.cycle);
-      if (!model) {
-        holder.style.display = "none";
-        elements.g.classList.remove("has-internals");
-        continue;
-      }
-      this.ensure(id, model, elements.geometry?.orientation || 0);
-      holder.style.display = "";
-      elements.g.classList.add("has-internals");
+      holder.style.display = visible ? "" : "none";
+      elements.g.classList.toggle("has-internals",visible);
     }
   }
 

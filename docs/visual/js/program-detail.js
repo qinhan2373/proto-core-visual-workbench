@@ -277,9 +277,10 @@ export class ProgramDetail {
     const cls = KIND_CLASS[step.kind] || "idle";
     if(this.replay?.stepSummary) {
       const label=this.t(step.label), summary=this.t(this.replay.stepSummary(step,cycle));
-      const title="T"+cycle+" · C"+step.ordinal+" · "+label+"\n"+summary+(step.detail ? "\n"+step.detail : "");
+      const ordinal=this.phrase("步 ","S")+(step.ordinal+1);
+      const title="T"+cycle+" · "+ordinal+" · "+label+"\n"+summary+(step.detail ? "\n"+step.detail : "");
       return `<button type="button" class="pd-step kind-${esc(cls)}" data-inst="${inst}" data-cycle="${cycle}" data-step="${index}" data-c="${step.ordinal}" title="${esc(title)}">
-        <span class="pd-step-top"><b class="pd-step-c">C${step.ordinal}</b><i>${esc(step.short)}</i></span>
+        <span class="pd-step-top"><b class="pd-step-c">${ordinal}</b><i>${esc(step.short)}</i></span>
         <span class="pd-step-action">${esc(label)}</span>${summary!==label ? '<span class="pd-step-detail">'+esc(summary)+'</span>' : ""}</button>`;
     }
     const value = step.values?.[0];

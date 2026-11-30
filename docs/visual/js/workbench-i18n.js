@@ -6,6 +6,12 @@ export const phrase = (zh,en) => language === "zh" ? zh : en;
 export const onLanguage = fn => listeners.add(fn);
 
 const labels = {
+  "RTL source for this report revision is unavailable.":"当前报告版本没有对应的 RTL 源码。",
+  "Mapped cell. The netlist retains no source location for this pin.":"网表未保留此映射引脚的 RTL 源码位置。",
+  "Q feeds the D input of the same mapped register. The RTL lists its write sites.":"Q 反馈到同一寄存器的 D 输入，可在 RTL 中查看写入位置。",
+  "RTL cycle sample · gate delays below come from static analysis.":"此处为逐拍 RTL 采样，下方门延迟来自静态时序分析。",
+  "Synthesized interval · inspect pins":"综合逻辑区间，可展开查看引脚",
+  "JALR decode feeds synthesized trap-selection logic. The reported pins do not retain a named boundary for the trap detector or cause/value mux.":"JALR 译码信号进入综合后的异常选择逻辑。报告中的引脚未保留异常检测器和 cause/value 选择器的命名边界。",
   "Module internals":"模块内部视图", "Upstream RTL source":"上游 RTL 源码",
   "Whole system": "整机",
   "ALU datapath": "ALU 通路",

@@ -769,12 +769,13 @@ export function renderCompactInternals(model, { orientation = 0, standalone = fa
     cy = y + (h - 250 * scale) / 2;
   const titleY = model.id === "fault" && orientation === 90 ? 32
     : model.id === "alu" && model.architecture === "multi-cycle" ? 85 : 72;
+  const stamp=(model.architecture === "multi-cycle" ? "T" : "C")+model.cycle+" · state";
   if (model.id === "decode") {
     const assembly = model.data.assembly;
     const large = Math.min(34, 330 / (.62 * assembly.length));
     return `<g class="arch-internal-glyph" data-internal-glyph="decode" data-internal-cycle="${model.cycle}">
       <g class="decode-overview-face">${centered(260, 122, model.title, 36, 'class="arch-module-title" font-weight="650"')}${centered(260, 192, assembly, large, 'class="instruction-asm" font-weight="700"')}</g>
-      <g class="decode-detail-face">${centered(260, titleY, model.title, 27, 'class="arch-module-title" font-weight="650"')}${centered(260, titleY+21, `C${model.cycle} · state`, 11)}<g transform="translate(${cx} ${cy}) scale(${scale})">${internalGraphic(model)}</g></g></g>`;
+      <g class="decode-detail-face">${centered(260, titleY, model.title, 27, 'class="arch-module-title" font-weight="650"')}${centered(260, titleY+21, stamp, 11, 'class="internal-cycle-stamp"')}<g transform="translate(${cx} ${cy}) scale(${scale})">${internalGraphic(model)}</g></g></g>`;
   }
-  return `<g class="arch-internal-glyph" data-internal-glyph="${model.id}" data-internal-cycle="${model.cycle}">${centered(260, titleY, model.title, model.id === "dispatch" ? 24 : 27, 'font-weight="650" class="arch-module-title"')}${centered(260, titleY + 21, `C${model.cycle} · state`, 11)}<g transform="translate(${cx} ${cy}) scale(${scale})">${internalGraphic(model)}</g></g>`;
+  return `<g class="arch-internal-glyph" data-internal-glyph="${model.id}" data-internal-cycle="${model.cycle}">${centered(260, titleY, model.title, model.id === "dispatch" ? 24 : 27, 'font-weight="650" class="arch-module-title"')}${centered(260, titleY + 21, stamp, 11, 'class="internal-cycle-stamp"')}<g transform="translate(${cx} ${cy}) scale(${scale})">${internalGraphic(model)}</g></g>`;
 }

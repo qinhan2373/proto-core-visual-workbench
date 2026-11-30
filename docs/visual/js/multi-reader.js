@@ -40,6 +40,15 @@ export function mountReader(session,bookmark) {
   });
   const nav=app.querySelector(".mc-canvas-nav"), guide=addText(nav,"section","");
   guide.id="scenarioGuide"; guide.hidden=true;
+  const trapNotice=document.createElement("div");
+  trapNotice.className="mc-trap-notice";
+  const trapMessage=addText(trapNotice,"span","");
+  const showTrap=button(trapNotice,"","showTrapPath");
+  showTrap.onclick=()=>{
+    $("scopeSelect").value="all";
+    app.querySelector('[data-view="traps"]').click();
+  };
+  app.querySelector(".mc-activity-label").after(trapNotice);
   const count=addText(guide,"small",""), line=addText(guide,"span","");
   const start=button(guide,"","sceneStart"); start.onclick=()=>choose(0);
   const prev=button(guide,"‹","scenePrev"), next=button(guide,"›","sceneNext"), close=button(guide,"×","sceneClose");
@@ -67,6 +76,8 @@ export function mountReader(session,bookmark) {
   prev.onclick=()=>choose((active+4)%5);
   next.onclick=()=>choose((active+1)%5);
   function paint() {
+    trapMessage.textContent=phrase("异常路径在基础视图中隐藏","Trap path is hidden in Base Datapath");
+    showTrap.textContent=phrase("展开异常路径","Show With Traps");
     label.textContent=phrase("示例 ▾","Scenarios ▾");
     scenes.forEach((s,i)=>{items[i].textContent=(i+1)+". "+phrase(s[2],s[3])+" · "+(i===4?"Global":"T"+s[1]);});
     prev.ariaLabel=phrase("上一个示例","Previous scenario"); next.ariaLabel=phrase("下一个示例","Next scenario");

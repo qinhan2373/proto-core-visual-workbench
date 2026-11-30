@@ -10,7 +10,7 @@ const words = {
   "Cycle Flow":"数据流", "0% source · 100% sink":"0% 发送端 · 100% 接收端",
   "Ctrl+wheel zoom · click a cell for actions":"Ctrl + 滚轮缩放，点击单元格查看动作",
   "wheel: rows · shift+wheel: cycles · ctrl+wheel: zoom":"滚轮切换指令，Shift + 滚轮平移周期，Ctrl + 滚轮缩放",
-  "one card per recorded step · T = real cycle · C0… = step index within one instruction · click a card to spotlight its route":"每张卡对应一个采样步骤。T 为周期，C 为指令内步序。点击卡片可高亮通路。",
+  "T = RTL cycle · S = step within the instruction · click a card to highlight its route":"T 为 RTL 周期，步号为指令内的采样顺序。点击卡片高亮通路。",
   "T is the RTL cycle. Actions in the same cycle share one clock edge. The last sample shows the observed writeback or trap state when available.":"T 表示 RTL 周期，同拍动作共享时钟沿。末拍显示已采样的写回或异常状态。",
   "Trace one instruction through real cycles":"逐拍查看一条指令", "Select instruction":"选择指令", "Single-instruction replay":"单指令回放",
   "Replay speed":"回放速度", "Replay controls":"回放控制", "Instruction cycles":"指令周期", "Cycle actions":"本拍动作",
@@ -52,6 +52,7 @@ export function panelText(value) {
 // Capture only static chrome. The timeline and replay render their live data in the active language.
 export function bindPanelLanguage(player) {
   const root=player.app.querySelector(".timeline-wrap");
+  root.querySelector("#detailLegend .hint").textContent="T = RTL cycle · S = step within the instruction · click a card to highlight its route";
   const copies=[];
   for(const el of root.querySelectorAll(".timeline-hint,.legend>span,.rp-kicker,.rp-pick>span,.rp-speed>span,.rp-rail-label,.rp-rail-label small,.rp-scrub>span,.rp-foot")) {
     for(const node of el.childNodes) if(node.nodeType===Node.TEXT_NODE && node.textContent.trim()) {
@@ -70,6 +71,7 @@ export function bindPanelLanguage(player) {
   }
   function refresh() {
     copies.forEach(update=>update());
+    if (player.program) player.updateTraceNote();
     const toggle=root.querySelector("#programViewToggle");
     toggle.textContent=panelText(toggle.getAttribute("aria-pressed")==="true" ? "Compact" : "Detail");
     root.querySelector("#rpCollapse").title=panelText(player.app.classList.contains("replay-collapsed") ? "Expand replay panel" : "Collapse replay panel");

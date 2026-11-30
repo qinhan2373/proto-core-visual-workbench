@@ -303,13 +303,22 @@ export class ReplayPanel {
     return this.inst.cycles[index];
   }
 
+  cycleLabel(n) {
+    return this.trace?.meta?.architecture === "multi-cycle" ? this.phrase(`第 ${n} 拍`,`Cycle ${n}`) : "C"+n;
+  }
+
+  actionLabel(i,total) {
+    if(this.trace?.meta?.architecture !== "multi-cycle") return "C"+i;
+    return this.phrase("动作 ","Action ")+Math.min(i+1,total)+"/"+total;
+  }
+
   renderCycleRail() {
     const cycles=this.inst.cycles;
     const tab=(cycle,index)=> `
       <button class="rp-cycle kind-${esc(cycle.phase.kind)}${index === this.cycleIndex ? " on" : ""}"
         data-cycle-index="${index}" role="tab" aria-selected="${index === this.cycleIndex}"
-        title="${this.phrase("T","cycle ")}${cycle.cycle} · ${esc(this.t(cycle.phase.text))} · ${cycle.steps.length}${this.phrase(" 个动作"," actions")}">
-        <span class="rp-cycle-no">C${cycle.index}</span>
+        title="${this.trace?.meta?.architecture === "multi-cycle" ? "T" : this.phrase("T","cycle ")}${cycle.cycle} · ${esc(this.t(cycle.phase.text))} · ${cycle.steps.length}${this.phrase(" 个动作"," actions")}">
+        <span class="rp-cycle-no">${this.cycleLabel(cycle.index)}</span>
         <span class="rp-cycle-phase">${esc(this.t(cycle.phase.text))}</span>
         ${cycle.steps.length > 1 ? `<i class="rp-cycle-count">${cycle.steps.length}</i>` : ""}
       </button>`;
@@ -346,7 +355,7 @@ export class ReplayPanel {
       return `<button class="rp-step kind-${esc(step.kind === "evidence" ? step.evidence : KIND_CLASS[step.kind] || "idle")}${index === this.stepIndex ? " on" : ""}${step.stalled ? " stalled" : ""}"
         data-step-index="${index}" role="tab" aria-selected="${index === this.stepIndex}"
         title="${esc(this.t(step.detail || step.label))}">
-        <span class="rp-step-no">C${index}</span>
+        <span class="rp-step-no">${this.actionLabel(index,cycle.steps.length)}</span>
         <span class="rp-step-label">${esc(this.t(step.label || SHORT_TEXT[step.kind] || step.kind))}</span>
         <span class="rp-step-value">${esc(value ? value.label || `${value.name} = ${formatValue(value.value, value.width)}` : (step.module ? String(step.module).split(".").pop().replace(/^u_/, "") : ""))}</span>
       </button>`;
@@ -365,11 +374,11 @@ export class ReplayPanel {
       const evidence = step.kind === "evidence"
         ? (step.evidence === "handshake" ? "Handshake" : step.evidence === "wait" ? "Wait" : "Data sample")
         : step.kind === "level" ? "Level sample" : "Recorded action";
-      head = `<span class="rp-detail-kicker">C${this.stepIndex} · ${this.t(evidence)}<span class="rp-motion-note"></span></span>
+      head = `<span class="rp-detail-kicker">${this.actionLabel(this.stepIndex,cycle.steps.length)} · ${this.t(evidence)}<span class="rp-motion-note"></span></span>
         <strong>${esc(this.t(step.detail || step.label))}</strong>
         ${modules.length ? `<span class="rp-detail-modules">${modules.join(" → ")}</span>` : ""}`;
     } else {
-      head = `<span class="rp-detail-kicker">C0</span><strong>${this.t("No action this cycle")}</strong>`;
+      head = `<span class="rp-detail-kicker">${this.actionLabel(0,0)}</span><strong>${this.t("No action this cycle")}</strong>`;
     }
     this.detail.innerHTML = `
       <div class="rp-detail-main">${head}</div>
@@ -386,9 +395,11 @@ export class ReplayPanel {
     const timing=data.replayFootprint ? this.phrase(`T${data.start}–T${data.end} · 相隔 ${data.end-data.start} 拍 · ${data.total} 个采样点`,data.timing) : data.timing;
     this.meta.innerHTML = `${esc(timing ?? (span+" · "+data.total+" cycles"))}${data.unit ? ` · <b>${esc(data.unit.toUpperCase())}</b>` : ""}`;
     this.meta.title = `PC ${data.record.pc} · ${timing ?? span}`;
-    this.phase.textContent = `C${cycle.index} · ${this.t(cycle.phase.text)}`;
+    this.phase.textContent = `${this.cycleLabel(cycle.index)} · ${this.t(cycle.phase.text)}`;
     this.phase.className = `rp-phase kind-${cycle.phase.kind}`;
-    this.counter.textContent = this.phrase(`第 ${cycle.index}/${data.total} 拍 · 步骤 ${Math.min(this.stepIndex+1,cycle.steps.length)}/${cycle.steps.length} · T${cycle.cycle}`,`Cycle ${cycle.index} / ${data.total} · C${this.stepIndex} / ${cycle.steps.length} · cycle ${cycle.cycle}`);
+    this.counter.textContent = data.replayFootprint
+      ? this.cycleLabel(cycle.index)+" · "+this.actionLabel(this.stepIndex,cycle.steps.length)+" · T"+cycle.cycle
+      : this.phrase(`第 ${cycle.index}/${data.total} 拍 · 步骤 ${Math.min(this.stepIndex+1,cycle.steps.length)}/${cycle.steps.length} · T${cycle.cycle}`,`Cycle ${cycle.index} / ${data.total} · C${this.stepIndex} / ${cycle.steps.length} · cycle ${cycle.cycle}`);
     this.playBtn.textContent = this.playing ? "❚❚ Pause" : "▶ Play";
     this.playBtn.classList.toggle("on", !!this.playing);
     if (scroll) this.renderCycleRail();

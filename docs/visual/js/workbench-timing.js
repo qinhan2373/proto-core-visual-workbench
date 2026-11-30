@@ -313,12 +313,12 @@ export class WorkbenchTiming {
     element(section,"strong",this.rawIndex==null ? step.label : "Reported pin "+(anchor+1));
     if (pin) element(section,"code",pin.pin+" · "+pin.cell+" · "+pin.net,"mc-rtl-pin");
     const context = this.rtl;
-    if (!context) { element(section,"p","RTL source for this report revision is unavailable."); return; }
+    if (!context) { element(section,"p",t("RTL source for this report revision is unavailable.")); return; }
     const refs = this.rawIndex==null ? [...(step.rtl ?? [])] : [context.nets[pin?.net]];
     if (this.rawIndex==null && step.gap) refs.push(...(p.steps[index-1]?.rtl ?? []));
     const locations = [...new Set(refs)].map(id=>context.locations[id]).filter(Boolean);
     if (!locations.length) {
-      element(section,"p",(pin?.instance?.includes("/")?pin.instance.split("/")[0]:"core")+" · Mapped cell. The netlist retains no source location for this pin.");
+      element(section,"p",(pin?.instance?.includes("/")?pin.instance.split("/")[0]:"core")+" · "+t("Mapped cell. The netlist retains no source location for this pin."));
     } else {
       const panel = element(section,"div",null,"mc-rtl-code");
       let picker;
@@ -360,11 +360,11 @@ export class WorkbenchTiming {
     }
     if (this.rawIndex!=null || !pin || !points[0] || !points.at(-1)) return;
     if (index===p.steps.length-1 && points[0].instance===points.at(-1).instance)
-      element(section,"p","Q feeds the D input of the same mapped register. The RTL lists its write sites.");
+      element(section,"p",t("Q feeds the D input of the same mapped register. The RTL lists its write sites."));
 
     if (!step.gap || !points[p.steps[index-1]?.point]) return;
     const from = p.steps[index-1].point, to = step.point;
-    element(section,"p",step.gap);
+    element(section,"p",t(step.gap));
     element(section,"code",points[from].net+" → "+(to===points.length-1 ? endpoint(p.capture) : pin.net),"mc-rtl-pin");
     const interval = element(section,"details",null,"mc-rtl-interval");
     const times=this.pointTimes, duration=times[to]-times[from];
@@ -432,7 +432,7 @@ export class WorkbenchTiming {
       host.insertBefore(trace,controls);
       element(trace,"strong","T"+match.cycle+" · "+match.instruction);
       element(trace,"span",match.match+" · "+match.detail);
-      element(trace,"small","RTL cycle sample · gate delays below come from static analysis.");
+      element(trace,"small",t("RTL cycle sample · gate delays below come from static analysis."));
     }
     if(decision){
       const panel=element(host,"section",null,"mc-sta-decision");host.insertBefore(panel,controls);decision(this,panel);
@@ -512,7 +512,7 @@ export class WorkbenchTiming {
       element(where,"strong",s.label);
       const name = i===0?endpoint(p.launch):i===p.steps.length-1?endpoint(p.capture):point?.net ?? "—";
       element(where,"small",name);
-      if (s.gap) element(where,"small","Synthesized interval · inspect pins");
+      if (s.gap) element(where,"small",t("Synthesized interval · inspect pins"));
       const delta = element(row,"em",Number.isFinite(deltas[i]) ? ns(deltas[i])+" ns" : "—");
       if(Number.isFinite(deltas[i])) delta.title = nsFine(deltas[i])+" ns since "+(i?p.steps[i-1].label:"launch clock edge");
       if (i===largest) {

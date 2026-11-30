@@ -101,7 +101,9 @@ export function arrangeWorkbench(app) {
   focus.id = "focusCycleBtn";
   camera.prepend(focus);
   camera.before(toggles);
-  toggles.append(byId("instToggle"), byId("atlasToggle"), camera);
+  const drawers = element("div","mc-drawer-tools");
+  drawers.append(byId("instToggle"),byId("atlasToggle"));
+  toggles.append(drawers,camera);
   byId("atlasToggle").addEventListener("click", () => {
     if (!app.classList.contains("inst-collapsed")) byId("instToggle").click();
   }, true);

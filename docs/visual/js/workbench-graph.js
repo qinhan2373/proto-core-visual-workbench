@@ -565,7 +565,10 @@ export class WorkbenchGraph extends Graph {
     if (kind === "bundle" && !edge.internal) this.prepareFieldPanel(edge);
     if (parent && !edge.internal) this.setBundleOpen(parent, true, edge);
     const previousNode = this.selected?.kind === "node" ? this.selected.id : null;
+    const refitModule = this.readerWires?.reading && this.isFitView() &&
+      ((kind === "node") !== (previousNode !== null)) && !this.session.timing?.active;
     super.select(kind, id);
+    if (refitModule) this.fit();
     if (this.session.architecture.id === "multi-cycle" && previousNode !== (kind === "node" ? id : null))
       this.sampledInternals();
     if (kind === "logic" && this.logic) {
@@ -1506,7 +1509,8 @@ export class WorkbenchGraph extends Graph {
     const architecture = this.session.architecture;
     const [top, bottom] = r.height > 380 ? architecture.overviewInsets ?? [94,76] : architecture.compactOverviewInsets ?? [40,44];
     const panel=$("inspectorPanel");
-    const room=sta && !panel.hidden && window.innerWidth>760 ? Math.max(80,Math.min(r.width,panel.getBoundingClientRect().left-r.left)) : r.width;
+    const besidePanel=sta || (this.readerWires?.reading && this.selected?.kind==="node");
+    const room=besidePanel && !panel.hidden && !panel.classList.contains("is-collapsed") && window.innerWidth>760 ? Math.max(80,Math.min(r.width,panel.getBoundingClientRect().left-r.left)) : r.width;
     const availableHeight = Math.max(60, (sta ? this.visibleHeight() : r.height) - top - bottom);
     const k = Math.min((room - 20) / width, (availableHeight - 18) / height, 1.5);
     this.overviewZoom = k;
