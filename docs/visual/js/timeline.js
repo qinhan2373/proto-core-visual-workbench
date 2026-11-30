@@ -54,6 +54,10 @@ export class Timeline {
   setTrace(trace) {
     this.trace = trace;
     this.rows = trace.instructions;
+    if (this.cb.instructionAt) {
+      this.selectedId = null;
+      this.selectedAction = null;
+    }
     this.execution = null;
     this.x0 = 0;
     this.y0 = 0;
@@ -74,7 +78,7 @@ export class Timeline {
 
   setSelected(id) {
     this.selectedId = id;
-    if (id !== null && id !== undefined && this.rows?.[id]) this.revealRow(id);
+    if (!this.cb.instructionAt && id != null && this.rows?.[id]) this.revealRow(id);
     this.draw();
   }
 
@@ -83,9 +87,11 @@ export class Timeline {
     if (this.selectedAction) {
       this.selectedId = inst;
       this.cycle = cycle;
-      this.follow = true;
-      this.ensureVisible(cycle);
-      this.revealRow(inst);
+      if (!this.cb.instructionAt) {
+        this.follow = true;
+        this.ensureVisible(cycle);
+        this.revealRow(inst);
+      }
     }
     this.draw();
   }
@@ -101,10 +107,19 @@ export class Timeline {
       this.y0 = Math.max(0, Math.min(index - Math.floor(rows * 0.4), Math.max(0, this.rows.length - rows)));
   }
 
-  ensureVisible(k) {
+  ensureVisible(k, instId = this.selectedId) {
     const cols = this.visibleCols();
-    if (k < this.x0 + 2 || k > this.x0 + cols - 3) this.x0 = Math.max(0, k - Math.floor(cols * 0.6));
     const rows = this.visibleRows();
+    if (this.cb.instructionAt) {
+      if (!this.trace) return;
+      const id = this.cb.instructionAt(k, instId);
+      const index = this.rows.findIndex(row => row.id === id);
+      this.x0 = Math.max(0, Math.min(Math.round(k - cols / 2), this.trace.cycles - cols));
+      if (index >= 0)
+        this.y0 = Math.max(0, Math.min(Math.round(index - rows / 2), this.rows.length - rows));
+      return;
+    }
+    if (k < this.x0 + 2 || k > this.x0 + cols - 3) this.x0 = Math.max(0, k - Math.floor(cols * 0.6));
     const selected = this.selectedId;
     if (selected !== null && selected !== undefined && (selected < this.y0 || selected >= this.y0 + rows))
       this.y0 = Math.max(0, selected - Math.floor(rows * 0.4));
@@ -119,6 +134,7 @@ export class Timeline {
     this.canvas.height = Math.max(1, rect.height * devicePixelRatio);
     this.canvas.style.width = rect.width + "px";
     this.canvas.style.height = rect.height + "px";
+    if (this.follow && this.cb.instructionAt && this.canvas.clientHeight) this.ensureVisible(this.cycle);
     this.draw();
   }
 

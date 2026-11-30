@@ -71,16 +71,19 @@ export class ProgramControls {
     this.replayLinks = replayView.links;
     $("replayBtn").onclick = () => this.replay.isOpen() ? this.replay.close() : this.openReplay();
     $("execModeBtn").onclick = () => { if (this.replay.isOpen()) this.replay.close(); };
-    const jump = (k, id) => {
+    const multiCycle = architecture.id === "multi-cycle";
+    const jump = (k, id, options) => {
       this.stop();
-      this.seek(k);
+      // The other architectures select a row after revealing their original cycle.
+      if (!multiCycle) this.seek(k);
       this.list.setSelected(id);
       this.matrix.setSelected(id);
       this.detail.setSelected(id);
+      if (multiCycle) this.seek(k, false, options);
     };
-    const pick = (id, k, step = 0) => {
+    const pick = (id, k, step = 0, options) => {
       if (this.replay.isOpen()) this.replay.close();
-      jump(k, id);
+      jump(k, id, options);
       const a = this.program.actionsFor(id, k)[step];
       if (a) onFocus(a, this.rowsById.get(id), k);
       this.matrix.setSelectedAction(id, k);
@@ -89,15 +92,27 @@ export class ProgramControls {
     this.pickAction = pick;
     const cb = {
       panelText: architecture.panelText, phrase: architecture.phrase,
+      instructionAt: multiCycle ? (k, selected) => {
+        const active = this.program?.frames[k]?.instructions ?? [];
+        return active.includes(selected) ? selected : active[0] ?? selected ?? this.program?.rows[0]?.id;
+      } : undefined,
       onCycle: (k) => {
         this.stop();
         this.seek(k);
       },
-      onInstruction: (id) => jump(this.rowsById.get(id).fetch, id),
+      onInstruction: id => {
+        const row = this.rowsById.get(id);
+        const cycle = multiCycle && this.program.actionsFor(id, this.k).length
+          ? this.k : row.fetch ?? row.steps?.[0]?.cycle;
+        if (cycle != null) jump(cycle, id);
+      },
       onAction: pick
     };
     this.matrix = new Timeline($("timeline"), cb);
-    this.detail = new ProgramDetail($("programDetail"), { ...cb, onZoom: (f) => this.zoom(f) });
+    this.detail = new ProgramDetail($("programDetail"), {
+      ...cb, onZoom: f => this.zoom(f),
+      onAction: (id, k, step) => pick(id, k, step, {followTimeline: false})
+    });
     $("timeline").addEventListener("wheel", () => this.syncZoom(), { passive: true });
     this.syncZoom();
     this.list = new InstList($("instList"), {
@@ -289,7 +304,7 @@ export class ProgramControls {
     return !this.app.classList.contains("timeline-collapsed") &&
       $("programViewToggle").getAttribute("aria-pressed") === "true";
   }
-  seek(k, fromReplay = false) {
+  seek(k, fromReplay = false, {followTimeline = true} = {}) {
     if (!this.program) return;
     if (this.replay.isOpen() && !fromReplay) {
       this.replay.pause();
@@ -303,6 +318,10 @@ export class ProgramControls {
     $("canvasCycle").textContent = "cycle " + this.k;
     $("canvasLoad").textContent = this.architecture.id + " · " + frame.name;
     if (!fromReplay) {
+      if (this.architecture.id === "multi-cycle") {
+        this.detail.follow = followTimeline;
+        this.matrix.follow = followTimeline;
+      }
       this.list.setCycle(this.k, !this.app.classList.contains("inst-collapsed"));
       const detail = this.detailVisible();
       this.matrix.setCycle(this.k, !detail && !this.app.classList.contains("timeline-collapsed"));

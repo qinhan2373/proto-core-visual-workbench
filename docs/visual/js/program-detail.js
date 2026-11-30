@@ -90,6 +90,7 @@ export class ProgramDetail {
     this.trace = trace;
     this.replay = replay;
     this.model = buildProgramRows(trace, replay);
+    if (this.cb.instructionAt) this.selected = null;
     this.follow = true;
     this.active = null;
     this.picked = null;
@@ -174,10 +175,28 @@ export class ProgramDetail {
     return this.model?.rows.find(row => row.id === inst)?.steps.get(cycle)?.[index] || null;
   }
 
-  revealCycle(k) {
+  revealCycle(k, instId = this.selected) {
     const cell = this.headerEls[k];
     if (!cell || !this.scroll) return;
     const box = cell.getBoundingClientRect(), view = this.scroll.getBoundingClientRect();
+    if (this.cb.instructionAt) {
+      const scroller = this.scroll;
+      if (!scroller.clientWidth || !scroller.clientHeight) return;
+      const head = cell.parentElement;
+      const gutter = head.firstElementChild.getBoundingClientRect().width;
+      const header = head.getBoundingClientRect().height;
+      const rowId = this.cb.instructionAt(k, instId);
+      const row = this.root.querySelector(`.pd-row[data-inst="${rowId}"]`)?.getBoundingClientRect();
+      const centerX = view.left + scroller.clientLeft + (gutter + scroller.clientWidth) / 2;
+      const centerY = view.top + scroller.clientTop + (header + scroller.clientHeight) / 2;
+      // Native scrolling clamps both offsets at the first and last row/column.
+      scroller.scrollTo({
+        left: scroller.scrollLeft + box.left + box.width / 2 - centerX,
+        top: scroller.scrollTop + (row ? row.top + row.height / 2 - centerY : 0),
+        behavior: "instant"
+      });
+      return;
+    }
     const label = Number.parseFloat(getComputedStyle(this.root).getPropertyValue("--pd-label")) || 224;
     if (box.left < view.left + label || box.right > view.right - 10) {
       this.scroll.scrollLeft += box.left - view.left - label;
