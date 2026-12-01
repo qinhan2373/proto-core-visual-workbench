@@ -288,6 +288,35 @@
 .rtl-workbench .cycle-state-card a {font:11px/1.45 var(--mono);margin-top:4px;color:var(--bus)}
 .rtl-workbench .cycle-state-card button {margin-top:8px;height:auto;min-height:25px;font-size:11px}
 .rtl-workbench .cycle-state-card .fsm-diagram {display:block;width:100%;margin:5px 0;overflow:visible}
+.rtl-workbench .fsm-window {
+  margin:4px 0; padding:4px 0; min-width:0; border-top:1px solid var(--line-soft);
+  font-variant-numeric:tabular-nums
+}
+.rtl-workbench .fsm-window figcaption {margin:0 0 3px;color:var(--muted);font:600 11px/14px var(--sans)}
+.rtl-workbench .fsm-window-track {position:relative;display:grid;grid-template-columns:repeat(9,minmax(0,1fr))}
+.rtl-workbench .fsm-window-track::before {
+  content:"";position:absolute;inset-inline:calc(100% / 18);top:10px;height:1px;background:var(--line-dark)
+}
+.rtl-workbench .fsm-window-track button {
+  --state-tone:var(--bus);
+  position:relative;display:grid;grid-template-rows:20px 13px;place-items:center;gap:2px;
+  min-width:0;height:auto;min-height:0;margin:0;padding:0;border:0;border-radius:4px;background:transparent
+}
+.rtl-workbench .fsm-window-code {
+  display:grid;place-items:center;min-width:20px;height:18px;padding:0 2px;border:1px solid var(--line);
+  border-radius:4px;background:var(--surface);color:var(--state-tone);font:650 10px/1 var(--mono);white-space:nowrap
+}
+.rtl-workbench .fsm-window-tick {color:var(--muted);font:500 10px/13px var(--mono)}
+.rtl-workbench .fsm-window-track button[data-change] .fsm-window-code {border-inline-start:2px solid var(--state-tone)}
+.rtl-workbench .fsm-window-track button:enabled:hover .fsm-window-code {border-color:var(--state-tone)}
+.rtl-workbench .fsm-window-track button[aria-current="step"] .fsm-window-code {
+  border-color:var(--state-tone);background:var(--state-tone);color:var(--surface);
+  box-shadow:0 0 0 2px var(--surface),0 0 0 3px color-mix(in srgb,var(--state-tone) 55%,var(--surface))
+}
+.rtl-workbench .fsm-window-track [aria-current="step"] .fsm-window-tick {color:var(--text);font-weight:750}
+.rtl-workbench .fsm-window-track [data-cycle=""] .fsm-window-code {
+  min-width:0;width:5px;height:5px;padding:0;border:0;border-radius:50%;background:var(--line-dark)
+}
 .rtl-workbench .fsm-edge {fill:none;stroke:var(--muted);stroke-width:1.2;stroke-opacity:.65;stroke-linejoin:round}
 .rtl-workbench .fsm-tip.idle {fill:var(--muted)}
 .rtl-workbench .fsm-edge[data-active],.rtl-workbench .fsm-reset path {stroke:var(--wire-writeback);stroke-width:2.8;stroke-opacity:1}

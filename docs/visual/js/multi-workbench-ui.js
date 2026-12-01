@@ -235,6 +235,8 @@ function installDisabledHints(app) {
   onLanguage(()=>app.querySelectorAll("#replayPanel button").forEach(update));
   const plainTitles = new WeakMap();
   function update(button) {
+    // A sliding FSM slot describes a different sample after each seek, even when locked in replay.
+    if (button.parentElement?.classList.contains("fsm-window-track")) return;
     const hint=replayHints[button.id];
     if (hint) {
       button.title=button.disabled ? phrase(hint[2],hint[3]) : phrase(hint[0],hint[1]);

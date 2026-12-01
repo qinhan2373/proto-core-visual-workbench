@@ -118,15 +118,26 @@ export class ProgramDetail {
   setCycle(k, reveal = true) {
     const next = Math.max(0, Math.min((this.trace?.cycles || 1) - 1, k));
     if (next !== this.cycle) {
-      if (this.picked) this.clearPicked();
-      this.headerEls[this.cycle]?.classList.remove("is-current");
-      for (const cell of this.cycleEls.get(this.cycle) || []) cell.classList.remove("is-current");
+      if (this.picked && Number(this.picked.dataset.cycle) !== next) this.clearPicked();
+      this.markCycle(this.cycle, false);
     }
     this.cycle = next;
-    this.headerEls[next]?.classList.add("is-current");
-    const cells = this.cycleEls.get(this.cycle) || [];
-    for (const element of cells) element.classList.add("is-current");
+    this.markCycle(next, true);
     if (reveal && this.follow) this.revealCycle(this.cycle);
+  }
+
+  markCycle(k, current) {
+    this.headerEls[k]?.classList.toggle("is-current", current);
+    const multi = this.trace?.meta?.architecture === "multi-cycle";
+    const picked = this.picked && Number(this.picked.dataset.cycle) === k;
+    for (const cell of this.cycleEls.get(k) || []) {
+      cell.classList.toggle("is-current", current);
+      if (multi) {
+        for (const step of cell.firstElementChild.children) {
+          step.setAttribute("aria-pressed", String(current && (!picked || step === this.picked)));
+        }
+      }
+    }
   }
 
   setSelected(id) {
@@ -141,14 +152,14 @@ export class ProgramDetail {
    * and selecting C3 must not restart the C2 -> C3 animation.
    */
   setPicked(inst, cycle, step) {
-    this.root.querySelectorAll(".pd-step.is-picked").forEach(node => node.classList.remove("is-picked"));
-    const node = this.root.querySelector(`.pd-step[data-inst="${inst}"][data-cycle="${cycle}"][data-step="${step}"]`);
-    if (node) node.classList.add("is-picked");
-    this.picked = node ? { inst, cycle, step } : null;
+    this.clearPicked();
+    this.picked = this.root.querySelector(`.pd-step[data-inst="${inst}"][data-cycle="${cycle}"][data-step="${step}"]`);
+    this.picked?.classList.add("is-picked");
+    if (this.trace?.meta?.architecture === "multi-cycle") this.markCycle(this.cycle, true);
   }
 
   clearPicked() {
-    this.root.querySelectorAll(".pd-step.is-picked").forEach(node => node.classList.remove("is-picked"));
+    this.picked?.classList.remove("is-picked");
     this.picked = null;
   }
 
@@ -270,6 +281,10 @@ export class ProgramDetail {
       this.cycleEls.get(k).push(cell);
     }
     this.setSelected(this.selected);
+    if (this.picked) {
+      const { inst, cycle, step } = this.picked.dataset;
+      this.setPicked(inst, cycle, step);
+    }
     this.setCycle(this.cycle);
   }
 
@@ -279,7 +294,7 @@ export class ProgramDetail {
       const label=this.t(step.label), summary=this.t(this.replay.stepSummary(step,cycle));
       const ordinal=this.phrase("步 ","S")+(step.ordinal+1);
       const title="T"+cycle+" · "+ordinal+" · "+label+"\n"+summary+(step.detail ? "\n"+step.detail : "");
-      return `<button type="button" class="pd-step kind-${esc(cls)}" data-inst="${inst}" data-cycle="${cycle}" data-step="${index}" data-c="${step.ordinal}" title="${esc(title)}">
+      return `<button type="button" class="pd-step kind-${esc(cls)}" aria-pressed="false" data-inst="${inst}" data-cycle="${cycle}" data-step="${index}" data-c="${step.ordinal}" title="${esc(title)}">
         <span class="pd-step-top"><b class="pd-step-c">${ordinal}</b><i>${esc(step.short)}</i></span>
         <span class="pd-step-action">${esc(label)}</span>${summary!==label ? '<span class="pd-step-detail">'+esc(summary)+'</span>' : ""}</button>`;
     }

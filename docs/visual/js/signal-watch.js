@@ -99,6 +99,6 @@ export class SignalWatch {
         refresh();
       })
     );
-    root.querySelectorAll("[data-cycle]").forEach((e) => e.addEventListener("click", () => seek(+e.dataset.cycle)));
+    root.querySelectorAll(".watch-cells [data-cycle]").forEach((e) => e.addEventListener("click", () => seek(+e.dataset.cycle)));
   }
 }

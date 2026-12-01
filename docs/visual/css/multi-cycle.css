@@ -411,6 +411,10 @@ html:not([data-authoring="1"]) .mc #toolsMenu {display:none!important}
 .mc #content .cycle-state-card {padding:8px 10px;margin:7px 0}
 .mc #content :is(.cycle-state-heading,.state-seek) {display:flex;align-items:center;justify-content:space-between;gap:6px}
 .mc #content .cycle-state-heading {font-size:10.5px;color:var(--muted)}
+.mc .fsm-window-track [data-tone="wait"] {--state-tone:var(--state-ink)}
+.mc .fsm-window-track [data-tone="trap"] {--state-tone:var(--bad)}
+.mc .fsm-window-track [data-tone="unknown"] {--state-tone:var(--muted)}
+.mc .fsm-window-track button:disabled {--state-tone:var(--muted)}
 .mc #content .mc-operation {display:block;padding:6px 0;color:var(--ink);font:600 13px/1.4 var(--mono);overflow-wrap:anywhere}
 .mc #content .cycle-facts {margin:4px 0 0}
 .mc #content .mc-internal-preview .symbol-preview {margin:2px auto;max-height:112px}

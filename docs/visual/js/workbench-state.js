@@ -107,6 +107,77 @@ function machineDiagram(host,machine,localize) {
   };
 }
 
+const stateCodes = {
+  FETCH:"F", DECODE:"D", EXECUTE:"EX", MEMORY:"M", DIVIDE:"÷", WRITEBACK:"WB", TRAP:"T", HALT:"H",
+  FLUSH:"FLSH", FL_TAG:"FTAG", RF_AR:"RFAR"
+};
+
+function stateTone(machine, local, program, t, state) {
+  if (!state) return "unknown";
+  if (!local) {
+    const kind = program.cycleKind(t);
+    if (kind === "trap" || program.frames[t].active.has("capture")) return "trap";
+    return ["ibus","dbus","div"].includes(kind) ? "wait" : "normal";
+  }
+  const pin = name => program.trace.int(machine.owner + "." + name, t);
+  for (const bus of ["ibus_", "dbus_"]) {
+    if (pin(bus+"valid") !== 1) continue;
+    const ready = pin(bus+"ready");
+    if (ready === 1 && pin(bus+"fault") === 1) return "trap";
+    if (ready === 0) return "wait";
+  }
+  if (state === "BUSY") return "wait";
+  // Local controllers can stall independently of the core. Use their own handshake samples.
+  if (["ar","r","aw","w","b"].some(ch => pin("axi_"+ch+"valid") === 1 && pin("axi_"+ch+"ready") === 0)) return "wait";
+  if (["R","RF_R","U_R"].includes(state) && pin("axi_rvalid") === 0) return "wait";
+  if (["B","WB_B","U_B"].includes(state) && pin("axi_bvalid") === 0) return "wait";
+  return "normal";
+}
+
+function mountStateWindow(host, machine, local, seek, phrase) {
+  const radius = 4;
+  const figure = addText(host,"figure","");
+  figure.className = "fsm-window";
+  const caption = addText(figure,"figcaption","");
+  const track = addText(figure,"div","");
+  track.className = "fsm-window-track";
+  const slots = Array.from({length:2 * radius + 1}, () => {
+    const button = addText(track,"button","");
+    button.type = "button";
+    const code = addText(button,"span","");
+    code.className = "fsm-window-code";
+    const tick = addText(button,"span","");
+    tick.className = "fsm-window-tick";
+    button.onclick = () => seek(Number(button.dataset.cycle));
+    return {button,code,tick};
+  });
+  return (program, k, replay) => {
+    const trace = program?.trace;
+    figure.hidden = !trace;
+    if (!trace) return;
+    const start = k - radius, end = k + radius;
+    caption.textContent = phrase("近期状态","State window") + " · T" + Math.max(0,start) + "–T" + Math.min(trace.cycles-1,end);
+    let prior = null;
+    slots.forEach(({button,code,tick}, i) => {
+      const t = start + i, valid = t >= 0 && t < trace.cycles;
+      const state = sampledState(machine,trace,t);
+      button.disabled = !valid || replay;
+      button.dataset.cycle = valid ? String(t) : "";
+      button.setAttribute("aria-hidden", String(!valid));
+      button.setAttribute("aria-current", t === k ? "step" : "false");
+      button.toggleAttribute("data-change", !!(prior && state && prior !== state));
+      button.dataset.tone = stateTone(machine,local,program,t,state);
+      const label = state ?? (trace.has(machine.path) ? phrase("状态未知","Unknown state") : phrase("未采样状态寄存器","State register not sampled"));
+      button.title = valid ? "T" + t + " · " + label : phrase("超出采样范围","Outside the sampled range");
+      if (valid && replay) button.title += phrase(" · 回放中，无法跳拍"," · Seeking is disabled during replay");
+      button.setAttribute("aria-label", button.title);
+      code.textContent = state ? stateCodes[state] ?? state.slice(0,4) : valid ? "—" : "";
+      tick.textContent = valid ? String(t) : "";
+      prior = state;
+    });
+  };
+}
+
 function transitionConditions(host,machine,phrase) {
   const catalog = addText(host,"details","");
   catalog.className = "fsm-cases";
@@ -175,7 +246,7 @@ function sampleTable(host, emphasize, changesHost, phrase, reader) {
   };
 }
 
-export function mountCycleState(host, {machine, node, emphasize, player, reader, phrase = zh => zh, localize = text => text}) {
+export function mountCycleState(host, {machine, node, emphasize, player, reader, showStateWindow, phrase = zh => zh, localize = text => text}) {
   const card = addText(host,"section","");
   card.className = "cycle-state-card";
   if (machine) card.dataset.machineScope = node ? "local" : "core";
@@ -194,13 +265,14 @@ export function mountCycleState(host, {machine, node, emphasize, player, reader,
   if (activity) activity.className = "cache-activity";
   const changesHost = !reader && emphasize && node && addText(card,"div","");
   if (changesHost) changesHost.className = "signal-changes";
-  let paint, guard, evidence, previous, next;
+  let paint, updateWindow, guard, evidence, previous, next;
   if (machine) {
     const source = addText(card,"a",machine.path+" ↗");
     source.href = machine.source;
     source.target = "_blank";
     source.rel = "noopener";
     paint = machineDiagram(card,machine,localize);
+    if (showStateWindow) updateWindow = mountStateWindow(card,machine,!!node,seek,phrase);
     if (machine.listGuards && changesHost) card.append(changesHost);
     if (machine.listGuards) transitionConditions(card,machine,phrase);
     if (emphasize) {
@@ -232,17 +304,20 @@ export function mountCycleState(host, {machine, node, emphasize, player, reader,
       addText(field,"strong",localize(value));
     }
   }
-  function jump(i) {
+  function seek(t) {
     const p = player();
+    if (t == null || !p || p.replay?.isOpen()) return;
     p.stop();
-    p.seek(changes[i]);
+    p.seek(t);
   }
   if (machine) {
-    previous.onclick = () => jump(index - 1);
-    next.onclick = () => jump(changes[index] === player().k ? index+1 : index);
+    previous.onclick = () => seek(changes[index - 1]);
+    next.onclick = () => seek(changes[changes[index] === player().k ? index+1 : index]);
   }
   return {card, update(program,k) {
     const trace = program?.trace;
+    const replay = !!player()?.replay?.isOpen();
+    updateWindow?.(program,k,replay);
     cycle.textContent = trace ? "T"+k : "No trace";
     if (!trace) {
       if (config) configure(null);
@@ -290,9 +365,8 @@ export function mountCycleState(host, {machine, node, emphasize, player, reader,
           .map(t=>"T"+t+" = "+(reader ? reader.value(trace,machine.path,t).text : formatValue(trace.value(machine.path,t),trace.width(machine.path)))).join(" · ");
       }
       index = atOrAfter(changes,k);
-      const replay = player()?.replay?.isOpen();
-      previous.disabled = !!replay || index === 0;
-      next.disabled = !!replay || (changes[index] === k ? index+1 : index) >= changes.length;
+      previous.disabled = replay || index === 0;
+      next.disabled = replay || (changes[index] === k ? index+1 : index) >= changes.length;
     } else if(reader) {
       status.classList.add("mc-operation");
       status.textContent=localize(reader.moduleSummary(node,program,k));

@@ -152,7 +152,7 @@ export class WorkbenchInspector {
       addText(host, "h2", architecture.stateLabel ?? "State conditions");
       if (architecture.controller) this.cyclePanel = mountCycleState(host,{
         machine:architecture.controller(topology),player:()=>this.session.player,reader:graph.readerWires?.reading && graph.readerWires,
-        phrase:architecture.phrase, localize:architecture.inspectorText
+        showStateWindow:architecture.id === "multi-cycle", phrase:architecture.phrase, localize:architecture.inspectorText
       });
       this.renderSamples();
       $("inspector").scrollTop = 0;
@@ -248,7 +248,8 @@ export class WorkbenchInspector {
         }
       }
       this.cyclePanel = mountCycleState(host,{
-        node:n,machine:n.stateMachine,reader:graph.readerWires?.reading && graph.readerWires,emphasize:multi,player:()=>this.session.player,phrase:architecture.phrase, localize:architecture.inspectorText
+        node:n,machine:n.stateMachine,reader:graph.readerWires?.reading && graph.readerWires,emphasize:multi,
+        showStateWindow:multi,player:()=>this.session.player,phrase:architecture.phrase, localize:architecture.inspectorText
       });
       if (n.geometry?.specimen && (!multi || n.kind==="unit")) {
         const previewHost=multi ? addText(host,"details","") : host;
