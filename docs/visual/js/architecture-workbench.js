@@ -1,5 +1,5 @@
 import { $, addText, draw, drawWireTap } from "./workbench-dom.js?v=5e832a8284d1e9ce";
-import { mountWorkbench } from "./workbench-shell.js?v=5e832a8284d1e9ce";
+import { mountWorkbench } from "./workbench-shell.js?v=pd-focus-1";
 import { WorkbenchGraph } from "./workbench-graph.js?v=5e832a8284d1e9ce";
 import { buildDiagramModel, scopedModel } from "./workbench-model.js?v=5e832a8284d1e9ce";
 import { WorkbenchLayout } from "./workbench-layout.js?v=5e832a8284d1e9ce";
@@ -11,7 +11,7 @@ import { SignalWatch } from "./signal-watch.js?v=5e832a8284d1e9ce";
 import { AtlasExplorer } from "./atlas.js?v=5e832a8284d1e9ce";
 import { WorkbenchDataflow } from "./workbench-dataflow.js?v=5e832a8284d1e9ce";
 import { WorkbenchTiming } from "./workbench-timing.js?v=si-sta-1";
-import { ProgramControls } from "./workbench-program.js?v=5e832a8284d1e9ce";
+import { ProgramControls } from "./workbench-program.js?v=pd-focus-1";
 
 async function readJson(url) {
   const response = await fetch(url);

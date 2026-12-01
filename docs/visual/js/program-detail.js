@@ -13,8 +13,8 @@ const esc = value => String(value ?? "")
 
 const KIND_CLASS = {
   fetch: "fetch", "fetch-return": "fetch", "ifu-hold": "ifu", "ifu-skid": "ifu",
-  "dispatch-wait": "head", stall: "stall", dispatch: "dispatch", "score-mark": "score",
-  "score-clear": "score", exec: "exec", decode: "dispatch", memory: "score", divide: "exec", wb: "wb", complete: "done", evidence: "issue",
+  "dispatch-wait": "stall", stall: "stall", dispatch: "dispatch", "score-mark": "issue",
+  "score-clear": "wb", exec: "exec", decode: "dispatch", memory: "memory", divide: "exec", wb: "wb", complete: "done", evidence: "issue",
   redirect: "bad", trap: "bad", kill: "bad", undef: "bad", "fetch-drop": "bad", halt: "bad",
 };
 
@@ -134,7 +134,8 @@ export class ProgramDetail {
       cell.classList.toggle("is-current", current);
       if (pressedSteps) {
         for (const step of cell.firstElementChild.children) {
-          step.setAttribute("aria-pressed", String(current && (!picked || step === this.picked)));
+          const followsRow = !this.cb.followSelectedInstruction || Number(step.dataset.inst) === this.selected;
+          step.setAttribute("aria-pressed", String(current && (picked ? step === this.picked : followsRow)));
         }
       }
     }
@@ -196,7 +197,8 @@ export class ProgramDetail {
       const head = cell.parentElement;
       const gutter = head.firstElementChild.getBoundingClientRect().width;
       const header = head.getBoundingClientRect().height;
-      const rowId = this.cb.instructionAt(k, instId);
+      const rowId = this.cb.followSelectedInstruction && this.stepAt(instId, k, 0)
+        ? instId : this.cb.instructionAt(k, instId);
       const row = this.root.querySelector(`.pd-row[data-inst="${rowId}"]`)?.getBoundingClientRect();
       const centerX = view.left + scroller.clientLeft + (gutter + scroller.clientWidth) / 2;
       const centerY = view.top + scroller.clientTop + (header + scroller.clientHeight) / 2;

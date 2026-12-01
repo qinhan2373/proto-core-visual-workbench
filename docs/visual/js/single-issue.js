@@ -1,4 +1,4 @@
-import { startArchitectureWorkbench } from "./architecture-workbench.js?v=si-sta-1";
+import { startArchitectureWorkbench } from "./architecture-workbench.js?v=pd-focus-1";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js";

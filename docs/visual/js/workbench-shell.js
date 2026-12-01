@@ -1,5 +1,5 @@
 export async function loadWorkbenchShell() {
-  const response = await fetch(new URL("../workbench-shell.html?v=5e832a8284d1e9ce", import.meta.url));
+  const response = await fetch(new URL("../workbench-shell.html?v=pd-focus-1", import.meta.url));
   if (!response.ok) throw Error("RTL workbench HTTP " + response.status);
   const source = new DOMParser().parseFromString(await response.text(), "text/html");
   // Keep the cascade and cache versions identical and wait for text metrics

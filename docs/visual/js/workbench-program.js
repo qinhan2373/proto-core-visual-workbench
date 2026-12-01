@@ -1,7 +1,7 @@
 import { ReplayPanel } from "./replay-panel.js?v=5e832a8284d1e9ce";
 import { InstList } from "./instlist.js?v=5e832a8284d1e9ce";
 import { Timeline } from "./timeline.js?v=5e832a8284d1e9ce";
-import { ProgramDetail } from "./program-detail.js?v=5e832a8284d1e9ce";
+import { ProgramDetail } from "./program-detail.js?v=pd-focus-1";
 import { palette } from "./phase.js?v=5e832a8284d1e9ce";
 
 const $ = (id) => document.getElementById(id);
@@ -73,13 +73,18 @@ export class ProgramControls {
     $("replayBtn").onclick = () => this.replay.isOpen() ? this.replay.close() : this.openReplay();
     $("execModeBtn").onclick = () => { if (this.replay.isOpen()) this.replay.close(); };
     const centeredTimeline = architecture.id === "multi-cycle" || architecture.compactReader;
+    const followSelectedInstruction = architecture.id === "single-issue";
+    const selectRow = id => {
+      if (followSelectedInstruction) this.detail.clearPicked();
+      this.list.setSelected(id);
+      this.matrix.setSelected(id);
+      this.detail.setSelected(id);
+    };
     const jump = (k, id, options) => {
       this.stop();
       // The other architectures select a row after revealing their original cycle.
       if (!centeredTimeline) this.seek(k);
-      this.list.setSelected(id);
-      this.matrix.setSelected(id);
-      this.detail.setSelected(id);
+      selectRow(id);
       if (centeredTimeline) this.seek(k, false, options);
     };
     const pick = (id, k, step = 0, options) => {
@@ -99,6 +104,7 @@ export class ProgramControls {
       } : undefined,
       onCycle: (k) => {
         this.stop();
+        if (followSelectedInstruction) selectRow(null);
         this.seek(k);
       },
       onInstruction: id => {
@@ -111,7 +117,7 @@ export class ProgramControls {
     };
     this.matrix = new Timeline($("timeline"), cb);
     this.detail = new ProgramDetail($("programDetail"), {
-      ...cb, onZoom: f => this.zoom(f),
+      ...cb, followSelectedInstruction, onZoom: f => this.zoom(f),
       onAction: (id, k, step) => pick(id, k, step, {followTimeline: false})
     });
     $("timeline").addEventListener("wheel", () => this.syncZoom(), { passive: true });

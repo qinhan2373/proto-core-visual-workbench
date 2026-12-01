@@ -1,4 +1,10 @@
 /* Detailed program schedule: one card per recorded step, aligned by cycle. */
+.program-detail, .detail-legend {
+  /* The detailed legend and its cards use the same stage palette. */
+  --tl-fetch: var(--tl-ifu);
+  --tl-head: var(--tl-dispatch);
+  --active: var(--wire-writeback);
+}
 .program-detail {
   --pd-label: 224px;
   --pd-slot: 90px;
@@ -90,7 +96,6 @@
   border-bottom: 1px solid var(--line-soft);
 }
 .pd-row:nth-child(even) { background: color-mix(in srgb, var(--surface-2) 34%, transparent); }
-.pd-row.is-selected .pd-label { background: var(--bus-soft); }
 .pd-label {
   position: sticky;
   left: 0;
@@ -114,6 +119,7 @@
 }
 .pd-row:nth-child(even) .pd-label { background: color-mix(in srgb, var(--surface-2) 34%, var(--surface)); }
 .pd-label:hover { background: var(--surface-2); }
+.pd-row.is-selected .pd-label { background: var(--bus-soft); }
 .pd-id { grid-row: 1 / 3; align-self: start; padding-top: 2px; color: var(--faint); font: 700 9px var(--mono); }
 .pd-pc { grid-row: 1 / 3; align-self: start; padding-top: 2px; color: var(--muted); font: 9px var(--mono); }
 .pd-asm { grid-column: 3 / 5; align-self: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 10px var(--mono); }
@@ -153,32 +159,38 @@
   border: 1px solid var(--line-soft);
   border-left: 3px solid var(--pd-accent);
   border-radius: 5px;
-  background: color-mix(in srgb, var(--pd-accent) 9%, var(--surface));
+  background: color-mix(in srgb, var(--pd-accent) 5%, var(--surface));
   color: var(--text);
   text-align: left;
   cursor: pointer;
   overflow: hidden;
 }
-.pd-step:hover { border-color: var(--pd-accent); background: color-mix(in srgb, var(--pd-accent) 15%, var(--surface)); }
+.pd-cycle.is-current .pd-step,
 .pd-step.is-active {
-  border-color: color-mix(in srgb, var(--bus) 48%, var(--line-soft));
-  box-shadow: inset 0 -2px 0 var(--bus);
-  background: color-mix(in srgb, var(--bus-soft) 36%, var(--surface));
+  border-color: color-mix(in srgb, var(--pd-accent) 55%, var(--line-soft));
+  border-left-color: var(--pd-accent);
+  background: color-mix(in srgb, var(--pd-accent) 13%, var(--surface));
 }
-.pd-step:is(.is-picked, [aria-pressed="true"]) {
-  border-color: var(--bus);
-  box-shadow: 0 0 0 2px var(--bus) inset;
-  background: color-mix(in srgb, var(--bus-soft) 62%, var(--surface));
+.program-detail .pd-step:hover {
+  border-color: var(--pd-accent);
+  background: color-mix(in srgb, var(--pd-accent) 17%, var(--surface));
+}
+#programDetail .pd-step:is(.is-picked, [aria-pressed="true"]) {
+  border-color: var(--pd-accent);
+  box-shadow: inset 0 0 0 2px var(--pd-accent);
+  background: color-mix(in srgb, var(--pd-accent) 23%, var(--surface));
+  color: var(--text);
 }
 .pd-step:is(.is-picked, [aria-pressed="true"]) :is(.pd-step-c, .pd-step-top i) {
-  background: var(--bus);
-  color: var(--surface);
+  background: var(--pd-accent);
+  color: var(--pd-badge-ink, var(--surface));
+  color: contrast-color(var(--pd-accent));
 }
-.pd-step.kind-fetch, .pd-step.kind-ifu { --pd-accent: var(--tl-fetch); }
-.pd-step.kind-dispatch, .pd-step.kind-issue, .pd-step.kind-head { --pd-accent: var(--tl-dispatch); }
+.pd-step.kind-fetch, .pd-step.kind-ifu { --pd-accent: var(--tl-fetch); --pd-badge-ink: #fff; }
+.pd-step.kind-dispatch, .pd-step.kind-issue { --pd-accent: var(--tl-head); }
 .pd-step.kind-exec { --pd-accent: var(--tl-alu); }
-.pd-step.kind-wb, .pd-step.kind-done { --pd-accent: var(--active); }
-.pd-step.kind-score { --pd-accent: var(--tl-ifu); }
+.pd-step.kind-wb, .pd-step.kind-done { --pd-accent: var(--active); --pd-badge-ink: #000; }
+.pd-step.kind-memory { --pd-accent: var(--bus); }
 .pd-step.kind-stall { --pd-accent: var(--tl-stall); }
 .pd-step.kind-bad { --pd-accent: var(--tl-bad); }
 .pd-step-top { display: flex; align-items: center; gap: 4px; min-width: 0; }
@@ -187,7 +199,7 @@
   padding: 1px 4px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--pd-accent) 18%, transparent);
-  color: color-mix(in srgb, var(--pd-accent) 82%, var(--text));
+  color: color-mix(in srgb, var(--pd-accent) 45%, var(--text));
   font: 700 8px var(--mono);
 }
 .pd-step-top i {
@@ -195,7 +207,7 @@
   padding: 1px 3px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--pd-accent) 18%, transparent);
-  color: color-mix(in srgb, var(--pd-accent) 80%, var(--text));
+  color: color-mix(in srgb, var(--pd-accent) 45%, var(--text));
   font: 700 7px var(--mono);
   font-style: normal;
 }

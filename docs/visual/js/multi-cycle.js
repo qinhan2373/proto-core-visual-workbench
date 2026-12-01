@@ -1,4 +1,4 @@
-import { startArchitectureWorkbench } from "./architecture-workbench.js?v=5e832a8284d1e9ce";
+import { startArchitectureWorkbench } from "./architecture-workbench.js?v=pd-focus-1";
 import { multiCycle } from "./multi-architecture.js?v=5e832a8284d1e9ce";
 
 startArchitectureWorkbench(multiCycle).then(() => document.getElementById("boot")?.remove()).catch(error => {
