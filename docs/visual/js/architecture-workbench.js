@@ -10,7 +10,7 @@ import { WireProbes } from "./wire-probes.js?v=5e832a8284d1e9ce";
 import { SignalWatch } from "./signal-watch.js?v=5e832a8284d1e9ce";
 import { AtlasExplorer } from "./atlas.js?v=5e832a8284d1e9ce";
 import { WorkbenchDataflow } from "./workbench-dataflow.js?v=5e832a8284d1e9ce";
-import { WorkbenchTiming } from "./workbench-timing.js?v=5e832a8284d1e9ce";
+import { WorkbenchTiming } from "./workbench-timing.js?v=si-sta-1";
 import { ProgramControls } from "./workbench-program.js?v=5e832a8284d1e9ce";
 
 async function readJson(url) {
@@ -436,7 +436,8 @@ class ArchitectureWorkbench {
     const timingButton = $("criticalPathBtn");
     let loading, intent = 0;
     this.cancelTimingOpen = () => { intent++; };
-    const ensureEvidence = () => loading ??= readJson(architecture.timing.url).then(data => {
+    const loadEvidence = () => architecture.timing.load?.(readJson, topology) ?? readJson(architecture.timing.url);
+    const ensureEvidence = () => loading ??= loadEvidence().then(data => {
       timing.setEvidence(data, topology.revision);
       timing.updateReplay();
       timingButton.disabled = !timing.available;
@@ -455,7 +456,7 @@ class ArchitectureWorkbench {
     timingButton.disabled = false;
     timingButton.title = "查看寄存器间 Setup / Hold 路径 / Explore register-to-register setup and hold";
     timingButton.onclick = () => timing.active ? timing.close() : this.openTiming();
-    if (architecture.id === "multi-cycle") timingButton.addEventListener("mouseenter",ensureEvidence);
+    if (architecture.id === "multi-cycle" || architecture.timing.lazy) timingButton.addEventListener("mouseenter",ensureEvidence);
     else await ensureEvidence();
     if (!player) return;
     for (const id of ["execModeBtn","replayBtn"]) {

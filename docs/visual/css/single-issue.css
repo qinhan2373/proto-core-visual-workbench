@@ -95,7 +95,7 @@ body.single-issue {
   & .mc-canvas-nav {display:flex;align-items:flex-start;position:absolute;top:7px;left:10px;right:10px;gap:5px;z-index:6;pointer-events:none}
   & .mc-drawer-tools, & .mc-canvas-nav .canvas-tools {position:static;inset:auto;display:flex;align-items:center;width:auto;height:30px;transform:none;padding:2px;gap:2px;border:1px solid var(--line);border-radius:6px;background:color-mix(in srgb,var(--surface) 85%,transparent);backdrop-filter:blur(8px);pointer-events:auto;opacity:1}
   & .mc-canvas-nav .canvas-tools {margin:0 0 0 auto}
-  & .mc-canvas-nav :is(#instToggle,#atlasToggle,.canvas-tools button) {position:static;transform:none;min-height:0;height:24px;margin:0;padding:0 6px;box-shadow:none;border:0;border-radius:4px;background:transparent}
+  & .mc-canvas-nav :is(#instToggle,#atlasToggle,.canvas-tools button) {position:static;transform:none;width:auto;min-height:0;height:24px;margin:0;padding:0 6px;box-shadow:none;border:0;border-radius:4px;background:transparent}
   & .mc-canvas-nav :is([aria-expanded=true],button.on) {color:var(--accent-ink);background:var(--accent-soft)}
   & #inspectorPanel {z-index:7}
   & #inspectorPanel #inspector {padding:15px 16px 18px}
@@ -130,8 +130,8 @@ body.single-issue {
   & .timeline-wrap:not(.program-detail-on) .timeline-tools {position:static;grid-area:2 / 2;margin-inline:4px 8px}
   & .app.single-mode {--activity-row:0px}
   & .single-mode .si-cycle-band, & .toolband > .rp-foot, & .single-mode #cycleFocusToggle, & .replay-on #detailLegend {display:none}
-  & .single-mode .toolband > .rp-foot {display:block;flex:1;min-width:0;margin:0;color:var(--muted);font:11px/1.3 var(--sans)}
-  & .app.single-mode:not(.replay-collapsed) .right {grid-template-rows:minmax(0,1fr) 5px var(--replay-height,fit-content(50%))}
+  & .single-mode:not(.mc-timing) .toolband > .rp-foot {display:block;flex:1;min-width:0;margin:0;color:var(--muted);font:11px/1.3 var(--sans)}
+  & .app.single-mode:not(.mc-timing,.replay-collapsed) .right {grid-template-rows:minmax(0,1fr) 5px var(--replay-height,fit-content(50%))}
   & #replayPanel {gap:4px;padding:5px 10px}
   & .rp-head {flex-wrap:wrap;gap:4px 8px}
   & .rp-head :is(.rp-kicker,.rp-asm) {display:none}
@@ -157,19 +157,19 @@ body.single-issue {
   & .app #graph .symbol-node:not(.has-internals) .overview-module-name {display:block;visibility:visible;fill:var(--module-ink);font:650 var(--si-name-size,18px) var(--sans)}
   & #graph :is(.has-internals .overview-module-name,.has-internals .si-capacity,.overview-labels) {display:none}
   & #graph .has-internals.combinational > :is(text,.operator-mark,.operator-rule) {visibility:hidden}
-  & .app:not(.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .node:not(.cycle-active,.cycle-wait,.selected,.hover-focus) {opacity:.36}
-  & .app:not(.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .edge:not(.cycle-active,.cycle-wait,.selected,.touches,.hover-focus) {opacity:var(--si-idle-wire)}
+  & .app:not(.mc-timing,.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .node:not(.cycle-active,.cycle-wait,.selected,.hover-focus) {opacity:.36}
+  & .app:not(.mc-timing,.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .edge:not(.cycle-active,.cycle-wait,.selected,.touches,.hover-focus) {opacity:var(--si-idle-wire)}
   & #graph .edge.cycle-active .wire-halo {stroke:var(--bundle-color);stroke-opacity:.22}
   & #graph .edge.cycle-active:not(.cycle-wait) .line {stroke:var(--bundle-color)}
   & #graph .edge.cycle-wait .line {stroke:var(--stall)}
-  & .app #graph .node.cycle-active :is(.module-outline,.box) {stroke:var(--accent);stroke-width:2.2px}
-  & .app #graph .node.cycle-wait :is(.module-outline,.box) {stroke:var(--stall)}
-  & .app #graph.mc-replay-footprint .node:not(.mc-visited,.mc-cursor,.selected,.hover-focus) {opacity:.24}
-  & .app #graph.mc-replay-footprint .edge:not(.mc-visited,.mc-cursor,.selected,.hover-focus) {opacity:.14}
-  & .app #graph.mc-replay-footprint.replay-focus-on .node.mc-visited {opacity:.85}
-  & .app #graph.mc-replay-footprint.replay-focus-on .edge.mc-visited {opacity:.62}
-  & .app #graph.mc-replay-footprint.replay-focus-on :is(.mc-visited.mc-cursor,.mc-cursor,.selected,.hover-focus) {opacity:1}
-  & .app #graph.mc-replay-footprint .mc-cursor :is(.module-outline,.box) {stroke:var(--accent);stroke-width:2.8}
+  & .app:not(.mc-timing) #graph .node.cycle-active :is(.module-outline,.box) {stroke:var(--accent);stroke-width:2.2px}
+  & .app:not(.mc-timing) #graph .node.cycle-wait :is(.module-outline,.box) {stroke:var(--stall)}
+  & .app:not(.mc-timing) #graph.mc-replay-footprint .node:not(.mc-visited,.mc-cursor,.selected,.hover-focus) {opacity:.24}
+  & .app:not(.mc-timing) #graph.mc-replay-footprint .edge:not(.mc-visited,.mc-cursor,.selected,.hover-focus) {opacity:.14}
+  & .app:not(.mc-timing) #graph.mc-replay-footprint.replay-focus-on .node.mc-visited {opacity:.85}
+  & .app:not(.mc-timing) #graph.mc-replay-footprint.replay-focus-on .edge.mc-visited {opacity:.62}
+  & .app:not(.mc-timing) #graph.mc-replay-footprint.replay-focus-on :is(.mc-visited.mc-cursor,.mc-cursor,.selected,.hover-focus) {opacity:1}
+  & .app:not(.mc-timing) #graph.mc-replay-footprint .mc-cursor :is(.module-outline,.box) {stroke:var(--accent);stroke-width:2.8}
   & .flow-chip rect {fill:var(--surface);stroke:var(--bundle-color,var(--accent));stroke-dasharray:none;rx:5px;stroke-width:1.25}
   & .flow-chip text {fill:var(--text)}
   & #tooltip .tip-dir {background:#314555;color:#e1eaf0}
@@ -218,3 +218,60 @@ html:not([data-authoring="1"]) body.single-issue #toolsMenu {display:none!import
   .single-issue .toolband :is(button,summary) {padding-inline:3px;font-size:10px}
   body.single-issue #cycleSlider {width:48px}
 }
+
+/* Static timing uses the existing Pipeline, Exception and Retirement floorplans. */
+body.single-issue {
+  & .si-sta-band {display:none}
+  & .app.mc-timing {--activity-row:38px}
+  & .app.mc-timing .si-sta-band {grid-area:2 / 1 / 3 / -1;display:flex;align-items:center;gap:10px;padding:0 12px;min-width:0;background:var(--surface);border-bottom:1px solid var(--line);font:600 12px var(--sans)}
+  & .si-sta-band strong {padding:2px 6px;border-radius:4px;background:var(--timing-soft);color:var(--timing-ink);font:700 11px var(--mono)}
+  & .si-sta-band small {margin-left:auto;color:var(--muted);font:11px var(--mono)}
+  & .app.mc-timing :is(.si-cycle-band,.gating-overlay,.gating-strip,#replayPanel,#cycleFocusToggle,#focusCycleBtn,.flow-chip) {display:none!important}
+  & .mc-timing #inspector {font-variant-numeric:tabular-nums}
+  & .mc-timing :is(#inspectorClose,#inspectorCollapse) {z-index:9}
+  & .mc-sta-toolbar {position:sticky;top:-15px;z-index:8;margin:-15px -16px 8px;padding:8px 65px 6px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+  & #content .critical-head {display:grid;gap:3px;min-height:0;margin:8px 0 10px;padding:0;border:0;background:transparent}
+  & #content .critical-head h2 {margin:0;padding:0;overflow-wrap:anywhere;font:650 18px/1.25 var(--mono)}
+  & .critical-kicker {color:var(--timing-ink);font:650 10px var(--mono)}
+  & .critical-meta {color:var(--muted);font:11px var(--mono)}
+  & .si-sta-kpis {display:grid;grid-template-columns:1fr 1.14fr 1.13fr;gap:5px}
+  & .si-sta-kpis > div {display:grid;align-content:start;gap:4px;min-width:0;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2)}
+  & .si-sta-kpis :is(span,small), & .si-sta-breakdown small {color:var(--muted);font:550 10px/1.25 var(--sans)}
+  & .si-sta-kpis strong {font:650 12px/1.35 var(--mono);white-space:nowrap}
+  & .si-sta-kpis .good {color:var(--active-ink);background:var(--accent-soft)}
+  & .si-sta-kpis .bad {color:var(--bad);background:var(--danger-soft,var(--surface-2))}
+  & .si-sta-kpis :is(.good,.bad) {justify-self:start;padding-inline:3px;border-radius:3px}
+  & .si-sta-breakdown {display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:10px}
+  & .si-sta-breakdown > div:first-child {width:100%;display:flex;align-items:baseline;justify-content:space-between;font-size:11px}
+  & .si-delay-bar {display:flex;width:100%;height:10px;gap:1px;border-radius:3px;overflow:hidden}
+  & .si-delay-bar button {width:0;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:var(--part,var(--timing))}
+  & .si-delay-bar button:is(:hover,:focus-visible) {box-shadow:inset 0 0 0 2px var(--text)}
+  & .si-sta-breakdown [data-module=core] {--part:var(--timing)}
+  & .si-sta-breakdown [data-module=regfile] {--part:var(--wire-writeback)}
+  & .si-sta-breakdown [data-module=bru] {--part:var(--wire-valid)}
+  & .si-sta-breakdown [data-module=lsu] {--part:var(--wire-data)}
+  & .si-sta-breakdown [data-module=csr] {--part:var(--wire-response)}
+  & .si-sta-breakdown [data-module=ifu] {--part:var(--accent)}
+  & .si-sta-breakdown [data-module=alu] {--part:var(--wire-control)}
+  & .si-sta-breakdown [data-module=dvu] {--part:var(--stall)}
+  & .si-sta-breakdown [data-module=scoreboard] {--part:var(--wire-feedback)}
+  & .si-delay-label {font:10px var(--mono);color:var(--text)}
+  & .si-delay-label::before {content:"";display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:2px;background:var(--part,var(--timing))}
+  & #content .si-sta-note {margin:6px 0;color:var(--muted);font:11px/1.45 var(--sans)}
+  & :is(.mc-sta-scenarios,.mc-sta-picker) {gap:3px;margin:6px 0}
+  & .mc-sta-scenarios {grid-template-columns:1.15fr .8fr 1fr;gap:6px}
+  & .mc-timing #inspector :is(.mc-sta-scenarios,.mc-sta-picker,.mc-rtl-code) select {display:flex;align-items:center;box-sizing:border-box;width:100%;min-width:0;height:30px;padding:0 6px;appearance:auto;background-image:none;white-space:nowrap}
+  & #content .mc-sta-rtl {gap:4px;margin:10px 0;padding-top:5px;border-top:1px solid var(--line)}
+  & .mc-rtl-pin, & .mc-rtl-meta {overflow-wrap:anywhere}
+  & .mc-sta-step {padding-block:5px;white-space:normal}
+  & .mc-sta-step > span {min-width:0}
+  & .mc-sta-raw table {table-layout:fixed}
+  & .mc-sta-raw :is(th,td) {overflow-wrap:anywhere}
+  & .mc-sta-raw th:first-child {width:42%}
+  & .mc-sta-pin {min-width:0;max-width:100%;white-space:normal}
+  & .mc-sta-source code {overflow-wrap:anywhere}
+  & .mc-sta-longest {margin:3px 0}
+  & .mc-sta-wire.sta-candidate-wire {stroke-dasharray:4 3}
+  & .app.mc-timing #graph .sta-current :is(.face-surface,.box,.module-outline) {stroke:var(--timing);stroke-width:4}
+}
+[data-theme=dark] body.single-issue .mc-timing #criticalPathBtn.on {background:var(--timing-soft);color:var(--timing-ink);border-color:var(--timing)}

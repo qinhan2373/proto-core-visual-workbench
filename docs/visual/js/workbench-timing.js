@@ -174,11 +174,13 @@ export class WorkbenchTiming {
   }
 
   edges(step) {
-    return step.routes?.[this.variant()] ?? (step.edge ? [step.edge] : []);
+    return step.routes?.[this.variant()] ?? step.edges ?? (step.edge ? [step.edge] : []);
   }
 
   nodesAt(step) {
-    return [step.node, ...this.edges(step).slice(1).map(id=>this.links[id].from)];
+    // Only a serial route implies intermediate nodes. Separate bindings can fan out.
+    const intermediate = step.routes ? this.edges(step).slice(1).map(id=>this.links[id].from) : [];
+    return [step.node, ...intermediate];
   }
 
   touches(path, node) {
@@ -226,10 +228,10 @@ export class WorkbenchTiming {
     this.graph.applyView();
   }
 
-  focus(index, center=true) {
+  focus(index, center=true, point=null) {
     if (!this.path?.steps[index]) return;
     this.index = index;
-    this.rawIndex = null;
+    this.rawIndex = point;
     this.refresh();
     const target = this.path.steps[index].node;
     const node = target && this.graph.model.canvasId(target);
@@ -245,6 +247,13 @@ export class WorkbenchTiming {
       const index = this.path?.steps.findIndex(s=>this.nodesAt(s).some(node=>node === id || this.graph.model.canvasId(node) === id)) ?? -1;
       if (index >= 0) this.focus(index, false);
       return;
+    }
+    if (this.path && (kind === "link" || kind === "bundle")) {
+      const parent = this.graph.linkEls.get(id)?.e.bundle;
+      for (const [index,step] of this.path.steps.entries()) {
+        const point = step.wirePoints?.[id] ?? step.wirePoints?.[parent];
+        if (point != null) { this.focus(index, false, point); return; }
+      }
     }
     if (kind === "link" && this.path) {
       const index = this.path.steps.findIndex(s=>this.edges(s).some(edge=>edge===id || edge.split("#")[0]===id));
@@ -268,6 +277,7 @@ export class WorkbenchTiming {
         for(const path of paths){
           if(!path) continue;
           const attrs={class:"mc-sta-wire"+(i===this.index?" current":""),d:path.getAttribute("d"),"data-edge":edge};
+          if(s.candidateEdges?.includes(edge)) attrs.class += " sta-candidate-wire";
           if(path.hasAttribute("clip-path")) attrs["clip-path"]=path.getAttribute("clip-path");
           if(paths.length===1 && path.hasAttribute("marker-end")) attrs["marker-end"]="url(#mc-sta-tip)";
           svg(this.overlay,"path",attrs);
@@ -310,36 +320,36 @@ export class WorkbenchTiming {
       },"sta-back-link");
       b.disabled = n<0 || n>=p.steps.length;
     }
-    element(section,"strong",this.rawIndex==null ? step.label : "Reported pin "+(anchor+1));
-    if (pin) element(section,"code",pin.pin+" · "+pin.cell+" · "+pin.net,"mc-rtl-pin");
+    element(section,"strong",this.rawIndex==null ? t(step.label) : t("Reported pin")+" "+(anchor+1));
+    if (pin) element(section,"code",[pin.pin,pin.cell,pin.net].filter((v,i,a)=>v && v!=="—" && a.indexOf(v)===i).join(" · "),"mc-rtl-pin");
     const context = this.rtl;
     if (!context) { element(section,"p",t("RTL source for this report revision is unavailable.")); return; }
-    const refs = this.rawIndex==null ? [...(step.rtl ?? [])] : [context.nets[pin?.net]];
+    const refs = this.rawIndex==null ? [...(step.rtl ?? [])] : (pin?.rtl ?? [context.nets?.[pin?.net]]);
     if (this.rawIndex==null && step.gap) refs.push(...(p.steps[index-1]?.rtl ?? []));
     const locations = [...new Set(refs)].map(id=>context.locations[id]).filter(Boolean);
     if (!locations.length) {
-      element(section,"p",(pin?.instance?.includes("/")?pin.instance.split("/")[0]:"core")+" · "+t("Mapped cell. The netlist retains no source location for this pin."));
+      element(section,"p",p.sourceNote ? t(p.sourceNote) : (pin?.instance?.includes("/")?pin.instance.split("/")[0]:"core")+" · "+t("Mapped cell. The netlist retains no source location for this pin."));
     } else {
       const panel = element(section,"div",null,"mc-rtl-code");
       let picker;
       if (locations.length>1) {
         picker = element(panel,"select");
-        picker.ariaLabel = "Source location";
-        locations.forEach((r,i)=>picker.add(new Option(r.kind+" · "+r.signal+" · L"+r.line,i)));
+        picker.ariaLabel = t("Source location");
+        locations.forEach((r,i)=>picker.add(new Option(t(r.kind)+" · "+r.signal+" · L"+r.line,i)));
       }
       const content = element(panel,"div");
       const render = ref => {
         content.replaceChildren();
         const file = context.files[ref.file];
         const view = rtlContextWindow(ref.file,ref.line,2,ref.end-ref.line+2,context);
-        element(content,"small",ref.kind+" · "+ref.file+":"+ref.line+" · "+context.revision.slice(0,7),"mc-rtl-meta");
+        element(content,"small",t(ref.kind)+" · "+ref.file+":"+ref.line+" · "+context.revision.slice(0,7),"mc-rtl-meta");
         if (view) {
           view.focusEnd = ref.end;
           element(content,"div").innerHTML = rtlCodeHtml(view);
         }
         const url = upstreamRtlLink(file, ref.line, ref.end);
         if (url) {
-          const link = element(content, "a", ref.signal+" · View RTL on GitHub ↗");
+          const link = element(content, "a", ref.signal+" · "+t("View RTL on GitHub ↗"));
           Object.assign(link, {href: url, target: "_blank", rel: "noopener noreferrer"});
         }
         if (!view || !file.lines?.length) return;
@@ -382,6 +392,7 @@ export class WorkbenchTiming {
     const t = this.translate;
     $("inspectorPanel").hidden = false;
     $("canvasLoad").textContent = (this.profile.design ?? "core")+" · "+(stageNames[scene.stage] ?? scene.stage);
+    this.profile.statusBand?.(this);
     const oldScroll = $("inspector").scrollTop;
     const rawOpen = host.querySelector(".mc-sta-raw")?.open;
     const sourceOpen = host.querySelector(".mc-sta-source")?.open;
@@ -423,9 +434,9 @@ export class WorkbenchTiming {
     const r = p.report;
     const head = element(host,"header",null,"critical-head");
     if(toolbar) toolbar.after(head); else host.prepend(head);
-    element(head,"span",(stageNames[scene.stage] ?? scene.stage).toUpperCase()+"  /  "+modeNames[scene.mode].toUpperCase(),"critical-kicker");
+    element(head,"span",(stageNames[scene.stage] ?? t(scene.stage)).toUpperCase()+"  /  "+modeNames[scene.mode].toUpperCase(),"critical-kicker");
     element(head,"h2",leaf(p.launch)+" → "+leaf(p.capture));
-    element(head,"small",(this.profile.corners?.[scene.corner] ?? scene.corner)+" · "+ep.period_ns+" ns clock","critical-meta");
+    element(head,"small",(this.profile.corners?.[scene.corner] ?? scene.corner)+" · "+ep.period_ns+" ns "+t("clock"),"critical-meta");
     const match = this.fromReplay && this.profile.replayMatch?.(p, this.player);
     if (match) {
       const trace = element(host,"section",null,"mc-sta-replay");
@@ -452,14 +463,14 @@ export class WorkbenchTiming {
     const groups = new Map();
     for (const entry of this.candidates) {
       // Collapse endpoint bits sharing the same architectural route, retaining each raw check.
-      const group = [entry.query,entry.launch.signal,entry.capture.signal,...entry.steps.map(s=>s.edge)].join("|");
+      const group = entry.optionLabel ? entry.id : [entry.query,entry.launch.signal,entry.capture.signal,...entry.steps.map(s=>s.edge)].join("|");
       if (!groups.has(group)) groups.set(group,[]);
       groups.get(group).push(entry);
     }
     for (const entries of groups.values()) {
       const first = entries[0];
-      const opt = new Option((first.query==="global" ? t("Ranked")+" "+modeNames[scene.mode]+" · #"+first.rank : t("Targeted")+" · "+t(this.profile.queries?.[first.query] ?? first.query)) +
-        (entries.length>1 ? " · "+entries.length+" "+t("paths") : ""), first.id);
+      const opt = new Option(first.optionLabel ?? ((first.query==="global" ? t("Ranked")+" "+modeNames[scene.mode]+" · #"+first.rank : t("Targeted")+" · "+t(this.profile.queries?.[first.query] ?? first.query)) +
+        (entries.length>1 ? " · "+entries.length+" "+t("paths") : "")), first.id);
       opt.selected = entries.includes(p);
       select.add(opt);
       if (entries.length>1 && entries.includes(p)) {
@@ -480,7 +491,7 @@ export class WorkbenchTiming {
         const label = this.views.find(entry => entry.id === view).label;
         const scope = this.scopes.find(entry => entry.id === this.profile.scope &&
           p.steps.every(step => !step.node || !entry.node || entry.node({id:step.node, ...this.nodes[step.node]}))) ?? this.scopes[0];
-        button(host, view === this.variant() ? t("Show full") + " " + t(scope.label) : t("Open in") + " " + label, () => {
+        button(host, view === this.variant() ? t("Show full") + " " + t(scope.label) : t("Open in") + " " + t(label), () => {
           this.changeView(view, scope.id);
           this.refresh();
           this.fit();
@@ -509,8 +520,8 @@ export class WorkbenchTiming {
       row.setAttribute("aria-pressed",String(this.index===i));
       element(row,"b",i===0?"Q":i===p.steps.length-1?"D":String(i));
       const where = element(row,"span");
-      element(where,"strong",s.label);
-      const name = i===0?endpoint(p.launch):i===p.steps.length-1?endpoint(p.capture):point?.net ?? "—";
+      element(where,"strong",t(s.label));
+      const name = i===0?endpoint(p.launch):i===p.steps.length-1?endpoint(p.capture):s.signal ?? point?.net ?? "—";
       element(where,"small",name);
       if (s.gap) element(where,"small",t("Synthesized interval · inspect pins"));
       const delta = element(row,"em",Number.isFinite(deltas[i]) ? ns(deltas[i])+" ns" : "—");
@@ -524,13 +535,14 @@ export class WorkbenchTiming {
     });
     for (const note of this.profile.pathNotes?.(p) ?? []) element(nav,"p",note);
     this.renderSource(host);
+    if (this.profile.sourceFirst) nav.before($("mcTimingSource"));
     const raw = element(host,"details",null,"mc-sta-raw");
     raw.open = !!rawOpen;
-    element(raw,"summary",t("OpenSTA evidence")+" · "+(r.source_path?.length ?? 0)+" "+t("pins"));
+    element(raw,"summary",t(this.profile.evidenceLabel ?? "OpenSTA evidence")+" · "+(r.source_path?.length ?? 0)+" "+t(this.profile.pointUnit ?? "pins"));
     const scroller = element(raw,"div",null,"mc-sta-pin-list");
     const table = element(scroller,"table");
     const headerRow = table.createTHead().insertRow();
-    for (const name of ["Pin / net","Cell","Δ (ns)","Arrival (ns)"]) element(headerRow,"th",name);
+    for (const name of ["Pin / net","Cell","Δ (ns)","Arrival (ns)"]) element(headerRow,"th",t(name));
     const body = table.createTBody();
     r.source_path?.forEach((point,i) => {
       const row = body.insertRow();
@@ -538,9 +550,9 @@ export class WorkbenchTiming {
       const pin = row.insertCell();
       const pick = button(pin,"",()=>this.pickPin(i),"mc-sta-pin");
       element(pick,"strong",point.pin);
-      element(pin,"small",point.net);
+      if (point.net && point.net!==point.pin && point.net!=="—") element(pin,"small",point.net);
       row.insertCell().textContent = point.cell;
-      const delta=pointTimes[i]-(i ? pointTimes[i-1] : 0);
+      const delta=Object.hasOwn(point,"increment") ? point.increment : pointTimes[i]-(i ? pointTimes[i-1] : 0);
       row.insertCell().textContent = Number.isFinite(delta) ? nsFine(delta) : "—";
       row.insertCell().textContent = Number.isFinite(pointTimes[i]) ? nsFine(pointTimes[i]) : "—";
     });
@@ -554,7 +566,7 @@ export class WorkbenchTiming {
     source.open=!!sourceOpen;
     element(source,"summary",t("Report scope & inputs"));
     element(source,"p",this.profile.conditions?.(ep, scene) ?? (ep.clock + " · " + ep.period_ns + " ns"));
-    element(source,"code",scene.liberty+" · OpenSTA "+ep.tools.opensta);
+    element(source,"code",scene.liberty+" · "+(ep.engine ?? "OpenSTA "+ep.tools.opensta));
     const download = element(source,"a",t("Download timing report"));
     download.href = this.profile.url;
     download.download = this.profile.filename ?? "timing.json";

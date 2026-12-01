@@ -1,8 +1,9 @@
-import { startArchitectureWorkbench } from "./architecture-workbench.js?v=5e832a8284d1e9ce";
+import { startArchitectureWorkbench } from "./architecture-workbench.js?v=si-sta-1";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js";
-import { arrangeSingleShell, mountCycleActivity, mountReader, tcmNote } from "./single-cycle-activity.js";
+import { arrangeSingleShell, mountCycleActivity, mountReader, tcmNote } from "./single-cycle-activity.js?v=si-sta-1";
+import { singleTiming, timingText } from "./single-timing.js?v=si-sta-1";
 import { SingleDataflow } from "./single-dataflow.js";
 import { portDiagram } from "./single-internals.js";
 import { Model } from "./model.js";
@@ -111,7 +112,7 @@ function updateNodeDecorations(session) {
   const toggle=document.getElementById("cycleFocusToggle"), player=session.player;
   if(toggle) {
     const active=player?.program?.frames[player.k];
-    toggle.disabled=!active || document.documentElement.dataset.authoring==="1" || active.phase==="reset" ||
+    toggle.disabled=session.timing?.active || !active || document.documentElement.dataset.authoring==="1" || active.phase==="reset" ||
       !(active.modules.length || active.active.size);
     const on=!toggle.disabled && toggle.dataset.enabled==="true";
     toggle.setAttribute("aria-pressed",String(on)); session.graph.svg.classList.toggle("mc-cycle-focus",on);
@@ -155,6 +156,7 @@ async function start() {
   const model=new Model(await loadJson("data/structure.json"));
   const session=await startArchitectureWorkbench({
     id:"single-issue",maxZoom:14,compactReader:true,showStateWindow:true,arrangeShell:arrangeSingleShell,
+    timing:singleTiming,translate:timingText,
     mountCycleActivity,mountReader,phrase,caption:singleCaption,inspectorText:singleText,diagramText:singleText,panelText:singleText,bindPanelLanguage:bindSinglePanels,
     createDataflow:(graph,pins)=>new SingleDataflow(graph,pins),
     initialCycles:{demo:4},overviewInsets:[44,16],compactOverviewInsets:[34,10],label:"Single-Issue · RISC-V",sourceLabel:"single-issue",topology:directory+"topology.json",

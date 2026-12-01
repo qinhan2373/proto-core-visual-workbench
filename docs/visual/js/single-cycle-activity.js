@@ -23,7 +23,6 @@ export function arrangeSingleShell(app) {
   arrangeWorkbench(app);
   const el=id=>app.querySelector("#"+id);
   app.querySelector(".brand h1").textContent="Proto-Core · Single-Issue";
-  el("criticalPathBtn").hidden=true;
   const menu=app.querySelector(".mc-views");
   // Retirement is also reachable from the CSR inspector. Make its view a peer in the menu.
   const retire=addText(menu.querySelector(".popover"),"button","");
@@ -64,7 +63,8 @@ function evidence(program,k) {
 export function mountCycleActivity(strip,jump) {
   const app=strip.closest(".app");
   const band=document.createElement("section"); band.className="si-cycle-band";
-  app.querySelector(".topbar").after(band);
+  const sta=document.createElement("section"); sta.className="si-sta-band";
+  app.querySelector(".topbar").after(band,sta);
   const label=addText(band,"strong",""), explanation=addText(band,"span","");
   explanation.className="si-evidence";
   const history=addText(band,"div",""); history.className="si-history";
@@ -140,7 +140,7 @@ export function mountReader(session) {
       const k=p.frames.findIndex((f,i)=>test(p,f,i));
       if(k<0) continue;
       const button=addText(list,"button",phrase(zh,en)+" · T"+k);button.className="menu-action";
-      button.onclick=()=>{menu.open=false;player.stop();if(player.replay.isOpen()) player.replay.close();
+      button.onclick=()=>{menu.open=false;session.cancelTimingOpen?.();session.timing?.close();player.stop();if(player.replay.isOpen()) player.replay.close();
         session.showView(view);player.seek(k);};
     }
   }
@@ -151,7 +151,7 @@ export function mountReader(session) {
     player.seek(k);
   };
   const onCycle=()=>{graph.readerWires?.paintTip();if(previous!==player.program) rebuild();if(player.replay.isOpen()) app.querySelector(".si-statistics").open=false;};
-  onLanguage(()=>{graph.moduleState.built.clear();session.workbench.setStats(); graph.gating?.update(true); rebuild();if(player.program) player.seek(player.k,player.replay.isOpen());});
+  onLanguage(()=>{graph.moduleState.built.clear();session.workbench.setStats(); graph.gating?.update(true); rebuild();if(!session.timing?.active && player.program) player.seek(player.k,player.replay.isOpen());});
   app.querySelector("#atlasToggle").addEventListener("click",()=>{if(graph.isFitView()) requestAnimationFrame(()=>graph.fit());});
   rebuild();
   return {onCycle};

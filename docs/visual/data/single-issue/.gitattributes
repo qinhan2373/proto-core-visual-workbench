@@ -1,0 +1,4 @@
+# Preserve the checksums of the published STA evidence on Windows checkouts.
+sta-paths.json text eol=lf
+rtl-netlist-mapping.json text eol=lf
+rtl-context.json text eol=lf
