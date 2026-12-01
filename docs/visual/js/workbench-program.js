@@ -16,6 +16,7 @@ export class ProgramControls {
     this.app = document.querySelector(".app");
     this.replay = new ReplayPanel($("replayPanel"), {
       panelText: architecture.panelText, phrase: architecture.phrase,
+      numberedActions: architecture.compactReader,
       onOpen: data => {
         this.stop();
         if (!this.previousPanels) {
@@ -71,15 +72,15 @@ export class ProgramControls {
     this.replayLinks = replayView.links;
     $("replayBtn").onclick = () => this.replay.isOpen() ? this.replay.close() : this.openReplay();
     $("execModeBtn").onclick = () => { if (this.replay.isOpen()) this.replay.close(); };
-    const multiCycle = architecture.id === "multi-cycle";
+    const centeredTimeline = architecture.id === "multi-cycle" || architecture.compactReader;
     const jump = (k, id, options) => {
       this.stop();
       // The other architectures select a row after revealing their original cycle.
-      if (!multiCycle) this.seek(k);
+      if (!centeredTimeline) this.seek(k);
       this.list.setSelected(id);
       this.matrix.setSelected(id);
       this.detail.setSelected(id);
-      if (multiCycle) this.seek(k, false, options);
+      if (centeredTimeline) this.seek(k, false, options);
     };
     const pick = (id, k, step = 0, options) => {
       if (this.replay.isOpen()) this.replay.close();
@@ -92,7 +93,7 @@ export class ProgramControls {
     this.pickAction = pick;
     const cb = {
       panelText: architecture.panelText, phrase: architecture.phrase,
-      instructionAt: multiCycle ? (k, selected) => {
+      instructionAt: centeredTimeline ? (k, selected) => {
         const active = this.program?.frames[k]?.instructions ?? [];
         return active.includes(selected) ? selected : active[0] ?? selected ?? this.program?.rows[0]?.id;
       } : undefined,
@@ -102,7 +103,7 @@ export class ProgramControls {
       },
       onInstruction: id => {
         const row = this.rowsById.get(id);
-        const cycle = multiCycle && this.program.actionsFor(id, this.k).length
+        const cycle = centeredTimeline && this.program.actionsFor(id, this.k).length
           ? this.k : row.fetch ?? row.steps?.[0]?.cycle;
         if (cycle != null) jump(cycle, id);
       },
@@ -122,6 +123,7 @@ export class ProgramControls {
       },
       onReplay: id => this.openReplay(id),
       startCycle: row => row.fetch,
+      replayOnDoubleClick: architecture.compactReader,
       startLabel: "fetch",
       waitCounts: architecture.id==="multi-cycle" ? row=>{
         const counts={ibus:0,dbus:0};
@@ -168,7 +170,7 @@ export class ProgramControls {
       if (on && this.program && this.detail.follow) this.detail.revealCycle(this.k);
       if (!on) this.matrix.setCycle(this.k);
     };
-    if (this.architecture.id === "multi-cycle") $("programViewToggle").click();
+    if (centeredTimeline) $("programViewToggle").click();
     const fold = this.fold = (name, force) => {
       const cls = name + "-collapsed";
       const closed = force === undefined ? this.app.classList.toggle(cls) : this.app.classList.toggle(cls, force);
@@ -204,7 +206,7 @@ export class ProgramControls {
           if (prop === "--vsplit" && this.replay.isOpen()) {
             this.collapseReplay(false);
             const height = Math.max(180, r.bottom-ev.clientY);
-            this.app.style.setProperty("--replay-height", multiCycle ? `min(${height}px, 50%)` : height+"px");
+            this.app.style.setProperty("--replay-height", centeredTimeline ? `min(${height}px, 50%)` : height+"px");
             return;
           }
           const pct = prop === "--split" ? ev.clientX / window.innerWidth : (ev.clientY - r.top) / r.height;
@@ -252,6 +254,11 @@ export class ProgramControls {
       "cycle-limit":["已达到采集上限，显示截至此拍的运行结果","Capture limit reached"]
     };
     const result=labels[trace.meta.stop_reason];
+    const traceDescription=this.architecture.describeTrace?.(trace,this.source);
+    if (traceDescription) {
+      $("sessionMenu").querySelector(".popover-note").textContent=traceDescription;
+      return;
+    }
     $("sessionMenu").querySelector(".popover-note").textContent=result
       ? trace.cycles+phrase(" 拍 · "," cycles · ")+phrase(...result) : this.architecture.traceNote;
   }
@@ -325,7 +332,7 @@ export class ProgramControls {
     $("canvasCycle").textContent = "cycle " + this.k;
     $("canvasLoad").textContent = this.architecture.id + " · " + frame.name;
     if (!fromReplay) {
-      if (this.architecture.id === "multi-cycle") {
+      if (this.architecture.id === "multi-cycle" || this.architecture.compactReader) {
         this.detail.follow = followTimeline;
         this.matrix.follow = followTimeline;
       }

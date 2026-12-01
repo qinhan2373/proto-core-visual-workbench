@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="icon" href="data:,">
-  <title>Proto-Core · 多周期架构实验室</title>
+  <title>Proto-Core · RISC-V 架构实验室</title>
   <link rel="stylesheet" href="styles.css?v=5e832a8284d1e9ce">
   <link rel="stylesheet" href="catalog.css?v=5e832a8284d1e9ce">
   <link rel="stylesheet" href="home.css?v=5e832a8284d1e9ce">
@@ -23,6 +23,7 @@
     <nav class="main-nav" aria-label="主导航">
       <a class="nav-item" href="#home" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span><span>首页</span></a>
       <a class="nav-item" href="../../docs/visual/multi-cycle.html"><span class="nav-icon" aria-hidden="true">⌘</span><span>多周期工作台</span></a>
+      <a class="nav-item" href="../../docs/visual/single-issue.html"><span class="nav-icon" aria-hidden="true">⇥</span><span>单发射工作台</span></a>
       <a class="nav-item" href="#catalog/multi"><span class="nav-icon" aria-hidden="true">▦</span><span>模块列表</span></a>
     </nav>
     <div id="catalog-side-nav" hidden></div>
@@ -37,7 +38,7 @@
         <header class="home-heading">
           <div class="eyebrow">PROTO-CORE <span>RISC-V</span></div>
           <h1 id="home-heading">Proto-Core</h1>
-          <p>RV32IM 多周期处理器 · RTL 与时序可视化</p>
+          <p>RISC-V 处理器 · RTL 与时序可视化</p>
         </header>
         <div class="home-entries">
           <article class="home-entry home-entry-primary">
@@ -67,6 +68,25 @@
               <a href="../../docs/visual/multi-cycle.html#timing=global">时序分析 <span aria-hidden="true">↗</span></a>
             </nav>
           </article>
+          <article class="home-entry home-entry-primary">
+            <a class="home-entry-architecture" href="../../docs/visual/single-issue.html" aria-labelledby="home-single-title">
+              <div class="home-entry-top"><span class="home-kicker">PIPELINE EXPLORER</span><span class="home-entry-tag">工作台</span></div>
+              <div class="home-entry-copy"><h2 id="home-single-title">单发射工作台</h2><p>流水线派发、冒险停顿与指令退休。</p></div>
+              <div class="home-cycle-overview">
+                <ol class="cycle-pulses" aria-label="单发射流水级">
+                  <li class="pulse-fetch"><span class="pulse-state"><b>IF</b> Fetch</span></li>
+                  <li class="pulse-decode"><span class="pulse-state"><b>ID</b> Dispatch</span></li>
+                  <li class="pulse-execute"><span class="pulse-state"><b>EX</b> Execute</span></li>
+                </ol>
+                <p class="home-chip-mark">Scoreboard · wb0 / wb1 · TCM</p>
+              </div>
+            </a>
+            <nav class="workbench-entries" aria-label="单发射视角">
+              <a href="../../docs/visual/single-issue.html">流水线 ↗</a>
+              <a href="../../docs/visual/single-issue.html?view=control">异常控制 ↗</a>
+              <a href="../../docs/visual/single-issue.html?view=retirement">指令退休 ↗</a>
+            </nav>
+          </article>
           <a class="home-entry home-entry-catalog" href="#catalog/multi" aria-labelledby="home-catalog-title">
             <div class="home-entry-top"><span class="home-kicker">MODULE CATALOG</span></div>
             <div class="home-entry-copy">
@@ -90,11 +110,13 @@
               <h1 id="catalog-heading">模块列表</h1>
               <p id="catalog-description"></p>
             </div>
+            <a class="button subtle workbench-link" href="../../docs/visual/single-issue.html">进入单发射工作台 ↗</a>
             <a class="button subtle workbench-link" href="../../docs/visual/multi-cycle.html">进入多周期工作台 ↗</a>
           </div>
           <nav class="catalog-pages" aria-label="模块分页">
             <a href="#catalog" data-catalog-page="common">通用模块</a>
             <a href="#catalog/multi" data-catalog-page="multi">Multi · 多周期专属</a>
+            <a href="#catalog/single-issue" data-catalog-page="single-issue">Single-Issue · 单发射专属</a>
 
           </nav>
           <div class="catalog-tools">
@@ -133,7 +155,7 @@
             <button class="button" data-catalog-reset>清除筛选</button>
           </div>
         </section>
-      <footer class="page-footer">PROTO-CORE · MULTI-CYCLE</footer>
+      <footer class="page-footer">PROTO-CORE · RISC-V</footer>
     </main>
   </div>
   <dialog id="catalog-detail" class="catalog-dialog" aria-labelledby="catalog-detail-title"></dialog>

@@ -1,0 +1,173 @@
+import { Trace, formatValue } from "./data.js?v=5e832a8284d1e9ce";
+import { Execution } from "./execution.js";
+import { Replay } from "./replay.js";
+import { dispatchStatus } from "./single-issue-dispatch.js";
+
+// A redirect address is projected only when both valid pins are asserted and
+// the two sampled data endpoints agree. A stalled or unselected mux input
+// can legitimately carry a different address.
+function addRedirect(frame,trace,k,links,from,owner,signal,instruction) {
+  const edge=links[from];
+  if (!edge || !trace.bit(owner+"."+signal+"_valid",k) || !trace.bit("top.u_core.ifu_redirect_valid",k)) return;
+  const path=owner+"."+signal+"_pc", value=trace.value(path,k);
+  const index=edge.signals.findIndex(binding=>binding.startsWith(path+" → "));
+  if (index<0 || !/^[0-9a-f]+$/i.test(value ?? "")) return;
+  const dest=edge.signals[index].split(" → ")[1];
+  if (trace.value(dest,k)!==value || trace.width(dest)!==trace.width(path)) return;
+  frame.active.add(from);
+  for(const id of [edge.from,edge.to]) if (!frame.modules.includes(id)) frame.modules.push(id);
+  frame.transfers.push({instruction,kind:"redirect",link:from,state:"fired",fields:[{path,lane:from+"#"+index}]});
+}
+
+function phaseOf(trace, gate, k) {
+  const high=name=>trace.bit("top.u_core."+name,k);
+  if(gate.state==="RESET") return "reset";
+  if(high("trap_valid") || high("trap_pending") || gate.state==="UNDEF") return "trap";
+  if(high("redirect_valid")) return "redirect";
+  if(high("halted_q")) return "halt";
+  if(gate.state==="ISSUED") return "issue";
+  if(gate.state==="HELD") {
+    const ids = gate.reasons.map(r=>r.id);
+    return ids.includes("hazard") ? "hazard" : ids.includes("memory") ? "memory" :
+      ids.includes("flight") ? "busy" : ids.includes("trap") ? "trap" : "held";
+  }
+  return gate.state==="IDLE" ? "idle" : "unknown";
+}
+
+const regfile = "top.u_core.u_regfile";
+// core.v retirement qualifiers at the sampled cycle. A successful store or
+// cache-block handshake uses both LSU and D-Bus Router inputs.
+const retirementInputs = [
+  ["alu","alu_wb_valid"], ["bru","bru_retire"], ["csr","csr_retire"],
+  ["mlu","mlu_wb_valid"], ["dvu","dvu_wb_valid"], ["lsu","lsu_wb_valid"],
+  ["lsu","lsu_store_retire"], ["dbus_router","lsu_store_retire"]
+];
+
+// Rebind the existing single-issue instruction evidence to this floorplan.
+// The old endpoint-pair ID collapses the wb0 mux into its Regfile receiver.
+class PipelineReplay extends Replay {
+  constructor(model, trace, execution, links) {
+    super(model,trace,execution);
+    this.routes = new Map(Object.entries(links).map(([id,e])=>[e.from+"→"+e.to,id]));
+  }
+  cycleOf(record, fields, k, index) {
+    const cycle=super.cycleOf(record,fields,k,index);
+    for (const step of cycle.steps) {
+      if (!step.linkId) continue;
+      const route=(a,b)=>this.routes.get(a+"→"+b);
+      const keyed=step.links ?? [step.linkId];
+      const from=step.from ?? step.module, to=step.to ?? step.target;
+      const wb0=step.kind==="wb" && record.wb?.port==="wb0";
+      const first=wb0 ? route(from,"wb0_select") : route(from,to) ?? route(to,from);
+      step.links=[...new Set([first,...(wb0 ? [route("wb0_select",regfile)] : []),
+        ...keyed.slice(1).map(key=>{
+          const peer=key.split("|").find(id=>id!==from);
+          return route(from,peer) ?? route(peer,from);
+        })].filter(Boolean))];
+      step.linkId=first;
+      step.animatable=step.animatable && !!first;
+    }
+    return cycle;
+  }
+}
+
+export function createPipelineProgram(raw, model, links) {
+  if (!Number.isInteger(raw.cycles) || raw.cycles<=0 || !Array.isArray(raw.values) ||
+      !Array.isArray(raw.instructions) || !raw.signals?.some(s=>s.path==="top.u_core.u_dispatch.inst_valid"))
+    throw Error("需要 Single-Issue RTL 周期轨迹（signals / values / instructions）");
+  const trace=new Trace(raw), rows=trace.instructions, execution=new Execution(model,trace);
+  const replay=new PipelineReplay(model,trace,execution,links);
+  const frames=Array.from({length:trace.cycles},(_,k)=>({
+    name:"IF / ID / EX",gate:dispatchStatus(trace,k),instructions:[],actions:[],modules:[],
+    active:new Set(),waiting:new Set(),transfers:[]
+  }));
+  for (const [k,frame] of frames.entries()) {
+    frame.phase=phaseOf(trace,frame.gate,k);
+    if (trace.bit("top.u_core.ifu_redirect_valid",k)) {
+      const pc=trace.int("top.u_core.ifu_redirect_pc",k);
+      const event=trace.eventsAt(k).find(e=>e.kind==="redirect" && parseInt(e.pc,16)===pc);
+      const owners=event ? rows.filter(r=>r.redirect?.cycle===k && parseInt(r.redirect.pc,16)===pc) : [];
+      const instruction=event?.inst ?? (owners.length===1 ? owners[0].id : null);
+      // core.v:224 gives CSR priority over BRU. An unknown select cannot prove an input leg.
+      const select=trace.int("top.u_core.csr_redirect_valid",k);
+      if (select===0) addRedirect(frame,trace,k,links,"bru--redirect_select","top.u_core.u_bru","redirect",instruction);
+      if (select===1) addRedirect(frame,trace,k,links,"csr--redirect_select","top.u_core.u_csr","csr_redirect",instruction);
+      addRedirect(frame,trace,k,links,"redirect_select--ifu","top.u_core","ifu_redirect",instruction);
+    }
+    if (frame.gate.state === "HELD") {
+      for (const reason of frame.gate.reasons) for (const id of reason.links) {
+        const edge=links[id];
+        if (!edge) continue;
+        frame.waiting.add(id);
+        for (const node of [edge.from,edge.to]) if (!frame.modules.includes(node)) frame.modules.push(node);
+      }
+    }
+    for (const [unit,qualifier] of retirementInputs) {
+      if (trace.bit("top.u_core."+qualifier,k)) frame.active.add(unit+"--retire_count");
+    }
+    if (trace.int("top.u_core.retire_cnt",k)>0) frame.active.add("retire_count--csr");
+  }
+  for (const row of rows) {
+    const record=replay.build(row.id);
+    if(!record) continue;
+    const nodes=new Set(), wires=new Set();
+    record.replayFootprint={nodes,links:wires};
+    for (const {cycle,steps} of record.cycles) {
+      const frame=frames[cycle], actions=execution.actionsFor(row.id,cycle);
+      if (!frame || !actions.length) continue;
+      frame.instructions.push(row.id);
+      frame.actions.push(...actions);
+      for (const action of actions) {
+        for (const id of [action.module,action.targetModule]) if (id && !frame.modules.includes(id)) frame.modules.push(id);
+      }
+      for (const step of steps) {
+        if (step.kind==="redirect") {
+          const hops=frame.transfers.filter(e=>e.kind==="redirect" && e.instruction===row.id);
+          if (hops.length) {
+            step.links=hops.map(h=>h.link);
+            step.linkId=step.links[0];
+            step.module=links[step.linkId].from;
+            step.target=links[step.links.at(-1)].to;
+            step.evidence="data";
+            step.animatable=true;
+            step.values=hops.flatMap(h=>h.fields.map(({path})=>({path,name:path.split(".").at(-1),
+              width:trace.width(path),value:trace.value(path,cycle)})));
+          }
+        }
+        for(const id of [step.module,step.target]) if(id) nodes.add(id);
+        if (!step.evidence) continue;
+        for (const id of step.links ?? []) {
+          wires.add(id);
+          frame.active.add(id);
+          if (step.stalled) frame.waiting.add(id);
+          const edge=links[id];
+          nodes.add(edge.from);
+          nodes.add(edge.to);
+          if (step.kind==="redirect") continue;
+          const values=step.values ?? [];
+          const fields=edge.signals.flatMap((binding,i)=>{
+            const [src,dst]=binding.split(" → ");
+            const source=src.split(".").at(-1), target=dst.split(".").at(-1);
+            if (!values.some(v=>(v.name===source || v.name===target) && trace.width(src)===v.width &&
+                trace.value(src,cycle)===v.value)) return [];
+            return [{path:src,lane:edge.signals.length>1 ? id+"#"+i : undefined}];
+          });
+          frame.transfers.push({instruction:row.id,link:id,state:step.stalled ? "stalled" : "fired",fields});
+        }
+      }
+    }
+  }
+  const count=trace.column("top.u_core.retire_cnt");
+  const statistics={held:frames.filter(f=>f.gate.state==="HELD").length,
+    // The last sample has no following edge in this capture.
+    retired:count?.slice(0,-1).every(v=>/^[\da-f]+$/i.test(v)) ?
+      count.slice(0,-1).reduce((n,v)=>n+parseInt(v,16),0) : null};
+  return {trace, rows, frames, execution, replay, statistics, cycleActions:execution.cycleActions,
+    transitionReason:k=>frames[k].gate.reasons.map(r=>r.evidence).join(" · ") || frames[k].gate.state,
+    stepSummary(step) {
+      const data=step.values?.find(v=>/^wb[01]_data$/.test(v.name)) ?? step.values?.find(v=>v.width>1);
+      return data?.label || step.reasons?.join(" · ") || step.label;
+    },
+    actionsFor:(id,k)=>execution.actionsFor(id,k), build:id=>replay.build(id),
+    values:(keys,k)=>keys.filter(path=>trace.has(path)).map(path=>[path,formatValue(trace.value(path,k),trace.width(path))])};
+}

@@ -189,6 +189,7 @@ export async function mountWorkbench(architecture) {
     const { arrangeWorkbench } = await import("./multi-workbench-ui.js?v=5e832a8284d1e9ce");
     arrangeWorkbench(app);
   }
+  architecture.arrangeShell?.(app);
   const boot = architecture.id === "multi-cycle" && document.getElementById("boot");
   document.body.replaceChildren(...(boot ? [boot] : []), app, tip);
   return app;

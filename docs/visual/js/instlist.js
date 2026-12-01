@@ -17,7 +17,7 @@ export class InstList {
     this.rows = [];
     root.addEventListener("wheel", () => { this.follow = false; }, { passive: true });
     new ResizeObserver(() => this.alignHeader()).observe(root);
-    if (root.closest(".mc")) root.addEventListener("dblclick", ev => {
+    if (callbacks.replayOnDoubleClick || root.closest(".mc")) root.addEventListener("dblclick", ev => {
       const row = ev.target.closest(".irow");
       if (row && !ev.target.closest("[data-replay]")) this.cb.onReplay?.(+row.dataset.id);
     });

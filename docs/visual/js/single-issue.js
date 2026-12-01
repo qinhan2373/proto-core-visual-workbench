@@ -1,0 +1,204 @@
+import { startArchitectureWorkbench } from "./architecture-workbench.js?v=5e832a8284d1e9ce";
+import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
+import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
+import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js";
+import { arrangeSingleShell, mountCycleActivity, mountReader, tcmNote } from "./single-cycle-activity.js";
+import { SingleDataflow } from "./single-dataflow.js";
+import { portDiagram } from "./single-internals.js";
+import { Model } from "./model.js";
+import { loadJson } from "./data.js?v=5e832a8284d1e9ce";
+import { DISPATCH } from "./dispatch-gating.js";
+import { stateFocus, updateNodeDecorations as updateDispatch } from "./single-issue-dispatch.js";
+import { createPipelineProgram } from "./single-issue-program.js";
+import { resultLogicGeometry } from "./writeback.js?v=5e832a8284d1e9ce";
+import { bindMachine, busMachines, faultPending, singleDivider, lsuMachine, systemStatusPins } from "./proto-core-fsm.js?v=5e832a8284d1e9ce";
+
+import { cacheMachines } from "./multi-cache.js?v=5e832a8284d1e9ce";
+
+const directory="data/single-issue/";
+const core=id=>id.startsWith("top.u_core.") || Object.hasOwn(operators,id) && id!=="i_request_gate";
+const operators={
+  redirect_select:["select","MUX"],wb0_select:["select","MUX"],score_clear:["mask","MASK"],
+  ex_interlocks:["qualify","EN"],trap_hold:["reduce","OR"],retire_count:["sum","Σ"],i_request_gate:["qualify","EN"]
+};
+
+function bindNode(n, design, topology) {
+  if (n.terminals?.length)
+    n.faceRightInset=n.w-Math.min(...n.terminals.map(port=>port.x))+3;
+  if (design.cacheIntegration && n.cacheIntegration) Object.assign(n,n.cacheIntegration);
+  if (design.cacheIntegration) n.symbolOptions={cachePath:true};
+  [n.description,n.roleEnglish]=nodeRole(n.description || n.sub);
+  n.architecture="single-issue";
+  n.tracePath=n.rtlPath;
+  if (n.symbol==="dispatch" || n.symbol==="lsu") {
+    const id=n.symbol==="dispatch" ? "gates" : "wb1";
+    n.alternateDiagram={label:id==="gates" ? "Dispatch Gate" : "wb1", build:(t,k)=>portDiagram(id,t,k)};
+  }
+  const type = n.symbol ?? n.id;
+  const machine = busMachines[type] ?? cacheMachines[type] ?? {lsu:lsuMachine,dvu:singleDivider,fault_ctrl:faultPending}[type];
+  n.stateMachine = bindMachine(machine,n.rtlPath,topology.revision);
+  const pins = systemStatusPins[type] ?? {
+    alu:"valid_q op_q rs1 rs2 result wb_valid", bru:"valid_q taken redirect_valid redirect_pc target_q",
+    mlu:"valid_q valid2_q op_q result_q wb_valid", ifu:"fetch_pc occupancy pend_valid skid_valid inst_valid inst_ready",
+    csr:"valid_q addr_q csr_wr rdval wrval trap_valid", scoreboard:"busy busy_after_clear set_mask score_clear_mask score_hazard",
+    regfile:"wb0_valid wb0_addr wb1_valid wb1_addr rf_rs1_data rf_rs2_data",
+    dispatch:"inst_valid inst_ready dispatch_fire undef_fire target_ready blocked"
+  }[type];
+  if (pins) n.statusPins = pins.split(" ").map(name=>n.rtlPath+"."+name);
+  if (operators[n.id]) n.statusTitle = "Combinational signals";
+  if (type === "dispatch") {
+    n.statusTitle = "Dispatch decision";
+    n.statusLabel = (p,k) => p.frames[k].gate.state+" · "+p.frames[k].gate.label;
+  }
+  const sourceBase="https://github.com/openecos-projects/proto-core/blob/"+topology.revision+"/";
+  n.source={href:sourceBase+n.file+(n.sourceLine ? "#L"+n.sourceLine : "")};
+  if (n.children) n.children=n.children.map(c=>({...c,source:{href:sourceBase+c.file,label:c.label+" RTL ↗"}}));
+  if (operators[n.id]) {
+    [n.operation,n.badge]=operators[n.id];
+    n.kindLabel="Combinational logic";
+    n.geometry=resultLogicGeometry(n.w,n.h,n.operation==="select",Math.round(n.w*.1),n.outputSide);
+    n.subtitle=n.sub;
+    if(n.id==="wb0_select") {
+      n.internalType="wb0";
+      n.internalModel=(t,k)=>portDiagram("wb0",t,k);
+      const scale=Math.min(n.w/520,n.h/320);
+      n.geometry.interiorTransform=`translate(${(n.w-scale*520)/2} ${(n.h-scale*320)/2}) scale(${scale})`;
+    }
+  } else {
+    n.module=n.symbol;
+    n.fitFace=true;
+    n.kindLabel=n.id==="top" ? "System interface" : "RTL instance";
+    n.writePorts=2;
+    if (n.symbol==="regfile") n.registerBank={path:n.id,name:"regs",array:32,width:32,
+      title:"regs[32] · ABI 名称与采样值",note:"x0 的读端口固定返回零。"};
+  }
+}
+function decorate(entry,graph) {
+  const {g,node}=entry;
+  if (node.geometry?.specimen) {
+    draw(g,"text",{class:"overview-module-name",x:(node.w-(node.faceRightInset ?? 0))/2,y:node.h/2,
+      "text-anchor":"middle","dominant-baseline":"central"},node.overviewLabel ?? node.label);
+  }
+  for (const port of node.terminals ?? []) {
+    const links=port.links.map(id=>graph.session.topology.links[id]);
+    const name=({IL:"EX interlocks",TH:"Trap / IRQ hold",TR:"Exception events / CSR trap record"})[port.code];
+    const target=({IL:"ex_interlocks",TH:"trap_hold",TR:"top.u_core.u_fault_ctrl"})[port.code];
+    const badge=draw(g,"g",{class:"pipeline-terminal",transform:`translate(${port.x} ${port.y})`,
+      role:"button",tabindex:0,"aria-label":name,"data-terminal-code":port.code});
+    draw(badge,"rect",{width:port.w,height:port.h,rx:3});
+    draw(badge,"text",{x:port.w/2,y:port.h/2,"text-anchor":"middle","dominant-baseline":"central"},port.code);
+    draw(badge,"title",{},name+" · "+links.map(e=>e.label).join(" / "));
+    const inspect=ev=>{
+      ev.stopPropagation();
+      if (port.links.length===1) graph.activateWire(graph.linkEls.get(port.links[0]).e,ev);
+      else graph.select("node",target);
+    };
+    badge.addEventListener("pointerdown",ev=>ev.stopPropagation());
+    badge.addEventListener("click",inspect);
+    badge.addEventListener("keydown",ev=>{if (["Enter"," "].includes(ev.key)) {ev.preventDefault();inspect(ev);}});
+  }
+  if (entry.node.id==="retire_count") entry.counterValue=entry.g.querySelector(".sub");
+  const capacity=/^([\d.]+\s*(?:KiB|MiB))\b/.exec(node.sub ?? "");
+  if(capacity) draw(g,"text",{class:"si-capacity",x:node.w-8,y:14,"text-anchor":"end"},capacity[1]);
+  if (entry.node.kind==="memory") {
+    entry.g.classList.add("memory-captioned");
+    draw(entry.g,"text",{class:"memory-caption",x:entry.node.w/2,y:entry.node.h*.25,
+      "text-anchor":"middle"},entry.node.label);
+  }
+}
+function updateNodeDecorations(session) {
+  updateDispatch(session);
+  const toggle=document.getElementById("cycleFocusToggle"), player=session.player;
+  if(toggle) {
+    const active=player?.program?.frames[player.k];
+    toggle.disabled=!active || document.documentElement.dataset.authoring==="1" || active.phase==="reset" ||
+      !(active.modules.length || active.active.size);
+    const on=!toggle.disabled && toggle.dataset.enabled==="true";
+    toggle.setAttribute("aria-pressed",String(on)); session.graph.svg.classList.toggle("mc-cycle-focus",on);
+  }
+  const counter=session.graph.nodeEls.get("retire_count")?.counterValue;
+  if (!counter) return;
+  const trace=player?.program?.trace;
+  const path="top.u_core.retire_cnt";
+  const value=trace?.has(path) ? trace.value(path,player.k) : null;
+  counter.textContent="retire_cnt = "+(value ?? "—");
+}
+function explorerSections(graph) {
+  const sections=new Map(["Fetch & issue","Execution","Exception control","Memory system"].map(k=>[k,[]]));
+  const members={ifu:"Fetch & issue",dispatch:"Fetch & issue",scoreboard:"Fetch & issue",regfile:"Fetch & issue",
+    redirect_select:"Fetch & issue",score_clear:"Fetch & issue",ex_interlocks:"Fetch & issue",
+    trap_hold:"Exception control",fault_ctrl:"Exception control"};
+  for (const [id,e] of graph.nodeEls) {
+    const n=e.node, group=core(id) ? members[n.symbol ?? id] ?? "Execution" : "Memory system";
+    sections.get(group).push({id,e,copy:[n.label,n.sub || n.kindLabel,...(n.children ?? []).map(c=>c.label)]});
+  }
+  return sections;
+}
+function logicGroups(view, model) {
+  const groups=new Map();
+  for (const n of model.nodes.filter(n=>n.operation)) {
+    const routes=model.links.filter(e=>e.from===n.id || e.to===n.id).map(e=>e.id);
+    if (!routes.length) continue;
+    groups.set(n.id,{id:n.id,node:n.id,name:n.label,reads:n.pins.join(" · "),routes,source:n.source});
+  }
+  return groups;
+}
+function wirePins(edge) {
+  return [...new Set((edge.signals ?? []).flatMap(binding=>binding.split(" → ")))];
+}
+// Old pipeline layouts can contain a moved counter and hand-routed counter
+// pins. Its new detail canvas has its own coordinate system and layout history.
+function isRetireRoute(key) {
+  return /(?:^|:)retire_count--|--retire_count(?:$|[:#])/.test(key);
+}
+async function start() {
+  const model=new Model(await loadJson("data/structure.json"));
+  const session=await startArchitectureWorkbench({
+    id:"single-issue",maxZoom:14,compactReader:true,showStateWindow:true,arrangeShell:arrangeSingleShell,
+    mountCycleActivity,mountReader,phrase,caption:singleCaption,inspectorText:singleText,diagramText:singleText,panelText:singleText,bindPanelLanguage:bindSinglePanels,
+    createDataflow:(graph,pins)=>new SingleDataflow(graph,pins),
+    initialCycles:{demo:4},overviewInsets:[44,16],compactOverviewInsets:[34,10],label:"Single-Issue · RISC-V",sourceLabel:"single-issue",topology:directory+"topology.json",
+    layoutFormat:"proto-core-single-issue-workbench-layout",
+    views:[{id:"pipeline",label:"Pipeline",url:directory+"pipeline.json",trace:"demo",
+      layoutFormat:"proto-core-single-issue-horizontal-layout",layoutReference:"horizontal-column"},
+      {id:"control",label:"Exception Control",url:directory+"control.json",trace:"demo"},
+      {id:"retirement",label:"Instruction retirement",url:directory+"retirement.json",trace:"demo",
+        detail:{owner:"top.u_core.u_csr",field:"minstret",sample:"top.u_core.u_csr.minstret_r",
+          get action(){return phrase("查看退休计数来源","Inspect retirement sources");},get back(){return phrase("返回 CSR","Back to CSR");}}}],
+    scopes:[{id:"all",label:"Whole system"},{id:"core",label:"Core",node:n=>core(n.id),region:r=>r.group!=="memory"}],
+    stages:[["IF","Fetch","--tl-fetch"],["ID","Decode / issue","--tl-head"],["EX","Execute","--tl-alu"],
+      ["WB","Writeback","--active"],["S","Stall","--tl-stall"],["T","Trap","--tl-bad"]],
+    layers:{instruction:"Instruction / command",operand:"Operands",writeback:"Writeback",memory:"Memory interface",
+      control:"Control",feedback:"Feedback"},isCore:core,
+    peer:{href:"../../interactive/proto-core-visual-lab/#catalog/single-issue",label:"Module catalog ↗"},
+    cameraIds(kind,ids) {
+      if (kind==="core") return ids.filter(core);
+      if (kind==="memory") return ids.filter(id=>!core(id));
+      if (kind==="fault") return ids.filter(id=>["top.u_core.u_fault_ctrl","top.u_core.u_csr","trap_hold"].includes(id));
+      return ids;
+    },
+    stateId:DISPATCH,get stateLabel(){return phrase("派发状态","Dispatch status");}, get stateHint(){return phrase("派发结果、阻塞条件与 RTL 采样","Dispatch decision, blockers and RTL samples");},
+    decorateNode:decorate,updateNodeDecorations,stateFocus,wirePins,explorerSections,logicGroups,
+    topologyLabel:(n,e)=>phrase("RTL 拓扑 · "+n+" 个节点 · "+e+" 条连接","RTL topology · "+n+" nodes · "+e+" links"),
+    samplePins(sel,session) {
+      if (sel.kind==="node") return session.graph.model.nodeById.get(sel.id)?.pins ?? [];
+      if (sel.kind==="logic") return session.topology.nodes[sel.id].pins;
+    },
+    migrateBookmark(bookmark,view,graph) {
+      if (view==="pipeline" && (bookmark.get("n")==="retire_count" || bookmark.get("logic")==="retire_count" ||
+          ["e","b"].some(key=>isRetireRoute(bookmark.get(key) ?? "")))) graph.session.showView("retirement");
+    },
+    model:{node:bindNode,link:(_,e)=>({routeChannel:e.from===DISPATCH && e.layer==="instruction" ? "issue" : null,
+      sinkChannel:["wb0_select","score_clear"].includes(e.to) && e.from.startsWith("top.u_core.u_") ? "EX results / clear" : null})},
+    describeTrace:(trace,source)=>source==="demo" ? tcmNote() :
+      phrase("导入的 Trace · "+trace.cycles+" 拍","Imported trace · "+trace.cycles+" cycles"),
+    traces:[{id:"demo",label:"Pipeline demo",url:"data/traces/demo.json"}],
+    createProgram:(raw,revision,links)=>createPipelineProgram(raw,model,links),createReplay:program=>program.replay
+  });
+  if(session.player.program) session.app.dataset.ready="true";
+}
+start().catch(error=>{
+  const target=document.getElementById("status") ?? document.getElementById("boot");
+  target.textContent=phrase("架构加载失败","Unable to load architecture")+" · "+error.message;
+  console.error(error);
+});

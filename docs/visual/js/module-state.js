@@ -38,6 +38,7 @@ const CSR_CELLS = [
 /** The old internal-view id for a v2 node, or null when it has no view. */
 export function internalType(node) {
   const raw = node?.module === "fault_ctrl" ? "fault" : node?.module;
+  if (node?.internalModel) return node.internalType;
   return TYPES.has(raw) || (raw === "decode" && node.architecture === "multi-cycle") ? raw : null;
 }
 
@@ -46,6 +47,8 @@ const maskBit = (mask, index) => (mask == null ? null : (mask >>> index) & 1);
 export function buildInternalModel(model, trace, moduleId, cycle) {
   if (!trace || cycle === null || cycle === undefined) return null;
   const node = model?.nodeById?.get(moduleId);
+  if (node?.showAlternate && node.alternateDiagram) return node.alternateDiagram.build(trace,cycle);
+  if (node?.internalModel) return node.internalModel(trace,cycle);
   if (node?.sampleSummary) {
     const summary = node.sampleSummary(trace,cycle);
     return summary ? {title:node.label,cycle,summary,w:node.w,h:node.h} : null;
@@ -269,8 +272,12 @@ export function buildInternalModel(model, trace, moduleId, cycle) {
     };
   }
 
+  if (node.architecture==="single-issue" && (type==="alu" || type==="bru")) {
+    const op=num("op_q");
+    base.data.operation=op==null ? "—" : trace.enums?.[type.toUpperCase()+"_OP"]?.[op] ?? String(op);
+  }
   // These diagrams can show their wiring before the first known operand arrives.
-  base.observed = sampled > 0 || (multi && hasSampleColumn && ["decode", "alu", "mlu", "dvu"].includes(type));
+  base.observed = sampled > 0 || (node.architecture==="single-issue" && hasSampleColumn) || (multi && hasSampleColumn && ["decode", "alu", "mlu", "dvu"].includes(type));
   return base.observed ? base : null;
 }
 
@@ -323,7 +330,8 @@ export class ModuleState {
       draw(holder,"text",{...attrs,y:h*.75,class:"summary-value"},summary);
       return;
     }
-    holder.innerHTML = renderCompactInternals(model, { orientation, standalone: holder.hasAttribute("data-reader-diagram") });
+    const diagramText = this.graph.session?.architecture.diagramText;
+    holder.innerHTML = renderCompactInternals(diagramText ? {...model,diagramText} : model, { orientation, standalone: holder.hasAttribute("data-reader-diagram") });
     if (model.id === "regfile") this.appendReadPorts(holder, model);
   }
 
@@ -379,7 +387,7 @@ export class ModuleState {
       const body = graph.body(id);
       const selected = elements.node.architecture === "multi-cycle" &&
         graph.selected?.kind === "node" && graph.selected.id === id;
-      const gated = type && !elements.node.sampleSummary && elements.node.architecture === "multi-cycle";
+      const gated = type && !elements.node.sampleSummary && (elements.node.architecture === "multi-cycle" || graph.session?.architecture.compactReader);
       const holder = this.holder(id);
       if (!holder) continue;
       const orientation = elements.geometry?.orientation || 0;

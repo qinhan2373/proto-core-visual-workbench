@@ -3,20 +3,11 @@ import { initHome } from "./home.js?v=5e832a8284d1e9ce";
 
 initHome();
 
-const dev=document.documentElement.hasAttribute("data-development") && new URLSearchParams(location.search).get("dev")==="1";
-const catalog=initCatalog({allowSingle:dev});
-if(dev){
-  const tab=document.createElement("a");
-  tab.href="#catalog/single-issue";
-  tab.dataset.catalogPage="single-issue";
-  tab.textContent="Single-Issue";
-  document.querySelector(".catalog-pages").append(tab);
-}
+const catalog=initCatalog();
 function restore() {
   let hash=location.hash;
   const isCatalog=/^#catalog(?:\/|$)/.test(hash);
   if(!isCatalog && hash!=="#home") hash="#home";
-  if(!dev && /^#catalog\/single-issue(?:\/|$)/.test(hash)) hash="#catalog/multi";
   if(hash!==location.hash) history.replaceState(null,"",hash);
   document.querySelector("#home-view").classList.toggle("hidden",isCatalog);
   document.querySelector("#catalog-view").classList.toggle("hidden",!isCatalog);

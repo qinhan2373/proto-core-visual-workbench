@@ -1,0 +1,203 @@
+{
+  "nodes": {
+    "top.u_core.u_alu": {
+      "x": 60,
+      "y": 100,
+      "w": 144,
+      "h": 68
+    },
+    "top.u_core.u_bru": {
+      "x": 60,
+      "y": 194,
+      "w": 144,
+      "h": 68
+    },
+    "top.u_core.u_mlu": {
+      "x": 60,
+      "y": 288,
+      "w": 144,
+      "h": 68
+    },
+    "top.u_core.u_dvu": {
+      "x": 60,
+      "y": 382,
+      "w": 144,
+      "h": 68
+    },
+    "top.u_core.u_lsu": {
+      "x": 806,
+      "y": 137,
+      "w": 150,
+      "h": 78
+    },
+    "top.u_dbus_router": {
+      "x": 806,
+      "y": 277,
+      "w": 150,
+      "h": 78
+    },
+    "retire_count": {
+      "x": 421,
+      "y": 205,
+      "w": 196,
+      "h": 112
+    },
+    "top.u_core.u_csr": {
+      "x": 434,
+      "y": 408,
+      "w": 170,
+      "h": 94
+    }
+  },
+  "routes": {
+    "alu--retire_count": [
+      [
+        204,
+        134
+      ],
+      [
+        296,
+        134
+      ],
+      [
+        296,
+        224
+      ],
+      [
+        421,
+        224
+      ]
+    ],
+    "bru--retire_count": [
+      [
+        204,
+        228
+      ],
+      [
+        328,
+        228
+      ],
+      [
+        328,
+        248
+      ],
+      [
+        421,
+        248
+      ]
+    ],
+    "mlu--retire_count": [
+      [
+        204,
+        322
+      ],
+      [
+        328,
+        322
+      ],
+      [
+        328,
+        274
+      ],
+      [
+        421,
+        274
+      ]
+    ],
+    "dvu--retire_count": [
+      [
+        204,
+        416
+      ],
+      [
+        296,
+        416
+      ],
+      [
+        296,
+        300
+      ],
+      [
+        421,
+        300
+      ]
+    ],
+    "lsu--retire_count": [
+      [
+        806,
+        176
+      ],
+      [
+        732,
+        176
+      ],
+      [
+        732,
+        241
+      ],
+      [
+        617,
+        241
+      ]
+    ],
+    "dbus_router--retire_count": [
+      [
+        806,
+        316
+      ],
+      [
+        732,
+        316
+      ],
+      [
+        732,
+        279
+      ],
+      [
+        617,
+        279
+      ]
+    ],
+    "csr--retire_count": [
+      [
+        519,
+        408
+      ],
+      [
+        519,
+        317
+      ]
+    ],
+    "retire_count--csr": [
+      [
+        519,
+        317
+      ],
+      [
+        519,
+        408
+      ]
+    ]
+  },
+  "showSecondary": true,
+  "regions": [
+    {
+      "group": "counter",
+      "label": "Instruction retirement   /   minstret",
+      "x": 25,
+      "y": 47,
+      "w": 968,
+      "h": 487,
+      "fill": "#edf3ef"
+    }
+  ],
+  "wirePairs": {
+    "retire_count--csr": {
+      "label": "Retire count / CSR completion",
+      "members": [
+        "retire_count--csr",
+        "csr--retire_count"
+      ]
+    }
+  }
+}

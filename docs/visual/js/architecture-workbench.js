@@ -38,7 +38,8 @@ class DiagramCamera extends Workbench {
     return kind === "all" ? $("scopeSelect").selectedOptions[0].textContent.toLowerCase() : super.cameraLabel(kind);
   }
   setStats() {
-    const summary =
+    const label=this.graph.cb.session.architecture.topologyLabel;
+    const summary = label ? label(this.graph.model.nodes.length,this.graph.model.links.length) :
       this.graph.model.nodes.length +
       " nodes · " +
       this.graph.model.links.length +
@@ -176,6 +177,10 @@ class ArchitectureWorkbench {
 
   showTopologyStatus() {
     const {logicBlocks,nodes,links} = this.graph.model;
+    if (this.architecture.topologyLabel) {
+      $("canvasStatus").textContent=this.architecture.topologyLabel(nodes.length,links.length);
+      return;
+    }
     const zh = (logicBlocks.length ? "RTL 拓扑 · " : "") + `${nodes.length} 个节点 · ${links.length} 条连接`;
     const en = (logicBlocks.length ? "RTL topology · " : "") + `${nodes.length} nodes · ${links.length} links`;
     this.topologyStatus = this.architecture.phrase?.(zh,en) ?? zh;
@@ -472,7 +477,7 @@ class ArchitectureWorkbench {
   bindShortcuts() {
     const { app, graph, timing, player } = this;
     const themeKey = "proto-core-rtl-symbol-theme-v1";
-    const dualTheme = this.architecture.id === "multi-cycle";
+    const dualTheme = this.architecture.id === "multi-cycle" || this.architecture.compactReader;
     const queryTheme = dualTheme && new URLSearchParams(location.search).get("theme");
     let theme = ["light","dark"].includes(queryTheme) ? queryTheme : localStorage.getItem(themeKey) ?? "light";
     if (dualTheme && theme === "system") theme = "light";

@@ -92,7 +92,7 @@ export class WorkbenchInspector {
     const english = parent ? (parent.startsWith("pair:") ? "Show containing cable" : parent.startsWith("net:") ? "Show signal" : "Show containing bundle")
       : (hidden ? "Show " : "Hide ") + noun;
     const chinese = parent ? "显示所属连线" : hidden ? "显示此线" : "隐藏此线";
-    toggle.textContent = this.session.architecture.id==="multi-cycle" ? this.session.architecture.phrase(chinese,english) : english;
+    toggle.textContent = this.session.architecture.id==="multi-cycle" || this.session.architecture.compactReader ? this.session.architecture.phrase(chinese,english) : english;
   }
 
   wireVisibilityButton(host, id) {
@@ -224,7 +224,7 @@ export class WorkbenchInspector {
       const owner = model.nodeById.get(model.canvasId(id));
       const block = graph.logicBlocks?.byMember.get(id);
       const part = block?.merged ? block : null;
-      const multi = architecture.id === "multi-cycle";
+      const multi = architecture.id === "multi-cycle" || architecture.compactReader;
       addText(host, "h2", part?.label ?? owner.label);
       if (multi && n.description) {
         const role=addText(host,"p",architecture.phrase(n.description,n.roleEnglish));
@@ -249,17 +249,30 @@ export class WorkbenchInspector {
       }
       this.cyclePanel = mountCycleState(host,{
         node:n,machine:n.stateMachine,reader:graph.readerWires?.reading && graph.readerWires,emphasize:multi,
-        showStateWindow:multi,player:()=>this.session.player,phrase:architecture.phrase, localize:architecture.inspectorText
+        showStateWindow:multi || architecture.showStateWindow,player:()=>this.session.player,phrase:architecture.phrase, localize:architecture.inspectorText
       });
-      if (n.geometry?.specimen && (!multi || n.kind==="unit")) {
-        const previewHost=multi ? addText(host,"details","") : host;
-        if(multi) {
+      const readerPreview = architecture.compactReader && (n.kind === "unit" || n.internalModel);
+      if (readerPreview || n.geometry?.specimen && (!multi || n.kind==="unit")) {
+        const previewHost=multi || readerPreview ? addText(host,"details","") : host;
+        if(multi || readerPreview) {
           previewHost.className="mc-internal-preview";
-          previewHost.open=!!graph.readerWires?.reading && ["u_alu","u_decode","u_regfile","u_mul","u_div","u_csr"].includes(id);
+          previewHost.open=readerPreview || !!graph.readerWires?.reading && ["u_alu","u_decode","u_regfile","u_mul","u_div","u_csr"].includes(id);
           architecture.caption(addText(previewHost,"summary",""),"Module internals");
         }
-        const symbol = n.geometry.specimen.id;
-        const geometry = catalogGeometry(symbol, { w: 360, orientation: n.orientation }, n.symbolOptions);
+        if(n.alternateDiagram) {
+          const picker=addText(previewHost,"select","");
+          picker.setAttribute("aria-label",architecture.phrase("模块内部视图","Module internals"));
+          picker.add(new Option(n.label,"main")); picker.add(new Option(n.alternateDiagram.label,"port"));
+          picker.value=n.showAlternate ? "port" : "main";
+          picker.onchange=()=>{
+            n.showAlternate=picker.value==="port";
+            graph.moduleState.built.delete(id);
+            graph.sampledInternals(); this.renderSamples();
+          };
+        }
+        if (readerPreview && n.stateMachine) this.cyclePanel.card.before(previewHost);
+        const symbol = n.geometry?.specimen?.id;
+        const geometry = symbol ? catalogGeometry(symbol, { w: 360, orientation: n.orientation }, n.symbolOptions) : {width:n.w,height:n.h};
         // Stacked TCM banks extend left and below the front face.
         const stacked = symbol === "itcm" || symbol === "dtcm";
         const padding = stacked ? 52 : 5;
@@ -270,12 +283,12 @@ export class WorkbenchInspector {
           viewBox: `${-padding} -5 ${geometry.width + padding + 5} ${geometry.height + padding + 5}`
         });
         const artwork = draw(preview, "g", {});
-        const standalone=multi && previewHost.open;
+        const standalone=(multi || readerPreview) && previewHost.open;
         if (standalone) artwork.classList.add("symbol-node");
         else drawInstance(artwork, geometry);
         if(multi) for(const title of artwork.querySelectorAll("title")) title.textContent=n.label;
-        if (n.kind === "unit") {
-          if (multi) {
+        if (n.kind === "unit" || readerPreview) {
+          if (multi || readerPreview) {
             const note = addText(previewHost, "p", architecture.phrase("当前 Trace 未采样模块内部信号。", "Internal signals are unavailable in this trace."));
             note.className = "muted";
             note.dataset.previewUnavailable = "";
@@ -569,13 +582,15 @@ export class WorkbenchInspector {
       return;
     }
     let sampleHost = block;
-    const multi = architecture.id === "multi-cycle";
+    const multi = architecture.id === "multi-cycle" || architecture.compactReader;
     if (multi && sel.kind === "node") {
       let raw = host.querySelector(".raw-module-samples");
       if (!raw) {
         raw = addText(host,"details","");
         raw.className = "raw-module-samples";
-        (host.querySelector(".mc-provenance") ?? host.querySelector(".mc-internal-preview") ?? this.cyclePanel?.card)?.after(raw);
+        const anchor=architecture.compactReader && this.cyclePanel?.card.dataset.machineScope
+          ? this.cyclePanel.card : host.querySelector(".mc-provenance") ?? host.querySelector(".mc-internal-preview") ?? this.cyclePanel?.card;
+        anchor?.after(raw);
         addText(raw,"summary","");
         addText(raw,"div","").className = "sample-block raw-table";
         raw.ontoggle = ()=>{ if (raw.isConnected) this.renderSamples(); };

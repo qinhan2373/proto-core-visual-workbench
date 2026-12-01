@@ -47,6 +47,7 @@ const bitRow = (label, value, previous, y) => {
 };
 
 export function internalGraphic(model) {
+  const label = model.diagramText ?? (value => value);
   const { id, data: d0, frame: f0, before: b0 } = model,
     d = d0 || {},
     f = f0 || {},
@@ -144,7 +145,7 @@ export function internalGraphic(model) {
         ],
         d.skidToHold === 1,
       ) +
-      centered(210, 94, "返回可直达 hold；skid 在 hold 忙时保存", 12)
+      centered(210, 94, label("返回可直达 hold；skid 在 hold 忙时保存"), 12)
     );
   if (id === "dispatch") {
     let body =
@@ -217,7 +218,7 @@ export function internalGraphic(model) {
       box(12, 105, 127, 60, multi ? "alu_b" : "rs2", formatWord(f.rs2Data), {
         active: d.validQ === 1,
       }) +
-      `<g class="state-operator${d.validQ ? " is-active" : ""}"><path d="M 177 35 H 230 L 267 92 L 230 150 H 177 L 197 92 Z"/>${centered(223, 101, multi ? d.operation : d.validQ ? "+" : "ALU", multi ? 18 : 32)}</g>` +
+      `<g class="state-operator${d.validQ ? " is-active" : ""}"><path d="M 177 35 H 230 L 267 92 L 230 150 H 177 L 197 92 Z"/>${centered(223, 101, multi ? d.operation : d.validQ ? d.operation ?? "+" : "ALU", multi || d.operation ? 18 : 32)}</g>` +
       arrow(
         [
           [139, 50],
@@ -252,7 +253,7 @@ export function internalGraphic(model) {
     return (
       box(10, 15, 120, 57, "rs1", formatWord(f.rs1Data)) +
       box(10, 100, 120, 57, "rs2", formatWord(f.rs2Data)) +
-      `<g class="state-operator${d.validQ ? " is-active" : ""}"><path d="M 145 85 L 210 32 L 275 85 L 210 138 Z"/>${centered(210, 81, "EQ", 16)}${centered(210, 105, d.validQ ? d.taken : "—", 19)}</g>` +
+      `<g class="state-operator${d.validQ ? " is-active" : ""}"><path d="M 145 85 L 210 32 L 275 85 L 210 138 Z"/>${centered(210, 81, d.operation ?? "EQ", 16)}${centered(210, 105, d.validQ ? d.taken : "—", 19)}</g>` +
       arrow(
         [
           [130, 44],
@@ -461,7 +462,7 @@ export function internalGraphic(model) {
         116,
         66,
         state,
-        d.stateName === state ? "Current" : "",
+        d.stateName === state ? label("Current") : "",
         { active: d.stateName === state },
       );
     });
@@ -561,7 +562,7 @@ export function internalGraphic(model) {
       model.port === 0 ? "wb0 select" : "LSU wb1",
       f[`wb${model.port}Valid`]
         ? `x${f[`wb${model.port}Address`]} ← ${formatWord(f[`wb${model.port}Data`])}`
-        : "No writeback",
+        : model.diagramText && f["wb"+model.port+"Valid"] == null ? "—" : label("No writeback"),
       { active: f[`wb${model.port}Valid`] === 1 },
     );
     return (
@@ -570,7 +571,7 @@ export function internalGraphic(model) {
         .sort((a, b) => Number(a.active) - Number(b.active))
         .map(({ points, active }) => arrow(points, active))
         .join("") +
-      centered(210, 233, "组合连接，不保存额外状态", 13)
+      centered(210, 233, label("组合连接，不保存额外状态"), 13)
     );
   }
   if (id === "gates") {
@@ -769,7 +770,8 @@ export function renderCompactInternals(model, { orientation = 0, standalone = fa
     cy = y + (h - 250 * scale) / 2;
   const titleY = model.id === "fault" && orientation === 90 ? 32
     : model.id === "alu" && model.architecture === "multi-cycle" ? 85 : 72;
-  const stamp=(model.architecture === "multi-cycle" ? "T" : "C")+model.cycle+" · state";
+  const stamp=model.diagramText ? "T"+model.cycle+" · "+model.diagramText("state")
+    : (model.architecture === "multi-cycle" ? "T" : "C")+model.cycle+" · state";
   if (model.id === "decode") {
     const assembly = model.data.assembly;
     const large = Math.min(34, 330 / (.62 * assembly.length));

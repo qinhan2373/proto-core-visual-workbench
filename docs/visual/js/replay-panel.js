@@ -28,8 +28,9 @@ const SHORT_TEXT = {
 };
 
 export class ReplayPanel {
-  constructor(root, { onCycle, onStep, onClose, onOpen, onScrub, onSpeed, onCollapse, onPlay, onPause, stepDelay, panelText, phrase } = {}) {
+  constructor(root, { onCycle, onStep, onClose, onOpen, onScrub, onSpeed, onCollapse, onPlay, onPause, stepDelay, panelText, phrase, numberedActions } = {}) {
     this.root = root;
+    this.numberedActions=numberedActions;
     this.t=panelText ?? (value=>value);
     this.phrase=phrase ?? ((_zh,en)=>en);
     this.cb = { onCycle, onStep, onClose, onOpen, onScrub, onSpeed, onCollapse, onPlay, onPause, stepDelay };
@@ -309,11 +310,11 @@ export class ReplayPanel {
   }
 
   cycleLabel(n) {
-    return this.trace?.meta?.architecture === "multi-cycle" ? this.phrase(`第 ${n} 拍`,`Cycle ${n}`) : "C"+n;
+    return this.numberedActions || this.trace?.meta?.architecture === "multi-cycle" ? this.phrase(`第 ${n} 拍`,`Cycle ${n}`) : "C"+n;
   }
 
   actionLabel(i,total) {
-    if(this.trace?.meta?.architecture !== "multi-cycle") return "C"+i;
+    if(!this.numberedActions && this.trace?.meta?.architecture !== "multi-cycle") return "C"+i;
     return this.phrase("动作 ","Action ")+Math.min(i+1,total)+"/"+total;
   }
 

@@ -128,11 +128,11 @@ export class ProgramDetail {
 
   markCycle(k, current) {
     this.headerEls[k]?.classList.toggle("is-current", current);
-    const multi = this.trace?.meta?.architecture === "multi-cycle";
+    const pressedSteps = this.trace?.meta?.architecture === "multi-cycle" || !!this.cb.instructionAt;
     const picked = this.picked && Number(this.picked.dataset.cycle) === k;
     for (const cell of this.cycleEls.get(k) || []) {
       cell.classList.toggle("is-current", current);
-      if (multi) {
+      if (pressedSteps) {
         for (const step of cell.firstElementChild.children) {
           step.setAttribute("aria-pressed", String(current && (!picked || step === this.picked)));
         }
@@ -155,7 +155,7 @@ export class ProgramDetail {
     this.clearPicked();
     this.picked = this.root.querySelector(`.pd-step[data-inst="${inst}"][data-cycle="${cycle}"][data-step="${step}"]`);
     this.picked?.classList.add("is-picked");
-    if (this.trace?.meta?.architecture === "multi-cycle") this.markCycle(this.cycle, true);
+    if (this.trace?.meta?.architecture === "multi-cycle" || this.cb.instructionAt) this.markCycle(this.cycle, true);
   }
 
   clearPicked() {
