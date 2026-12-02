@@ -6,7 +6,6 @@ import {phrase} from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import {singleText as t} from "./single-panel-text.js?v=split-cache-1";
 import { readGating, GROUP_BY_ID, DISPATCH_ID } from "./gating.js";
 
-const MASTER = { fire: "FIRE", blocked: "BLOCK", undef: "UNDEF", trap: "TRAP", idle: "IDLE", reset: "RESET" };
 const PANEL_HEIGHT = 380;
 
 const esc = value => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -167,15 +166,16 @@ export class GatingPanel {
 
   renderStrip() {
     const data = this.data;
-    const lights = data.groups.filter(group => group.id !== "decision").map(group =>
+    const lights = data.groups.map(group =>
       `<span class="gating-light ${group.status}" title="${esc(t(group.title))}: ${esc(t(group.statusText))}" aria-label="${esc(t(group.title))}: ${esc(t(group.statusText))}"></span>`).join("");
     this.strip.innerHTML = `<div class="gating-strip-top">
         <span class="gating-strip-label">GATE</span>
         <span class="gating-strip-lights">${lights}</span>
-        <span class="gating-master ${data.meta.tag}">${esc(MASTER[data.state] ?? data.state.toUpperCase())}</span>
+        <span class="gating-master ${data.meta.tag}">${esc(data.decision ?? data.state.toUpperCase())}</span>
       </div>
-      <div class="gating-strip-sub">${esc(t(data.subline))}</div>`;
-    this.strip.title = t("Dispatch Gate")+" · T"+data.cycle+" · "+t(data.subline)+" · "+phrase("点击打开","Click to open");
+      <div class="gating-strip-sub">${esc(data.stripEvidence || t(data.subline))}</div>`;
+    this.strip.title = t("Dispatch Gate")+" · T"+data.cycle+" · "+(data.stripEvidence || t(data.subline))+" · "+
+      (this.open ? phrase("点击收起","Click to collapse") : phrase("点击打开","Click to open"));
     this.panel.setAttribute("aria-label",t("Dispatch Gate"));
     this.strip.setAttribute("aria-label", data.accessibleLabel ?? this.strip.title);
     this.strip.classList.toggle("is-open", this.open);

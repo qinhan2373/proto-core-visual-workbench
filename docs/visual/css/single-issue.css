@@ -1,6 +1,6 @@
 .single-issue .memory-captioned .symbol-heading {visibility:hidden}
 .single-issue .memory-caption {fill:var(--module-ink);font:650 12px var(--sans);pointer-events:none}
-.single-issue .gating-strip {width:132px}
+.single-issue .gating-strip {width:140px}
 .single-issue .gating-strip-sub {font-size:10px}
 .single-issue .gating-reasons {display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
 .single-issue .gating-reasons button {min-height:20px;padding:2px 7px;font:600 11px var(--sans)}
@@ -21,7 +21,8 @@
 .single-issue .gating-panel-head > div:first-child {min-width:0;flex:1}
 .single-issue .gating-panel-head p {max-width:100%}
 @media (max-width:1100px) {
-  .single-issue .gating-strip {width:106px}
+  .single-issue .gating-strip {width:118px}
+  .single-issue .gating-strip-label {display:none}
 }
 
 /* Phase 1 uses the shared atlas shell. All reader overrides belong to this page. */
@@ -78,6 +79,11 @@ body.single-issue {
   & .si-evidence {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-left:3px solid var(--active);padding-left:8px;font:550 12px/1.4 var(--sans)}
   & [data-tone=wait] > .si-evidence {border-color:var(--stall)}
   & [data-tone=trap] > .si-evidence {border-color:var(--bad)}
+  & .si-division {--activity-ink:var(--stall);display:inline-flex;align-items:center;gap:5px;flex:none;font:600 11px var(--mono);font-variant-numeric:tabular-nums}
+  & .si-division.wb-ready {--activity-ink:var(--active)}
+  & .si-division[hidden] {display:none}
+  & .si-division .mc-division-meter {width:74px;height:9px}
+  & .si-division .mc-quotient {margin-left:4px}
   & .si-history {display:grid;grid-template-columns:repeat(8,28px);gap:1px;margin-left:auto}
   & .si-history button {display:grid;place-content:center;height:28px;min-width:0;min-height:0;padding:0;border:0;border-radius:3px;background:var(--surface-2);color:var(--muted);font:650 10px/12px var(--mono)}
   & .si-history button::after {content:attr(data-cycle);font:9px/11px var(--mono)}
@@ -153,7 +159,12 @@ body.single-issue {
   & .mc-display-section :is(h3,.field-line,.scope-label,.mc-advanced) {grid-column:1/-1}
   & .mc-display-section h3 {margin:4px 0;color:var(--muted);font:600 11px var(--sans)}
   & .mc-display-section label.toggle {background:transparent;border:0}
-  & .gating-strip:not(.is-open) {display:none}
+  & .single-mode .gating-overlay, & :is(.mc-timing,.has-internals) .si-divider-progress {display:none}
+  & .si-divider-progress {pointer-events:none}
+  & .si-divider-progress .div-track {fill:var(--line)}
+  & .si-divider-progress .div-fill {fill:var(--active)}
+  & .cycle-wait .si-divider-progress .div-fill {fill:var(--stall)}
+  & .si-divider-progress text {fill:var(--module-ink);font:650 14px var(--mono);font-variant-numeric:tabular-nums}
   & .si-capacity {fill:var(--module-ink);opacity:.72;font:500 10px var(--mono);pointer-events:none}
   & #graph .stages rect {fill-opacity:.7;stroke-width:1}
   & .region-name {letter-spacing:.8px}
@@ -200,6 +211,8 @@ body.single-issue {
 }
 html:not([data-authoring="1"]) body.single-issue #toolsMenu {display:none!important}
 @media(max-width:900px) {
+  .single-issue .si-division .mc-quotient {display:none}
+  .single-issue .si-division .mc-division-meter {width:42px}
   body.single-issue .app:not(.atlas-collapsed) .atlas-rail {display:flex}
   body.single-issue .app .mc-drawer-tools #atlasToggle {width:auto;display:inline-flex}
   body.single-issue header.topbar {gap:4px;padding:0 6px}
@@ -214,6 +227,8 @@ html:not([data-authoring="1"]) body.single-issue #toolsMenu {display:none!import
   body.single-issue .si-cycle-band {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 4px;padding-block:3px}
   .single-issue .si-history {grid-area:1 / 2}
   .single-issue .si-evidence {grid-area:2 / 1 / 3 / 3}
+  .single-issue .si-cycle-band:has(.si-division:not([hidden])) .si-evidence {grid-column:1}
+  .single-issue .si-division {grid-area:2 / 2;justify-self:end}
   .single-issue .si-statistics {grid-area:1 / 3}
   .single-issue .si-cycle-band #gatingModeBtn {grid-area:2 / 3}
   body.single-issue .single-mode .si-cycle-band {display:none}

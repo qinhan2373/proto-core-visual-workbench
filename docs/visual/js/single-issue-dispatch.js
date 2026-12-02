@@ -2,7 +2,7 @@
 // instruction and may be simultaneous, as in dispatch.v lines 201–210.
 import { registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
 import { $ } from "./workbench-dom.js?v=5e832a8284d1e9ce";
-import { GatingPanel } from "./gating-panel.js?v=split-cache-1";
+import { GatingPanel } from "./gating-panel.js?v=si-dvu-gates-1";
 import { readGating } from "./gating.js";
 import { DISPATCH } from "./dispatch-gating.js";
 
@@ -80,6 +80,7 @@ const states = {ISSUED:"fire", HELD:"blocked", IDLE:"idle", RESET:"reset", UNDEF
 function gateCardData(trace, k, gate) {
   const data = readGating(trace,k);
   data.state = states[gate.state];
+  data.decision = gate.state;
   data.reasons = gate.reasons.map(r => ({...r, group:reasonGroups[r.id]}));
   const fullReason = data.reasons.map(r=>r.label).join(" · ");
   if (gate.state==="UNKNOWN") {
@@ -93,6 +94,7 @@ function gateCardData(trace, k, gate) {
   if (data.reasons.length) {
     data.primary = data.reasons[0].group;
     data.subline = gate.label+suffix;
+    data.stripEvidence = data.reasons.map(r=>r.evidence).join(" / ");
     data.explanation = data.reasons.map(r=>r.evidence+" · "+r.label).join(" / ");
   } else if (gate.state==="UNKNOWN") {
     data.primary = null;

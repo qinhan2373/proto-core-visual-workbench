@@ -1,7 +1,7 @@
 import { Trace, formatValue } from "./data.js?v=5e832a8284d1e9ce";
 import { Execution } from "./execution.js";
 import { Replay } from "./replay.js";
-import { dispatchStatus } from "./single-issue-dispatch.js?v=split-cache-1";
+import { dispatchStatus } from "./single-issue-dispatch.js?v=si-dvu-gates-1";
 
 import {timelineCycles,detailText} from "./single-detail.js?v=split-cache-1";
 import {cacheProjector,waitingForBus} from "./single-cache.js?v=split-cache-1";
@@ -89,6 +89,14 @@ export function createPipelineProgram(raw, model, links) {
   const projectCache=cacheProjector(links);
   for (const [k,frame] of frames.entries()) {
     projectCache(frame,trace,k);
+    if (trace.bit("top.u_core.u_dvu.busy",k)) {
+      const count=trace.int("top.u_core.u_dvu.cnt",k);
+      frame.division={
+        rounds:count!==null && count<=32 ? 32-count : null,
+        quotient:trace.int("top.u_core.u_dvu.quot",k),
+        writeback:trace.int("top.u_core.u_dvu.wb_valid",k)
+      };
+    }
     frame.phase=phaseOf(trace,frame.gate,k);
     if (trace.bit("top.u_core.ifu_redirect_valid",k)) {
       const pc=trace.int("top.u_core.ifu_redirect_pc",k);

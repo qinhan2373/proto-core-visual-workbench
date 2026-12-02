@@ -2,15 +2,15 @@ import { startArchitectureWorkbench } from "./architecture-workbench.js?v=split-
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=split-cache-1";
-import { arrangeSingleShell, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=split-cache-1";
+import { arrangeSingleShell, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=si-dvu-gates-1";
 import { singleTiming, timingText } from "./single-timing.js?v=si-hier-1";
-import { SingleDataflow } from "./single-dataflow.js?v=si-captions-1";
+import { SingleDataflow } from "./single-dataflow.js?v=si-dvu-gates-1";
 import { portDiagram } from "./single-internals.js";
 import { Model } from "./model.js";
 import { loadJson } from "./data.js?v=5e832a8284d1e9ce";
 import { DISPATCH } from "./dispatch-gating.js";
-import { stateFocus, updateNodeDecorations as updateDispatch } from "./single-issue-dispatch.js?v=split-cache-1";
-import { createPipelineProgram } from "./single-issue-program.js?v=split-cache-1";
+import { stateFocus, updateNodeDecorations as updateDispatch } from "./single-issue-dispatch.js?v=si-dvu-gates-1";
+import { createPipelineProgram } from "./single-issue-program.js?v=si-dvu-gates-1";
 import { resultLogicGeometry } from "./writeback.js?v=5e832a8284d1e9ce";
 import { bindMachine, busMachines, faultPending, singleDivider, lsuMachine, systemStatusPins } from "./proto-core-fsm.js?v=5e832a8284d1e9ce";
 
@@ -109,6 +109,14 @@ function decorate(entry,graph) {
     badge.addEventListener("keydown",ev=>{if (["Enter"," "].includes(ev.key)) {ev.preventDefault();inspect(ev);}});
   }
   if (entry.node.id==="retire_count") entry.counterValue=entry.g.querySelector(".sub");
+  if (node.symbol==="dvu") {
+    const strip=draw(g,"g",{class:"si-divider-progress",display:"none"});
+    const width=node.w-80, bar={x:14,y:node.h-16,height:5,rx:2};
+    draw(strip,"rect",{...bar,class:"div-track",width});
+    const fill=draw(strip,"rect",{...bar,class:"div-fill",width:0});
+    const label=draw(strip,"text",{x:node.w-17,y:node.h-9,"text-anchor":"end"});
+    entry.divider={strip,fill,label,width};
+  }
   const capacity=/^([\d.]+\s*(?:KiB|MiB))\b/.exec(node.sub ?? "");
   if(capacity) draw(g,"text",{class:"si-capacity",x:node.w-8,y:14,"text-anchor":"end"},capacity[1]);
   if (entry.node.kind==="memory") {
@@ -120,6 +128,19 @@ function decorate(entry,graph) {
 function updateNodeDecorations(session) {
   updateDispatch(session);
   const toggle=document.getElementById("cycleFocusToggle"), player=session.player;
+  const dvu=session.graph.nodeEls.get("top.u_core.u_dvu");
+  if (dvu?.divider) {
+    const {strip,fill,label,width}=dvu.divider;
+    const division=player?.program?.frames[player.k]?.division;
+    strip.setAttribute("display",division?.rounds!=null ? "inline" : "none");
+    if (division && !session.timing?.active) {
+      if (division.writeback!==null) dvu.g.classList.toggle("cycle-wait",division.writeback===0);
+      if (division.rounds!==null) {
+        fill.setAttribute("width",width*division.rounds/32);
+        label.textContent=division.rounds+"/32";
+      }
+    }
+  }
   if(toggle) {
     const active=player?.program?.frames[player.k];
     toggle.disabled=session.timing?.active || !active || document.documentElement.dataset.authoring==="1" || active.phase==="reset" ||

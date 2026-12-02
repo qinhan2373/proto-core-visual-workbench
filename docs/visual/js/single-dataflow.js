@@ -17,6 +17,12 @@ export class SingleDataflow extends WorkbenchDataflow {
   tokenClearance = 8;
   labelLimit = 16;
 
+  shellSignature() {
+    // Unlike a fixed toolbar, the Dispatch strip moves with the schematic.
+    const gate=this.graph.gating;
+    return super.shellSignature()+"|"+(gate && !gate.root.hidden ? gate.strip.style.cssText : "");
+  }
+
   presentTransfers(items) {
     const selected=this.graph.selected;
     const channels=new Map();

@@ -68,6 +68,12 @@ export function mountCycleActivity(strip,jump) {
   app.querySelector(".topbar").after(band,sta);
   const label=addText(band,"strong",""), explanation=addText(band,"span","");
   explanation.className="si-evidence";
+  const division=addText(band,"span",""); division.className="si-division"; division.hidden=true;
+  const meter=addText(division,"progress",""); meter.className="mc-division-meter"; meter.max=32;
+  const rounds=addText(division,"span","");
+  const quotient=addText(division,"span",""); quotient.className="mc-quotient"; quotient.setAttribute("role","img");
+  addText(quotient,"small","quot");
+  const bits=Array.from({length:32},()=>addText(quotient,"i",""));
   const history=addText(band,"div",""); history.className="si-history";
   const cells=Array.from({length:8},()=>{
     const b=addText(history,"button",""); b.type="button";
@@ -81,6 +87,24 @@ export function mountCycleActivity(strip,jump) {
     if(!p) return;
     const frame=p.frames[k]; band.dataset.tone=tones[frame.phase] ?? "run";
     label.textContent="T"+k+" · "+phaseName(frame.phase); explanation.textContent=evidence(p,k); explanation.title=explanation.textContent;
+    const sample=frame.division;
+    division.hidden=!sample;
+    if (sample) {
+      const n=sample.rounds;
+      if (n===null) meter.removeAttribute("value"); else meter.value=n;
+      rounds.textContent=(n ?? "—")+"/32";
+      meter.title=n===null ? phrase("除法计数未知","Divider count unknown") :
+        phrase("已完成 "+n+"/32 轮","Completed "+n+"/32 iterations");
+      meter.setAttribute("aria-label",meter.title);
+      division.classList.toggle("wb-ready",sample.writeback===1);
+      quotient.hidden=sample.quotient===null;
+      if (!quotient.hidden) {
+        const hex="0x"+sample.quotient.toString(16).padStart(8,"0");
+        quotient.title="quot = "+hex+" · "+phrase("高位在左","MSB on the left");
+        quotient.setAttribute("aria-label",quotient.title);
+        bits.forEach((bit,i)=>bit.toggleAttribute("data-one",Boolean((sample.quotient >>> (31-i)) & 1)));
+      }
+    }
     cells.forEach((b,i)=>{
       const t=k-7+i, key=p.frames[t]?.phase;
       b.disabled=!key; b.dataset.cycle=key ? t : ""; b.textContent=key ? phases[key][0] : "";
