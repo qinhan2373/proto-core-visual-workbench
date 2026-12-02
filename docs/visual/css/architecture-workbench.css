@@ -164,10 +164,19 @@
 .rtl-workbench .app.mc-timing .right { grid-template-rows:minmax(0,1fr); }
 .rtl-workbench .mc-timing .has-internals .symbol-interior { visibility:visible; }
 .rtl-workbench .mc-timing #graph .edges { opacity:.13; }
-.rtl-workbench .mc-timing #graph .node:not(.sta-node) { opacity:.38; }
-.rtl-workbench .mc-timing #graph .node.sta-node { opacity:1; }
-.rtl-workbench .mc-timing .sta-node :is(.box,.module-outline,.face-surface) { stroke:var(--timing);stroke-width:2.3; }
-.rtl-workbench .mc-timing .sta-current :is(.box,.module-outline,.face-surface) { stroke-width:4; }
+/* The background schematic remains clickable. Only the separate STA overlay
+   and its landmarks carry color while inspecting a static path. */
+.rtl-workbench .app.mc-timing #graph :is(.halo,.wire-halo) {visibility:hidden;animation:none}
+.rtl-workbench .app.mc-timing #graph .edges {filter:grayscale(1)}
+.rtl-workbench .app.mc-timing #graph .edge {color:var(--muted)}
+.rtl-workbench .app.mc-timing #graph .edge :is(.line,.conductor) {stroke:currentColor;filter:none}
+.rtl-workbench .app.mc-timing #graph :is(.node,.logic-block):not(.sta-node) {opacity:.38}
+.rtl-workbench .app.mc-timing #graph :is(.box,.module-outline,.face-surface,.logic-block-shell) {filter:none}
+.rtl-workbench .app.mc-timing #graph :is(.node,.logic-block):not(.sta-node)
+  :is(.box,.module-outline,.face-surface,.logic-block-shell) {stroke:var(--module-border);stroke-width:1.4}
+.rtl-workbench .app.mc-timing #graph .node.sta-node {opacity:1}
+.rtl-workbench .app.mc-timing #graph .sta-node :is(.box,.module-outline,.face-surface) {stroke:var(--timing);stroke-width:2.3}
+.rtl-workbench .app.mc-timing #graph .sta-current :is(.box,.module-outline,.face-surface) {stroke-width:4}
 .rtl-workbench .mc-sta-wire { fill:none;stroke:var(--timing);stroke-width:2.6;stroke-linejoin:round;vector-effect:non-scaling-stroke; }
 .rtl-workbench .mc-sta-wire.current { stroke-width:4; }
 .rtl-workbench .mc-timing-badges :is(circle,rect) { fill:var(--timing);stroke:var(--surface);stroke-width:2; }

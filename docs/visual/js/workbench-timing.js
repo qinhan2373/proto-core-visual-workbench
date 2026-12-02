@@ -134,9 +134,7 @@ export class WorkbenchTiming {
     if (!this.active) return;
     this.active = false;
     this.app.classList.remove("mc-timing");
-    this.overlay.replaceChildren();
-    this.badges.replaceChildren();
-    for (const {g} of this.graph.nodeEls.values()) g.classList.remove("sta-node","sta-current");
+    this.project();
     const old = this.previous, replay = this.player?.replay.isOpen();
     this.previous = null;
     this.player?.fold("inst", old.inst);
@@ -235,7 +233,8 @@ export class WorkbenchTiming {
     this.refresh();
     const target = this.path.steps[index].node;
     const node = target && this.graph.model.canvasId(target);
-    if (center && this.graph.nodeEls.has(node)) this.graph.centerOn(node, Math.max(.7,this.graph.view.k), true);
+    if (center && this.path.steps[index].terminals?.[this.variant()]) this.fit();
+    else if (center && this.graph.nodeEls.has(node)) this.graph.centerOn(node, Math.max(.7,this.graph.view.k), true);
   }
 
   inspect(kind, id) {
@@ -278,14 +277,37 @@ export class WorkbenchTiming {
     this.refresh();
   }
 
+  revealTerminal(index) {
+    const step = this.path?.steps[index];
+    if (!step?.terminals?.[this.variant()]) return;
+    const direct = this.views.find(view=>step.routes[view.id]?.includes(step.edge));
+    if (direct) {
+      this.index = index;
+      this.rawIndex = null;
+      this.changeView(direct.id,this.scopes[0].id);
+    } else {
+      this.focus(index,false);
+    }
+    this.sync();
+  }
+
   project() {
     this.overlay.replaceChildren();
     this.badges.replaceChildren();
-    const steps = this.path?.steps ?? [];
+    const steps = this.active ? this.path?.steps ?? [] : [];
+    const variant = this.variant();
     const shown = steps.map(s=>this.nodesAt(s).map(this.graph.model.canvasId));
-    for (const [id,{g}] of this.graph.nodeEls) {
+    for (const [id,{g,terminals}] of this.graph.nodeEls) {
       g.classList.toggle("sta-node", shown.some(nodes=>nodes.includes(id)));
       g.classList.toggle("sta-current", !!shown[this.index]?.includes(id));
+      for (const {badge,port} of terminals ?? []) {
+        const matches = step => step?.terminals?.[variant]?.includes(port.code) && port.links.includes(step.edge);
+        const index = matches(steps[this.index]) ? this.index : steps.findIndex(matches);
+        badge.classList.toggle("sta-terminal",index >= 0);
+        badge.classList.toggle("sta-terminal-current",index >= 0 && index === this.index);
+        if (index >= 0) badge.dataset.staStep = index;
+        else delete badge.dataset.staStep;
+      }
     }
     steps.forEach((s,i) => {
       for (const edge of this.edges(s)) {

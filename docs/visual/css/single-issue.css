@@ -10,6 +10,10 @@
 .single-issue .pipeline-terminal rect {fill:var(--surface);stroke:var(--muted);stroke-width:1}
 .single-issue .pipeline-terminal text {font:650 11px var(--mono);fill:var(--ink);pointer-events:none}
 .single-issue .pipeline-terminal:is(:hover,:focus-visible) rect {stroke:var(--accent);stroke-width:2}
+.single-issue .mc-timing .pipeline-terminal.sta-terminal rect {fill:var(--timing-soft);stroke:var(--timing);stroke-width:2}
+.single-issue .mc-timing .pipeline-terminal.sta-terminal text {fill:var(--timing-ink)}
+.single-issue .mc-timing .pipeline-terminal.sta-terminal:is(.sta-terminal-current,:hover,:focus-visible) rect {fill:var(--timing);stroke-width:3}
+.single-issue .mc-timing .pipeline-terminal.sta-terminal:is(.sta-terminal-current,:hover,:focus-visible) text {fill:var(--surface)}
 .single-issue #graph.compact-symbols .symbol-node:not(.selected) .memory-caption {visibility:hidden}
 .single-issue #graph.compact-symbols .symbol-node:is([data-symbol="ibus_router"],[data-symbol="dbus_router"]):not(.selected) .overview-module-name {font-size:16px}
 .single-issue .gating-strip[data-place="above-end"]::before {left:calc(75% - 4px)}
@@ -159,9 +163,9 @@ body.single-issue {
   & #graph .has-internals.combinational > :is(text,.operator-mark,.operator-rule) {visibility:hidden}
   & .app:not(.mc-timing,.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .node:not(.cycle-active,.cycle-wait,.selected,.hover-focus) {opacity:.36}
   & .app:not(.mc-timing,.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .edge:not(.cycle-active,.cycle-wait,.selected,.touches,.hover-focus) {opacity:var(--si-idle-wire)}
-  & #graph .edge.cycle-active .wire-halo {stroke:var(--bundle-color);stroke-opacity:.22}
-  & #graph .edge.cycle-active:not(.cycle-wait) .line {stroke:var(--bundle-color)}
-  & #graph .edge.cycle-wait .line {stroke:var(--stall)}
+  & .app:not(.mc-timing) #graph .edge.cycle-active .wire-halo {stroke:var(--bundle-color);stroke-opacity:.22}
+  & .app:not(.mc-timing) #graph .edge.cycle-active:not(.cycle-wait) .line {stroke:var(--bundle-color)}
+  & .app:not(.mc-timing) #graph .edge.cycle-wait .line {stroke:var(--stall)}
   & .app:not(.mc-timing) #graph .node.cycle-active :is(.module-outline,.box) {stroke:var(--accent);stroke-width:2.2px}
   & .app:not(.mc-timing) #graph .node.cycle-wait :is(.module-outline,.box) {stroke:var(--stall)}
   & .app:not(.mc-timing) #graph.mc-replay-footprint .node:not(.mc-visited,.mc-cursor,.selected,.hover-focus) {opacity:.24}
@@ -234,10 +238,10 @@ body.single-issue {
   & #content .critical-head h2 {margin:0;padding:0;overflow-wrap:anywhere;font:650 18px/1.25 var(--mono)}
   & .critical-kicker {color:var(--timing-ink);font:650 10px var(--mono)}
   & .critical-meta {color:var(--muted);font:11px var(--mono)}
-  & .mc-decision-kpis {display:grid;grid-template-columns:.85fr 1.25fr 1fr;gap:5px}
+  & .mc-decision-kpis {display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.18fr) minmax(0,1.12fr);gap:5px}
   & .sta-metric {display:grid;align-content:start;gap:4px;min-width:0;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2)}
   & .sta-metric :is(span,small) {color:var(--muted);font:550 10px/1.25 var(--sans)}
-  & .sta-metric strong {font:650 12px/1.35 var(--mono);white-space:nowrap}
+  & .mc-timing .mc-decision-kpis .sta-metric strong {font:650 13px/1.35 var(--mono);white-space:nowrap}
   & .sta-metric .good {color:var(--active-ink);background:var(--accent-soft)}
   & .sta-metric .bad {color:var(--bad);background:var(--danger-soft,var(--surface-2))}
   & .sta-metric :is(.good,.bad) {justify-self:start;padding-inline:3px;border-radius:3px}
@@ -261,6 +265,5 @@ body.single-issue {
   & .mc-sta-pin {min-width:0;max-width:100%;white-space:normal}
   & .mc-sta-source :is(p,code) {overflow-wrap:anywhere;white-space:pre-line}
   & .mc-sta-longest {margin:3px 0}
-  & .app.mc-timing #graph .sta-current :is(.face-surface,.box,.module-outline) {stroke:var(--timing);stroke-width:4}
 }
 [data-theme=dark] body.single-issue .mc-timing #criticalPathBtn.on {background:var(--timing-soft);color:var(--timing-ink);border-color:var(--timing)}

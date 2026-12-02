@@ -10,7 +10,7 @@ import { WireProbes } from "./wire-probes.js?v=5e832a8284d1e9ce";
 import { SignalWatch } from "./signal-watch.js?v=5e832a8284d1e9ce";
 import { AtlasExplorer } from "./atlas.js?v=5e832a8284d1e9ce";
 import { WorkbenchDataflow } from "./workbench-dataflow.js?v=5e832a8284d1e9ce";
-import { WorkbenchTiming } from "./workbench-timing.js?v=si-hier-1";
+import { WorkbenchTiming } from "./workbench-timing.js?v=sta-visual-1";
 import { ProgramControls } from "./workbench-program.js?v=pd-focus-1";
 
 async function readJson(url) {

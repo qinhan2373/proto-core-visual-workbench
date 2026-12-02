@@ -1,5 +1,5 @@
 /* Compatibility with existing standalone Multi-Cycle pages. */
-@import url("./architecture-workbench.css?v=5e832a8284d1e9ce");
+@import url("./architecture-workbench.css?v=sta-visual-1");
 body.mc {
   --wire-valid: #6c4f99;
   --wire-ready: #6c4f99;

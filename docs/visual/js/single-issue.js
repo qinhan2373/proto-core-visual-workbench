@@ -1,4 +1,4 @@
-import { startArchitectureWorkbench } from "./architecture-workbench.js?v=si-hier-1";
+import { startArchitectureWorkbench } from "./architecture-workbench.js?v=sta-visual-1";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js";
@@ -86,11 +86,16 @@ function decorate(entry,graph) {
     const target=({IL:"ex_interlocks",TH:"trap_hold",TR:"top.u_core.u_fault_ctrl"})[port.code];
     const badge=draw(g,"g",{class:"pipeline-terminal",transform:`translate(${port.x} ${port.y})`,
       role:"button",tabindex:0,"aria-label":name,"data-terminal-code":port.code});
+    (entry.terminals ??= []).push({badge,port});
     draw(badge,"rect",{width:port.w,height:port.h,rx:3});
     draw(badge,"text",{x:port.w/2,y:port.h/2,"text-anchor":"middle","dominant-baseline":"central"},port.code);
     draw(badge,"title",{},name+" · "+links.map(e=>e.label).join(" / "));
     const inspect=ev=>{
       ev.stopPropagation();
+      if (graph.session.timing?.active && badge.hasAttribute("data-sta-step")) {
+        graph.session.timing.revealTerminal(Number(badge.dataset.staStep));
+        return;
+      }
       if (port.links.length===1) graph.activateWire(graph.linkEls.get(port.links[0]).e,ev);
       else graph.select("node",target);
     };
