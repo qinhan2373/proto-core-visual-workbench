@@ -2,7 +2,7 @@
 // instruction and may be simultaneous, as in dispatch.v lines 201–210.
 import { registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
 import { $ } from "./workbench-dom.js?v=5e832a8284d1e9ce";
-import { GatingPanel } from "./gating-panel.js?v=si-dvu-gates-1";
+import { GatingPanel } from "./gating-panel.js?v=si-gate-copy-1";
 import { readGating } from "./gating.js";
 import { DISPATCH } from "./dispatch-gating.js";
 

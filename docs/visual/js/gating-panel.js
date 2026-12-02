@@ -3,10 +3,12 @@
 // the strip itself still follows the Dispatch module on pan / zoom.
 
 import {phrase} from "./workbench-i18n.js?v=5e832a8284d1e9ce";
-import {singleText as t} from "./single-panel-text.js?v=split-cache-1";
+import {singleText as t} from "./single-panel-text.js?v=si-gate-copy-1";
 import { readGating, GROUP_BY_ID, DISPATCH_ID } from "./gating.js";
 
 const PANEL_HEIGHT = 380;
+const checkLabels = {ok:"Pass", bad:"Fail", warn:"Warn", idle:"N/A"};
+const resultTitles = {"Issue blocked":"Issue Blocked", "No valid instruction":"No Valid Inst"};
 
 const esc = value => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
@@ -15,9 +17,9 @@ function groupMarkup(group, focus, primary) {
     `<span class="gating-chip ${chip.tone}" title="${esc(chip.name)} = ${esc(chip.raw)}"><span>${esc(chip.name)}</span><b>${esc(chip.raw)}</b></span>`).join("");
   return `<article class="gating-group ${group.status}${group.id === primary ? " primary" : ""}${focus === group.id ? " active" : ""}" data-gating-group="${group.id}"
     role="button" tabindex="0" aria-pressed="${focus === group.id}" title="${esc(t(group.description))} · ${phrase("点击高亮来源","Click to highlight sources")}">
-    <div class="gating-group-head"><span class="gating-letter">${group.letter}</span><b>${esc(t(group.title))}</b>
+    <div class="gating-group-head"><span class="gating-letter">${group.letter}</span><b>${esc(group.title)}</b>
       <span class="gating-src-inline" title="${phrase("来源","Source")} · ${esc(group.sourceText)}">${esc(group.sourceText)}</span>
-      <span class="gating-tag ${group.status}">${esc(t(group.statusText))}</span></div>
+      <span class="gating-tag ${group.status}">${checkLabels[group.status]}</span></div>
     <div class="gating-chips">${chips}</div>
   </article>`;
 }
@@ -42,7 +44,7 @@ export class GatingPanel {
     this.root.className = "gating-overlay";
     this.root.hidden = true;
     this.root.innerHTML = `<div class="gating-strip" role="button" tabindex="0" aria-expanded="false" title="Open Dispatch Gate"></div>
-      <section class="gating-panel" role="dialog" aria-label="Dispatch Gate panel" hidden></section>`;
+      <section class="gating-panel" role="dialog" aria-label="Dispatch Gate" hidden></section>`;
     this.wrap.appendChild(this.root);
     this.strip = this.root.querySelector(".gating-strip");
     this.panel = this.root.querySelector(".gating-panel");
@@ -166,17 +168,18 @@ export class GatingPanel {
 
   renderStrip() {
     const data = this.data;
-    const lights = data.groups.map(group =>
-      `<span class="gating-light ${group.status}" title="${esc(t(group.title))}: ${esc(t(group.statusText))}" aria-label="${esc(t(group.title))}: ${esc(t(group.statusText))}"></span>`).join("");
+    const lights = data.groups.map(group => {
+      const label = esc(group.title)+" · "+checkLabels[group.status];
+      return `<span class="gating-light ${group.status}" title="${label}" aria-label="${label}"></span>`;
+    }).join("");
     this.strip.innerHTML = `<div class="gating-strip-top">
         <span class="gating-strip-label">GATE</span>
         <span class="gating-strip-lights">${lights}</span>
         <span class="gating-master ${data.meta.tag}">${esc(data.decision ?? data.state.toUpperCase())}</span>
       </div>
       <div class="gating-strip-sub">${esc(data.stripEvidence || t(data.subline))}</div>`;
-    this.strip.title = t("Dispatch Gate")+" · T"+data.cycle+" · "+(data.stripEvidence || t(data.subline))+" · "+
+    this.strip.title = "Dispatch Gate · T"+data.cycle+" · "+(data.stripEvidence || t(data.subline))+" · "+
       (this.open ? phrase("点击收起","Click to collapse") : phrase("点击打开","Click to open"));
-    this.panel.setAttribute("aria-label",t("Dispatch Gate"));
     this.strip.setAttribute("aria-label", data.accessibleLabel ?? this.strip.title);
     this.strip.classList.toggle("is-open", this.open);
     this.strip.classList.toggle("is-active", data.state === "fire");
@@ -188,35 +191,41 @@ export class GatingPanel {
     const body = this.panel;
     const previousScroll = body.querySelector(".gating-panel-body")?.scrollTop || 0;
     const focusGroup = this.focus ? data.groupById.get(this.focus) : null;
+    const headline = resultTitles[data.meta.headline] ?? data.meta.headline;
+    const fire = data.values.dispatch_fire;
+    const resultNote = data.reasons?.length && fire.known ? "dispatch_fire="+fire.raw : t(data.meta.zh);
+    const reasons = data.reasons ?? [];
+    const reasonButtons = reasons.length ? '<div class="gating-reasons">'+reasons.map(r =>
+      `<button data-reason="${esc(r.id)}" aria-pressed="${r.id === this.reason}" title="${esc(r.evidence)}">${esc(r.label)}</button>`).join("")+"</div>" : "";
     const instruction = data.instruction
       ? `<b>I${data.instruction.id}</b> <span>${esc(data.instruction.asm)}</span>`
       : t(data.reset ? "Reset: no instruction in Dispatch" : "No instruction in Dispatch this cycle");
     body.classList.toggle("has-focus", !!focusGroup);
-    body.innerHTML = `<div class="gating-panel-head" title="${phrase("拖动标题可移动，点击归位恢复位置","Drag the title to move. Reset restores its position")}">
-        <div><h2>${t("Dispatch Gate")}</h2><p>T${data.cycle} · ${instruction}</p></div>
+    body.innerHTML = `<div class="gating-panel-head" title="${phrase("拖动标题移动浮窗，点击 Reset 恢复位置","Drag the title to move. Reset restores its position")}">
+        <div><h2>Dispatch Gate</h2><p>T${data.cycle} · ${instruction}</p></div>
         <div class="gating-panel-actions">
-          <button class="gating-inspect" data-gating-inspect title="${phrase("查看 Dispatch 端口与采样值","View Dispatch ports and samples")}">${t("Signals")}</button>
-          <button class="gating-reset" data-gating-reset title="${phrase("恢复自动定位","Restore auto placement")}">${phrase("归位","Reset")}</button>
-          <button class="gating-close" data-gating-close title="${phrase("关闭（Esc）","Close (Esc)")}" aria-label="${phrase("关闭派发门控","Close Dispatch Gate")}">×</button>
+          <button class="gating-inspect" data-gating-inspect title="${phrase("查看 Dispatch 端口与采样值","View Dispatch ports and samples")}">Signals</button>
+          <button class="gating-reset" data-gating-reset title="${phrase("恢复自动定位","Restore auto placement")}">Reset</button>
+          <button class="gating-close" data-gating-close title="${phrase("关闭（Esc）","Close (Esc)")}" aria-label="${phrase("关闭 Dispatch Gate","Close Dispatch Gate")}">×</button>
         </div>
       </div>
       <div class="gating-panel-body">
-        <div class="gating-layer-label">${t("① Result")}</div>
+        <div class="gating-layer-label">① Result</div>
         <div class="gating-state ${data.state}">
           <span class="gating-state-dot"></span>
-          <div><b>${esc(t(data.meta.headline))}</b><span>${esc(t(data.meta.zh))}</span></div>
+          <div><b>${esc(headline)}</b><span>${esc(resultNote)}</span></div>
+          ${reasons.length===1 ? reasonButtons : ""}
           <span class="gating-state-cycle">T${data.cycle}</span>
         </div>
-        ${data.reasons?.length ? '<div class="gating-reasons">'+data.reasons.map(r =>
-          `<button data-reason="${esc(r.id)}" aria-pressed="${r.id === this.reason}" title="${esc(r.evidence)}">${esc(t(r.label))}</button>`).join("")+"</div>" : ""}
-        <div class="gating-layer-label gating-layer-groups">${t("② Checks")}</div>
+        ${reasons.length>1 ? reasonButtons : ""}
+        <div class="gating-layer-label gating-layer-groups">② Checks</div>
         <div class="gating-groups">${data.groups.map(group => groupMarkup(group, this.focus, data.primary)).join("")}</div>
-        <div class="gating-layer-label">③ ${focusGroup ? `${phrase("条件详情","Check detail")} <span>${esc(t(focusGroup.title))}</span>` : phrase("本拍说明","Cycle note")}</div>
+        <div class="gating-layer-label">③ ${focusGroup ? `Check Detail <span>${esc(focusGroup.title)}</span>` : "Cycle Note"}</div>
         <div class="gating-why"><p>${esc(t(focusGroup ? focusGroup.why : data.explanation))}</p></div>
       </div>
       ${focusGroup ? `<div class="gating-focusbar">
-        <span>${phrase("高亮","Highlight")} · ${esc(t(focusGroup.title))} → ${esc(focusGroup.sourceText)}</span>
-        <button data-gating-clear>${t("Clear")}</button>
+        <span>${phrase("高亮","Highlight")} · ${esc(focusGroup.title)} → ${esc(focusGroup.sourceText)}</span>
+        <button data-gating-clear>Clear</button>
       </div>` : ""}`;
     const scroller = body.querySelector(".gating-panel-body");
     if (scroller) scroller.scrollTop = previousScroll;

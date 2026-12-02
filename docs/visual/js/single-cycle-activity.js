@@ -1,7 +1,7 @@
 import { phrase, onLanguage } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { arrangeWorkbench } from "./multi-workbench-ui.js?v=5e832a8284d1e9ce";
 import { waitingForBus } from "./single-cache.js?v=split-cache-1";
-import { SingleWireReader } from "./single-wire-reader.js?v=split-cache-1";
+import { SingleWireReader } from "./single-wire-reader.js?v=si-gate-copy-1";
 import { addText } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 
 const viewLabels = {pipeline:["流水线","Pipeline"], control:["异常控制","Exception Control"],
