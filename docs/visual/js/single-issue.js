@@ -1,20 +1,21 @@
-import { startArchitectureWorkbench } from "./architecture-workbench.js?v=sta-visual-1";
+import { startArchitectureWorkbench } from "./architecture-workbench.js?v=split-cache-1";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
-import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js";
-import { arrangeSingleShell, mountCycleActivity, mountReader, tcmNote } from "./single-cycle-activity.js?v=si-sta-1";
+import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=split-cache-1";
+import { arrangeSingleShell, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=split-cache-1";
 import { singleTiming, timingText } from "./single-timing.js?v=si-hier-1";
-import { SingleDataflow } from "./single-dataflow.js";
+import { SingleDataflow } from "./single-dataflow.js?v=split-cache-1";
 import { portDiagram } from "./single-internals.js";
 import { Model } from "./model.js";
 import { loadJson } from "./data.js?v=5e832a8284d1e9ce";
 import { DISPATCH } from "./dispatch-gating.js";
-import { stateFocus, updateNodeDecorations as updateDispatch } from "./single-issue-dispatch.js";
-import { createPipelineProgram } from "./single-issue-program.js";
+import { stateFocus, updateNodeDecorations as updateDispatch } from "./single-issue-dispatch.js?v=split-cache-1";
+import { createPipelineProgram } from "./single-issue-program.js?v=split-cache-1";
 import { resultLogicGeometry } from "./writeback.js?v=5e832a8284d1e9ce";
 import { bindMachine, busMachines, faultPending, singleDivider, lsuMachine, systemStatusPins } from "./proto-core-fsm.js?v=5e832a8284d1e9ce";
 
-import { cacheMachines } from "./multi-cache.js?v=5e832a8284d1e9ce";
+import { bindCacheTopology } from "./single-cache.js?v=split-cache-1";
+import { cacheMachines, cacheActivity, cacheConfiguration } from "./multi-cache.js?v=5e832a8284d1e9ce";
 
 const directory="data/single-issue/";
 const core=id=>id.startsWith("top.u_core.") || Object.hasOwn(operators,id) && id!=="i_request_gate";
@@ -37,6 +38,10 @@ function bindNode(n, design, topology) {
   }
   const type = n.symbol ?? n.id;
   const machine = busMachines[type] ?? cacheMachines[type] ?? {lsu:lsuMachine,dvu:singleDivider,fault_ctrl:faultPending}[type];
+  if (cacheMachines[type]) {
+    n.configuration = cacheConfiguration;
+    n.activity = (trace,k,state)=>cacheActivity(type,n.rtlPath,trace,k,state);
+  }
   n.stateMachine = bindMachine(machine,n.rtlPath,topology.revision);
   const pins = systemStatusPins[type] ?? {
     alu:"valid_q op_q rs1 rs2 result wb_valid", bru:"valid_q taken redirect_valid redirect_pc target_q",
@@ -164,12 +169,12 @@ async function start() {
     timing:singleTiming,translate:timingText,
     mountCycleActivity,mountReader,phrase,caption:singleCaption,inspectorText:singleText,diagramText:singleText,panelText:singleText,bindPanelLanguage:bindSinglePanels,
     createDataflow:(graph,pins)=>new SingleDataflow(graph,pins),
-    initialCycles:{demo:4},overviewInsets:[44,16],compactOverviewInsets:[34,10],label:"Single-Issue · RISC-V",sourceLabel:"single-issue",topology:directory+"topology.json",
+    bindTopology:bindCacheTopology,initialCycles:{datapath:0,trap:0},overviewInsets:[44,16],compactOverviewInsets:[34,10],label:"Single-Issue · RISC-V",sourceLabel:"single-issue",topology:directory+"topology.json",
     layoutFormat:"proto-core-single-issue-workbench-layout",
-    views:[{id:"pipeline",label:"Pipeline",url:directory+"pipeline.json",trace:"demo",
+    views:[{id:"pipeline",label:"Pipeline",url:directory+"pipeline.json?v=split-cache-1",trace:"datapath",
       layoutFormat:"proto-core-single-issue-horizontal-layout",layoutReference:"horizontal-column"},
-      {id:"control",label:"Exception Control",url:directory+"control.json",trace:"demo"},
-      {id:"retirement",label:"Instruction retirement",url:directory+"retirement.json",trace:"demo",
+      {id:"control",label:"Exception Control",url:directory+"control.json",trace:"datapath"},
+      {id:"retirement",label:"Instruction retirement",url:directory+"retirement.json",trace:"datapath",
         detail:{owner:"top.u_core.u_csr",field:"minstret",sample:"top.u_core.u_csr.minstret_r",
           get action(){return phrase("查看退休计数来源","Inspect retirement sources");},get back(){return phrase("返回 CSR","Back to CSR");}}}],
     scopes:[{id:"all",label:"Whole system"},{id:"core",label:"Core",node:n=>core(n.id),region:r=>r.group!=="memory"}],
@@ -197,9 +202,12 @@ async function start() {
     },
     model:{node:bindNode,link:(_,e)=>({routeChannel:e.from===DISPATCH && e.layer==="instruction" ? "issue" : null,
       sinkChannel:["wb0_select","score_clear"].includes(e.to) && e.from.startsWith("top.u_core.u_") ? "EX results / clear" : null})},
-    describeTrace:(trace,source)=>source==="demo" ? tcmNote() :
+    describeTrace:trace=>trace.meta.memory_config==="split-cache-4k" ?
+      phrase("4 KiB I/D-Cache · 32 B/行","4 KiB I/D-Cache · 32 B/line")+" · "+
+      (trace.meta.stop_reason==="tohost-pass" ? phrase("tohost 通过","tohost passed") : trace.meta.stop_reason ?? "—") :
       phrase("导入的 Trace · "+trace.cycles+" 拍","Imported trace · "+trace.cycles+" cycles"),
-    traces:[{id:"demo",label:"Pipeline demo",url:"data/traces/demo.json"}],
+    traces:[{id:"datapath",label:"Datapath",url:directory+"datapath-trace.json"},
+      {id:"trap",label:"Trap handler",url:directory+"trap-trace.json"}],
     createProgram:(raw,revision,links)=>createPipelineProgram(raw,model,links),createReplay:program=>program.replay
   });
   if(session.player.program) session.app.dataset.ready="true";

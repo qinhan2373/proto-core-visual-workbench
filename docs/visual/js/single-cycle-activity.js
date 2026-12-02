@@ -1,23 +1,22 @@
 import { phrase, onLanguage } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { arrangeWorkbench } from "./multi-workbench-ui.js?v=5e832a8284d1e9ce";
-import { SingleWireReader } from "./single-wire-reader.js";
+import { waitingForBus } from "./single-cache.js?v=split-cache-1";
+import { SingleWireReader } from "./single-wire-reader.js?v=split-cache-1";
 import { addText } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 
 const viewLabels = {pipeline:["流水线","Pipeline"], control:["异常控制","Exception Control"],
   retirement:["指令退休","Instruction retirement"]};
 const phases = {
+  "fetch-wait":["IF","等待取指","Fetch wait"],
   reset:["RST","复位","Reset"], issue:["ID","派发","Issue"], idle:["—","等待指令","Idle"],
   hazard:["SB","Scoreboard 停顿","Scoreboard stall"], busy:["EX","执行单元占用","EX interlock"],
   memory:["M","访存等待","Memory stall"], held:["S","派发停顿","Dispatch held"],
   redirect:["BR","分支重定向","Branch redirect"], trap:["T","异常","Trap"],
   halt:["H","停机","Halted"], unknown:["?","未采样","Unknown"]
 };
-const tones = {hazard:"wait",busy:"wait",memory:"wait",held:"wait",trap:"trap",unknown:"idle",reset:"idle",idle:"idle",halt:"idle"};
+const tones = {"fetch-wait":"wait",hazard:"wait",busy:"wait",memory:"wait",held:"wait",trap:"trap",unknown:"idle",reset:"idle",idle:"idle",halt:"idle"};
 const core="top.u_core.";
-export const tcmNote = () => phrase(
-  "内置 Trace 采用 TCM 配置。画布展示 Cache 集成，未采样的 Cache / AXI 信号显示为 —。",
-  "The built-in trace uses TCM. The canvas shows the cache integration. Unsampled Cache / AXI signals are shown as —."
-);
+
 
 export function arrangeSingleShell(app) {
   arrangeWorkbench(app);
@@ -55,6 +54,8 @@ function evidence(program,k) {
     const pc=program.trace.value(core+"redirect_pc",k);
     return "redirect_valid=1"+(pc && !/[xz]/i.test(pc) ? " · PC → 0x"+pc : "");
   }
+  if (f.phase==="fetch-wait") return "ibus_valid=1 · ibus_ready=0";
+  if (f.phase==="memory" && waitingForBus(program.trace,k,"d")) return "dbus_valid=1 · dbus_ready=0";
   if (g.reasons.length) return g.reasons.map(r=>r.evidence).join(" / ");
   return ({idle:"inst_valid=0",issue:"dispatch_fire=1",reset:"rst=1",halt:"halted_q=1"})[f.phase] ??
     (f.phase==="trap" ? ["trap_valid","trap_pending","u_dispatch.undef_fire"].filter(p=>program.trace.bit(core+p,k)).map(p=>p.split(".").at(-1)+"=1").join(" · ") : "—");
@@ -99,11 +100,12 @@ export function mountCycleActivity(strip,jump) {
       addText(card,"small",phrase("停顿按有效指令未获派发的采样拍统计。","Stalls count sampled cycles with a valid instruction held at dispatch."));
     }
     if(last!==p) {
-      const colors={run:"var(--active)",wait:"var(--stall)",trap:"var(--bad)",idle:"var(--line-dark)"};
+      const colors={run:"var(--mc-rail-run)",wait:"var(--mc-rail-wait)",trap:"var(--mc-rail-trap)",idle:"var(--mc-rail-idle)"};
+      const count=p.frames.length, boundary=i=>i===0 ? 0 : i===count ? 100 : 100*(i-.5)/(count-1);
       const runs=[];
       p.frames.forEach(({phase},i)=>{const tone=tones[phase] ?? "run";if(runs.at(-1)?.tone!==tone) runs.push({tone,start:i});});
       app.querySelector("#cycleRail").style.background="linear-gradient(to right,"+runs.map(({tone,start},i)=>
-        colors[tone]+" "+100*start/p.frames.length+"% "+100*(runs[i+1]?.start ?? p.frames.length)/p.frames.length+"%").join(",")+")";
+        colors[tone]+" "+boundary(start)+"% "+boundary(runs[i+1]?.start ?? count)+"%").join(",")+")";
     }
     current=k; last=p;
   }
@@ -113,6 +115,9 @@ export function mountCycleActivity(strip,jump) {
 }
 
 const examples=[
+  ["I-Cache 回填","I-Cache refill","pipeline",(p,f,k)=>p.trace.bit("top.g_icache.u_icache.r_fire",k)],
+  ["D-Cache 回填","D-Cache refill","pipeline",(p,f,k)=>p.trace.int("top.g_dcache.u_dcache.state",k)===5 && p.trace.bit("top.g_dcache.u_dcache.r_fire",k)],
+  ["异常入口","Trap entry","control",(p,f,k)=>p.trace.bit(core+"trap_valid",k)],
   ["流水线派发","Pipeline issue","pipeline",(p,f,k)=>f.phase==="issue" && f.instructions.length>=3],
   ["Scoreboard 冒险","Scoreboard hazard","pipeline",(p,f)=>f.phase==="hazard"],
   ["分支重定向","Branch redirect","control",(p,f)=>f.phase==="redirect"],
@@ -147,7 +152,7 @@ export function mountReader(session) {
   app.querySelector("#skipWaitBtn").onclick=()=>{
     player.stop();
     let k=player.k+1;
-    while(k+1<player.program.frames.length && player.program.frames[k].gate.state==="HELD") k++;
+    while(k+1<player.program.frames.length && tones[player.program.frames[k].phase]==="wait") k++;
     player.seek(k);
   };
   const onCycle=()=>{graph.readerWires?.paintTip();if(previous!==player.program) rebuild();if(player.replay.isOpen()) app.querySelector(".si-statistics").open=false;};

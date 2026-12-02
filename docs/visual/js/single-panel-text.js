@@ -91,9 +91,7 @@ export function bindSinglePanels(player) {
 
 export function nodeRole(description="") {
   if(description.startsWith("Cache-enabled NIC-400")) {
-    const coreSide=description.includes("核侧");
-    return coreSide ? ["NIC-400 Cache 集成。当前 TCM 轨迹采集了核侧总线。","NIC-400 cache integration. The TCM trace samples the core-side bus."]
-      : ["NIC-400 Cache 集成。当前 TCM 轨迹未采集此接口的内部状态。","NIC-400 cache integration. Internal state at this interface is absent from the TCM trace."];
+    return ["连接核侧总线与外部 AXI 存储器。","Connects the core buses to external AXI memory."];
   }
   return [terms[description] ?? terms[description.toLowerCase()] ?? description,description];
 }

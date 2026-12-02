@@ -1,7 +1,7 @@
 import { ReplayPanel } from "./replay-panel.js?v=5e832a8284d1e9ce";
 import { InstList } from "./instlist.js?v=5e832a8284d1e9ce";
 import { Timeline } from "./timeline.js?v=5e832a8284d1e9ce";
-import { ProgramDetail } from "./program-detail.js?v=pd-focus-1";
+import { ProgramDetail } from "./program-detail.js?v=split-cache-1";
 import { palette } from "./phase.js?v=5e832a8284d1e9ce";
 
 const $ = (id) => document.getElementById(id);
@@ -90,7 +90,8 @@ export class ProgramControls {
     const pick = (id, k, step = 0, options) => {
       if (this.replay.isOpen()) this.replay.close();
       jump(k, id, options);
-      const a = this.program.actionsFor(id, k)[step];
+      const detailAction = options?.followTimeline===false && this.detail.stepAt(id,k,step)?.focusAction;
+      const a = detailAction || this.program.actionsFor(id, k)[step];
       if (a) onFocus(a, this.rowsById.get(id), k);
       this.matrix.setSelectedAction(id, k);
       this.detail.setPicked(id, k, step);
@@ -117,7 +118,7 @@ export class ProgramControls {
     };
     this.matrix = new Timeline($("timeline"), cb);
     this.detail = new ProgramDetail($("programDetail"), {
-      ...cb, followSelectedInstruction, onZoom: f => this.zoom(f),
+      ...cb, followSelectedInstruction, onReplay:followSelectedInstruction ? id=>this.openReplay(id) : null, onZoom: f => this.zoom(f),
       onAction: (id, k, step) => pick(id, k, step, {followTimeline: false})
     });
     $("timeline").addEventListener("wheel", () => this.syncZoom(), { passive: true });

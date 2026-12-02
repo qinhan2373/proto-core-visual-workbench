@@ -11,7 +11,7 @@ import { SignalWatch } from "./signal-watch.js?v=5e832a8284d1e9ce";
 import { AtlasExplorer } from "./atlas.js?v=5e832a8284d1e9ce";
 import { WorkbenchDataflow } from "./workbench-dataflow.js?v=5e832a8284d1e9ce";
 import { WorkbenchTiming } from "./workbench-timing.js?v=sta-visual-1";
-import { ProgramControls } from "./workbench-program.js?v=pd-focus-1";
+import { ProgramControls } from "./workbench-program.js?v=split-cache-1";
 
 async function readJson(url) {
   const response = await fetch(url);
@@ -717,6 +717,7 @@ export async function startArchitectureWorkbench(architecture) {
     mountWorkbench(architecture), readJson(architecture.topology), ...architecture.views.map(view => readJson(view.url))
   ]);
   const designs = Object.fromEntries(architecture.views.map((view, i) => [view.id, views[i]]));
+  architecture.bindTopology?.(topology);
   const session = new ArchitectureWorkbench(architecture, app, topology, designs);
   await session.start();
   return session;

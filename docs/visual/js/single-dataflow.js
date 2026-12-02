@@ -1,8 +1,8 @@
 import { WorkbenchDataflow } from "./workbench-dataflow.js?v=5e832a8284d1e9ce";
+import { axiPhase } from "./multi-bus.js?v=5e832a8284d1e9ce";
 import { parsePathPoints } from "./dataflow.js?v=5e832a8284d1e9ce";
 
-// Only the sampled wb0 mux handoff has two legs on this floorplan. Link labels
-// never relay through the cache integration shown beside the TCM demonstration.
+// Relay the sampled wb0 mux handoff; cache channels have independent handshakes.
 export class SingleDataflow extends WorkbenchDataflow {
   followValues = true;
   tokenClearance = 8;
@@ -13,6 +13,16 @@ export class SingleDataflow extends WorkbenchDataflow {
     for (const item of visible) {
       item.inspected=item.focused && ["bundle","link","pair"].includes(selected?.kind);
       if(item.inspected) item.priority=-2;
+      const {bus,row}=item;
+      if(bus?.layer!=="memory" || !row.payload.length) continue;
+      const axi=axiPhase(row.validPort), side=[bus.from,bus.to].find(id=>/u_[id]bus_router$/.test(id));
+      const channel=axi ? "AXI "+axi.toUpperCase() : side?.includes("ibus") ? "I-Bus" : side ? "D-Bus" : null;
+      if (!channel) continue;
+      const principal=row.payload.find(p=>/(?:addr|[rw]data|bresp)$/.test(p.name));
+      if (principal) row.payload=[principal];
+      item.wireCaption=item.inspected ? row.payload[0].name : channel;
+      item.labelKey=channel+"/"+(item.view.state==="stalled" ? "wait" : row.payload[0].name.split("_").at(-1));
+      if (!item.inspected && axi && item.view.state==="fired") item.priority=-1.5+(bus.to==="proto_core_nic400" ? .1 : 0);
     }
     const sink=visible.find(i=>i.bus?.id==="wb0_select--regfile");
     const source=visible.find(i=>i.row.to==="wb0_select" && i.bus?.layer==="writeback");
@@ -24,7 +34,7 @@ export class SingleDataflow extends WorkbenchDataflow {
       source.captionRelay=sink.captionRelay={source,sink};
       source.labelKey=sink.labelKey="wb0_data";
     }
-    return visible;
+    return visible.sort((a,b)=>a.priority-b.priority);
   }
 
   replayPlan(step) {

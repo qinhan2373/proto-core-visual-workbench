@@ -3,7 +3,7 @@
 // the strip itself still follows the Dispatch module on pan / zoom.
 
 import {phrase} from "./workbench-i18n.js?v=5e832a8284d1e9ce";
-import {singleText as t} from "./single-panel-text.js";
+import {singleText as t} from "./single-panel-text.js?v=split-cache-1";
 import { readGating, GROUP_BY_ID, DISPATCH_ID } from "./gating.js";
 
 const MASTER = { fire: "FIRE", blocked: "BLOCK", undef: "UNDEF", trap: "TRAP", idle: "IDLE", reset: "RESET" };

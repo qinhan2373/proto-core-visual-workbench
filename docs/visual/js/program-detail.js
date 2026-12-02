@@ -1,12 +1,5 @@
-// Detailed program view: one row per instruction, one card per recorded step.
-//
-// The compact matrix answers "which row is active in cycle k". This view uses
-// the same Replay steps as single-instruction replay, so a cycle with two
-// recorded steps shows two cards instead of one merged glyph. Tn is the real
-// cycle. Cn is the step index within one instruction (C0..Cn), independent of
-// the absolute cycle: #5 may run C0 in T6, C1 in T7 and C2/C3 in T8. Cards in
-// one cycle share the same real cycle; their C order drives the replay-style
-// animation and is not an extra clock edge.
+// The detail grid shares Replay's cycle coordinates. An architecture may
+// summarize simultaneous steps for the grid while preserving Replay's steps.
 
 const esc = value => String(value ?? "")
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -42,7 +35,7 @@ export function buildProgramRows(trace, replay) {
     if (!data?.cycles?.length) continue;
     const steps = new Map();
     let ordinal = 0;
-    for (const item of data.cycles) {
+    for (const item of replay.timelineCycles?.(record,data.cycles) ?? data.cycles) {
       if (!item.steps?.length) continue;
       // Clone so the per-instruction ordinal does not leak into the Replay
       // panel, which uses step.index for its own within-cycle numbering.
@@ -78,6 +71,10 @@ export class ProgramDetail {
     this.headerEls = [];
     this.cycleEls = new Map();
     this.root.addEventListener("click", event => this.onClick(event));
+    if (callbacks.onReplay) this.root.addEventListener("dblclick", event=>{
+      const label=event.target.closest(".pd-label");
+      if (label) callbacks.onReplay(Number(label.dataset.inst));
+    });
     this.root.addEventListener("wheel", event => {
       this.follow = false;
       if (!event.ctrlKey && !event.metaKey) return;
@@ -293,7 +290,8 @@ export class ProgramDetail {
   card(inst, cycle, step, index, total) {
     const cls = KIND_CLASS[step.kind] || "idle";
     if(this.replay?.stepSummary) {
-      const label=this.t(step.label), summary=this.t(this.replay.stepSummary(step,cycle));
+      const [heading,subtitle]=this.replay.detailText?.(step) ?? [step.label,this.replay.stepSummary(step,cycle)];
+      const label=this.t(heading), summary=this.t(subtitle);
       const ordinal=this.phrase("步 ","S")+(step.ordinal+1);
       const title="T"+cycle+" · "+ordinal+" · "+label+"\n"+summary+(step.detail ? "\n"+step.detail : "");
       return `<button type="button" class="pd-step kind-${esc(cls)}" aria-pressed="false" data-inst="${inst}" data-cycle="${cycle}" data-step="${index}" data-c="${step.ordinal}" title="${esc(title)}">

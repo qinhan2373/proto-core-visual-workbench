@@ -81,10 +81,10 @@ body.single-issue {
   & .si-history {display:grid;grid-template-columns:repeat(8,28px);gap:1px;margin-left:auto}
   & .si-history button {display:grid;place-content:center;height:28px;min-width:0;min-height:0;padding:0;border:0;border-radius:3px;background:var(--surface-2);color:var(--muted);font:650 10px/12px var(--mono)}
   & .si-history button::after {content:attr(data-cycle);font:9px/11px var(--mono)}
-  & .si-history button[data-tone=wait] {color:var(--stall)}
-  & .si-history [aria-current=step] {background:#176c61;color:white}
-  & .si-history [aria-current=step][data-tone=wait] {background:#875019;color:white}
-  & .si-history [aria-current=step][data-tone=trap] {background:#a23245;color:white}
+  & .si-history button[data-tone=wait] {background:var(--stall-soft);color:var(--stall)}
+  & .si-history button[aria-current=step] {background:#176c61;color:white}
+  & .si-history button[aria-current=step][data-tone=wait] {background:#875019;color:white}
+  & .si-history button[aria-current=step][data-tone=trap] {background:#a23245;color:white}
   & .si-statistics .popover {right:0;width:min(285px,85vw);padding:12px 14px}
   & .si-statistics .popover div {display:flex;justify-content:space-between;gap:12px;margin-bottom:6px}
   & .si-statistics small {display:block;color:var(--muted);line-height:1.5}
@@ -92,7 +92,7 @@ body.single-issue {
   & nav.toolband {grid-row:5;height:var(--toolbar-h);padding:0 10px;align-items:center;justify-content:center;z-index:8;border-top:1px solid var(--line)}
   & :is(#cycleFocusToggle,#allWiresBtn)[aria-pressed=true] {background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
   & .mc-cycle-track {position:relative;display:flex;align-items:center}
-  & #cycleRail {position:absolute;left:6px;right:6px;height:6px;top:50%;transform:translateY(-50%);border-radius:4px;pointer-events:none}
+  & #cycleRail {--mc-rail-run:#29897a;--mc-rail-wait:#d49339;--mc-rail-trap:#c54754;--mc-rail-idle:#b2bdc4;position:absolute;left:6px;right:6px;height:6px;top:50%;transform:translateY(-50%);border-radius:4px;pointer-events:none}
   & #cycleSlider {appearance:none;position:relative;background:transparent;margin:0;width:clamp(130px,24vw,480px)}
   & #cycleSlider::-webkit-slider-runnable-track {height:6px;background:transparent}
   & #cycleSlider::-webkit-slider-thumb {appearance:none;width:12px;height:16px;margin-top:-5px;background:var(--text);border:2px solid var(--surface);border-radius:5px}
@@ -187,8 +187,8 @@ body.single-issue {
   --wire-valid:#a98ce0;--wire-ready:#a98ce0;--wire-writeback:#68c884;--si-idle-wire:.22;
   & .topbar .mode-switch .mode-button.on, & button[aria-pressed=true] {background:#334957;color:#f1f6f8}
   & .mc-canvas-nav .camera-switch button.on {background:#334957;color:#f1f6f8}
-  & .si-history [aria-current=step] {background:#70cbb5;color:#122a28}
-  & .si-history [aria-current=step][data-tone=wait] {background:#f0b66c;color:#2a2015}
+  & .si-history button[aria-current=step] {background:#70cbb5;color:#122a28}
+  & .si-history button[aria-current=step][data-tone=wait] {background:#f0b66c;color:#2a2015}
 }
 @media(min-width:901px) {
   body.single-issue header.topbar {position:relative}

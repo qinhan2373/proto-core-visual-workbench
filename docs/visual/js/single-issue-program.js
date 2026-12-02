@@ -1,7 +1,10 @@
 import { Trace, formatValue } from "./data.js?v=5e832a8284d1e9ce";
 import { Execution } from "./execution.js";
 import { Replay } from "./replay.js";
-import { dispatchStatus } from "./single-issue-dispatch.js";
+import { dispatchStatus } from "./single-issue-dispatch.js?v=split-cache-1";
+
+import {timelineCycles,detailText} from "./single-detail.js?v=split-cache-1";
+import {cacheProjector,waitingForBus} from "./single-cache.js?v=split-cache-1";
 
 // A redirect address is projected only when both valid pins are asserted and
 // the two sampled data endpoints agree. A stalled or unselected mux input
@@ -26,6 +29,8 @@ function phaseOf(trace, gate, k) {
   if(high("redirect_valid")) return "redirect";
   if(high("halted_q")) return "halt";
   if(gate.state==="ISSUED") return "issue";
+  if(waitingForBus(trace,k,"d")) return "memory";
+  if(gate.state==="IDLE" && waitingForBus(trace,k,"i")) return "fetch-wait";
   if(gate.state==="HELD") {
     const ids = gate.reasons.map(r=>r.id);
     return ids.includes("hazard") ? "hazard" : ids.includes("memory") ? "memory" :
@@ -81,7 +86,9 @@ export function createPipelineProgram(raw, model, links) {
     name:"IF / ID / EX",gate:dispatchStatus(trace,k),instructions:[],actions:[],modules:[],
     active:new Set(),waiting:new Set(),transfers:[]
   }));
+  const projectCache=cacheProjector(links);
   for (const [k,frame] of frames.entries()) {
+    projectCache(frame,trace,k);
     frame.phase=phaseOf(trace,frame.gate,k);
     if (trace.bit("top.u_core.ifu_redirect_valid",k)) {
       const pc=trace.int("top.u_core.ifu_redirect_pc",k);
@@ -162,7 +169,8 @@ export function createPipelineProgram(raw, model, links) {
     // The last sample has no following edge in this capture.
     retired:count?.slice(0,-1).every(v=>/^[\da-f]+$/i.test(v)) ?
       count.slice(0,-1).reduce((n,v)=>n+parseInt(v,16),0) : null};
-  return {trace, rows, frames, execution, replay, statistics, cycleActions:execution.cycleActions,
+  return {trace, rows, frames, execution, replay, statistics, detailText,
+    timelineCycles:(record,cycles)=>timelineCycles(record,cycles,trace,execution), cycleActions:execution.cycleActions,
     transitionReason:k=>frames[k].gate.reasons.map(r=>r.evidence).join(" · ") || frames[k].gate.state,
     stepSummary(step) {
       const data=step.values?.find(v=>/^wb[01]_data$/.test(v.name)) ?? step.values?.find(v=>v.width>1);

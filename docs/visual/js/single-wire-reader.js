@@ -2,7 +2,7 @@ import {MultiWireReader} from "./multi-wire-reader.js?v=5e832a8284d1e9ce";
 import {aliasGroups,unknownReading} from "./multi-reader-signals.js?v=5e832a8284d1e9ce";
 import {sampledState,changedSample} from "./workbench-state.js?v=5e832a8284d1e9ce";
 import {phrase} from "./workbench-i18n.js?v=5e832a8284d1e9ce";
-import {singleText} from "./single-panel-text.js";
+import {singleText} from "./single-panel-text.js?v=split-cache-1";
 
 // The signal endpoints in this architecture are already fully qualified RTL paths.
 export class SingleWireReader extends MultiWireReader {
