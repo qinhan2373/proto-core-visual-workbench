@@ -4,7 +4,7 @@ import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=split-cache-1";
 import { arrangeSingleShell, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=split-cache-1";
 import { singleTiming, timingText } from "./single-timing.js?v=si-hier-1";
-import { SingleDataflow } from "./single-dataflow.js?v=split-cache-1";
+import { SingleDataflow } from "./single-dataflow.js?v=si-captions-1";
 import { portDiagram } from "./single-internals.js";
 import { Model } from "./model.js";
 import { loadJson } from "./data.js?v=5e832a8284d1e9ce";

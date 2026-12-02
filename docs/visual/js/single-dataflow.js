@@ -2,28 +2,65 @@ import { WorkbenchDataflow } from "./workbench-dataflow.js?v=5e832a8284d1e9ce";
 import { axiPhase } from "./multi-bus.js?v=5e832a8284d1e9ce";
 import { parsePathPoints } from "./dataflow.js?v=5e832a8284d1e9ce";
 
+function corePriority(bus) {
+  if (bus.from === "redirect_select" || bus.to === "redirect_select") return 0;
+  if (bus.layer === "writeback") return 0.2;
+  if (bus.layer === "operand") return 1;
+  if (bus.id === "ifu--dispatch") return 1.1;
+  if (bus.layer === "instruction") return 1.2;
+  return 1.5;
+}
+
 // Relay the sampled wb0 mux handoff; cache channels have independent handshakes.
 export class SingleDataflow extends WorkbenchDataflow {
   followValues = true;
   tokenClearance = 8;
+  labelLimit = 16;
 
   presentTransfers(items) {
-    const visible=super.presentTransfers(items);
     const selected=this.graph.selected;
-    for (const item of visible) {
+    const channels=new Map();
+    for (const item of items) {
       item.inspected=item.focused && ["bundle","link","pair"].includes(selected?.kind);
-      if(item.inspected) item.priority=-2;
       const {bus,row}=item;
-      if(bus?.layer!=="memory" || !row.payload.length) continue;
+      item.labelKey=bus.id;
+      item.priority=item.inspected ? -2 : corePriority(bus);
+      if(bus.layer!=="memory" || !row.payload.length) continue;
       const axi=axiPhase(row.validPort), side=[bus.from,bus.to].find(id=>/u_[id]bus_router$/.test(id));
       const channel=axi ? "AXI "+axi.toUpperCase() : side?.includes("ibus") ? "I-Bus" : side ? "D-Bus" : null;
       if (!channel) continue;
-      const principal=row.payload.find(p=>/(?:addr|[rw]data|bresp)$/.test(p.name));
-      if (principal) row.payload=[principal];
-      item.wireCaption=item.inspected ? row.payload[0].name : channel;
-      item.labelKey=channel+"/"+(item.view.state==="stalled" ? "wait" : row.payload[0].name.split("_").at(-1));
-      if (!item.inspected && axi && item.view.state==="fired") item.priority=-1.5+(bus.to==="proto_core_nic400" ? .1 : 0);
+      const principal=row.payload.find(p=>/(?:addr|[rw]data|bresp)$/.test(p.name)) ?? row.payload[0];
+      const stalled=item.view.state==="stalled";
+      row.payload=[principal];
+      item.wireCaption=item.inspected ? principal.name : channel;
+      item.labelKey=channel+"/"+(stalled ? "wait" : principal.name.split("_").at(-1));
+      if (!channels.has(item.labelKey)) channels.set(item.labelKey,[]);
+      channels.get(item.labelKey).push(item);
+      if (!item.inspected) {
+        const priority=stalled ? 0.4 : axi ? -1.5 : channel==="D-Bus" ? 0.5 : 2;
+        // Paint the core-facing copy first when both hops represent the same transfer.
+        const outerHop=bus.to==="proto_core_nic400" || bus.from===side;
+        item.priority=priority+(outerHop ? 0.01 : 0);
+      }
     }
+    for (const hops of channels.values()) {
+      if (hops.length<2) continue;
+      // A fetch can be reported by both the pipeline and the bus sampler.
+      // Compare physical legs so duplicate observations don't count as extra hops.
+      const legs=[...new Map(hops.map(hop=>[hop.bus.id,hop])).values()];
+      if (legs.length<2) continue;
+      const peers=hop=>legs.filter(other=>{
+        const [a]=hop.row.payload, [b]=other.row.payload;
+        return other.bus.id!==hop.bus.id && a.width===b.width && a.value===b.value &&
+          (hop.row.to===other.row.from || other.row.to===hop.row.from);
+      });
+      for (const hop of hops) {
+        const matches=peers(hop);
+        if (matches.length!==1 || peers(matches[0]).length!==1) hop.labelKey+="/"+hop.bus.id;
+      }
+    }
+    const ranked=items.sort((a,b)=>a.priority-b.priority);
+    const visible=this.replayStepData ? ranked : ranked.slice(0,30);
     const sink=visible.find(i=>i.bus?.id==="wb0_select--regfile");
     const source=visible.find(i=>i.row.to==="wb0_select" && i.bus?.layer==="writeback");
     const data=i=>i?.row.payload.find(p=>/wb(?:0)?_data$/.test(p.name));
@@ -34,7 +71,7 @@ export class SingleDataflow extends WorkbenchDataflow {
       source.captionRelay=sink.captionRelay={source,sink};
       source.labelKey=sink.labelKey="wb0_data";
     }
-    return visible.sort((a,b)=>a.priority-b.priority);
+    return visible;
   }
 
   replayPlan(step) {
