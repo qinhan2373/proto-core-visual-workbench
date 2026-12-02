@@ -19,7 +19,9 @@ function segments(host,items,total,onPick) {
     if(onPick) key.onclick=()=>onPick(item);
     if(!item.value) continue;
     const part=addText(bar,tag,"");
-    part.style.flexGrow=Math.abs(item.value);part.style.background=colors[i%colors.length];
+    // Fractional grow factors below one leave unused space on short Hold paths.
+    part.style.flexGrow=total ? 100*Math.abs(item.value/total) : Math.abs(item.value);
+    part.style.background=colors[i%colors.length];
     part.title=part.ariaLabel=description;part.dataset.value=item.value;
     if(onPick){part.dataset.step=item.index;part.onclick=()=>onPick(item);}
   }
@@ -58,7 +60,7 @@ export function timingDecision(view,host) {
     let previousOwner=null;
     pins.forEach((pin,i)=>{
       const hierarchy=pin.instance.split("/");
-      const owner=hierarchy.length>1 ? hierarchy[0] : null;
+      const owner=hierarchy.length>1 ? (view.profile.timingNode?.(hierarchy[0]) ?? hierarchy[0]) : null;
       const groupId=i===0 || previousOwner===owner ? owner : null;
       previousOwner=owner;
       const delta=points[i]-(i ? points[i-1] : 0);

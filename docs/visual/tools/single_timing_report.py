@@ -1,0 +1,440 @@
+"""Verify native OpenSTA checks against the mapped hierarchy and export canvas landmarks."""
+
+from collections import defaultdict
+from itertools import groupby
+import json
+from pathlib import Path
+import re
+import subprocess
+from build_single_timing import QUERIES, sha
+
+CORE = "top.u_core."
+
+
+class Netlist:
+    def __init__(self, modules):
+        self.scopes = {}
+        self.leaves = {}
+        self.parent = {}
+        self.names = defaultdict(list)
+
+        def walk(scope, mod):
+            self.scopes[scope] = mod
+            for name, cell in mod["cells"].items():
+                path = scope + name
+                child = modules.get(cell["type"])
+                if child is None:
+                    self.leaves[path] = scope, cell
+                    continue
+                for port, outer in cell["connections"].items():
+                    inner = child["ports"][port]["bits"]
+                    if len(inner) != len(outer):
+                        raise ValueError(f"Port width mismatch: {path}/{port}")
+                    for a, b in zip(inner, outer):
+                        x, y = self.root((path + "/", a)), self.root((scope, b))
+                        if x != y:
+                            self.parent[x] = y
+                walk(path + "/", child)
+            for name, info in mod["netnames"].items():
+                if info.get("hide_name"):
+                    continue
+                for i, bit in enumerate(info["bits"]):
+                    self.names[scope, bit].append(
+                        (
+                            name,
+                            i + info.get("offset", 0) if len(info["bits"]) > 1 else None,
+                            info["attributes"].get("src"),
+                        )
+                    )
+
+        walk("", modules["core"])
+
+    def root(self, bit):
+        while bit in self.parent:
+            bit = self.parent[bit]
+        return bit
+
+    def leaf(self, point):
+        inst, pin = point["pin"].rsplit("/", 1)
+        scope, cell = self.leaves[inst]
+        if inst != point["instance"] or cell["type"] != point["cell"]:
+            raise ValueError("Netlist instance mismatch: " + point["pin"])
+        (bit,) = cell["connections"][pin]
+        return scope, bit
+
+    def unloaded_pins(self):
+        # Module boundary ports are aliases. Count leaf pins and top-level IO only.
+        pins = defaultdict(list)
+        for inst, (scope, cell) in self.leaves.items():
+            for pin, bits in cell["connections"].items():
+                for bit in bits:
+                    pins[self.root((scope, bit))].append(inst + "/" + pin)
+        for name, port in self.scopes[""]["ports"].items():
+            for i, bit in enumerate(port["bits"], start=port.get("offset", 0)):
+                pin = f"{name}[{i}]" if len(port["bits"]) > 1 else name
+                pins[self.root(("", bit))].append(pin)
+        return {net[0] for net in pins.values() if len(net) == 1}
+
+    def signal_bits(self, signal):
+        scope, _, name = signal.removeprefix(CORE).replace(".", "/").rpartition("/")
+        scope = scope + "/" if scope else ""
+        net = self.scopes.get(scope, {}).get("netnames", {}).get(name)
+        return {self.root((scope, bit)) for bit in net["bits"]} if net else set()
+
+
+def check_connectivity(check, netlist):
+    points = check["source_path"]
+    if (points[0]["pin"], points[-1]["pin"]) != (check["startpoint"], check["endpoint"]):
+        raise ValueError("Wrong register endpoints")
+    nets = [netlist.root(netlist.leaf(p)) for p in points]
+    for i in range(1, len(points)):
+        if points[i - 1]["instance"] != points[i]["instance"] and nets[i - 1] != nets[i]:
+            raise ValueError(f"Disconnected {points[i-1]['pin']} → {points[i]['pin']}")
+    return nets
+
+
+def native_checks(folder, query):
+    checks = json.loads((folder / (query + ".json")).read_text())["checks"]
+    precise = {}
+    for block in re.split(r"(?=^Startpoint: )", (folder / (query + ".rpt")).read_text(), flags=re.M):
+        if not block.startswith("Startpoint: "):
+            continue
+
+        def number(label):
+            return re.search(r"^\s*([-+\d.]+)\s+" + label, block, re.M)
+
+        arrival, required, slack = (
+            number("data arrival time"),
+            number("data required time"),
+            number(r"slack \("),
+        )
+        rows = re.findall(r"^\s*[-+\d.]+\s+([-+\d.]+)\s+[v^] (\S+) \(", block[: arrival.start()], re.M)[
+            1:
+        ]
+        seq = tuple(pin for _, pin in rows)
+        if seq in precise:
+            raise ValueError("Duplicate native path")
+        precise[seq] = dict(
+            arrival_ns=float(arrival[1]),
+            required_ns=float(required[1]),
+            slack_ns=float(slack[1]),
+            point_ns=[float(t) for t, _ in rows],
+        )
+    for check in checks:
+        timing = precise.pop(tuple(p["pin"] for p in check["source_path"]))
+        margin = timing["required_ns"] - timing["arrival_ns"]
+        if abs((margin if check["path_type"] == "max" else -margin) - timing["slack_ns"]) > 0.00001:
+            raise ValueError("Inconsistent native slack")
+        yield check, timing
+    if precise:
+        raise ValueError("Unmatched precise report")
+
+
+class Projection:
+    def __init__(self, netlist, rtl, files, data, revision):
+        self.netlist = netlist
+        self.rtl = rtl
+        self.topology = json.loads((data / "topology.json").read_text())
+        self.views = {
+            v: json.loads((data / (v + ".json")).read_text())
+            for v in ("pipeline", "control", "retirement")
+        }
+        self.bindings = defaultdict(list)
+        self.terminals = {}
+        for view, layout in self.views.items():
+            folded = defaultdict(set)
+            for node in layout["nodes"].values():
+                for terminal in node.get("terminals", []):
+                    for wire in terminal["links"]:
+                        folded[wire].add(terminal["code"])
+            self.terminals[view] = folded
+        for key, edge in self.topology["links"].items():
+            for signal in edge.get("signals", []):
+                src, dst = signal.split(" → ")
+                self.bindings[edge["from"], edge["to"]].append(
+                    (key, signal, netlist.signal_bits(src), netlist.signal_bits(dst))
+                )
+        self.virtual = {
+            s.removeprefix(CORE): node
+            for node, info in self.topology["nodes"].items()
+            if info["kind"] == "local"
+            for s in info["pins"]
+            if s.startswith(CORE) and "." not in s[len(CORE) :]
+        }
+        self.source = dict(revision=revision, files={}, locations=[], nets={})
+        self.refs = {}
+        for file in files:
+            if file.suffix == ".v":
+                name = file.relative_to(rtl).as_posix()
+                lines = file.read_text().splitlines()
+                self.source["files"][name] = dict(
+                    lines=lines,
+                    line_count=len(lines),
+                    sha256=sha(file),
+                    module=file.stem,
+                    upstream_url=f"https://github.com/openecos-projects/proto-core/blob/{revision}/{name}",
+                )
+
+    def location(self, source, signal, kind):
+        # Keep module fallback explicitly labelled as hierarchy context.
+        for span in source.split("|"):
+            m = re.fullmatch(r"(.+\.v):(\d+)\.\d+-(\d+)\.\d+", span)
+            if not m:
+                continue
+            file = Path(m[1]).relative_to(self.rtl).as_posix()
+            line, end = int(m[2]), int(m[3])
+            if not 1 <= line <= end <= len(self.source["files"][file]["lines"]):
+                raise ValueError(f"Invalid source span: {span}")
+            if kind == "Module declaration":
+                end = line
+            key = (file, line, end, signal, kind)
+            if key not in self.refs:
+                self.refs[key] = len(self.source["locations"])
+                self.source["locations"].append(
+                    dict(zip(("file", "line", "end", "signal", "kind"), key))
+                )
+            return self.refs[key]
+        raise ValueError("Missing source span: " + source)
+
+    def references(self, point, capture=False):
+        scope, bit = self.netlist.leaf(point)
+        inst = point["instance"]
+        cell = self.netlist.leaves[inst][1]
+        if capture:
+            (bit,) = cell["connections"]["Q"]
+        aliases = self.netlist.names[scope, bit]
+        mod = self.netlist.scopes[scope]
+        sourced = [alias for alias in aliases if alias[2]]
+        if sourced:
+            name, index, src = min(sourced, key=lambda a: (a[0] in mod["ports"], a[0]))
+            ref = self.location(src, name, "Declaration")
+            return dict(signal=scope + name, bit=index), [ref]
+        # A memory lowered to registers retains its word and bit in the net name
+        # even when Yosys drops the per-net src. Resolve only an exact declaration.
+        for name, index, _ in aliases:
+            word = re.fullmatch(r"(\w+)\[(\d+)\]", name)
+            if not word:
+                continue
+            filename = mod["attributes"]["src"].split(".v:")[0] + ".v"
+            lines = self.source["files"][Path(filename).relative_to(self.rtl).as_posix()]["lines"]
+            decl = re.compile(
+                r"^\s*reg\s+(?:\[[^\]]+\]\s+)?"
+                + re.escape(word[1])
+                + r"\s*\[\s*(\d+)\s*:\s*(\d+)\s*\]\s*;"
+            )
+            matches = [(line, m) for line, text in enumerate(lines, 1) if (m := decl.match(text))]
+            if len(matches) == 1:
+                line, m = matches[0]
+                lo, hi = sorted(map(int, m.groups()))
+                if lo <= int(word[2]) <= hi:
+                    ref = self.location(f"{filename}:{line}.1-{line}.1", word[1], "Declaration")
+                    return dict(signal=scope + name, bit=index), [ref]
+        if capture and aliases:
+            name, index, _ = aliases[0]
+            signal = dict(signal=scope + name, bit=index)
+        else:
+            signal = dict(signal=point.get("net") or point["pin"], bit=None)
+        src = cell["attributes"].get("src")
+        if src:
+            ref = self.location(src, inst, "Mapped cell source")
+        else:
+            ref = self.location(
+                mod["attributes"]["src"], scope.rstrip("/") or "core", "Module declaration"
+            )
+        return signal, [ref]
+
+    def annotate(self, check, timing, query, rank, scenario):
+        points = check["source_path"]
+        nets = check_connectivity(check, self.netlist)
+
+        def module(i):
+            inst = points[i]["instance"]
+            return CORE + inst.split("/")[0] if "/" in inst else None
+
+        steps = []
+
+        def add(i, node, label, edge=None, binding=None):
+            _, refs = self.references(points[i], capture=i == len(points) - 1)
+            step = dict(point=i, node=node, label=label, edge=edge, rtl=refs)
+            if edge:
+                link = self.topology["links"][edge]
+                if (steps[-1]["node"], node) != (link["from"], link["to"]):
+                    raise ValueError("Canvas endpoints differ: " + edge)
+                step["binding"] = binding
+                step["wirePoints"] = {edge: i}
+                step["routes"] = {
+                    k: ([edge] if edge in v["routes"] and edge not in self.terminals[k] else [])
+                    for k, v in self.views.items()
+                }
+                folded = {
+                    k: sorted(terminals[edge])
+                    for k, terminals in self.terminals.items()
+                    if edge in terminals
+                }
+                if folded:
+                    step["terminals"] = folded
+            elif steps and steps[-1]["node"] != node:
+                step["gap"] = "No verified canvas wire for this interval."
+            steps.append(step)
+
+        last = None
+        for node, indices in groupby(range(len(points)), module):
+            seq = list(indices)
+            first, end = seq[0], seq[-1]
+            anchor = first
+            if node is None:
+                node = self.virtual.get(re.sub(r"\[\d+\]$", "", points[end].get("net", "")))
+                anchor = end if node else first
+            if first == 0:
+                add(0, module(0), "Launch · Q")
+            if anchor > 0:
+                edge = binding = None
+                if last is not None:
+                    matches = [
+                        (k, s)
+                        for k, s, a, b in self.bindings[last, node]
+                        if nets[first - 1] in a and nets[anchor] in b
+                    ]
+                    if len({k for k, _ in matches}) == 1:
+                        edge, binding = matches[0]
+                add(anchor, node, "Module input" if module(anchor) else "Core logic", edge, binding)
+            if end > steps[-1]["point"] and end < len(points) - 1:
+                add(end, node, "Module output" if module(end) else "Core logic")
+            last = node
+        if steps[-1]["point"] == len(points) - 1:
+            steps[-1]["label"] = "Capture · D"
+        else:
+            add(len(points) - 1, module(len(points) - 1), "Capture · D")
+        launch, _ = self.references(points[0])
+        capture, _ = self.references(points[-1], capture=True)
+        launch["node"], capture["node"] = steps[0]["node"], steps[-1]["node"]
+        for point in points:
+            _, refs = self.references(point)
+            point["rtl"] = refs
+        return dict(
+            id=f"{scenario}-{query}-{rank}",
+            scenario=scenario,
+            query=query,
+            rank=rank,
+            launch=launch,
+            capture=capture,
+            steps=steps,
+            timing=timing,
+            report=check,
+        )
+
+
+def export(args, revision, files, libs):
+    b = args.build
+    modules = json.loads((b / "core.json").read_text())["modules"]
+    for name in (
+        "ifu",
+        "dispatch",
+        "scoreboard",
+        "regfile",
+        "alu",
+        "bru",
+        "mlu",
+        "dvu",
+        "csr",
+        "lsu",
+        "fault_ctrl",
+    ):
+        if modules["core"]["cells"]["u_" + name]["type"] != name:
+            raise ValueError("Missing instance: " + name)
+    proj = Projection(Netlist(modules), args.rtl, files, args.data, revision)
+    scenarios, paths = [], []
+    physical = None
+    periods = set()
+    if args.routed:
+        unloaded = proj.netlist.unloaded_pins()
+        if (b / "core.drc").read_text().strip():
+            raise ValueError("Routing DRC violations")
+        physical = dict(
+            drc_violations=0,
+            spef_sha256=sha(b / "core.spef"),
+            method="Detailed route · nominal LEF RC",
+            openroad=subprocess.check_output([args.openroad, "-version"], text=True).strip(),
+            tech_lef_sha256=sha(args.pdk / "prtech/techLEF/N551P6M_ecos.lef"),
+            cell_lef_sha256=sha(
+                next(args.pdk.glob("IP/STD_cell/*/ics55_LLSC_H7CL/lef/ics55_LLSC_H7CL_ecos.lef"))
+            ),
+        )
+    for stage in ["synth", "routed"] if args.routed else ["synth"]:
+        for corner, lib in libs.items():
+            work = b / f"{stage}-{corner}"
+            if stage == "routed":
+                annotation = (work / "annotation.txt").read_text()
+                if not re.search(r"Found 0 partially unannotated drivers", annotation):
+                    raise ValueError("Partial SPEF annotation")
+                missing = int(re.search(r"Found (\d+) unannotated drivers", annotation)[1])
+                unannotated = set(re.findall(r"^ (\S+)$", annotation, re.M))
+                if missing != len(unannotated):
+                    raise ValueError("Incomplete annotation audit")
+                if unannotated - unloaded:
+                    raise ValueError(
+                        f"Missing SPEF on loaded drivers: {sorted(unannotated - unloaded)}"
+                    )
+                physical.setdefault("annotation", {})[corner] = dict(
+                    unloaded_drivers=sorted(unannotated),
+                    unannotated_loaded_drivers=0,
+                    partial_drivers=0,
+                    report_sha256=sha(work / "annotation.txt"),
+                )
+            for mode in ("setup", "hold"):
+                scenario = f"{stage}-{corner}-{mode}"
+                reports = {}
+                scenarios.append(
+                    dict(
+                        id=scenario,
+                        stage=stage,
+                        corner=corner,
+                        mode=mode,
+                        liberty=lib.name,
+                        report_sha256=reports,
+                    )
+                )
+                if mode == "setup":
+                    captures = re.findall(
+                        r"^\s*[-+\d.]+\s+([-+\d.]+)\s+clock clk \(rise edge\)",
+                        (work / mode / "global.rpt").read_text(),
+                        re.M,
+                    )
+                    if len(captures) != 16:
+                        raise ValueError("Missing launch/capture clocks")
+                    periods.update(float(b) - float(a) for a, b in zip(captures[::2], captures[1::2]))
+                for query in QUERIES:
+                    reports[query] = sha(work / mode / (query + ".rpt"))
+                    checks = sorted(
+                        native_checks(work / mode, query), key=lambda item: item[1]["slack_ns"]
+                    )
+                    if query == "global" and len(checks) != 8:
+                        raise ValueError("Missing ranked paths")
+                    for rank, (check, timing) in enumerate(checks, 1):
+                        if stage == "routed" and any(
+                            p["pin"] in unannotated for p in check["source_path"]
+                        ):
+                            raise ValueError("Missing SPEF on reported path")
+                        paths.append(proj.annotate(check, timing, query, rank, scenario))
+    if len(periods) != 1 or min(periods) <= 0:
+        raise ValueError(f"Inconsistent clock periods: {periods}")
+    report = dict(
+        schema="single-issue-timing/v3",
+        revision=revision,
+        top="core",
+        clock="clk",
+        period_ns=periods.pop(),
+        physical=physical,
+        scenarios=scenarios,
+        paths=paths,
+        rtl_source=proj.source,
+        tools={
+            k: subprocess.check_output([tool, flag], text=True).strip()
+            for k, tool, flag in [("yosys", args.yosys, "-V"), ("opensta", args.sta, "-version")]
+        },
+        netlist_sha256=sha(b / "core.v"),
+        yosys_json_sha256=sha(b / "core.json"),
+        libraries={k: {"file": lib.name, "sha256": sha(lib)} for k, lib in libs.items()},
+        inputs={p.relative_to(args.rtl).as_posix(): sha(p) for p in files},
+    )
+    args.output.write_text(json.dumps(report, separators=(",", ":"), ensure_ascii=False) + "\n")

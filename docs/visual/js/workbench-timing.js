@@ -248,6 +248,22 @@ export class WorkbenchTiming {
       if (index >= 0) this.focus(index, false);
       return;
     }
+    if (this.profile.selectOnWire && ["link","bundle","pair"].includes(kind)) {
+      const members = kind === "pair" ? this.graph.pairWires?.byWire.get(id)?.entries.map(entry=>entry.e.id) : [id];
+      const ids = new Set(members?.flatMap(key=>[key,this.graph.linkEls.get(key)?.e.bundle]));
+      const paths = [this.path,...this.scenarioPaths].filter(Boolean);
+      for (const path of paths) {
+        const index = path.steps.findIndex(step=>this.edges(step).some(edge=>ids.has(edge)) ||
+          (step.terminals?.[this.variant()] && ids.has(step.edge)));
+        if (index < 0) continue;
+        if (path !== this.path) {
+          this.moduleId = null;
+          this.select(path.id,false);
+        }
+        this.focus(index,false);
+        return;
+      }
+    }
     if (this.path && (kind === "link" || kind === "bundle")) {
       const parent = this.graph.linkEls.get(id)?.e.bundle;
       for (const [index,step] of this.path.steps.entries()) {
@@ -483,6 +499,17 @@ export class WorkbenchTiming {
       }
     }
     select.onchange = () => this.select(select.value);
+    const folded = p.steps.filter(step=>step.terminals?.[this.variant()]);
+    if (folded.length) {
+      const badges = [...new Set(folded.flatMap(step=>step.terminals[this.variant()]))];
+      element(list,"small",t("Shown as terminal badges")+" · "+badges.join(" / "));
+      const alternate = this.views.find(v=>folded.every(step=>step.routes[v.id]?.length));
+      if (alternate) button(list,t("Open in")+" "+t(alternate.label),()=>{
+        this.changeView(alternate.id,this.scopes[0].id);
+        this.refresh();
+        this.fit();
+      },"sta-back-link");
+    }
     const missing = p.steps.filter(s => s.node && !this.graph.nodeEls.has(s.node));
     if (missing.length) {
       const ordered = [this.variant(), ...Object.keys(this.designs).filter(id => id !== this.variant())];

@@ -1,95 +1,56 @@
-import { adaptSingleSta } from "./single-sta-report.js?v=si-sta-1";
 import { phrase, translate } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { addText } from "./workbench-dom.js?v=5e832a8284d1e9ce";
-import { rtlModuleLabel } from "./rtl-source.js?v=5e832a8284d1e9ce";
+import { timingDecision } from "./multi-analysis.js?v=si-hier-1";
 
-const data = "data/single-issue/";
-const url = data+"sta-paths.json?v=ad97c0e4";
 const labels = {
-  "RTL candidate":"RTL 声明候选", "Synthesis source hint":"综合源码线索",
-  "Point order differs from the report. No RTL excerpt is shown.":"映射文件与该报告的引脚顺序不符，此路径无可用的源码摘录。",
-  "No source location for this pin. Only the reported hierarchy is available.":"此引脚没有源码位置，仅有报告层次。",
-  "report points":"报告点", "Reported pin":"报告引脚", "Source location":"源码位置", "View RTL on GitHub ↗":"查看上游 RTL ↗",
-  "STA data path":"STA 数据路径明细", "Pin / net":"引脚 / 网络", "Cell":"单元", "clock":"时钟",
+  "Module input":"模块输入", "Module output":"模块输出", "Core logic":"核内逻辑",
+  "Module declaration":"模块声明", "Mapped cell source":"映射单元源码", "Declaration":"信号声明",
+  "Shown as terminal badges":"本视图通过端子表示",
+  "Launch · Q":"发射 · Q", "Capture · D":"捕获 · D",
+  "No verified canvas wire for this interval.":"这段引脚路径没有可核验的画布直连。",
+  "Reported pin":"报告引脚", "Source location":"源码位置", "View RTL on GitHub ↗":"查看上游 RTL ↗",
+  "Pin / net":"引脚 / 网络", "Cell":"单元", "clock":"时钟", "Arrival (ns)":"到达时间 (ns)",
   "Pipeline":"流水线", "Exception Control":"异常控制", "Instruction retirement":"指令退休"
 };
-export const timingText = key => key === "post-synthesis" ? translate("Post-synthesis") :
-  labels[key] ? phrase(labels[key],key) : translate(key);
-const metric = (value,unit,positive=false) => Number.isFinite(value) ?
-  (positive && value >= 0 ? "+" : "")+value.toFixed(3)+" "+unit : "—";
-
-function timingDecision(view,host) {
-  const {path:p,scenario} = view, kpi = addText(host,"div","");
-  kpi.className = "si-sta-kpis";
-  const timing = p.timing;
-  for (const [title,text,detail,tone] of [
-    ["Slack",metric(timing.slack_ns,"ns",true),scenario.mode === "hold" ? "Hold" : "Setup",
-      Number.isFinite(timing.slack_ns) ? (timing.slack_ns < 0 ? "bad" : "good") : ""],
-    ["Arrival",metric(timing.arrival_ns,"ns"),"Required "+metric(timing.required_ns,"ns")],
-    ["Fmax",metric(timing.freq_mhz,"MHz"),scenario.mode === "hold" ? phrase("Hold 检查","Hold check") : phrase("报告频率","Reported")]
-  ]) {
-    const card=addText(kpi,"div","");
-    addText(card,"span",title);
-    addText(card,"strong",text).className=tone ?? "";
-    addText(card,"small",detail);
-  }
-  const section=addText(host,"section","");
-  section.className="si-sta-breakdown";
-  const head=addText(section,"div","");
-  addText(head,"strong",phrase("模块延迟 (ns)","Module delay (ns)"));
-  addText(head,"small",phrase("按综合层次","Netlist hierarchy"));
-  const bar=addText(section,"div","");bar.className="si-delay-bar";
-  const measured = p.modules.filter(part => Number.isFinite(part.cell_delay_ns) && Number.isFinite(part.net_delay_ns));
-  const total = measured.reduce((sum,part) => sum + part.cell_delay_ns + part.net_delay_ns, 0);
-  if (!total) addText(section,"span","—");
-  for (const part of measured) {
-    const value=part.cell_delay_ns+part.net_delay_ns;
-    if (value<=0) continue;
-    const percentage=value*100/total;
-    const b=addText(bar,"button","");
-    b.type="button";b.dataset.module=part.module;b.style.flexGrow=percentage;
-    const label=part.module==="core" ? phrase("核内逻辑","Core logic") : rtlModuleLabel(part.module);
-    b.title=label+" · "+metric(value,"ns")+" · "+percentage.toFixed(1)+"%";b.ariaLabel=b.title;
-    // Focus the longest reported interval owned by this hierarchy.
-    const times=timing.point_ns;
-    let longest=-1, index=-1;
-    p.steps.forEach((s,i)=>{
-      const delta=times[s.point]-(i ? times[p.steps[i-1].point] : 0);
-      if(s.module===part.module && delta>longest){index=i;longest=delta;}
-    });
-    b.disabled=index<0;
-    b.onclick=()=>view.focus(index,false);
-    const item=addText(section,"span",label+" "+value.toFixed(3));
-    item.className="si-delay-label";item.dataset.module=part.module;item.title=b.title;
-  }
-  const note=addText(host,"p",p.mapped ?
-    phrase("源码按候选位置显示。实线对应同名网络，虚线对应候选 RTL 绑定。","Source locations are candidates. Solid wires match reported nets; dashed wires mark candidate RTL bindings.") :
-    timingText(p.sourceNote));
-  note.className="si-sta-note";
-}
+export const timingText = key => labels[key] ? phrase(labels[key],key) : translate(key);
+const queries = {alu:"ALU",multiply:"Multiply",divide:"Divide",branch:"Branch",lsu:"LSU",
+  scoreboard:"Dispatch / Scoreboard",writeback:"Writeback",trap:"Trap / CSR"};
 
 function statusBand(view) {
-  const {scenario,evidence}=view;
-  const band=view.app.querySelector(".si-sta-band");
+  const {scenario,evidence}=view, band=view.app.querySelector(".si-sta-band");
   band.replaceChildren();
   addText(band,"strong","STA");
-  addText(band,"span",phrase("综合后","Post-synthesis")+" · "+singleTiming.corners[scenario.corner]+" · "+(scenario.mode==="setup"?"Setup":"Hold"));
-  addText(band,"small",evidence.engine+" · "+evidence.period_ns+" ns · "+(evidence.reportStatus==="provisional" ? phrase("暂定报告","Provisional") : evidence.reportStatus));
+  const stage=timingText(scenario.stage==="synth" ? "Post-synthesis" : "Post-route");
+  addText(band,"span",[stage,scenario.corner.toUpperCase(),scenario.mode==="setup" ? "Setup" : "Hold"].join(" · "));
+  addText(band,"small","OpenSTA "+evidence.tools.opensta+" · "+evidence.period_ns+" ns");
+}
+
+function conditions(report,scene) {
+  const {physical,tools}=report;
+  const lines=[
+    "core · "+report.clock+" · "+report.period_ns+" ns · RTL "+report.revision,
+    tools.yosys+" · OpenSTA "+tools.opensta,
+    "core.v SHA256 "+report.netlist_sha256,
+    "core.json SHA256 "+report.yosys_json_sha256,
+    "Liberty SHA256 "+report.libraries[scene.corner].sha256,
+    "SDC SHA256 "+report.inputs["synth/core.sdc"],
+    "OpenSTA (global) SHA256 "+scene.report_sha256.global
+  ];
+  if (scene.stage==="routed") {
+    const unloaded=physical.annotation[scene.corner].unloaded_drivers.length;
+    lines.push("OpenROAD "+physical.openroad+" · DRC "+physical.drc_violations,
+      phrase("由 LEF 提取标称 RC，三个角使用同一份 SPEF。","Nominal LEF RC extraction. All three corners use the same SPEF."),
+      phrase("全部带负载网络已标注。无负载驱动 "+unloaded+" 个。","All loaded nets annotated. "+unloaded+" unloaded drivers."),
+      "SPEF SHA256 "+physical.spef_sha256, "Tech LEF SHA256 "+physical.tech_lef_sha256,
+      "Cell LEF SHA256 "+physical.cell_lef_sha256);
+  }
+  return lines.join("\n");
 }
 
 export const singleTiming = {
-  schema:"proto-core-sta-paths/v2", url, filename:"sta-paths.json", lazy:true,
-  design:"Single-Issue",scope:"core",sourceFirst:true,evidenceLabel:"STA data path",pointUnit:"report points",statusBand,
-  corners:{typical:"TT",slow:"SS",fast:"FF"},timingDecision,
-  async load(read,topology) {
-    const [report,mapping,context] = await Promise.all([read(url),
-      read(data+"rtl-netlist-mapping.json?v=6c865693"), read(data+"rtl-context.json?v=476b3c2e")]);
-    return adaptSingleSta(report,mapping,context,topology);
-  },
-  conditions(e,scene) {
-    const a=e.analysis, config=e.design.configuration, count=e.paths.filter(p=>p.scenario===scene.id).length;
-    return phrase("当前角点和检查类型收录 "+count+" 条排序路径。仅约束时钟，未布局布线，未提取 SPEF。",
-      count+" ranked paths for this corner and check. Clock-only constraints, before placement, routing and SPEF extraction.")+
-      " "+e.design.top+" · I/D-Cache "+(config.icache_kb ?? "—")+"/"+(config.dcache_kb ?? "—")+" KiB · "+e.clock+" "+e.period_ns+" ns · "+a.clock.frequency_mhz+" MHz.";
-  }
+  schema:"single-issue-timing/v3", url:"data/single-issue/timing.json?v=27bf96a5b853",
+  filename:"timing.json", lazy:true, defaultScenario:"synth-ss-setup",
+  design:"Single-Issue", scope:"core", sourceFirst:true, corners:{ss:"SS",tt:"TT",ff:"FF"},
+  queries, timingDecision, timingNode:instance=>"top.u_core."+instance, selectOnWire:true,
+  statusBand, conditions
 };

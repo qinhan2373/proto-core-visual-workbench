@@ -234,30 +234,20 @@ body.single-issue {
   & #content .critical-head h2 {margin:0;padding:0;overflow-wrap:anywhere;font:650 18px/1.25 var(--mono)}
   & .critical-kicker {color:var(--timing-ink);font:650 10px var(--mono)}
   & .critical-meta {color:var(--muted);font:11px var(--mono)}
-  & .si-sta-kpis {display:grid;grid-template-columns:1fr 1.14fr 1.13fr;gap:5px}
-  & .si-sta-kpis > div {display:grid;align-content:start;gap:4px;min-width:0;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2)}
-  & .si-sta-kpis :is(span,small), & .si-sta-breakdown small {color:var(--muted);font:550 10px/1.25 var(--sans)}
-  & .si-sta-kpis strong {font:650 12px/1.35 var(--mono);white-space:nowrap}
-  & .si-sta-kpis .good {color:var(--active-ink);background:var(--accent-soft)}
-  & .si-sta-kpis .bad {color:var(--bad);background:var(--danger-soft,var(--surface-2))}
-  & .si-sta-kpis :is(.good,.bad) {justify-self:start;padding-inline:3px;border-radius:3px}
-  & .si-sta-breakdown {display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:10px}
-  & .si-sta-breakdown > div:first-child {width:100%;display:flex;align-items:baseline;justify-content:space-between;font-size:11px}
-  & .si-delay-bar {display:flex;width:100%;height:10px;gap:1px;border-radius:3px;overflow:hidden}
-  & .si-delay-bar button {width:0;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:var(--part,var(--timing))}
-  & .si-delay-bar button:is(:hover,:focus-visible) {box-shadow:inset 0 0 0 2px var(--text)}
-  & .si-sta-breakdown [data-module=core] {--part:var(--timing)}
-  & .si-sta-breakdown [data-module=regfile] {--part:var(--wire-writeback)}
-  & .si-sta-breakdown [data-module=bru] {--part:var(--wire-valid)}
-  & .si-sta-breakdown [data-module=lsu] {--part:var(--wire-data)}
-  & .si-sta-breakdown [data-module=csr] {--part:var(--wire-response)}
-  & .si-sta-breakdown [data-module=ifu] {--part:var(--accent)}
-  & .si-sta-breakdown [data-module=alu] {--part:var(--wire-control)}
-  & .si-sta-breakdown [data-module=dvu] {--part:var(--stall)}
-  & .si-sta-breakdown [data-module=scoreboard] {--part:var(--wire-feedback)}
-  & .si-delay-label {font:10px var(--mono);color:var(--text)}
-  & .si-delay-label::before {content:"";display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:2px;background:var(--part,var(--timing))}
-  & #content .si-sta-note {margin:6px 0;color:var(--muted);font:11px/1.45 var(--sans)}
+  & .mc-decision-kpis {display:grid;grid-template-columns:.85fr 1.25fr 1fr;gap:5px}
+  & .sta-metric {display:grid;align-content:start;gap:4px;min-width:0;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2)}
+  & .sta-metric :is(span,small) {color:var(--muted);font:550 10px/1.25 var(--sans)}
+  & .sta-metric strong {font:650 12px/1.35 var(--mono);white-space:nowrap}
+  & .sta-metric .good {color:var(--active-ink);background:var(--accent-soft)}
+  & .sta-metric .bad {color:var(--bad);background:var(--danger-soft,var(--surface-2))}
+  & .sta-metric :is(.good,.bad) {justify-self:start;padding-inline:3px;border-radius:3px}
+  & #content .mc-bottleneck h3 {margin:8px 0 4px;font-size:12px}
+  & .mc-delay-bar {display:flex;height:10px;gap:1px;border-radius:3px;overflow:hidden}
+  & .mc-delay-bar button {width:0;min-width:0;min-height:0;padding:0;border:0;border-radius:0}
+  & .mc-delay-bar button:is(:hover,:focus-visible) {box-shadow:inset 0 0 0 2px var(--text)}
+  & .mc-delay-legend {display:flex;flex-wrap:wrap;gap:2px 8px;margin:5px 0}
+  & .mc-delay-legend button {min-height:0;padding:1px 0;border:0;background:none;color:var(--text);font:10px var(--mono)}
+  & .mc-delay-legend button::before {content:"";display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:2px;background:var(--segment)}
   & :is(.mc-sta-scenarios,.mc-sta-picker) {gap:3px;margin:6px 0}
   & .mc-sta-scenarios {grid-template-columns:1.15fr .8fr 1fr;gap:6px}
   & .mc-timing #inspector :is(.mc-sta-scenarios,.mc-sta-picker,.mc-rtl-code) select {display:flex;align-items:center;box-sizing:border-box;width:100%;min-width:0;height:30px;padding:0 6px;appearance:auto;background-image:none;white-space:nowrap}
@@ -269,9 +259,8 @@ body.single-issue {
   & .mc-sta-raw :is(th,td) {overflow-wrap:anywhere}
   & .mc-sta-raw th:first-child {width:42%}
   & .mc-sta-pin {min-width:0;max-width:100%;white-space:normal}
-  & .mc-sta-source code {overflow-wrap:anywhere}
+  & .mc-sta-source :is(p,code) {overflow-wrap:anywhere;white-space:pre-line}
   & .mc-sta-longest {margin:3px 0}
-  & .mc-sta-wire.sta-candidate-wire {stroke-dasharray:4 3}
   & .app.mc-timing #graph .sta-current :is(.face-surface,.box,.module-outline) {stroke:var(--timing);stroke-width:4}
 }
 [data-theme=dark] body.single-issue .mc-timing #criticalPathBtn.on {background:var(--timing-soft);color:var(--timing-ink);border-color:var(--timing)}
