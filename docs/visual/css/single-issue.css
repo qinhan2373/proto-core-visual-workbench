@@ -109,6 +109,23 @@ body.single-issue {
   & .mc-canvas-nav :is([aria-expanded=true],button.on) {color:var(--accent-ink);background:var(--accent-soft)}
   & #inspectorPanel {z-index:7}
   & #inspectorPanel #inspector {padding:15px 16px 18px}
+  & .app:not(.mc-timing) #inspectorPanel:not(.is-collapsed) {
+    padding-top:36px;
+    background:var(--surface);
+  }
+  & .app:not(.mc-timing) #inspectorPanel:not(.is-collapsed) :is(#inspectorCollapse,#inspectorClose) {top:5px}
+  & .app:not(.mc-timing) #inspectorPanel:not(.is-collapsed) #inspector {min-height:0;border-top:1px solid var(--line-soft);padding-top:10px}
+  & #inspector .raw-table table {width:100%;table-layout:fixed;font:10.5px/1.45 var(--mono);font-variant-numeric:tabular-nums}
+  & #inspector .raw-table :is(th,td) {box-sizing:border-box;padding:4px 3px;text-align:left}
+  & #inspector .raw-table th {white-space:nowrap}
+  & #inspector .raw-table th:first-child {width:30%}
+  & #inspector .raw-table th:nth-child(2) {width:32px}
+  & #inspector .raw-table th:last-child {width:34%}
+  & #inspector .raw-table td.name {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  & #inspector .raw-table td:is(:nth-child(3),.val) {width:auto;white-space:normal;overflow-wrap:anywhere}
+  & #inspector .raw-table td.val {position:relative;padding-right:23px}
+  & #inspector .raw-table .pin {position:absolute;right:1px;top:3px;width:18px;height:18px;min-height:0;padding:1px;margin:0;color:var(--muted)}
+  & #inspector .raw-table .pin:is(:hover,.pinned) {color:var(--bus)}
   & #content > h2 {margin-top:0;padding-right:42px}
   & #content > details {padding-block:3px;margin-block:5px}
   & .mc-internal-preview {margin-block:12px;padding-block:7px;border:0;border-top:1px solid var(--line)}
@@ -174,15 +191,18 @@ body.single-issue {
   & #graph .has-internals.combinational > :is(text,.operator-mark,.operator-rule) {visibility:hidden}
   & .app:not(.mc-timing,.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .node:not(.cycle-active,.cycle-wait,.selected,.hover-focus) {opacity:.36}
   & .app:not(.mc-timing,.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .edge:not(.cycle-active,.cycle-wait,.selected,.touches,.hover-focus) {opacity:var(--si-idle-wire)}
+  & .app:not(.mc-timing,.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .mc-caption:not(.cycle-active,.selected,.touches,.hover-focus) {opacity:var(--si-idle-wire)}
+  & .atlas-spotlight #graph .mc-caption.muted:not(.hover-focus) {opacity:.1}
+  & .mc-caption.under-gate {visibility:hidden}
   & .app:not(.mc-timing) #graph .edge.cycle-active .wire-halo {stroke:var(--bundle-color);stroke-opacity:.22}
   & .app:not(.mc-timing) #graph .edge.cycle-active:not(.cycle-wait) .line {stroke:var(--bundle-color)}
   & .app:not(.mc-timing) #graph .edge.cycle-wait .line {stroke:var(--stall)}
   & .app:not(.mc-timing) #graph .node.cycle-active :is(.module-outline,.box) {stroke:var(--accent);stroke-width:2.2px}
   & .app:not(.mc-timing) #graph .node.cycle-wait :is(.module-outline,.box) {stroke:var(--stall)}
   & .app:not(.mc-timing) #graph.mc-replay-footprint .node:not(.mc-visited,.mc-cursor,.selected,.hover-focus) {opacity:.24}
-  & .app:not(.mc-timing) #graph.mc-replay-footprint .edge:not(.mc-visited,.mc-cursor,.selected,.hover-focus) {opacity:.14}
+  & .app:not(.mc-timing) #graph.mc-replay-footprint :is(.edge,.mc-caption):not(.mc-visited,.mc-cursor,.selected,.hover-focus) {opacity:.14}
   & .app:not(.mc-timing) #graph.mc-replay-footprint.replay-focus-on .node.mc-visited {opacity:.85}
-  & .app:not(.mc-timing) #graph.mc-replay-footprint.replay-focus-on .edge.mc-visited {opacity:.62}
+  & .app:not(.mc-timing) #graph.mc-replay-footprint.replay-focus-on :is(.edge,.mc-caption).mc-visited {opacity:.62}
   & .app:not(.mc-timing) #graph.mc-replay-footprint.replay-focus-on :is(.mc-visited.mc-cursor,.mc-cursor,.selected,.hover-focus) {opacity:1}
   & .app:not(.mc-timing) #graph.mc-replay-footprint .mc-cursor :is(.module-outline,.box) {stroke:var(--accent);stroke-width:2.8}
   & .flow-chip rect {fill:var(--surface);stroke:var(--bundle-color,var(--accent));stroke-dasharray:none;rx:5px;stroke-width:1.25}

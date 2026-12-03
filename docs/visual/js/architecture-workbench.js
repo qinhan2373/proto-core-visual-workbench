@@ -1,6 +1,6 @@
 import { $, addText, draw, drawWireTap } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { mountWorkbench } from "./workbench-shell.js?v=pd-focus-1";
-import { WorkbenchGraph } from "./workbench-graph.js?v=5e832a8284d1e9ce";
+import { WorkbenchGraph } from "./workbench-graph.js?v=si-wire-ink-1";
 import { buildDiagramModel, scopedModel } from "./workbench-model.js?v=5e832a8284d1e9ce";
 import { WorkbenchLayout } from "./workbench-layout.js?v=5e832a8284d1e9ce";
 import { WorkbenchInspector } from "./workbench-inspector.js?v=5e832a8284d1e9ce";

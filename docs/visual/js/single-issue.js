@@ -1,10 +1,10 @@
-import { startArchitectureWorkbench } from "./architecture-workbench.js?v=pd-visible-row-1";
+import { startArchitectureWorkbench } from "./architecture-workbench.js?v=si-wire-ink-1";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=si-gate-copy-1";
 import { arrangeSingleShell, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=si-gate-copy-1";
 import { singleTiming, timingText } from "./single-timing.js?v=si-hier-1";
-import { SingleDataflow } from "./single-dataflow.js?v=si-dvu-gates-1";
+import { SingleDataflow } from "./single-dataflow.js?v=si-wire-ink-1";
 import { portDiagram } from "./single-internals.js";
 import { Model } from "./model.js";
 import { loadJson } from "./data.js?v=5e832a8284d1e9ce";
@@ -127,6 +127,7 @@ function decorate(entry,graph) {
 }
 function updateNodeDecorations(session) {
   updateDispatch(session);
+  session.graph.dataflow?.syncWireCaptions?.();
   const toggle=document.getElementById("cycleFocusToggle"), player=session.player;
   const dvu=session.graph.nodeEls.get("top.u_core.u_dvu");
   if (dvu?.divider) {

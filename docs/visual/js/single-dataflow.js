@@ -1,6 +1,7 @@
 import { WorkbenchDataflow } from "./workbench-dataflow.js?v=5e832a8284d1e9ce";
 import { axiPhase } from "./multi-bus.js?v=5e832a8284d1e9ce";
 import { parsePathPoints } from "./dataflow.js?v=5e832a8284d1e9ce";
+import { updateSharedInk } from "./single-wire-ink.js?v=si-wire-ink-1";
 
 function corePriority(bus) {
   if (bus.from === "redirect_select" || bus.to === "redirect_select") return 0;
@@ -16,6 +17,50 @@ export class SingleDataflow extends WorkbenchDataflow {
   followValues = true;
   tokenClearance = 8;
   labelLimit = 16;
+
+  syncSharedInk() {
+    updateSharedInk(this.graph);
+  }
+
+  syncWireCaptions() {
+    this.syncSharedInk();
+    const {captions,captionOwners,linkEls} = this.graph;
+    for (const [id,caption] of captions ?? []) {
+      const owners = captionOwners.get(id).map(key => linkEls.get(key)?.g.classList).filter(Boolean);
+      caption.classList.toggle("cycle-active",owners.some(c => c.contains("cycle-active") || c.contains("cycle-wait")));
+      caption.classList.toggle("muted",owners.every(c => c.contains("muted")));
+      caption.classList.toggle("touches",owners.some(c => c.contains("touches")));
+      for (const state of ["mc-cursor","mc-visited"]) caption.classList.toggle(state,owners.some(c => c.contains(state)));
+    }
+    this.clearGateOverlap();
+  }
+
+  captionObstacle() {
+    const {gating,view,session} = this.graph;
+    if (!gating?._metrics || gating.root.hidden || gating.strip.style.visibility === "hidden" ||
+        session.app.matches(".mc-timing,.single-mode")) return null;
+    const {svgRect,wrapRect,strip} = gating._metrics;
+    // Both the SVG labels and the docked strip move with the camera. Use the
+    // strip's cached screen geometry, including clamping near the viewport edge.
+    const x = (parseFloat(gating.strip.style.left) + wrapRect.left - svgRect.left - view.x) / view.k;
+    const y = (parseFloat(gating.strip.style.top) + wrapRect.top - svgRect.top - view.y) / view.k;
+    return Number.isFinite(x+y) ? {x,y,w:strip.w/view.k,h:strip.h/view.k} : null;
+  }
+
+  clearGateOverlap() {
+    const {captions,captionPositions} = this.graph;
+    const gate = this.captionObstacle();
+    for (const [id,caption] of captions ?? []) {
+      const b = captionPositions.get(id).box;
+      caption.classList.toggle("under-gate",Boolean(gate && b.x < gate.x+gate.w &&
+        b.x+b.w > gate.x && b.y < gate.y+gate.h && b.y+b.h > gate.y));
+    }
+  }
+
+  viewChanged() {
+    super.viewChanged();
+    this.clearGateOverlap();
+  }
 
   shellSignature() {
     // Unlike a fixed toolbar, the Dispatch strip moves with the schematic.

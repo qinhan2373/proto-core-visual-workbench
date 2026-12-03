@@ -380,6 +380,7 @@ export class WorkbenchGraph extends Graph {
     this.hoverActive = active;
     this.styleHoverCaptions();
     this.styleFanouts();
+    this.dataflow?.syncSharedInk?.();
     this.workbench?.setHoverFocus(active ? nodes : null);
   }
 
@@ -1104,7 +1105,9 @@ export class WorkbenchGraph extends Graph {
         width:label.length*font*.61+7,height:font+2});
     }
     const stages = $("stageToggle").checked;
-    const key = [font, sel?.kind, sel?.id, stages, ...wires.map(w => w.key)].join("|");
+    const obstacle = this.dataflow?.captionObstacle?.();
+    const obstacleKey = obstacle && [obstacle.x,obstacle.y,obstacle.w,obstacle.h].join(",");
+    const key = [font, sel?.kind, sel?.id, stages, obstacleKey, ...wires.map(w => w.key)].join("|");
     if (this.captionKey === key && this.captionTrace === trace) return;
     this.captionKey = key;
     this.captionTrace = trace;
@@ -1117,6 +1120,7 @@ export class WorkbenchGraph extends Graph {
       top: Math.min(...extent.map(b => b.y)) - 24,
       bottom: Math.max(...extent.map(b => b.y + b.h)) + 24
     };
+    if (obstacle) boxes.push(obstacle);
     const positions = placeSignalLabels(wires, boxes, { bounds, shortCallouts: true });
     this.captionPositions = positions;
     this.gLabels.replaceChildren();
