@@ -1,7 +1,7 @@
 import { ReplayPanel } from "./replay-panel.js?v=5e832a8284d1e9ce";
 import { InstList } from "./instlist.js?v=5e832a8284d1e9ce";
 import { Timeline } from "./timeline.js?v=5e832a8284d1e9ce";
-import { ProgramDetail } from "./program-detail.js?v=split-cache-1";
+import { ProgramDetail } from "./program-detail.js?v=pd-visible-row-1";
 import { palette } from "./phase.js?v=5e832a8284d1e9ce";
 
 const $ = (id) => document.getElementById(id);

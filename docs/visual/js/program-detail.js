@@ -194,8 +194,13 @@ export class ProgramDetail {
       const head = cell.parentElement;
       const gutter = head.firstElementChild.getBoundingClientRect().width;
       const header = head.getBoundingClientRect().height;
-      const rowId = this.cb.followSelectedInstruction && this.stepAt(instId, k, 0)
-        ? instId : this.cb.instructionAt(k, instId);
+      let rowId = instId;
+      if (!this.stepAt(instId, k, 0)) {
+        // The detail grid also contains fetch waits before a recorded fetch.
+        const activeRows = this.model.rows.filter(row => row.steps.get(k)?.length);
+        const nextRow = instId == null ? activeRows[0] : activeRows.find(row => row.id >= instId) ?? activeRows[0];
+        rowId = nextRow?.id ?? this.cb.instructionAt(k, instId);
+      }
       const row = this.root.querySelector(`.pd-row[data-inst="${rowId}"]`)?.getBoundingClientRect();
       const centerX = view.left + scroller.clientLeft + (gutter + scroller.clientWidth) / 2;
       const centerY = view.top + scroller.clientTop + (header + scroller.clientHeight) / 2;

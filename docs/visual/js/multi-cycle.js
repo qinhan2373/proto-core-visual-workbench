@@ -1,4 +1,4 @@
-import { startArchitectureWorkbench } from "./architecture-workbench.js?v=split-cache-1";
+import { startArchitectureWorkbench } from "./architecture-workbench.js?v=pd-visible-row-1";
 import { multiCycle } from "./multi-architecture.js?v=5e832a8284d1e9ce";
 
 startArchitectureWorkbench(multiCycle).then(() => document.getElementById("boot")?.remove()).catch(error => {
