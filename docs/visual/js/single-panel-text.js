@@ -23,7 +23,7 @@ const terms = {
   "Fetch Request":"取指请求", "Fetch Return":"取指应答", "Output Dispatch":"指令送达 Dispatch", "Deliver Inst":"指令送达",
   "Dispatch wait":"等待派发", "Clear busy":"清除占用", "Mark busy":"标记占用", "Fetch Drop":"取指作废",
   Issue:"派发", "Dispatch not ready":"Dispatch 未就绪", "IFU hold":"IFU 保持", "IFU skid":"IFU 缓冲",
-  "Complete":"完成", retired:"已退休", killed:"已冲刷", "instruction retired":"指令已退休",
+  "Complete":"完成", retired:"已提交", killed:"已冲刷", "instruction retired":"指令已提交",
   "scoreboard clear busy":"Scoreboard 清除占用", "No valid instruction":"无有效指令", "Cause unsampled":"未采样原因",
   "Missing decision sample":"缺少派发采样", "Scoreboard hazard":"Scoreboard 冒险", "LSU hold":"LSU 等待",
   "Instruction accepted":"已接受指令", "Illegal instruction accepted":"已接受非法指令", "Issue blocked":"派发受阻",
@@ -34,6 +34,10 @@ const terms = {
   integer:"整数运算", branch:"分支判定", multiply:"整数乘法", divide:"整数除法", "load / store":"访存",
   "data":"数据通路","fetch":"取指通路", "trap capture / delivery":"异常捕获与递交", "decode / issue":"译码与派发",
   "hold / kill / ready":"保持、冲刷与就绪", "State register not sampled":"未采样状态寄存器",
+  "Held in IFU skid/drop buffer":"指令暂存在 IFU 缓冲区",
+  "Dispatch did not accept this cycle (inst_ready=0)":"本拍未接受派发（inst_ready=0）",
+  "returned word matches this instruction; no valid/ready pair on this path":"取回的指令字与记录相符，应答线无独立握手",
+  "command":"命令","read addr":"读地址","busy mark":"忙位置位",
   "In IFU, waiting for dispatch":"指令在 IFU 中等待派发", "At Dispatch head, not fired":"指令在 Dispatch 等待派发",
   "unit level sample included":"执行单元电平采样", "Regfile → unit operand path matches this cycle input":"Regfile 操作数与本拍执行单元输入相符",
   "Dispatch blocked this cycle":"本拍派发受阻", "Regfile write port":"Regfile 写端口",
@@ -50,6 +54,8 @@ export function singleText(text) {
   if (!text) return text;
   if (phrase("zh","en")==="en") return diagramEnglish[text] ?? inspectorText(text);
   if (terms[text]) return terms[text];
+  const match=text.match(/^((?:command|read addr|busy mark)(?: \/ (?:command|read addr|busy mark))*) all match this instruction$/);
+  if(match) return match[1].split(" / ").map(key=>terms[key]).join("、")+"均与本指令相符";
   const shared=panelText(text);
   if(shared!==text) return shared;
   if (text.includes(" · ")) return text.split(" · ").map(singleText).join(" · ");

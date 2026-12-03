@@ -377,7 +377,7 @@ export class ReplayPanel {
     let head;
     if (step) {
       const modules = (step.routeNodes ?? [step.module, step.target]).filter(Boolean).map(id => esc(String(id).split(".").pop().replace(/^u_/, "")));
-      const evidence = step.kind === "evidence"
+      const evidence = step.evidence
         ? (step.evidence === "handshake" ? "Handshake" : step.evidence === "wait" ? "Wait" : "Data sample")
         : step.kind === "level" ? "Level sample" : "Recorded action";
       head = `<span class="rp-detail-kicker">${this.actionLabel(this.stepIndex,cycle.steps.length)} · ${this.t(evidence)}<span class="rp-motion-note"></span></span>

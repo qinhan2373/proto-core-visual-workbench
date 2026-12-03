@@ -1,17 +1,17 @@
 import { startArchitectureWorkbench } from "./architecture-workbench.js?v=reader-b2";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
-import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=reader-b2";
-import { arrangeSingleShell, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=reader-b2";
+import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=si-replay-review";
+import { arrangeSingleShell, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=si-replay-review";
 import { mountDispatchControl } from "./single-dispatch-control.js?v=si-canvas-2";
-import { singleTiming, timingText } from "./single-timing.js?v=reader-b2";
-import { SingleDataflow } from "./single-dataflow.js?v=reader-b2";
+import { singleTiming, timingText } from "./single-timing.js?v=si-replay-review";
+import { SingleDataflow } from "./single-dataflow.js?v=si-replay-review";
 import { portDiagram } from "./single-internals.js";
 import { Model } from "./model.js";
 import { loadJson } from "./data.js?v=5e832a8284d1e9ce";
 import { DISPATCH } from "./dispatch-gating.js";
 import { stateFocus, updateNodeDecorations as updateDispatch } from "./single-issue-dispatch.js?v=si-canvas-2";
-import { createPipelineProgram } from "./single-issue-program.js?v=reader-b2";
+import { createPipelineProgram } from "./single-issue-program.js?v=si-replay-review";
 import { resultLogicGeometry } from "./writeback.js?v=5e832a8284d1e9ce";
 import { bindMachine, busMachines, faultPending, singleDivider, lsuMachine, systemStatusPins } from "./proto-core-fsm.js?v=5e832a8284d1e9ce";
 
@@ -52,7 +52,7 @@ function bindNode(n, design, topology) {
       reset:{...n.stateMachine.reset,state:data ? "DEFAULT" : "EXTERNAL"}};
   }
   if (type==="lsu") n.inspectorDiagram=(trace,k)=>portDiagram("wb1",trace,k);
-  if (n.stateMachine) n.stateMachine.windowCodes={CLEAR:"CLEAR",EXTERNAL:"EXTERNAL",DEFAULT:"DEFAULT"};
+  if (n.stateMachine) n.stateMachine.windowCodes={CLEAR:"CLEAR",EXTERNAL:"EXT",DEFAULT:"DEF"};
   const pins = systemStatusPins[type] ?? {
     alu:"valid_q op_q rs1 rs2 result wb_valid", bru:"valid_q taken redirect_valid redirect_pc target_q",
     mlu:"valid_q valid2_q op_q result_q wb_valid", ifu:"fetch_pc occupancy pend_valid skid_valid inst_valid inst_ready",

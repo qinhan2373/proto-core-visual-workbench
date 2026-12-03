@@ -60,7 +60,17 @@ class PipelineReplay extends Replay {
   }
   cycleOf(record, fields, k, index) {
     const cycle=super.cycleOf(record,fields,k,index);
+    // Unit snapshots include idle port levels. Only present register operands
+    // belonging to this instruction in its replay.
+    const usedPin=({name})=>{
+      if(name==="rs1") return fields?.usesRs1;
+      if(name==="rs2") return fields?.usesRs2;
+      if(name==="rd_q" || name==="decode_rd") return fields?.writesRd && fields.rd!==0;
+      return true;
+    };
+    cycle.state=cycle.state.filter(usedPin);
     for (const step of cycle.steps) {
+      step.values=step.values.filter(usedPin);
       if (!step.linkId) continue;
       const route=(a,b)=>this.routes.get(a+"→"+b);
       const keyed=step.links ?? [step.linkId];
@@ -122,6 +132,7 @@ export function createPipelineProgram(raw, model, links) {
     if(!record) continue;
     const nodes=new Set(), wires=new Set();
     record.replayFootprint={nodes,links:wires};
+    record.timing=`T${record.start}–T${record.end} · ${record.end-record.start} elapsed clocks · ${record.total} samples`;
     for (const {cycle,steps} of record.cycles) {
       const frame=frames[cycle], actions=execution.actionsFor(row.id,cycle);
       if (!frame || !actions.length) continue;
@@ -141,15 +152,20 @@ export function createPipelineProgram(raw, model, links) {
               width:trace.width(path),value:trace.value(path,cycle)})));
           }
         }
-        for(const id of [step.module,step.target]) if(id) nodes.add(id);
+        // This step belongs to a recorded instruction action. Issue can drive
+        // several independent receivers on the same edge.
+        step.linkIds=step.evidence ? step.links ?? [] : [];
+        step.cursorNodes=[...new Set([step.module,step.target,...step.linkIds.flatMap(id=>[links[id].from,links[id].to])].filter(Boolean))];
+        step.hasSampledActivity=step.cursorNodes.length>0;
+        if(step.kind==="wb" && step.linkIds.length===2)
+          step.routeNodes=[step.module,links[step.linkIds[0]].to,step.target];
+        for(const id of step.cursorNodes) nodes.add(id);
         if (!step.evidence) continue;
         for (const id of step.links ?? []) {
           wires.add(id);
           frame.active.add(id);
           if (step.stalled) frame.waiting.add(id);
           const edge=links[id];
-          nodes.add(edge.from);
-          nodes.add(edge.to);
           if (step.kind==="redirect") continue;
           const values=step.ports ?? step.values ?? [];
           const fields=edge.signals.flatMap((binding,i)=>{

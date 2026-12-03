@@ -284,8 +284,9 @@ export class SingleDataflow extends WorkbenchDataflow {
     const source=visible.find(i=>i.row.to==="wb0_select" && i.bus?.layer==="writeback");
     const data=i=>i?.row.payload.find(p=>/wb(?:0)?_data$/.test(p.name));
     const a=data(source), b=data(sink);
+    const driving=item=>item.view.state==="fired" || (this.replayStepData?.kind==="wb" && item.view.state==="level");
     if(a && b && source.instruction===sink.instruction && /^[0-9a-f]+$/i.test(a.value) && a.value===b.value && a.width===b.width &&
-        source.view.state==="fired" && sink.view.state==="fired" && !source.inspected && !sink.inspected) {
+        driving(source) && driving(sink) && !source.inspected && !sink.inspected) {
       source.window=[0,.5]; sink.window=[.5,1];
       source.captionRelay=sink.captionRelay={source,sink};
       source.labelKey=sink.labelKey="wb0_data";
@@ -299,8 +300,9 @@ export class SingleDataflow extends WorkbenchDataflow {
     return (step.links ?? []).flatMap(id=>{
       const edge=this.graph.linkEls.get(id)?.e;
       if (!edge) return [];
+      const instruction=this.graph.session.player.replay.inst.inst;
       const fields=this.program.frames[this.k].transfers.filter(event=>event.link===id &&
-        event.instruction===this.graph.session.player.replay.inst?.inst).flatMap(event=>event.fields);
+        event.instruction===instruction).flatMap(event=>event.fields);
       const values=[...new Set(fields.map(f=>f.path))].flatMap(path=>{
         const value=trace.value(path,this.k), width=trace.width(path);
         if (!step.values.some(v=>v.width===width && v.value===value &&
@@ -308,7 +310,16 @@ export class SingleDataflow extends WorkbenchDataflow {
             binding.split(" → ").some(pin=>pin.split(".").at(-1)===v.name)))) return [];
         return [{name:path.split(".").at(-1),path,value,width}];
       });
-      return super.replayPlan({...step,module:edge.from,linkId:id,values});
+      if(step.kind==="wb") values.sort((a,b)=>Number(/wb[01]?_data$/.test(b.name))-Number(/wb[01]?_data$/.test(a.name)));
+      const items=super.replayPlan({...step,module:edge.from,linkId:id,values});
+      for(const item of items) {
+        item.instruction=instruction;
+        if(step.from===edge.to && step.to===edge.from) {
+          item.dir=-item.dir;
+          [item.row.from,item.row.to]=[item.row.to,item.row.from];
+        }
+      }
+      return items;
     });
   }
 

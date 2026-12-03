@@ -10,7 +10,7 @@ const labels = {
   "No verified canvas wire for this interval.":"这段引脚路径没有可核验的画布直连。",
   "Reported pin":"报告引脚", "Source location":"源码位置", "View RTL on GitHub ↗":"查看上游 RTL ↗",
   "Pin / net":"引脚 / 网络", "Cell":"单元", "clock":"时钟", "Arrival (ns)":"到达时间 (ns)",
-  "Pipeline":"流水线", "Exception Control":"异常控制", "Instruction retirement":"指令退休"
+  "Pipeline":"流水线", "Exception Control":"异常控制", "Instruction retirement":"指令提交"
 };
 export const timingText = key => labels[key] ? phrase(labels[key],key) : translate(key);
 const queries = {alu:"ALU",multiply:"Multiply",divide:"Divide",branch:"Branch",lsu:"LSU",

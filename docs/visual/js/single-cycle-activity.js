@@ -5,7 +5,7 @@ import { SingleWireReader } from "./single-wire-reader.js?v=si-gate-copy-1";
 import { addText } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 
 const viewLabels = {pipeline:["流水线","Pipeline"], control:["异常控制","Exception Control"],
-  retirement:["指令退休","Instruction retirement"]};
+  retirement:["指令提交","Instruction retirement"]};
 const phases = {
   "fetch-wait":["IF","等待取指","Fetch wait"],
   reset:["RST","复位","Reset"], issue:["ID","派发","Issue"], idle:["—","等待指令","Idle"],
@@ -120,7 +120,7 @@ export function mountCycleActivity(strip,jump) {
       const {retired,held}=p.statistics;
       for(const [name,value] of [[phrase("采样周期","Sampled cycles"),p.frames.length],
         [phrase("动态指令记录","Dynamic instruction records"),p.rows.length],
-        [phrase("已退休指令","Instructions retired"),retired ?? "—"],
+        [phrase("已提交指令","Instructions retired"),retired ?? "—"],
         [phrase("派发停顿","Dispatch stalls"),held+" / "+p.frames.length+" · "+(held*100/p.frames.length).toFixed(1)+"%"]]) {
         const row=addText(card,"div","");addText(row,"span",name);addText(row,"strong",String(value));
       }
@@ -151,7 +151,7 @@ const examples=[
   ["乘法流水","Multiply pipeline","pipeline",(p,f,k)=>p.trace.bit(core+"mlu_in_flight",k)],
   ["除法迭代","Divider busy","pipeline",(p,f,k)=>p.trace.bit(core+"u_dvu.busy",k)],
   ["LSU 访存","LSU memory access","pipeline",(p,f,k)=>p.trace.bit(core+"u_lsu.dbus_valid",k)],
-  ["CSR 退休计数","CSR retirement","retirement",(p,f,k)=>p.trace.int(core+"retire_cnt",k)>0]
+  ["CSR 提交计数","CSR retirement","retirement",(p,f,k)=>p.trace.int(core+"retire_cnt",k)>0]
 ];
 export function mountReader(session) {
   const {app,player,graph}=session, menu=addText(app.querySelector(".topbar"),"details","");

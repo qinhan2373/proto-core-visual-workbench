@@ -25,6 +25,33 @@ for(const name of ["datapath","trap"]) {
   assert.deepEqual(cycles,frames.map((_,k)=>k),name+" one category per cycle");
   const drops=new Set(trace.events.filter(e=>e.kind==="fetch_drop").map(e=>e.fetch));
   const dropped=trace.fetches.filter(f=>f.dropped!=null || drops.has(f.id));
+  let replaySteps=0, timelineCards=0;
+  for(const row of program.rows) {
+    const record=program.build(row.id);
+    for(const {cycle,steps} of record.cycles) for(const step of steps) {
+      assert.equal(step.hasSampledActivity, Boolean(step.module || step.target || step.links?.length),name+" replay cursor "+step.id);
+      for(const {name:pin} of step.values) {
+        if(pin==="rs1") assert.ok(record.fields.usesRs1,step.id+" spurious rs1");
+        if(pin==="rs2") assert.ok(record.fields.usesRs2,step.id+" spurious rs2");
+        if(pin==="rd_q") assert.ok(record.fields.writesRd && record.fields.rd,step.id+" spurious rd");
+      }
+      if(step.module) assert.ok(step.cursorNodes.includes(step.module),name+" missing module "+step.id);
+      assert.ok(program.actionsFor(row.id,cycle).length);
+      for(const id of step.linkIds) {
+        const edge=topology.links[id];
+        assert.ok(frames[cycle].active.has(id) && step.cursorNodes.includes(edge.from) && step.cursorNodes.includes(edge.to),
+          name+" replay route "+step.id+" "+id);
+      }
+      replaySteps++;
+    }
+    for(const {cycle,steps} of program.timelineCycles(row,record.cycles)) {
+      assert.equal(steps.length,1,name+" timeline I"+row.id+" T"+cycle);
+      if(steps[0].fetchWait) assert.ok(frames[cycle].transfers.some(t=>t.link==="ifu--ibus_router" &&
+        t.state==="stalled" && t.instruction===row.id),name+" fetch-wait owner T"+cycle);
+      timelineCards++;
+    }
+  }
+  console.log(name+": "+replaySteps+" replay steps, "+timelineCards+" instruction-cycle cards verified");
   let clearCycles=0;
   for(const [k,f] of frames.entries()) {
     const where=name+" T"+k, int=pin=>trace.int(pin,k);

@@ -1186,7 +1186,7 @@ export class WorkbenchGraph extends Graph {
       for(const id of nodes) if(id && node(id)) result.add(node(id));
       const owners = new Set();
       for (const id of links) {
-        if (!id) continue;
+        if (!this.linkEls.has(id)) continue;
         for (const path of this.visibleConductors(id)) result.add(path.parentNode);
         if (!this.wireHidden(id)) for (const owner of this.linkEls.get(id)?.family ?? []) owners.add(owner);
       }
@@ -1200,7 +1200,7 @@ export class WorkbenchGraph extends Graph {
       for(const el of current) if(!previous?.has(el)) el.classList.add(cls);
     };
     const all=footprint ? elements(footprint.nodes,footprint.links) : new Set();
-    const current=footprint && step.hasSampledActivity ? elements([...(step.routeNodes ?? []),step.module,step.target,step.router],step.linkIds ?? [step.linkId]) : new Set();
+    const current=footprint && step.hasSampledActivity ? elements(step.cursorNodes ?? [...(step.routeNodes ?? []),step.module,step.target,step.router],step.linkIds ?? [step.linkId]) : new Set();
     mark(this.footprintElements,all,"mc-visited");
     mark(this.cursorElements,current,"mc-cursor");
     this.footprintElements=footprint ? all : null;
