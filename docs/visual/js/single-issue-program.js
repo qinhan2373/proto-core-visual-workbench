@@ -1,7 +1,7 @@
 import { Trace, formatValue } from "./data.js?v=5e832a8284d1e9ce";
 import { Execution } from "./execution.js";
 import { Replay } from "./replay.js";
-import { dispatchStatus } from "./single-issue-dispatch.js?v=si-gate-copy-1";
+import { dispatchStatus } from "./single-issue-dispatch.js?v=dispatch-control-1";
 
 import {timelineCycles,detailText} from "./single-detail.js?v=split-cache-1";
 import {cacheProjector,waitingForBus} from "./single-cache.js?v=split-cache-1";

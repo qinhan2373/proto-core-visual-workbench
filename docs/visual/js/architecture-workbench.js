@@ -3,7 +3,7 @@ import { mountWorkbench } from "./workbench-shell.js?v=pd-focus-1";
 import { WorkbenchGraph } from "./workbench-graph.js?v=si-wire-ink-1";
 import { buildDiagramModel, scopedModel } from "./workbench-model.js?v=5e832a8284d1e9ce";
 import { WorkbenchLayout } from "./workbench-layout.js?v=5e832a8284d1e9ce";
-import { WorkbenchInspector } from "./workbench-inspector.js?v=5e832a8284d1e9ce";
+import { WorkbenchInspector } from "./workbench-inspector.js?v=dispatch-control-1";
 import { sampledState } from "./workbench-state.js?v=5e832a8284d1e9ce";
 import { Workbench, bindWorkbenchMenus } from "./workbench.js?v=5e832a8284d1e9ce";
 import { WireProbes } from "./wire-probes.js?v=5e832a8284d1e9ce";
@@ -97,7 +97,7 @@ class ArchitectureWorkbench {
     const fullModel = buildDiagramModel(topology, designs[name], architecture.model);
     const scope = architecture.scopes.find(entry => entry.id === $("scopeSelect").value);
     const model = scopedModel(fullModel, scope);
-    $("gatingModeBtn").disabled = !architecture.stateId || (!!detail && !model.nodeById.has(architecture.stateId));
+    $("gatingModeBtn").disabled = !architecture.stateId || (!!detail && !architecture.mountStatePanel && !model.nodeById.has(architecture.stateId));
     model.logicGroups = architecture.logicGroups?.(name, model, topology) ?? new Map();
     const logicView = $("logicView");
     logicView.replaceChildren(new Option("Datapath overview", ""));
@@ -317,7 +317,8 @@ class ArchitectureWorkbench {
       };
     $("gatingModeBtn").onclick = () => {
       if (this.timing?.active) this.timing.close();
-      const reopen = this.architecture.controller && $("inspectorPanel").classList.contains("is-collapsed");
+      if (this.architecture.mountStatePanel && graph.gating?.open) graph.gating.close();
+      const reopen = (this.architecture.controller || this.architecture.mountStatePanel) && $("inspectorPanel").classList.contains("is-collapsed");
       if (reopen) collapse();
       if (graph.selected?.kind === "state" && !reopen) graph.select(null);
       else graph.select("state",this.architecture.stateId);
@@ -394,7 +395,8 @@ class ArchitectureWorkbench {
           }
           $("edit").onchange();
           $("content").querySelector(".action-snapshot")?.remove();
-          if (!graph.logic && $("wireVisibility").value !== "selection") graph.select(null);
+          const statePanel = graph.session.architecture.mountStatePanel && graph.selected?.kind === "state";
+          if (statePanel || (!graph.logic && $("wireVisibility").value !== "selection")) graph.select(null);
         } else {
           [$("edit").checked, $("editWiringToggle").checked] = programEdits;
           for (const id of ["edit","editWiringToggle"]) $(id).disabled = false;

@@ -77,7 +77,7 @@ const contextLinks = {
 };
 const states = {ISSUED:"fire", HELD:"blocked", IDLE:"idle", RESET:"reset", UNDEF:"undef", UNKNOWN:"unknown"};
 
-function gateCardData(trace, k, gate) {
+export function gateCardData(trace, k, gate) {
   const data = readGating(trace,k);
   data.state = states[gate.state];
   data.decision = gate.state;
@@ -129,7 +129,7 @@ export function updateNodeDecorations(session) {
         if ($("inspectorPanel").classList.contains("is-collapsed")) $("inspectorRail").click();
       },
       onVisibility:open=>{
-        if (open && graph.selected?.kind!=="state") graph.select("state",DISPATCH);
+        if (open) graph.select("state",DISPATCH);
         if (!open && graph.selected?.kind==="state") graph.select(null);
       },
       onFocus:()=>graph.update()
@@ -142,15 +142,13 @@ export function updateNodeDecorations(session) {
     resize.observe(graph.gating.wrap);
   }
   const panel = graph.gating;
-  const opened = graph.selected?.kind==="state" && graph.nodeEls.has(DISPATCH);
-  if (panel.open!==opened) {
-    if (opened) panel.show();
-    else panel.close();
-  } else panel.update();
+  if (graph.selected?.kind!=="state" || panel.open) session.dispatchCheck=null;
+  if (panel.open && (graph.selected?.kind!=="state" || session.timing?.active || player.replay.isOpen())) panel.close();
+  else panel.update();
 }
 
 export function stateFocus(session) {
-  const panel=session.graph.gating;
+  const panel=session.graph.gating?.open ? session.graph.gating : session.dispatchCheck;
   const reasons=session.player?.program?.frames[session.player.k].gate.reasons ?? [];
   const active=reasons.filter(r=>panel?.reason ? r.id===panel.reason : reasonGroups[r.id]===panel?.focus);
   const links=active.length ? active.flatMap(r=>r.links) : panel?.reason ? [] : contextLinks[panel?.focus] ?? [];

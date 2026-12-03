@@ -15,6 +15,7 @@ const phases = {
   halt:["H","停机","Halted"], unknown:["?","未采样","Unknown"]
 };
 const tones = {"fetch-wait":"wait",hazard:"wait",busy:"wait",memory:"wait",held:"wait",trap:"trap",unknown:"idle",reset:"idle",idle:"idle",halt:"idle"};
+export { phases as dispatchPhases, tones as dispatchTones };
 const core="top.u_core.";
 
 
@@ -34,7 +35,7 @@ export function arrangeSingleShell(app) {
     const selected=menu.querySelector('[data-view][aria-pressed="true"]');
     menu.querySelector("summary").textContent=(selected ?? menu.querySelector("[data-view]")).textContent+" ▾";
     el("gatingModeBtn").textContent="Dispatch";
-    el("gatingModeBtn").title=phrase("本拍派发结果与阻塞条件","Sampled dispatch decision and blockers");
+    el("gatingModeBtn").title=phrase("打开流水线派发与控制总览","Open Dispatch Control");
     const back=el("detailViewBack");
     if(back) back.textContent=phrase("← 返回 CSR","← Back to CSR");
   };

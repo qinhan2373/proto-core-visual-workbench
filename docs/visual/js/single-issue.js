@@ -1,16 +1,17 @@
-import { startArchitectureWorkbench } from "./architecture-workbench.js?v=si-wire-ink-1";
+import { startArchitectureWorkbench } from "./architecture-workbench.js?v=dispatch-control-1";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=si-gate-copy-1";
-import { arrangeSingleShell, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=si-gate-copy-1";
+import { arrangeSingleShell, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=dispatch-control-1";
+import { mountDispatchControl } from "./single-dispatch-control.js?v=dispatch-control-1";
 import { singleTiming, timingText } from "./single-timing.js?v=si-hier-1";
 import { SingleDataflow } from "./single-dataflow.js?v=si-wire-ink-1";
 import { portDiagram } from "./single-internals.js";
 import { Model } from "./model.js";
 import { loadJson } from "./data.js?v=5e832a8284d1e9ce";
 import { DISPATCH } from "./dispatch-gating.js";
-import { stateFocus, updateNodeDecorations as updateDispatch } from "./single-issue-dispatch.js?v=si-gate-copy-1";
-import { createPipelineProgram } from "./single-issue-program.js?v=si-gate-copy-1";
+import { stateFocus, updateNodeDecorations as updateDispatch } from "./single-issue-dispatch.js?v=dispatch-control-1";
+import { createPipelineProgram } from "./single-issue-program.js?v=dispatch-control-1";
 import { resultLogicGeometry } from "./writeback.js?v=5e832a8284d1e9ce";
 import { bindMachine, busMachines, faultPending, singleDivider, lsuMachine, systemStatusPins } from "./proto-core-fsm.js?v=5e832a8284d1e9ce";
 
@@ -211,7 +212,8 @@ async function start() {
       if (kind==="fault") return ids.filter(id=>["top.u_core.u_fault_ctrl","top.u_core.u_csr","trap_hold"].includes(id));
       return ids;
     },
-    stateId:DISPATCH,get stateLabel(){return phrase("派发状态","Dispatch status");}, get stateHint(){return phrase("派发结果、阻塞条件与 RTL 采样","Dispatch decision, blockers and RTL samples");},
+    stateId:DISPATCH,stateLabel:"Dispatch Control",mountStatePanel:mountDispatchControl,
+    get stateHint(){return phrase("派发结果、阻塞条件与 RTL 采样","Dispatch decision, blockers and RTL samples");},
     decorateNode:decorate,updateNodeDecorations,stateFocus,wirePins,explorerSections,logicGroups,
     topologyLabel:(n,e)=>phrase("RTL 拓扑 · "+n+" 个节点 · "+e+" 条连接","RTL topology · "+n+" nodes · "+e+" links"),
     samplePins(sel,session) {

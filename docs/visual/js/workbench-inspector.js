@@ -141,7 +141,7 @@ export class WorkbenchInspector {
     $("inspectorPanel").hidden = (graph.usingProbe || !kind || floatingState) && !watch.pinned.size;
     $("moduleList").value = kind === "node" ? graph.model.canvasId(id) : "";
     explorer?.schedule();
-    $("gatingModeBtn").setAttribute("aria-pressed", String(kind === "state"));
+    $("gatingModeBtn").setAttribute("aria-pressed", String(kind === "state" && !floatingState));
     const signal = graph.linkEls.get(id)?.e;
     player?.matrix.setHighlightModules(kind === "node" ? graph.model.nodeById.get(id).rtlMembers ?? [id] : signal ? [signal.from, signal.to] : []);
     if (!kind || floatingState || (graph.usingProbe && $("inspectorPanel").hidden)) {
@@ -149,11 +149,15 @@ export class WorkbenchInspector {
       return;
     }
     if (kind === "state") {
-      addText(host, "h2", architecture.stateLabel ?? "State conditions");
-      if (architecture.controller) this.cyclePanel = mountCycleState(host,{
-        machine:architecture.controller(topology),player:()=>this.session.player,reader:graph.readerWires?.reading && graph.readerWires,
-        showStateWindow:architecture.id === "multi-cycle", phrase:architecture.phrase, localize:architecture.inspectorText
-      });
+      if (architecture.mountStatePanel) {
+        if (!player?.replay.isOpen()) this.cyclePanel = architecture.mountStatePanel(host,this.session);
+      } else {
+        addText(host, "h2", architecture.stateLabel ?? "State conditions");
+        if (architecture.controller) this.cyclePanel = mountCycleState(host,{
+          machine:architecture.controller(topology),player:()=>this.session.player,reader:graph.readerWires?.reading && graph.readerWires,
+          showStateWindow:architecture.id === "multi-cycle", phrase:architecture.phrase, localize:architecture.inspectorText
+        });
+      }
       this.renderSamples();
       $("inspector").scrollTop = 0;
       return;
@@ -551,7 +555,7 @@ export class WorkbenchInspector {
     host.querySelector(".watch")?.remove();
     host.insertAdjacentHTML("afterbegin", watch.renderWatch());
     const readerEdges = graph.readerWires?.edges(sel);
-    if (!sel || (sel.kind === "state" && graph.gating?.open) || (!readerEdges && graph.fieldPanels.has(sel.id) && host.querySelector(".field-reader"))) {
+    if (!sel || (sel.kind === "state" && (graph.gating?.open || architecture.mountStatePanel)) || (!readerEdges && graph.fieldPanels.has(sel.id) && host.querySelector(".field-reader"))) {
       block.remove();
       watch.bindWatch(
         host,
