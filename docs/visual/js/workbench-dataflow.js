@@ -1,4 +1,4 @@
-import { Dataflow, parsePathPoints } from "./dataflow.js?v=5e832a8284d1e9ce";
+import { Dataflow, parsePathPoints } from "./dataflow.js?v=si-owners-1";
 import { formatValue } from "./data.js?v=5e832a8284d1e9ce";
 import { wirePriority } from "./wire-crossings.js?v=5e832a8284d1e9ce";
 import { placeSignalLabels } from "./signal-labels.js?v=5e832a8284d1e9ce";
@@ -224,6 +224,9 @@ export class WorkbenchDataflow extends Dataflow {
       chip.style.display = placement ? "" : "none";
       if (!placement) return false;
       const {lane,anchor,item} = placement;
+      // A parked instruction tag has cleared the module bodies. Restore its
+      // hit target if the last moving frame passed across the receiver.
+      if (item.captionPrefix) chip.style.pointerEvents = "auto";
       if (chip.dataset.flowLink !== item.view.linkId) {
         Object.assign(chip.dataset,{flowLink:item.view.linkId,flowFrom:item.row.from,flowTo:item.row.to,
           flowDir:item.dir>0 ? "fwd" : "back"});
@@ -416,7 +419,7 @@ export class WorkbenchDataflow extends Dataflow {
       this.active.add(bus.id);
       if (transfer.state === "stalled") this.waiting.add(bus.id);
       this.events.push({bus, fields, state: transfer.state, validPort: transfer.validPort,
-        priority: transfer.priority ?? 2});
+        instruction: transfer.instruction, priority: transfer.priority ?? 2});
     }
   }
 
@@ -514,7 +517,7 @@ export class WorkbenchDataflow extends Dataflow {
 
   sampledTransfers(events, selected) {
     const items = [], trace = this.program.trace, graph = this.graph;
-    for (const { bus, fields, state, validPort, priority } of events) {
+    for (const { bus, fields, state, validPort, priority, instruction } of events) {
       const expanded = graph.expanded.has(bus.id);
       const groups = new Map();
       for (const field of fields) {
@@ -554,7 +557,7 @@ export class WorkbenchDataflow extends Dataflow {
         if (!payload.length) continue;
         const dir = this.flowDirection(lane,entry.e);
         items.push({
-          bus, focused,
+          bus, focused, instruction,
           priority: focused && ["link","bundle","pair"].includes(selected?.kind) ? -2 : state === "stalled" ? -1 : priority,
           labelKey:graph.model.nodeById.get(from)?.fanoutSource ? payload.map(v => v.name).join("/") : undefined,
           view: { state, linkId: entry.e.id, name: graph.logic?.labels?.[link.id] ?? link.label, edge: { from, to } },

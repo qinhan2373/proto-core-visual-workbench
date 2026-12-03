@@ -1,7 +1,7 @@
-import { WorkbenchDataflow } from "./workbench-dataflow.js?v=5e832a8284d1e9ce";
+import { WorkbenchDataflow } from "./workbench-dataflow.js?v=si-owners-1";
 import { axiPhase } from "./multi-bus.js?v=5e832a8284d1e9ce";
-import { parsePathPoints } from "./dataflow.js?v=5e832a8284d1e9ce";
-import { updateSharedInk } from "./single-wire-ink.js?v=si-wire-ink-1";
+import { parsePathPoints } from "./dataflow.js?v=si-owners-1";
+import { updateSharedInk } from "./single-wire-ink.js?v=si-owners-1";
 
 function corePriority(bus) {
   if (bus.from === "redirect_select" || bus.to === "redirect_select") return 0;
@@ -18,21 +18,85 @@ export class SingleDataflow extends WorkbenchDataflow {
   tokenClearance = 8;
   labelLimit = 16;
 
+  constructor(graph,pins) {
+    super(graph,pins);
+    const target=el=>el?.closest?.(".flow-chip[data-si-instruction], .si-dispatch-control [data-si-instruction]");
+    const hover=el=>{
+      if(this.hoverSource===el) return;
+      this.hoverSource=el;
+      this.syncInstructionFocus();
+    };
+    graph.session.app.addEventListener("pointerover",ev=>hover(target(ev.target)));
+    graph.session.app.addEventListener("pointerout",ev=>hover(target(ev.relatedTarget)));
+  }
+
+  gateFocus() {
+    const {gating,selected,session}=this.graph;
+    return selected?.kind==="state" && (gating?.open ? gating.focus : session.dispatchCheck?.focus);
+  }
+
+  syncInstructionFocus() {
+    const {svg,session,model,linkEls,nodeEls,captionOwners,captions,pairWires}=this.graph;
+    const el=this.hoverSource, player=session.player;
+    const id=el?.isConnected ? Number(el.dataset.siInstruction) : null;
+    const frame=player?.program?.frames[player.k];
+    const parts=!session.app.matches(".mc-timing,.single-mode") && !this.gateFocus() && frame?.byInstruction.get(id);
+    if(!parts && !svg.classList.contains("si-instruction-focus")) return;
+    const marked=new Set();
+    if(parts) {
+      for(const node of parts.nodes) marked.add(nodeEls.get(model.canvasId(node))?.g);
+      const wires=new Set(parts.links);
+      for(const link of parts.links) {
+        const entry=linkEls.get(link);
+        if(!entry) continue;
+        const carrier=pairWires?.conductor(entry) ?? entry;
+        wires.add(carrier.e.id);
+        marked.add(carrier.g);
+      }
+      for(const [key,caption] of captions ?? [])
+        if(captionOwners.get(key).some(link=>wires.has(link))) marked.add(caption);
+      for(const item of svg.querySelectorAll("[data-flow-link]"))
+        if(item.dataset.siInstruction===String(id)) marked.add(item);
+    }
+    for(const item of svg.querySelectorAll(".si-instruction-member"))
+      if(!marked.has(item)) item.classList.remove("si-instruction-member");
+    for(const item of marked) item?.classList.add("si-instruction-member");
+    svg.classList.toggle("si-instruction-focus",Boolean(parts));
+    this.syncSharedInk();
+  }
+
+  routeAttrs(item) {
+    const attrs=super.routeAttrs(item);
+    if(item?.captionPrefix) attrs["data-si-instruction"]=item.instruction;
+    return attrs;
+  }
+
+  sync(force) {
+    super.sync(force);
+    this.syncInstructionFocus();
+  }
+
   syncSharedInk() {
     updateSharedInk(this.graph);
   }
 
   syncWireCaptions() {
     this.syncSharedInk();
-    const {captions,captionOwners,linkEls} = this.graph;
+    const {svg,selected,session,captions,captionOwners,linkEls,pairWires} = this.graph;
+    const state=selected?.kind==="state" && !session.app.matches(".mc-timing,.single-mode");
+    svg.classList.toggle("si-dispatch-overview",Boolean(state && !this.gateFocus()));
+    svg.classList.toggle("si-gate-focus",Boolean(state && this.gateFocus()));
     for (const [id,caption] of captions ?? []) {
-      const owners = captionOwners.get(id).map(key => linkEls.get(key)?.g.classList).filter(Boolean);
+      const owners = captionOwners.get(id).map(key=>linkEls.get(key)).filter(Boolean)
+        .map(entry=>(pairWires?.conductor(entry) ?? entry).g.classList);
+      if(state) caption.classList.toggle("selected",owners.some(c=>c.contains("selected")));
       caption.classList.toggle("cycle-active",owners.some(c => c.contains("cycle-active") || c.contains("cycle-wait")));
       caption.classList.toggle("muted",owners.every(c => c.contains("muted")));
       caption.classList.toggle("touches",owners.some(c => c.contains("touches")));
       for (const state of ["mc-cursor","mc-visited"]) caption.classList.toggle(state,owners.some(c => c.contains(state)));
     }
     this.clearGateOverlap();
+    this.syncInstructionFocus();
   }
 
   captionObstacle() {
@@ -68,12 +132,20 @@ export class SingleDataflow extends WorkbenchDataflow {
     return super.shellSignature()+"|"+(gate && !gate.root.hidden ? gate.strip.style.cssText : "");
   }
 
+  qualify(frame,trace) {
+    super.qualify(frame,trace);
+    // The control and retirement diagrams show their own sampled connections.
+    // Pipeline residency alone says nothing about activity on those diagrams.
+    if(this.graph.session.mode!=="pipeline") this.modules=[];
+  }
+
   presentTransfers(items) {
     const selected=this.graph.selected;
     const channels=new Map();
     for (const item of items) {
       item.inspected=item.focused && ["bundle","link","pair"].includes(selected?.kind);
       const {bus,row}=item;
+      if(bus.layer!=="memory" && Number.isInteger(item.instruction)) item.captionPrefix="I"+item.instruction+" · ";
       item.labelKey=bus.id;
       item.priority=item.inspected ? -2 : corePriority(bus);
       if(bus.layer!=="memory" || !row.payload.length) continue;
@@ -116,7 +188,7 @@ export class SingleDataflow extends WorkbenchDataflow {
     const source=visible.find(i=>i.row.to==="wb0_select" && i.bus?.layer==="writeback");
     const data=i=>i?.row.payload.find(p=>/wb(?:0)?_data$/.test(p.name));
     const a=data(source), b=data(sink);
-    if(a && b && /^[0-9a-f]+$/i.test(a.value) && a.value===b.value && a.width===b.width &&
+    if(a && b && source.instruction===sink.instruction && /^[0-9a-f]+$/i.test(a.value) && a.value===b.value && a.width===b.width &&
         source.view.state==="fired" && sink.view.state==="fired" && !source.inspected && !sink.inspected) {
       source.window=[0,.5]; sink.window=[.5,1];
       source.captionRelay=sink.captionRelay={source,sink};

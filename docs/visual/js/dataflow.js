@@ -1494,7 +1494,7 @@ Sampled data, not a completed handshake transfer.`;
       class: `flow-packet kind-${item.kind} static`,
       r: stalled ? 3 : 4.2, cx: 0, cy: 0,
       transform: `translate(${point.x} ${point.y}) scale(${scale})`,
-      "data-flow-link": item.view.linkId,
+      "data-flow-link": item.view.linkId, ...this.routeAttrs(item),
     }, layer);
     dot.style.opacity = stalled ? ".35" : ".55";
     if (!label) return;
@@ -1562,6 +1562,7 @@ valid port ${item.row.validPort}` : ""}`;
     const title = el("text", {
       x: 0, y: top + (this.compactChips ? 9.7 : stalled ? 11 : 12.2), "text-anchor": "middle",
     }, body);
+    if (item.captionPrefix) el("tspan", {class:"flow-chip-owner"}, title).textContent = item.captionPrefix;
     if (macro) {
       el("tspan", { class: "flow-chip-value" }, title).textContent = macro;
     } else {
@@ -1582,7 +1583,7 @@ valid port ${item.row.validPort}` : ""}`;
         chipTextMeasure(" = ", 7, 500) + chipTextMeasure(value, 7.2, 700);
     const waitWidth = this.compactChips && waitLine ? chipTextMeasure("valid=1 · ready=0 · wait", 6.4, 700) : 0;
     const width = Math.min(240, Math.max(this.compactChips ? 42 : 58,
-      Math.ceil(Math.max(measuredWidth, waitWidth)) + (this.compactChips ? 8 : 14)));
+      Math.ceil(Math.max(measuredWidth + (item.captionPrefix ? chipTextMeasure(item.captionPrefix, 7, 600) : 0), waitWidth)) + (this.compactChips ? 8 : 14)));
     box.setAttribute("x", (-width / 2).toFixed(1));
     box.setAttribute("width", width.toFixed(1));
     group._chipWidth = width;
@@ -1644,7 +1645,7 @@ valid port ${item.row.validPort}` : ""}`;
     const leader = el("path", { class: "flow-chip-leader" }, group);
     group._chipLeader = leader;
     const body = el("g", { class: "flow-chip-body detail-body" }, group);
-    const head = detail.title || "Field";
+    const head = (item.captionPrefix || "") + (detail.title || "Field");
     const rowText = rows.reduce((max, row) => Math.max(max, `${row.name}  ${row.label ?? ""}`.length), 0);
     const width = Math.min(320, Math.max(196, Math.max(rowText * 6.4 + 24, head.length * 9.2 + 26)));
     const rowH = 15, headH = 22, pad = 8;

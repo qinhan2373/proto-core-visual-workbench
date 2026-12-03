@@ -9,7 +9,7 @@ function inkPriority(g) {
   // selecting Dispatch makes every command receiver touch the selection.
   const focus = c.contains("hover-focus") ? 3 : c.contains("selected") || c.contains("mc-cursor") ? 2 : c.contains("touches") ? 1 : 0;
   const activity = c.contains("cycle-active") ? 2 : c.contains("mc-visited") ? 1 : 0;
-  return focus*8 + activity*2 + Number(!c.contains("muted"));
+  return Number(c.contains("si-instruction-member"))*64 + focus*8 + activity*2 + Number(!c.contains("muted"));
 }
 
 function sharedInk(graph) {

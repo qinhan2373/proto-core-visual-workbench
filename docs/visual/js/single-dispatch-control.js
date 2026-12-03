@@ -112,8 +112,14 @@ function drawBoard(host,p,k,index,inspect) {
       values.every(v=>v===0) ? "IDLE" : "—";
     addText(head,"small",mark);
     const instructions=[...entries,...incoming.filter(row=>!entries.includes(row))];
-    const short=instructions.map(r=>"I"+r.id+" "+(r.op ?? r.asm)).join(" · ");
-    if(short) element(card,"span","dc-unit-inst",short);
+    if(instructions.length===1) card.dataset.siInstruction=instructions[0].id;
+    if(instructions.length) {
+      const line=element(card,"span","dc-unit-inst");
+      for(const row of instructions) {
+        if(line.firstChild) line.append(" · ");
+        addText(line,"span","I"+row.id+" "+(row.op ?? row.asm)).dataset.siInstruction=row.id;
+      }
+    }
     card.title=[...entries.map(r=>"EX · I"+r.id+" "+r.asm),...incoming.map(r=>"ISSUE → I"+r.id+" "+r.asm),
       ...pins.map((pin,i)=>pin+"="+(values[i] ?? "—"))].join("\n");
     if(unit==="mlu") element(card,"small","dc-detail","V1 "+(values[0] ?? "—")+" · V2 "+(values[1] ?? "—"));
@@ -264,7 +270,8 @@ export function mountDispatchControl(host,session) {
     badge.dataset.state=frame.gate.state;
     const inst=data.instruction;
     const valid=p.trace.int(DISPATCH+".inst_valid",k);
-    addText(verdict,"code",valid===0 ? "No valid instruction" : valid===1 && inst ? "I"+inst.id+" "+inst.asm : "—");
+    const head=addText(verdict,"code",valid===0 ? "No valid instruction" : valid===1 && inst ? "I"+inst.id+" "+inst.asm : "—");
+    if(valid===1 && Number.isInteger(inst?.id)) head.dataset.siInstruction=inst.id;
     drawWindow(content,p.frames,k,index,jump);
     const residents=drawBoard(content,p,k,index,inspect);
     drawScoreboard(content,p.trace,k,residents);

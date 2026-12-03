@@ -194,6 +194,14 @@ body.single-issue {
   & .app:not(.mc-timing,.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .mc-caption:not(.cycle-active,.selected,.touches,.hover-focus) {opacity:var(--si-idle-wire)}
   & .atlas-spotlight #graph .mc-caption.muted:not(.hover-focus) {opacity:.1}
   & .mc-caption.under-gate {visibility:hidden}
+  & .flow-chip-owner {fill:var(--muted);font:600 7px var(--mono)}
+  & .pipeline-terminal[data-cycle-driven] rect {stroke:var(--accent);stroke-width:2}
+  & #graph.si-dispatch-overview:not(.mc-cycle-focus) :is(.edge,.mc-caption,.node).muted,
+  & #graph.si-dispatch-overview :is(.edge,.mc-caption,.node).cycle-active {opacity:1}
+  & #graph.si-gate-focus :is(.edge,.mc-caption,.node).muted:not(.selected,.touches) {opacity:var(--si-idle-wire) !important}
+  & #graph.si-gate-focus :is(.edge,.mc-caption,.node):is(.selected,.touches) {opacity:1 !important}
+  & #graph.si-instruction-focus :is(.node,.logic-block,.edge,.mc-caption,[data-flow-link]):not(.si-instruction-member) {opacity:.12 !important}
+  & #graph.si-instruction-focus :is(.node,.edge,.mc-caption,.flow-chip).si-instruction-member {opacity:1 !important}
   & .app:not(.mc-timing) #graph .edge.cycle-active .wire-halo {stroke:var(--bundle-color);stroke-opacity:.22}
   & .app:not(.mc-timing) #graph .edge.cycle-active:not(.cycle-wait) .line {stroke:var(--bundle-color)}
   & .app:not(.mc-timing) #graph .edge.cycle-wait .line {stroke:var(--stall)}

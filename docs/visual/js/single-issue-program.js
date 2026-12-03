@@ -5,6 +5,7 @@ import { dispatchStatus } from "./single-issue-dispatch.js?v=dispatch-control-1"
 
 import {timelineCycles,detailText} from "./single-detail.js?v=split-cache-1";
 import {cacheProjector,waitingForBus} from "./single-cache.js?v=split-cache-1";
+import {projectCycleOwners} from "./single-cycle-ownership.js?v=si-owners-1";
 
 // A redirect address is projected only when both valid pins are asserted and
 // the two sampled data endpoints agree. A stalled or unselected mux input
@@ -109,14 +110,6 @@ export function createPipelineProgram(raw, model, links) {
       if (select===1) addRedirect(frame,trace,k,links,"csr--redirect_select","top.u_core.u_csr","csr_redirect",instruction);
       addRedirect(frame,trace,k,links,"redirect_select--ifu","top.u_core","ifu_redirect",instruction);
     }
-    if (frame.gate.state === "HELD") {
-      for (const reason of frame.gate.reasons) for (const id of reason.links) {
-        const edge=links[id];
-        if (!edge) continue;
-        frame.waiting.add(id);
-        for (const node of [edge.from,edge.to]) if (!frame.modules.includes(node)) frame.modules.push(node);
-      }
-    }
     for (const [unit,qualifier] of retirementInputs) {
       if (trace.bit("top.u_core."+qualifier,k)) frame.active.add(unit+"--retire_count");
     }
@@ -132,9 +125,6 @@ export function createPipelineProgram(raw, model, links) {
       if (!frame || !actions.length) continue;
       frame.instructions.push(row.id);
       frame.actions.push(...actions);
-      for (const action of actions) {
-        for (const id of [action.module,action.targetModule]) if (id && !frame.modules.includes(id)) frame.modules.push(id);
-      }
       for (const step of steps) {
         if (step.kind==="redirect") {
           const hops=frame.transfers.filter(e=>e.kind==="redirect" && e.instruction===row.id);
@@ -172,6 +162,7 @@ export function createPipelineProgram(raw, model, links) {
       }
     }
   }
+  frames.forEach((frame,k)=>projectCycleOwners(frame,trace,k,links));
   const count=trace.column("top.u_core.retire_cnt");
   const statistics={held:frames.filter(f=>f.gate.state==="HELD").length,
     // The last sample has no following edge in this capture.

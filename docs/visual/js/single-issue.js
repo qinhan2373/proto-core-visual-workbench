@@ -3,15 +3,15 @@ import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=si-gate-copy-1";
 import { arrangeSingleShell, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=dispatch-control-1";
-import { mountDispatchControl } from "./single-dispatch-control.js?v=dispatch-control-1";
+import { mountDispatchControl } from "./single-dispatch-control.js?v=si-owners-1";
 import { singleTiming, timingText } from "./single-timing.js?v=si-hier-1";
-import { SingleDataflow } from "./single-dataflow.js?v=si-wire-ink-1";
+import { SingleDataflow } from "./single-dataflow.js?v=si-owners-1";
 import { portDiagram } from "./single-internals.js";
 import { Model } from "./model.js";
 import { loadJson } from "./data.js?v=5e832a8284d1e9ce";
 import { DISPATCH } from "./dispatch-gating.js";
 import { stateFocus, updateNodeDecorations as updateDispatch } from "./single-issue-dispatch.js?v=dispatch-control-1";
-import { createPipelineProgram } from "./single-issue-program.js?v=dispatch-control-1";
+import { createPipelineProgram } from "./single-issue-program.js?v=si-owners-1";
 import { resultLogicGeometry } from "./writeback.js?v=5e832a8284d1e9ce";
 import { bindMachine, busMachines, faultPending, singleDivider, lsuMachine, systemStatusPins } from "./proto-core-fsm.js?v=5e832a8284d1e9ce";
 
@@ -130,6 +130,9 @@ function updateNodeDecorations(session) {
   updateDispatch(session);
   session.graph.dataflow?.syncWireCaptions?.();
   const toggle=document.getElementById("cycleFocusToggle"), player=session.player;
+  const active=!session.timing?.active && !player?.replay.isOpen() && player?.program?.frames[player.k]?.active;
+  for(const {terminals} of session.graph.nodeEls.values())
+    for(const {badge,port} of terminals ?? []) badge.toggleAttribute("data-cycle-driven",Boolean(active && port.links.some(link=>active.has(link))));
   const dvu=session.graph.nodeEls.get("top.u_core.u_dvu");
   if (dvu?.divider) {
     const {strip,fill,label,width}=dvu.divider;
