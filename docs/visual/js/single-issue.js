@@ -1,17 +1,17 @@
-import { startArchitectureWorkbench } from "./architecture-workbench.js?v=si-canvas-2";
+import { startArchitectureWorkbench } from "./architecture-workbench.js?v=reader-b2";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
-import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=si-gate-copy-1";
-import { arrangeSingleShell, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=si-canvas-2";
+import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=reader-b2";
+import { arrangeSingleShell, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=reader-b2";
 import { mountDispatchControl } from "./single-dispatch-control.js?v=si-canvas-2";
-import { singleTiming, timingText } from "./single-timing.js?v=si-hier-1";
-import { SingleDataflow } from "./single-dataflow.js?v=si-canvas-2";
+import { singleTiming, timingText } from "./single-timing.js?v=reader-b2";
+import { SingleDataflow } from "./single-dataflow.js?v=reader-b2";
 import { portDiagram } from "./single-internals.js";
 import { Model } from "./model.js";
 import { loadJson } from "./data.js?v=5e832a8284d1e9ce";
 import { DISPATCH } from "./dispatch-gating.js";
 import { stateFocus, updateNodeDecorations as updateDispatch } from "./single-issue-dispatch.js?v=si-canvas-2";
-import { createPipelineProgram } from "./single-issue-program.js?v=si-canvas-2";
+import { createPipelineProgram } from "./single-issue-program.js?v=reader-b2";
 import { resultLogicGeometry } from "./writeback.js?v=5e832a8284d1e9ce";
 import { bindMachine, busMachines, faultPending, singleDivider, lsuMachine, systemStatusPins } from "./proto-core-fsm.js?v=5e832a8284d1e9ce";
 
@@ -30,13 +30,10 @@ function bindNode(n, design, topology) {
     n.faceRightInset=n.w-Math.min(...n.terminals.map(port=>port.x))+3;
   if (design.cacheIntegration && n.cacheIntegration) Object.assign(n,n.cacheIntegration);
   if (design.cacheIntegration) n.symbolOptions={cachePath:true};
-  [n.description,n.roleEnglish]=nodeRole(n.description || n.sub);
+  [n.description,n.roleEnglish]=nodeRole(n.description || n.sub,n.symbol ?? n.id);
   n.architecture="single-issue";
   n.tracePath=n.rtlPath;
-  if (n.symbol==="dispatch" || n.symbol==="lsu") {
-    const id=n.symbol==="dispatch" ? "gates" : "wb1";
-    n.alternateDiagram={label:id==="gates" ? "Dispatch Gate" : "wb1", build:(t,k)=>portDiagram(id,t,k)};
-  }
+  if (n.symbol==="dispatch") n.alternateDiagram={label:"Dispatch Gate",build:(t,k)=>portDiagram("gates",t,k)};
   const type = n.symbol ?? n.id;
   const machine = busMachines[type] ?? cacheMachines[type] ?? {lsu:lsuMachine,dvu:singleDivider,fault_ctrl:faultPending}[type];
   if (cacheMachines[type]) {
@@ -44,6 +41,18 @@ function bindNode(n, design, topology) {
     n.activity = (trace,k,state)=>cacheActivity(type,n.rtlPath,trace,k,state);
   }
   n.stateMachine = bindMachine(machine,n.rtlPath,topology.revision);
+  if (design.cacheIntegration && ["ibus_router","dbus_router"].includes(type)) {
+    // Project the sampled response selector onto the configured external cache port.
+    // D-side code 0 is the reset selection, not an accepted local-memory request.
+    const data=type==="dbus_router", ext=data ? "dext_" : "iext_";
+    n.stateMachine={...n.stateMachine,title:"Response selector",codes:data ? {0:"DEFAULT",2:"EXTERNAL"} : {0:"EXTERNAL"},
+      states:data ? [["DEFAULT",72,46],["EXTERNAL",246,46]] : [["EXTERNAL",162,46]],
+      edges:data ? [["DEFAULT","EXTERNAL","M112 46 H202","dext_valid && dext_ready"]] : [],
+      observedSelector:true, height:85, fields:["valid","ready","addr","rdata"].map(pin=>ext+pin),
+      reset:{...n.stateMachine.reset,state:data ? "DEFAULT" : "EXTERNAL"}};
+  }
+  if (type==="lsu") n.inspectorDiagram=(trace,k)=>portDiagram("wb1",trace,k);
+  if (n.stateMachine) n.stateMachine.windowCodes={CLEAR:"CLEAR",EXTERNAL:"EXTERNAL",DEFAULT:"DEFAULT"};
   const pins = systemStatusPins[type] ?? {
     alu:"valid_q op_q rs1 rs2 result wb_valid", bru:"valid_q taken redirect_valid redirect_pc target_q",
     mlu:"valid_q valid2_q op_q result_q wb_valid", ifu:"fetch_pc occupancy pend_valid skid_valid inst_valid inst_ready",
@@ -53,6 +62,16 @@ function bindNode(n, design, topology) {
   }[type];
   if (pins) n.statusPins = pins.split(" ").map(name=>n.rtlPath+"."+name);
   if (operators[n.id]) n.statusTitle = "Combinational signals";
+  if (type==="ifu") n.statusBadge=(program,k)=>{
+    const t=program.trace, prefix=n.rtlPath+".";
+    if (t.bit(prefix+"ibus_valid",k)) {
+      const ready=t.int(prefix+"ibus_ready",k);
+      return ready===1 ? "FETCH" : ready===0 ? "IF WAIT" : "IF REQ";
+    }
+    if(t.bit(prefix+"inst_valid",k)) return "OUTPUT";
+    if(t.int(prefix+"occupancy",k)>0) return "BUFFERED";
+    return "";
+  };
   if (type === "dispatch") {
     n.statusTitle = "Dispatch decision";
     n.statusLabel = (p,k) => p.frames[k].gate.state+" · "+p.frames[k].gate.label;
@@ -74,10 +93,10 @@ function bindNode(n, design, topology) {
   } else {
     n.module=n.symbol;
     n.fitFace=true;
-    n.kindLabel=n.id==="top" ? "System interface" : "RTL instance";
+    n.kindLabel=n.id==="proto_core_nic400" ? "Simulation boundary" : "RTL instance";
     n.writePorts=2;
-    if (n.symbol==="regfile") n.registerBank={path:n.id,name:"regs",array:32,width:32,
-      title:"regs[32] · ABI 名称与采样值",note:"x0 的读端口固定返回零。"};
+    if (n.symbol==="regfile") n.registerBank={path:n.id,hardwiredZero:true,name:"regs",array:32,width:32,
+      title:"regs[32] · ABI 名称与采样值",get note(){return phrase("x0 的读端口固定返回零。","Both read ports return zero for x0.");}};
   }
 }
 function decorate(entry,graph) {
@@ -165,9 +184,10 @@ function explorerSections(graph) {
   const members={ifu:"Fetch & issue",dispatch:"Fetch & issue",scoreboard:"Fetch & issue",regfile:"Fetch & issue",
     redirect_select:"Fetch & issue",score_clear:"Fetch & issue",ex_interlocks:"Fetch & issue",
     trap_hold:"Exception control",fault_ctrl:"Exception control"};
+  const badges={redirect_select:"PC",regfile:"RF",wb0_select:"WB",ibus_router:"IR",dbus_router:"DR",icache:"IC",dcache:"DC",proto_core_nic400:"IO"};
   for (const [id,e] of graph.nodeEls) {
     const n=e.node, group=core(id) ? members[n.symbol ?? id] ?? "Execution" : "Memory system";
-    sections.get(group).push({id,e,copy:[n.label,n.sub || n.kindLabel,...(n.children ?? []).map(c=>c.label)]});
+    sections.get(group).push({id,e,badge:badges[n.symbol ?? id],copy:[n.label,n.sub || n.kindLabel,...(n.children ?? []).map(c=>c.label)]});
   }
   return sections;
 }
@@ -202,10 +222,10 @@ async function start() {
       {id:"control",label:"Exception Control",url:directory+"control.json",trace:"datapath"},
       {id:"retirement",label:"Instruction retirement",url:directory+"retirement.json",trace:"datapath",
         detail:{owner:"top.u_core.u_csr",field:"minstret",sample:"top.u_core.u_csr.minstret_r",
-          get action(){return phrase("查看退休计数来源","Inspect retirement sources");},get back(){return phrase("返回 CSR","Back to CSR");}}}],
+          get action(){return phrase("查看提交计数来源","Inspect retirement sources");},get back(){return phrase("返回 CSR","Back to CSR");}}}],
     scopes:[{id:"all",label:"Whole system"},{id:"core",label:"Core",node:n=>core(n.id),region:r=>r.group!=="memory"}],
     stages:[["IF","Fetch","--tl-fetch"],["ID","Decode / issue","--tl-head"],["EX","Execute","--tl-alu"],
-      ["WB","Writeback","--active"],["S","Stall","--tl-stall"],["T","Trap","--tl-bad"]],
+      ["WB","Writeback","--active"],["S","Stall","--tl-stall"],["T","Trap","--tl-bad"],["K","Kill · wrong path","--tl-bad"]],
     layers:{instruction:"Instruction / command",operand:"Operands",writeback:"Writeback",memory:"Memory interface",
       control:"Control",feedback:"Feedback"},isCore:core,
     peer:{href:"../../interactive/proto-core-visual-lab/#catalog/single-issue",label:"Module catalog ↗"},
@@ -218,7 +238,11 @@ async function start() {
     stateId:DISPATCH,stateLabel:"Dispatch Control",mountStatePanel:mountDispatchControl,
     get stateHint(){return phrase("派发结果、阻塞条件与 RTL 采样","Dispatch decision, blockers and RTL samples");},
     decorateNode:decorate,updateNodeDecorations,stateFocus,wirePins,explorerSections,logicGroups,
-    topologyLabel:(n,e)=>phrase("RTL 拓扑 · "+n+" 个节点 · "+e+" 条连接","RTL topology · "+n+" nodes · "+e+" links"),
+    topologyLabel:(n,e,nodes)=>{
+      const folded=nodes.filter(node=>node.representedBy).length;
+      return phrase("RTL 拓扑 · "+(n-folded)+" 个模块"+(folded ? " + "+folded+" 个折叠节点" : "")+" · "+e+" 条连接",
+        "RTL topology · "+(n-folded)+" modules"+(folded ? " + "+folded+" folded nodes" : "")+" · "+e+" links");
+    },
     samplePins(sel,session) {
       if (sel.kind==="node") return session.graph.model.nodeById.get(sel.id)?.pins ?? [];
       if (sel.kind==="logic") return session.topology.nodes[sel.id].pins;

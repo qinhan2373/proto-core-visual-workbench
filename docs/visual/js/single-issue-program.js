@@ -172,6 +172,16 @@ export function createPipelineProgram(raw, model, links) {
     retired:count?.slice(0,-1).every(v=>/^[\da-f]+$/i.test(v)) ?
       count.slice(0,-1).reduce((n,v)=>n+parseInt(v,16),0) : null};
   return {trace, rows, frames, execution, replay, statistics, detailText,
+    listStatus(row,k,actions) {
+      const action=actions[0];
+      if (action) {
+        const brief={dispatch:"Issue",fetch:"Fetch","fetch-return":"IF resp","dispatch-wait":"ID wait",
+          "ifu-skid":"IF skid","ifu-hold":"IF hold",kill:"Killed",complete:"Done",exec:row.unit?.toUpperCase()};
+        return {text:brief[action.kind] ?? (action.kind==="wb" && row.wb ? "WB x"+row.wb.addr : action.short)};
+      }
+      if (k<row.fetch && frames[k].transfers.some(t=>t.link==="ifu--ibus_router" &&
+          t.instruction===row.id && t.state==="stalled")) return {text:"IF wait",cls:"warn"};
+    },
     timelineCycles:(record,cycles)=>timelineCycles(record,cycles,trace,execution), cycleActions:execution.cycleActions,
     transitionReason:k=>frames[k].gate.reasons.map(r=>r.evidence).join(" · ") || frames[k].gate.state,
     stepSummary(step) {

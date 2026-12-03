@@ -591,3 +591,15 @@ html:not([data-authoring="1"]) .mc #toolsMenu {display:none!important}
   .mc header.topbar .mode-switch .mode-button {font-size:12px;padding-inline:8px}
   .mc header.topbar .popover {position:fixed;left:8px;right:8px;top:var(--topbar-h);width:auto;max-width:none}
 }
+body.mc {
+  & :is(.topbar,.toolband,.mc-cycle-band,.mc-timing #inspector) :is(button,summary,select) {transition-property:transform,box-shadow}
+  & .mc-clock-history button[data-cycle="0"] {display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:2px;white-space:nowrap}
+  & #mcLedger > summary {anchor-name:--ledger-trigger}
+  & .app #mcLedger[open] > .popover:popover-open {
+    position:fixed;position-anchor:--ledger-trigger;inset:auto;top:anchor(bottom);right:max(8px,anchor(right));
+    margin:4px 0 0;background:var(--surface);color:var(--text);max-height:80dvh;overflow:auto
+  }
+}
+[data-theme="dark"] body.mc .mc-timing #inspector :is(select,.mc-sta-toolbar button,.mc-delay-legend button) {
+  background-color:var(--surface);color:var(--text)
+}

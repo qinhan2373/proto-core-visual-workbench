@@ -88,7 +88,24 @@ export class SingleDataflow extends WorkbenchDataflow {
 
   sync(force) {
     super.sync(force);
+    this.syncCameraInk();
     this.syncInstructionFocus();
+  }
+
+  syncCameraInk() {
+    const {svg,linkEls,captions,captionOwners}=this.graph;
+    // Include the core-facing request/response wires in the memory camera.
+    if (this.graph.workbench?.camera==="memory") {
+      for (const {e,g} of linkEls.values()) if (e.layer==="memory") g.classList.remove("camera-dim");
+    }
+    const dimmed=id=>linkEls.get(id)?.g.classList.contains("camera-dim");
+    for (const ink of svg.querySelectorAll("[data-flow-link]"))
+      ink.classList.toggle("camera-dim",!!dimmed(ink.dataset.flowLink));
+    for (const {el,owners} of this.graph.routeMarks ?? []) el.classList.toggle("camera-dim",owners.every(dimmed));
+    for (const [id,caption] of captions ?? []) {
+      const owners=captionOwners.get(id);
+      caption.classList.toggle("camera-dim",!!owners?.length && owners.every(dimmed));
+    }
   }
 
   syncSharedInk() {

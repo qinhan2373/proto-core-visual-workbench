@@ -56,12 +56,13 @@ export class SignalWatch {
       const alias = signal.name === "regs" && registerAliases[i];
       const label = alias ? `${alias} · x${i}` : signal.name === "regs" ? `x${i}` : i;
       const raw = this.trace.value(path, this.cycle);
-      const unknown = this.reader && /[xz]/i.test(raw ?? "") ? this.reader.value(this.trace,path,this.cycle) : null;
-      const value = unknown?.text ?? formatValue(raw,signal.width).replace(/^0x/,"");
-      const tag = pinnable && sampled ? "button" : "div";
+      const zero = i===0 && signal.hardwiredZero;
+      const unknown = !zero && this.reader && /[xz]/i.test(raw ?? "") ? this.reader.value(this.trace,path,this.cycle) : null;
+      const value = zero ? "0" : unknown?.text ?? formatValue(raw,signal.width).replace(/^0x/,"");
+      const tag = !zero && pinnable && sampled ? "button" : "div";
       const pin = tag === "button" ? ` type="button" data-pin="${esc(path)}" aria-pressed="${this.pinned.has(path)}"` : "";
-      const changed = this.trace.changed(path, this.cycle) ? " changed" : "";
-      cells.push(`<${tag} class="cell${changed}${unknown ? " mc-unknown" : ""}"${pin} title="${esc(unknown ? path+" · "+unknown.title : path)}"><span class="idx">${esc(label)}</span>${esc(value)}</${tag}>`);
+      const changed = !zero && this.trace.changed(path, this.cycle) ? " changed" : "";
+      cells.push(`<${tag} class="cell${changed}${unknown ? " mc-unknown" : ""}"${pin} title="${esc(zero ? signal.note : unknown ? path+" · "+unknown.title : path)}"><span class="idx">${esc(label)}</span>${esc(value)}</${tag}>`);
     }
     return observed ? `<div class="grid">${cells.join("")}</div>` : '<div class="muted">not in trace</div>';
   }

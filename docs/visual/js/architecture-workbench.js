@@ -22,10 +22,19 @@ async function readJson(url) {
 class DiagramCamera extends Workbench {
   setCamera(kind = "all") {
     super.setCamera(kind);
+    this.graph.dataflow?.syncCameraInk?.();
     if (kind === "all") {
       this.graph.overviewZoom = (this.graph.cameraTarget ?? this.graph.view).k;
       this.graph.labelWires();
     }
+  }
+  restoreCamera(kind) {
+    super.restoreCamera(kind);
+    this.graph.dataflow?.syncCameraInk?.();
+  }
+  clearCamera() {
+    super.clearCamera();
+    this.graph.dataflow?.syncCameraInk?.();
   }
   cameraIds(kind) {
     if (kind === "cycle") return [...this.graph.nodeEls].filter(([,entry]) =>
@@ -39,7 +48,7 @@ class DiagramCamera extends Workbench {
   }
   setStats() {
     const label=this.graph.cb.session.architecture.topologyLabel;
-    const summary = label ? label(this.graph.model.nodes.length,this.graph.model.links.length) :
+    const summary = label ? label(this.graph.model.nodes.length,this.graph.model.links.length,this.graph.model.nodes) :
       this.graph.model.nodes.length +
       " nodes · " +
       this.graph.model.links.length +
@@ -178,7 +187,7 @@ class ArchitectureWorkbench {
   showTopologyStatus() {
     const {logicBlocks,nodes,links} = this.graph.model;
     if (this.architecture.topologyLabel) {
-      $("canvasStatus").textContent=this.architecture.topologyLabel(nodes.length,links.length);
+      $("canvasStatus").textContent=this.architecture.topologyLabel(nodes.length,links.length,nodes);
       return;
     }
     const zh = (logicBlocks.length ? "RTL 拓扑 · " : "") + `${nodes.length} 个节点 · ${links.length} 条连接`;

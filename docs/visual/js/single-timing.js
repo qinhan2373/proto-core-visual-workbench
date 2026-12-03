@@ -51,6 +51,6 @@ export const singleTiming = {
   schema:"single-issue-timing/v3", url:"data/single-issue/timing.json?v=27bf96a5b853",
   filename:"timing.json", lazy:true, defaultScenario:"synth-ss-setup",
   design:"Single-Issue", scope:"core", sourceFirst:true, corners:{ss:"SS",tt:"TT",ff:"FF"},
-  queries, timingDecision, timingNode:instance=>"top.u_core."+instance, selectOnWire:true,
+  queries, timingDecision, hideZeroUnattributed:true, timingNode:instance=>"top.u_core."+instance, selectOnWire:true,
   statusBand, conditions
 };

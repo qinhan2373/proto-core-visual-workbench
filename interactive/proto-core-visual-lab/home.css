@@ -291,7 +291,7 @@ body:has(#home-view:not(.hidden)) main {
 }
 .brand-row .brand {
   margin: 0 0 0 2px;
-  gap: 8px;
+  gap: 14px;
   font-size: 17px;
   white-space: nowrap;
 }
@@ -348,8 +348,8 @@ body:has(#home-view:not(.hidden)) main {
   padding: 12px 10px;
   border-radius: 8px;
   background: #f2f5f7;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 .cycle-pulses li {
   display: flex;

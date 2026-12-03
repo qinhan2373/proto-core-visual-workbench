@@ -96,11 +96,16 @@ export class InstList {
         st.text = actions[0].label + (actions.length > 1 ? ` +${actions.length - 1}` : "");
         st.cls = actions[0].kind === "stall" ? "warn" : "live";
       }
+      if (this.execution?.listStatus) {
+        const display=this.execution.listStatus(r,k,actions);
+        if (display) Object.assign(st,display);
+      }
       const classes = `irow ic-${r.colour ?? "none"} ${st.cls}` +
         (this.selected === r.id ? " selected" : "") +
         (this.replayInst === r.id ? " replaying" : "");
       if (row.className !== classes) row.className = classes;
       const s = this.statusCells[i];
+      if (this.execution?.listStatus) s.title=actions.map(a=>a.label).join(" · ") || st.text;
       if (s.textContent !== st.text) s.textContent = st.text;
       if (s._statusColour !== st.colour) {
         s.style.color = st.colour || "";

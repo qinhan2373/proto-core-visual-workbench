@@ -48,6 +48,7 @@ export function observedTransition(machine, trace, k) {
   if (reset && to === reset.state && trace.value(reset.path,resetAt) === reset.level)
     return {from,to,reset:true,guard:reset.path.split(".").at(-1),sample:resetAt,note:"复位"};
   const edge = machine.edges.find(([a,b])=>a===from && b===to);
+  if (!edge && machine.observedSelector && from===to) return {from,to,note:"保持"};
   if (!edge) return {from,to,note:"采样状态对无已映射的 RTL 转移"};
   return {from,to,edge,guard:edge[3],sample:k-1,note:from === to ? "保持" : "转移"};
 }
@@ -171,7 +172,8 @@ function mountStateWindow(host, machine, local, seek, phrase) {
       button.title = valid ? "T" + t + " · " + label : phrase("超出采样范围","Outside the sampled range");
       if (valid && replay) button.title += phrase(" · 回放中，无法跳拍"," · Seeking is disabled during replay");
       button.setAttribute("aria-label", button.title);
-      code.textContent = state ? stateCodes[state] ?? state.slice(0,4) : valid ? "—" : "";
+      code.textContent = state ? machine.windowCodes?.[state] ?? stateCodes[state] ?? state.slice(0,4) : valid ? "—" : "";
+      code.toggleAttribute("data-long",code.textContent.length>5);
       tick.textContent = valid ? String(t) : "";
       prior = state;
     });
@@ -258,6 +260,7 @@ export function mountCycleState(host, {machine, node, emphasize, player, reader,
   const localizedTitle=machine && reader ? phrase("状态机","State machine") : title==="Module signals" && reader ? phrase("模块信号",title) :
     emphasize && title==="Combinational signals" ? phrase("组合逻辑信号",title) : localize(title);
   addText(heading,"strong",localizedTitle);
+  const badge=node?.statusBadge && addText(heading,"b","");
   const cycle = addText(heading,"span","");
   const status = addText(card,"strong","");
   status.className = "cycle-state-result";
@@ -318,6 +321,7 @@ export function mountCycleState(host, {machine, node, emphasize, player, reader,
     const trace = program?.trace;
     const replay = !!player()?.replay?.isOpen();
     updateWindow?.(program,k,replay);
+    if (badge) {badge.textContent=trace ? node.statusBadge(program,k) : "";badge.hidden=!badge.textContent;}
     cycle.textContent = trace ? "T"+k : "No trace";
     if (!trace) {
       if (config) configure(null);
@@ -335,7 +339,7 @@ export function mountCycleState(host, {machine, node, emphasize, player, reader,
       if (machine) changes = changeCycles(machine,trace);
       if (machine) {
         keys = (machine.fields ?? []).map(name=>machine.owner+"."+name);
-        if(emphasize) keys=[...new Set([machine.path,...keys,...(node.statusPins ?? [])])];
+        if(emphasize && !machine.observedSelector) keys=[...new Set([machine.path,...keys,...(node.statusPins ?? [])])];
       } else {
         const prefix = (node.tracePath ?? node.rtlPath ?? node.id)+".";
         const available = node.statusPins ?? node.pins ?? trace.signals.map(s=>s.path)

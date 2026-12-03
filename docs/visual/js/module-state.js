@@ -104,9 +104,8 @@ export function buildInternalModel(model, trace, moduleId, cycle) {
     const lastWrite = direct && previous !== null && numAt("rd_wen", previous) === 1
       ? numAt("rd_addr", previous) : null;
     base.cells = Array.from({ length: 32 }, (_, index) => {
-      // The 2R/1W RTL forces x0 to zero on both combinational read ports,
-      // even though the unused backing regs[0] may contain X in the VCD.
-      const zero = direct && index === 0;
+      // Display the architectural read value separately from the unused storage cell.
+      const zero = index === 0 && (direct || node.registerBank?.hardwiredZero);
       const value = zero ? 0 : num(`regs[${index}]`);
       const old = previous === null ? null : zero ? 0 : numAt(`regs[${index}]`, previous);
       const writes = index === 0 ? [] : ports

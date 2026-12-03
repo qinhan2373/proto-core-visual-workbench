@@ -1,5 +1,4 @@
-// The catalog is tied to this RTL revision. Entries describe module types;
-// ITCM and DTCM deliberately get separate specimens of the same tcm type.
+// The catalog describes module types at this RTL revision.
 export const revision = "6347db3f710ded93924461f94d4d3d599018920a";
 export const rtlBase = `https://github.com/openecos-projects/proto-core/blob/${revision}/rtl/`;
 
@@ -38,7 +37,7 @@ export const groups = [
   {
     id: "memory",
     label: "核外 · 存储与缓存",
-    note: "TCM、可选 Cache 和可复用 SRAM 存储原语。",
+    note: "分别查看指令缓存、数据缓存和单端口 SRAM。",
   },
   {
     id: "boundary",
@@ -296,10 +295,10 @@ export const catalog = [
     "核外 · 取指路径",
     "bus/ibus_router.v",
     ["top.u_ibus_router"],
-    "根据地址与执行权限选择 ITCM 或外部取指路径。",
-    "地址选择结点 + 双出口",
+    "将核侧取指请求送至 I-Cache，返回指令数据与故障状态。",
+    "取指请求与应答",
     [
-      "一个总线入口分出 ITCM、外部路径。",
+      "当前配置使用外部取指端口连接 I-Cache。",
       "地址判定和故障检查归于同一个路由体。",
       "返回数据与 ready / fault 汇回取指接口。",
     ],
@@ -313,12 +312,12 @@ export const catalog = [
     "核外 · 数据路径",
     "bus/dbus_router.v",
     ["top.u_dbus_router"],
-    "将数据请求送向 DTCM、ITCM 或外部数据通道。",
-    "地址选择结点 + 三出口",
+    "经外部数据端口将核侧读写请求送至 D-Cache。",
+    "数据请求与应答",
     [
-      "三个出口体现 D-side 比 I-side 多一条 DTCM 路径。",
+      "核侧请求在外部数据端口完成握手。",
       "请求包含读写、写掩码和 CBO 控制。",
-      "轮廓只概括路由，不表示三个请求能同时接受。",
+      "响应选择寄存器记录已接受请求的返回通道。",
     ],
   ),
   entry(
@@ -361,7 +360,7 @@ export const catalog = [
     "ibus_to_axi",
     "interface",
     "bus",
-    "核外 · 默认配置",
+    "核外 · 无缓存配置",
     "bus/ibus_to_axi.v",
     ["top.g_ibus_bridge.u_ibus_to_axi"],
     "把无缓存取指请求转换成 AXI 读事务。",
@@ -371,7 +370,7 @@ export const catalog = [
       "I-side 只展示 AR / R，不添加写通道。",
       "ICACHE_KB=0 时启用；同一路径由 I-Cache 替换。",
     ],
-    { tag: "默认 · 替换 I-Cache" },
+    { tag: "无 I-Cache 时启用" },
   ),
   entry(
     "dbus_to_axi",
@@ -379,7 +378,7 @@ export const catalog = [
     "dbus_to_axi",
     "interface",
     "bus",
-    "核外 · 默认配置",
+    "核外 · 无缓存配置",
     "bus/dbus_to_axi.v",
     ["top.g_dbus_bridge.u_dbus_to_axi"],
     "把无缓存数据访问转换成 AXI 单次读写事务。",
@@ -389,7 +388,7 @@ export const catalog = [
       "分别列出 AR / R 和 AW / W / B。",
       "DCACHE_KB=0 时启用；同一路径由 D-Cache 替换。",
     ],
-    { tag: "默认 · 替换 D-Cache" },
+    { tag: "无 D-Cache 时启用" },
   ),
   entry(
     "itcm",
@@ -431,7 +430,7 @@ export const catalog = [
     "icache",
     "storage",
     "memory",
-    "核外 · 可选配置",
+    "核外 · 当前缓存配置",
     "cache/icache.v",
     ["top.g_icache.u_icache"],
     "缓存外部取指，处理命中、整行填充与指令刷新。",
@@ -441,7 +440,7 @@ export const catalog = [
       "使用 sram_sp 实现内部 tag / data 数组。",
       "ICACHE_KB>0 时替换 I-bridge；图中两路仅为样式示意。",
     ],
-    { tag: "可选 · 替换 I-bridge" },
+    { tag: "4 KiB · 指令缓存" },
   ),
   entry(
     "dcache",
@@ -449,7 +448,7 @@ export const catalog = [
     "dcache",
     "storage",
     "memory",
-    "核外 · 可选配置",
+    "核外 · 当前缓存配置",
     "cache/dcache.v",
     ["top.g_dcache.u_dcache"],
     "缓存数据，处理脏行写回、填充、CBO 与非缓存访问。",
@@ -459,7 +458,7 @@ export const catalog = [
       "下方双轨分别表示 refill 与 writeback，不合并为一条无含义通道。",
       "DCACHE_KB>0 时替换 D-bridge；图中两路仅为样式示意。",
     ],
-    { tag: "可选 · 替换 D-bridge" },
+    { tag: "4 KiB · 数据缓存" },
   ),
   entry(
     "sram_sp",
@@ -472,15 +471,13 @@ export const catalog = [
     [
       "top.g_icache.u_icache.u_tag / u_data",
       "top.g_dcache.u_dcache.u_tag / g_bank[b].u_data",
-      "top.u_itcm.g_macro.u_sram（宏配置）",
-      "top.u_dtcm.g_macro.u_sram（宏配置）",
     ],
     "参数化同步单端口 SRAM，支持按 lane 写使能。",
     "引脚边沿 + Lane 阵列",
     [
-      "密集阵列和单侧端口区分存储原语与上层 TCM。",
+      "存储阵列通过单侧端口读写。",
       "WORDS、LANES、LANE_BITS 均为参数，不固定画成某个物理宏。",
-      "Cache 使用此原语；TCM 在宏配置下使用，默认行为模型不实例化它。",
+      "I-Cache 与 D-Cache 使用此原语保存标签与数据。",
     ],
   ),
   entry(
@@ -509,12 +506,12 @@ export const catalog = [
     "集成 · 顶层",
     "top.v",
     ["top"],
-    "集成 Core、总线、TCM、可选 Cache / bridge 与 AXI 主接口。",
+    "集成 Core、核侧路由、分离缓存与 AXI 主接口。",
     "芯片集成框 + 系统分区",
     [
       "外框引脚提示顶层外部接口。",
       "Core、local memory、external path 是集成区域，不是额外流水级。",
-      "默认 I / D Cache 均关闭；每一路 Cache 与 bridge 按参数二选一。",
+      "本工作台采用 4 KiB I-Cache 和 4 KiB D-Cache，共用 AXI 主接口。",
     ],
   ),
   entry(

@@ -1,5 +1,5 @@
-import { catalog } from "./catalog-model.js?v=5e832a8284d1e9ce";
-import { renderSymbol } from "./module-symbols.js?v=5e832a8284d1e9ce";
+import { catalog } from "./catalog-model.js?v=reader-b2";
+import { renderSymbol } from "./module-symbols.js?v=reader-b2";
 
 export function initHome() {
   for (const element of document.querySelectorAll("[data-home-symbol]")) {

@@ -236,7 +236,7 @@ export class WorkbenchInspector {
         role.dataset.roleZh=n.description;role.dataset.roleEn=n.roleEnglish;
       }
       // The cache diagram links its full instance.state path below the graph.
-      if (!n.configuration) {
+      if (!n.configuration || architecture.compactReader) {
         const kind = n.kindLabel ?? n.kind, path = n.rtlPath ? " · " + n.rtlPath : "";
         const instance = addText(host,"code",kind + path);
         architecture.caption?.(instance,kind,path);
@@ -512,7 +512,8 @@ export class WorkbenchInspector {
     const preview = host.querySelector("[data-module-preview]");
     const previewSection = preview?.closest(".mc-internal-preview");
     const id = preview?.dataset.modulePreview;
-    const state = preview && buildInternalModel(graph.model, p?.trace, id, player?.k);
+    const diagram = graph.model.nodeById.get(id)?.inspectorDiagram;
+    const state = preview && (diagram && p ? diagram(p.trace,player.k) : buildInternalModel(graph.model,p?.trace,id,player?.k));
     if (previewSection) {
       preview.ownerSVGElement.toggleAttribute("hidden", !state);
       previewSection.querySelector("[data-preview-unavailable]").hidden = !!state;

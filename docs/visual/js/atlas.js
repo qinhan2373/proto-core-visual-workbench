@@ -76,7 +76,7 @@ export class AtlasExplorer {
         button.dataset.moduleRole = item.e.g.dataset.moduleRole || 'neutral';
         const icon = document.createElement('i');
         const shortLabel = this.graph.session?.architecture.id === "multi-cycle" && /^([ID])-(Bus|Cache)\b/i.exec(copy[0]);
-        icon.textContent = shortLabel ? (shortLabel[1] + shortLabel[2][0]).toUpperCase() : copy[0].slice(0, 2).toUpperCase();
+        icon.textContent = item.badge ?? (shortLabel ? (shortLabel[1] + shortLabel[2][0]).toUpperCase() : copy[0].slice(0, 2).toUpperCase());
         const text = document.createElement('span'), name = document.createElement('strong'), detail = document.createElement('small');
         name.textContent = copy[0]; detail.textContent = copy[1]; text.append(name, detail);
         button.append(icon, text); button.title = `${copy[0]} · ${copy[1]} · ${item.id}`;

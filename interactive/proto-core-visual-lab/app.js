@@ -1,5 +1,5 @@
-import { initCatalog } from "./catalog.js?v=5e832a8284d1e9ce";
-import { initHome } from "./home.js?v=5e832a8284d1e9ce";
+import { initCatalog } from "./catalog.js?v=reader-b2";
+import { initHome } from "./home.js?v=reader-b2";
 
 initHome();
 
@@ -26,5 +26,12 @@ toggle.onclick=()=>{
   toggle.title=toggle.ariaLabel=small?"展开侧栏":"收起侧栏";
   toggle.textContent=small?"›":"‹";
 };
+document.querySelector("#catalog-view").addEventListener("click", event => {
+  const tab=event.target.closest("a[data-catalog-page]");
+  if (!tab || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (location.hash!==tab.hash) history.pushState(null,"",tab.hash);
+  restore();
+});
 window.addEventListener("hashchange",restore);
 restore();

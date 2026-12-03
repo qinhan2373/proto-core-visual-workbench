@@ -1,7 +1,7 @@
 import { escape } from "./svg-text.js?v=5e832a8284d1e9ce";
-import { families } from "./catalog-model.js?v=5e832a8284d1e9ce";
-import { pages, loadMultiPage, catalogHash, implementationId, commonEntry } from "./catalog-pages.js?v=5e832a8284d1e9ce";
-import { renderSymbol } from "./module-symbols.js?v=5e832a8284d1e9ce";
+import { families } from "./catalog-model.js?v=reader-b2";
+import { pages, loadMultiPage, catalogHash, implementationId, commonEntry } from "./catalog-pages.js?v=reader-b2";
+import { renderSymbol } from "./module-symbols.js?v=reader-b2";
 
 export function initCatalog({allowSingle=true}={}) {
   const root = document.querySelector("#catalog-view");
@@ -23,7 +23,7 @@ export function initCatalog({allowSingle=true}={}) {
   const entries = () => page().entries ?? [];
   const isShared = module => Boolean(commonEntry(pageId, module.id));
   const symbol = module => renderSymbol(module, {
-    labels: state.labels, interior: state.interior, multiCycle: pageId === "multi",
+    cachePath: true, labels: state.labels, interior: state.interior, multiCycle: pageId === "multi",
     orientation: pageId === "multi" && module.id === "decode" ? -90 : 0,
   });
 
@@ -180,10 +180,8 @@ export function initCatalog({allowSingle=true}={}) {
     const turn = ++generation;
     if (pageId !== next || id) {
       state.group = state.family = "all";
-      if (id) {
-        state.query = "";
-        document.querySelector("#catalog-search").value = "";
-      }
+      state.query = "";
+      document.querySelector("#catalog-search").value = "";
     }
     if (dialog.open && (pageId !== next || !id)) dialog.close();
     pageId = next;

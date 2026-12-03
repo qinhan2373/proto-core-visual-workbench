@@ -10,6 +10,7 @@ function segments(host,items,total,onPick) {
   bar.className="mc-delay-bar";legend.className="mc-delay-legend";
   for(const [i,item] of items.entries()) {
     const percent=total>0 ? 100*item.value/total : 0;
+    if (item.hideRoundedZero && Math.abs(percent).toFixed(1)==="0.0") continue;
     const description=item.label+" · "+percent.toFixed(1)+"% · "+item.detail;
     const tag=onPick?"button":"span";
     const share=percent.toFixed(1)+"%";
@@ -73,7 +74,7 @@ export function timingDecision(view,host) {
     items=Array.from(groups,([id,group])=>{
       const landmark=id ? path.steps.findIndex(step=>step.node===id) : -1;
       const index=landmark>=0 ? landmark : path.steps.findIndex(step=>step.point>=group.point);
-      return {...group,index,detail:group.value.toFixed(3)+" ns"};
+      return {...group,index,hideRoundedZero:id===null && view.profile.hideZeroUnattributed,detail:group.value.toFixed(3)+" ns"};
     });
   } else {
     const landmarkTimes=path.steps.map(step=>points?.[step.point]);
@@ -114,6 +115,7 @@ export function mountLedger(session) {
   const menu=document.createElement("details");menu.id="mcLedger";menu.className="app-menu";
   document.getElementById("gatingModeBtn").before(menu);
   const trigger=addText(menu,"summary",""),box=section(menu,"popover");
+  box.setAttribute("popover","manual");
   let last,stats;
   function paint() {
     trigger.textContent=phrase("周期统计","Perf");if(!menu.open) return;
@@ -152,6 +154,7 @@ export function mountLedger(session) {
   menu.ontoggle=()=>{
     if(menu.open) for(const other of document.querySelectorAll(".mc .topbar details[open]")) other.open=false;
     paint();
+    if (menu.open) box.showPopover(); else box.hidePopover();
   };onLanguage(paint);paint();
   return ()=>{
     if(menu.open && session.player.replay.isOpen() && !session.timing?.active) menu.open=false;

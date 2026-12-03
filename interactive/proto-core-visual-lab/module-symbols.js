@@ -481,7 +481,7 @@ function sram() {
   );
 }
 
-function boundary(id) {
+function boundary(id, cachePath) {
   const top = id === "top";
   let body =
     shell("M 94 63 V 37 H 426 V 63 M 426 244 V 274 H 94 V 244", 'fill="none"') +
@@ -494,7 +494,7 @@ function boundary(id) {
         70,
       ),
     );
-  const labels = top ? ["CORE", "TCM", "AXI PATH"] : ["IF", "ID", "EX"];
+  const labels = top ? ["CORE", cachePath ? "I/D CACHE" : "TCM", "AXI PATH"] : ["IF", "ID", "EX"];
   let inside = "";
   labels.forEach((label, i) => {
     const x = 117 + i * 97;
@@ -637,7 +637,7 @@ export function renderSymbol(
                                 : id === "sram_sp"
                                   ? sram()
                                   : id === "core" || id === "top"
-                                    ? boundary(id)
+                                    ? boundary(id, cachePath)
                                     : verification(id);
   const variantTitles = { mlu: "MUL · 组合乘法", dvu: "DIV · 迭代除法", regfile: "Regfile · 两读一写",
     ...(cachePath ? {ibus_router:"I-Bus Router · I-Cache 取指通路", dbus_router:"D-Bus Router · D-Cache 访存通路"} : {}),

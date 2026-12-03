@@ -1,4 +1,4 @@
-import { catalog, groups, revision } from "./catalog-model.js?v=5e832a8284d1e9ce";
+import { catalog, groups, revision } from "./catalog-model.js?v=reader-b2";
 import { logicGroups, operationFor, operationBadges } from "../../docs/visual/js/multi-logic.js?v=5e832a8284d1e9ce";
 
 const originals = new Map(catalog.map(m => [m.id, m]));
@@ -10,7 +10,8 @@ const unitRoles = {
   dvu: ["Divide", "执行有符号或无符号整数除法，给出商或余数。", "DIV、DIVU 选择商，REM、REMU 选择余数。"],
   csr: ["CSR", "维护机器态控制与状态寄存器，记录异常并提供中断状态。", "软件通过 CSR 指令访问寄存器，异常入口会更新 mepc、mcause 和 mtval。"],
 };
-const sharedSystem = catalog.filter(m => ["bus", "memory"].includes(m.group) || m.id === "top");
+const configuredCatalog = catalog.filter(m => !["itcm", "dtcm", "itcm_arbiter"].includes(m.id));
+const sharedSystem = configuredCatalog.filter(m => ["bus", "memory"].includes(m.group) || m.id === "top");
 const coreCommon = Object.entries(unitRoles).map(([id, [title, summary, role]]) => ({
   id, title, type: title, family: originals.get(id).family, group: "units", stage: "核内模块",
   summary, details: [role], paths: [], shape: summary, commonSymbol: true,
@@ -30,7 +31,7 @@ export const pages = {
       {id: "system", label: "存储系统"}, {id: "integration", label: "集成与可选配置"}],
   },
   "single-issue": {
-    title: "Single-Issue", description: "按流水区域查阅单发射实现的模块、实例层次与端口。", groups, entries: catalog, revision,
+    title: "Single-Issue", description: "按流水区域查阅单发射实现的模块、实例层次与端口。", groups, entries: configuredCatalog, revision,
   },
 };
 

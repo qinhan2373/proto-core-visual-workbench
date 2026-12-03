@@ -34,6 +34,7 @@ export function arrangeSingleShell(app) {
     }
     const selected=menu.querySelector('[data-view][aria-pressed="true"]');
     menu.querySelector("summary").textContent=(selected ?? menu.querySelector("[data-view]")).textContent+" ▾";
+    el("atlasEmpty").textContent=phrase("没有匹配的模块。","No matching modules.");
     el("gatingModeBtn").textContent="Dispatch";
     el("gatingModeBtn").title=phrase("打开流水线派发与控制总览","Open Dispatch Control");
     const back=el("detailViewBack");
@@ -57,6 +58,7 @@ function evidence(program,k) {
   }
   if (f.phase==="fetch-wait") return "ibus_valid=1 · ibus_ready=0";
   if (f.phase==="memory" && waitingForBus(program.trace,k,"d")) return "dbus_valid=1 · dbus_ready=0";
+  if (f.division && f.phase==="busy" && g.reasons.length===1 && g.reasons[0].evidence==="ex_in_flight") return phrase("等待除法完成","Waiting for divider");
   if (g.reasons.length) return g.reasons.map(r=>r.evidence).join(" / ");
   return ({idle:"inst_valid=0",issue:"dispatch_fire=1",reset:"rst=1",halt:"halted_q=1"})[f.phase] ??
     (f.phase==="trap" ? ["trap_valid","trap_pending","u_dispatch.undef_fire"].filter(p=>program.trace.bit(core+p,k)).map(p=>p.split(".").at(-1)+"=1").join(" · ") : "—");
@@ -109,7 +111,7 @@ export function mountCycleActivity(strip,jump) {
     cells.forEach((b,i)=>{
       const t=k-7+i, key=p.frames[t]?.phase;
       b.disabled=!key; b.dataset.cycle=key ? t : ""; b.textContent=key ? phases[key][0] : "";
-      b.dataset.tone=tones[key] ?? "run"; b.setAttribute("aria-current",t===k?"step":"false");
+      b.toggleAttribute("data-reset",key==="reset"); b.dataset.tone=tones[key] ?? "run"; b.setAttribute("aria-current",t===k?"step":"false");
       b.title=key ? "T"+t+" · "+phaseName(key) : phrase("无更早采样","Outside the trace");
     });
     summary.textContent=phrase("周期统计","Cycle stats");

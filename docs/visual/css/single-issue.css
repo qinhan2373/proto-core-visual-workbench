@@ -118,10 +118,10 @@ body.single-issue {
   & #inspector .raw-table table {width:100%;table-layout:fixed;font:10.5px/1.45 var(--mono);font-variant-numeric:tabular-nums}
   & #inspector .raw-table :is(th,td) {box-sizing:border-box;padding:4px 3px;text-align:left}
   & #inspector .raw-table th {white-space:nowrap}
-  & #inspector .raw-table th:first-child {width:30%}
-  & #inspector .raw-table th:nth-child(2) {width:32px}
-  & #inspector .raw-table th:last-child {width:34%}
-  & #inspector .raw-table td.name {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  & #inspector .raw-table th:first-child {width:40%}
+  & #inspector .raw-table th:nth-child(2) {width:39px}
+  & #inspector .raw-table th:last-child {width:27%}
+  & #inspector .raw-table td.name {white-space:normal;overflow-wrap:anywhere}
   & #inspector .raw-table td:is(:nth-child(3),.val) {width:auto;white-space:normal;overflow-wrap:anywhere}
   & #inspector .raw-table td.val {position:relative;padding-right:23px}
   & #inspector .raw-table .pin {position:absolute;right:1px;top:3px;width:18px;height:18px;min-height:0;padding:1px;margin:0;color:var(--muted)}
@@ -137,7 +137,7 @@ body.single-issue {
   & .atlas-rail-head {padding-top:45px}
   & #moduleList {margin:4px 10px;width:calc(100% - 20px);min-width:0;max-width:none}
   & .inst-wrap .panel-head {padding:5px 10px;min-height:36px}
-  & .inst-head, & .irow {grid-template-columns:17px 29px minmax(0,1fr) 44px 28px 24px 24px 34px;gap:3px}
+  & .inst-head, & .irow {grid-template-columns:16px 27px minmax(0,1fr) 32px 26px 22px 24px 53px;gap:3px}
   & .irow {position:relative}
   & .irow :is(.iasm,.istat,.iunit) {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   & .irow .iplay {position:absolute;right:3px;top:50%;transform:translateY(-50%);opacity:0;pointer-events:none;background:var(--surface)}
@@ -191,7 +191,7 @@ body.single-issue {
   & #graph .has-internals.combinational > :is(text,.operator-mark,.operator-rule) {visibility:hidden}
   & .app:not(.mc-timing,.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .node:not(.cycle-active,.cycle-wait,.selected,.hover-focus) {opacity:.36}
   & .app:not(.mc-timing,.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .edge:not(.cycle-active,.cycle-wait,.selected,.touches,.hover-focus) {opacity:var(--si-idle-wire)}
-  & .app:not(.mc-timing,.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .mc-caption:not(.cycle-active,.selected,.touches,.hover-focus) {opacity:var(--si-idle-wire)}
+  & .app:not(.mc-timing,.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .mc-caption:not(.cycle-active,.selected,.touches,.hover-focus) {opacity:var(--si-idle-label,var(--si-idle-wire))}
   & .atlas-spotlight #graph .mc-caption.muted:not(.hover-focus) {opacity:.1}
   & .mc-caption.under-gate {visibility:hidden}
   & .flow-chip-owner {fill:var(--muted);font:600 7px var(--mono)}
@@ -227,7 +227,7 @@ body.single-issue {
   & :is(#graph,#graph [tabindex]):focus:not(:focus-visible) {outline:none}
 }
 [data-theme=dark] body.single-issue {
-  --wire-valid:#a98ce0;--wire-ready:#a98ce0;--wire-writeback:#68c884;--si-idle-wire:.22;
+  --wire-valid:#a98ce0;--wire-ready:#a98ce0;--wire-writeback:#68c884;--si-idle-wire:.22;--si-idle-label:.49;
   & .topbar .mode-switch .mode-button.on, & button[aria-pressed=true] {background:#334957;color:#f1f6f8}
   & .mc-canvas-nav .camera-switch button.on {background:#334957;color:#f1f6f8}
   & .si-history button[aria-current=step] {background:#70cbb5;color:#122a28}
@@ -285,7 +285,7 @@ body.single-issue {
   & #content .critical-head h2 {margin:0;padding:0;overflow-wrap:anywhere;font:650 18px/1.25 var(--mono)}
   & .critical-kicker {color:var(--timing-ink);font:650 10px var(--mono)}
   & .critical-meta {color:var(--muted);font:11px var(--mono)}
-  & .mc-decision-kpis {display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.18fr) minmax(0,1.12fr);gap:5px}
+  & .mc-decision-kpis {display:grid;grid-template-columns:minmax(0,.82fr) minmax(151px,1.53fr) minmax(0,1fr);gap:5px}
   & .sta-metric {display:grid;align-content:start;gap:4px;min-width:0;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2)}
   & .sta-metric :is(span,small) {color:var(--muted);font:550 10px/1.25 var(--sans)}
   & .mc-timing .mc-decision-kpis .sta-metric strong {font:650 13px/1.35 var(--mono);white-space:nowrap}
@@ -367,4 +367,22 @@ body.single-issue {
   & .dc-legend button::before {content:"";flex:none;width:6px;height:6px;background:var(--category);border-radius:2px}
   & .dc-legend b {margin-left:auto;font:550 10px var(--mono);white-space:nowrap}
   & .dc-legend button:hover:enabled {color:var(--bus)}
+}
+body.single-issue {
+  & .app:not(.mc-timing) #graph :is([data-flow-link],.edge,.mc-caption,.node).camera-dim {opacity:.14 !important}
+  & .si-history button[data-reset] {display:inline-flex;align-items:center;justify-content:center;gap:1px;white-space:nowrap;font-size:9px}
+  & .si-division {padding:2px 6px;border:1px solid var(--line);border-radius:5px;background:var(--surface-2)}
+  & .fsm-window-code[data-long] {font:650 8px/1 var(--sans);letter-spacing:-.25px;padding-inline:1px}
+  & #inspector .watch table {width:100%;table-layout:fixed}
+  & #inspector .watch tr {display:grid;grid-template-columns:minmax(0,1fr) auto}
+  & #inspector .watch td.name {max-width:none;min-width:0}
+  & #inspector .watch td.strip {grid-column:1/-1;width:auto}
+  & #inspector .watch-cells {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:1px}
+  & #inspector .watch-cells i {width:100%;min-width:0;margin:0}
+  & .mc-legend {position:relative}
+  & .mc-legend[open] #wireLegend {box-sizing:border-box;max-width:min(92vw,560px);margin:0;transform:none}
+  & .mc-timing .mode-switch .mode-button:not(.on) {color:var(--text);background:var(--surface)}
+  & .mc-decision-kpis .sta-metric > span {font-size:10px;letter-spacing:0;white-space:nowrap}
+  & .mc-timing .mc-sta-picker button.sta-back-link {padding:4px 9px;border:1px solid var(--timing);border-radius:5px;background:var(--timing-soft);color:var(--timing-ink)}
+  & :is(.topbar,.toolband,.si-cycle-band,.mc-timing #inspector) :is(button,select,summary) {transition-property:transform,box-shadow}
 }
