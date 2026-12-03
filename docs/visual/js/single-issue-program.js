@@ -1,11 +1,11 @@
 import { Trace, formatValue } from "./data.js?v=5e832a8284d1e9ce";
 import { Execution } from "./execution.js";
-import { Replay } from "./replay.js";
-import { dispatchStatus } from "./single-issue-dispatch.js?v=dispatch-control-1";
+import { Replay } from "./replay.js?v=si-canvas-2";
+import { dispatchStatus } from "./single-issue-dispatch.js?v=si-canvas-2";
 
 import {timelineCycles,detailText} from "./single-detail.js?v=split-cache-1";
 import {cacheProjector,waitingForBus} from "./single-cache.js?v=split-cache-1";
-import {projectCycleOwners} from "./single-cycle-ownership.js?v=si-owners-1";
+import {projectCycleOwners} from "./single-cycle-ownership.js?v=si-canvas-2";
 import {attributeBusTransfers} from "./single-bus-ownership.js?v=si-bus-owners-1";
 
 // A redirect address is projected only when both valid pins are asserted and
@@ -28,7 +28,8 @@ function phaseOf(trace, gate, k) {
   const high=name=>trace.bit("top.u_core."+name,k);
   if(gate.state==="RESET") return "reset";
   if(high("trap_valid") || high("trap_pending") || gate.state==="UNDEF") return "trap";
-  if(high("redirect_valid")) return "redirect";
+  if(high("ifu_redirect_valid") && (high("redirect_valid") || high("csr_redirect_valid"))) return "redirect";
+  if(high("sys_valid") && trace.eventsAt(k).some(e=>e.kind==="complete" && ["ECALL","EBREAK"].includes(e.sys))) return "trap";
   if(high("halted_q")) return "halt";
   if(gate.state==="ISSUED") return "issue";
   if(waitingForBus(trace,k,"d")) return "memory";
@@ -150,7 +151,7 @@ export function createPipelineProgram(raw, model, links) {
           nodes.add(edge.from);
           nodes.add(edge.to);
           if (step.kind==="redirect") continue;
-          const values=step.values ?? [];
+          const values=step.ports ?? step.values ?? [];
           const fields=edge.signals.flatMap((binding,i)=>{
             const [src,dst]=binding.split(" → ");
             const source=src.split(".").at(-1), target=dst.split(".").at(-1);

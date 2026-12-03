@@ -6,6 +6,8 @@ import {Model} from "../js/model.js";
 // The reader's language selection runs at import time.
 globalThis.location=new URL("http://localhost/?lang=en");
 const {createPipelineProgram}=await import("../js/single-issue-program.js");
+const {indexTrace}=await import("../js/single-dispatch-control.js");
+const {gateCardData}=await import("../js/single-issue-dispatch.js");
 const {bindCacheTopology}=await import("../js/single-cache.js");
 const read=async path=>JSON.parse(await readFile(new URL("../data/"+path+".json",import.meta.url)));
 const model=new Model(await read("structure")), topology=await read("single-issue/topology");
@@ -14,7 +16,13 @@ const pipeline=await read("single-issue/pipeline");
 const scoreboard="top.u_core.u_scoreboard";
 const visible=id=>pipeline.nodes[id]?.representedBy ?? id;
 for(const name of ["datapath","trap"]) {
-  const {frames,trace}=createPipelineProgram(await read("single-issue/"+name+"-trace"),model,topology.links);
+  const program=createPipelineProgram(await read("single-issue/"+name+"-trace"),model,topology.links);
+  const {frames,trace}=program, {buckets}=indexTrace(program);
+  assert.equal(buckets.get("other").length,0,name+" unclassified cycles");
+  const totals=[...buckets].filter(([id])=>id!=="other");
+  assert.equal(totals.length,7);
+  const cycles=totals.flatMap(([,list])=>list).sort((a,b)=>a-b);
+  assert.deepEqual(cycles,frames.map((_,k)=>k),name+" one category per cycle");
   const drops=new Set(trace.events.filter(e=>e.kind==="fetch_drop").map(e=>e.fetch));
   const dropped=trace.fetches.filter(f=>f.dropped!=null || drops.has(f.id));
   let clearCycles=0;
@@ -25,6 +33,22 @@ for(const name of ["datapath","trap"]) {
     const hazard=int("top.u_core.u_dispatch.inst_valid")===1 && int(scoreboard+".score_hazard")===1;
     const nodes=new Set(), wires=new Set();
     for(const t of f.transfers) {
+      const row=trace.instructions[t.instruction];
+      if(row) {
+        const word=parseInt(row.inst,16), op=word&127, funct3=(word>>>12)&7;
+        const rs1=[0x33,0x13,0x03,0x67,0x23,0x63].includes(op) ||
+          (op===0x73 && [1,2,3].includes(funct3)) || (op===0x0f && funct3===2);
+        const rs2=[0x33,0x23,0x63].includes(op);
+        const rd=(word>>>7)&31;
+        for(const {path} of t.fields) {
+          const pin=path.split(".").at(-1);
+          if (/_rd$/.test(pin)) assert.ok(rd && ([0x33,0x13,0x03,0x67,0x37,0x17,0x6f].includes(op) ||
+            (op===0x73 && [1,2,3,5,6,7].includes(funct3))),where+" "+pin+" on "+row.asm);
+          if (/^rf_rs1_/.test(pin)) assert.ok(rs1,where+" "+row.asm+" rs1");
+          if (/^rf_rs2_/.test(pin)) assert.ok(rs2,where+" "+row.asm+" rs2");
+        }
+        if (!rs1 && !rs2) assert.ok(!t.link.startsWith("regfile--") && t.link!=="dispatch--regfile",where+" spurious read");
+      }
       if(t.link.includes("axi")) assert.equal(t.instruction,undefined,where+" AXI line transfer");
       if(!["ifu--ibus_router","irouter--icache","lsu--dbus_router","drouter--dcache"].includes(t.link)) continue;
       const reply=t.fields.some(field=>field.path.endsWith("_rdata"));
@@ -54,6 +78,14 @@ for(const name of ["datapath","trap"]) {
       assert.equal(owner("ifu--ibus_router","_rdata"),expected[1],where+" instruction word");
       if(expected.length===3) assert.equal(owner("lsu--dbus_router",k===223?"_rdata":"_addr"),expected[2],where+" LSU");
     }
+    if(name==="trap" && k===31) {
+      assert.ok(f.active.has("fault_ctrl--csr") && f.active.has("csr--redirect_select"));
+      assert.ok(gateCardData(trace,k,f.gate).explanation.includes("trap_valid=1"));
+    }
+    if(name==="trap" && [30,31,84,155,197,216].includes(k)) assert.ok(buckets.get("redirect").includes(k));
+    if(name==="datapath" && k===264) {
+      assert.ok(f.active.has("bru--retire_count") && !f.active.has("regfile--bru") && !f.active.has("bru--wb0_select"));
+    }
     if(name==="trap" && k===frames.length-1)
       assert.ok(f.transfers.some(t=>t.link==="ifu--ibus_router" && t.state==="stalled" && t.instruction==null),where+" unfinished wait");
     for(const link of f.active) {
@@ -82,5 +114,6 @@ for(const name of ["datapath","trap"]) {
       assert.ok(branch.links.has("dispatch--bru") && !branch.nodes.has(scoreboard));
     }
   }
+  console.log(Object.fromEntries(totals.map(([id,cycles])=>[id,cycles.length])));
   console.log(name+": "+frames.length+" cycles, "+clearCycles+" clear cycles verified");
 }

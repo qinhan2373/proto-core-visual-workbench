@@ -2,8 +2,8 @@
 // instruction and may be simultaneous, as in dispatch.v lines 201–210.
 import { registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
 import { $ } from "./workbench-dom.js?v=5e832a8284d1e9ce";
-import { GatingPanel } from "./gating-panel.js?v=si-gate-copy-1";
-import { readGating } from "./gating.js";
+import { GatingPanel } from "./gating-panel.js?v=si-canvas-2";
+import { readGating, MODULE_LABELS } from "./gating.js";
 import { DISPATCH } from "./dispatch-gating.js";
 
 const core = "top.u_core.";
@@ -100,13 +100,18 @@ export function gateCardData(trace, k, gate) {
     data.primary = null;
     data.explanation = data.subline = gate.label;
   }
+  if (trace.bit(instance("fault_ctrl")+".trap_valid",k) && trace.bit(instance("csr")+".trap_valid",k) &&
+      trace.bit(core+"csr_redirect_valid",k) && trace.bit(core+"ifu_redirect_valid",k)) {
+    data.explanation="Fault Ctrl → CSR · trap_valid=1 · CSR → IFU · ifu_redirect_valid=1";
+  }
   for (const group of data.groups) {
+    if (group.id==="exception") group.title="Flush & Exc";
     const active = data.reasons.filter(r=>r.group===group.id);
     if (active.length) {
       group.why = active.map(r=>r.label+" · "+r.evidence).join(" / ");
       const sources = [...new Set(active.flatMap(r=>r.links.map(id=>id.split("--")[0]))
         .filter(id=>id!=="ex_interlocks" && id!=="trap_hold"))];
-      if (sources.length) group.sourceText = sources.map(s=>s==="scoreboard" ? "Scoreboard" : s.toUpperCase()).join(" / ");
+      if (sources.length) group.sourceText = sources.map(s=>MODULE_LABELS[s==="fault_ctrl" ? "fault" : s] ?? s).join(" / ");
     } else if (!data.reset && group.chips.some(chip=>chip.raw==="?")) {
       group.status="idle"; group.statusText="?"; group.why="Missing RTL samples";
     }

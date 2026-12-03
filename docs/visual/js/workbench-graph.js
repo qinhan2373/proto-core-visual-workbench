@@ -1,4 +1,4 @@
-import { PairWires } from "./workbench-pair-wires.js?v=5e832a8284d1e9ce";
+import { PairWires } from "./workbench-pair-wires.js?v=si-canvas-2";
 import { LogicBlocks } from "./workbench-logic-blocks.js?v=5e832a8284d1e9ce";
 import { Graph } from "./graph.js?v=5e832a8284d1e9ce";
 import { $, addText, draw, drawInstance, drawWireTap } from "./workbench-dom.js?v=5e832a8284d1e9ce";
@@ -1121,7 +1121,8 @@ export class WorkbenchGraph extends Graph {
       bottom: Math.max(...extent.map(b => b.y + b.h)) + 24
     };
     if (obstacle) boxes.push(obstacle);
-    const positions = placeSignalLabels(wires, boxes, { bounds, shortCallouts: true });
+    const options = {bounds, shortCallouts:true};
+    const positions = this.dataflow?.placeBranchLabels?.(wires, boxes, options, font) ?? placeSignalLabels(wires, boxes, options);
     this.captionPositions = positions;
     this.gLabels.replaceChildren();
     this.captions = new Map();
@@ -1333,7 +1334,7 @@ export class WorkbenchGraph extends Graph {
         focus.add(e.end.owner);
       }
     }
-    this.pairWires?.apply();
+    this.pairWires?.apply(frame && this.dataflow?.foldedFeedback ? {active:activeSignals,waiting:waitingSignals} : null);
     if (this.pairWires && frame) {
       const visible = live.filter(g => g.style.display !== "none");
       // A folded route may become active solely on behalf of a sibling.

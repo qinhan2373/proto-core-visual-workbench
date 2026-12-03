@@ -52,7 +52,7 @@ const linkKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 /** Exact RV32 field decode. Used for operands and register names only. */
 export function decodeFields(hex) {
   const word = parseInt(String(hex || ""), 16);
-  if (!Number.isFinite(word)) return null;
+  if (!/^[\da-f]{1,8}$/i.test(String(hex).replace(/^0x/i,""))) return null;
   const opcode = word & 0x7f;
   const rd = (word >>> 7) & 0x1f;
   const funct3 = (word >>> 12) & 0x07;
@@ -66,23 +66,23 @@ export function decodeFields(hex) {
   const immU = (word & 0xfffff000) >>> 0;
   const immJ = sign((((word >>> 31) & 1) << 20) | (((word >>> 12) & 0xff) << 12) |
     (((word >>> 20) & 1) << 11) | (((word >>> 21) & 0x3ff) << 1), 21);
-  let format = "?", imm = null, usesRs2 = false, writesRd = true;
+  let format = "?", imm = null;
   switch (opcode) {
-    case 0x33: case 0x3b: format = "R"; usesRs2 = true; break;
+    case 0x33: case 0x3b: format = "R"; break;
     case 0x13: case 0x1b: format = "I"; imm = immI; break;
     case 0x03: case 0x67: format = "I"; imm = immI; break;
-    case 0x23: format = "S"; usesRs2 = true; writesRd = false; imm = immS; break;
-    case 0x63: format = "B"; usesRs2 = true; writesRd = false; imm = immB; break;
-    case 0x37: case 0x17: format = "U"; imm = immU; writesRd = opcode === 0x37; break;
+    case 0x23: format = "S"; imm = immS; break;
+    case 0x63: format = "B"; imm = immB; break;
+    case 0x37: case 0x17: format = "U"; imm = immU; break;
     case 0x6f: format = "J"; imm = immJ; break;
-    case 0x73:
-      format = "I";
-      writesRd = funct3 !== 0;
-      usesRs2 = funct3 === 1 || funct3 === 2 || funct3 === 3 || funct3 === 5 || funct3 === 6 || funct3 === 7;
-      break;
+    case 0x73: format = "I"; break;
     default: break;
   }
-  return { opcode, rd, rs1, rs2, funct3, format, imm, usesRs2, writesRd };
+  const csr = opcode === 0x73, csrRegister = csr && [1,2,3].includes(funct3);
+  const usesRs2 = ["R","S","B"].includes(format);
+  const usesRs1 = usesRs2 || (format === "I" && (!csr || csrRegister)) || (opcode === 0x0f && funct3 === 2);
+  const writesRd = ["I","R","U","J"].includes(format) && (!csr || csrRegister || [5,6,7].includes(funct3));
+  return { opcode, rd, rs1, rs2, funct3, format, imm, usesRs1, usesRs2, writesRd };
 }
 
 export class Replay {
@@ -301,7 +301,7 @@ export class Replay {
         if (values.length) {
           out.push({
             kind: "evidence", short: "⇢", label: "Issue",
-            detail: [command ? "cmd rd" : "", reads.length ? "read addr" : "", mark ? "busy mark" : ""]
+            detail: [command ? "command" : "", reads.length ? "read addr" : "", mark ? "busy mark" : ""]
               .filter(Boolean).join(" / ") + " all match this instruction",
             from: command?.from || DISPATCH, to: command?.to || base.target,
             module: command?.from || DISPATCH, target: command?.to || base.target,
@@ -334,13 +334,13 @@ export class Replay {
         for (const item of level?.values || []) {
           if (!values.some(value => value.name === item.name)) values.push(item);
         }
-        const operand = this.operandEvidence(record, cycle);
+        const operand = this.operandEvidence(record, fields, cycle);
         return [{
           ...base, values,
           label: operand ? `Regfile → ${UNIT_LABEL[record.unit] || record.unit.toUpperCase()}` : base.label,
           ...(operand ? {
             from: operand.from, to: operand.to, module: operand.from, target: operand.to,
-            linkId: operand.linkId, evidence: "data", animatable: true,
+            linkId: operand.linkId, evidence: "data", animatable: true, ports: operand.values,
             values: [...operand.values, ...values.filter(value => !operand.values.some(item => item.name === value.name))],
           } : {}),
           detail: [
@@ -417,12 +417,13 @@ export class Replay {
     const state = handshakeState(this.model, this.trace, handshake, cycle);
     if (state.state !== "fired") return null;
     const prefix = record.unit === "lsu" ? "lsu" : record.unit === "csr" ? "csr" : record.unit;
-    const ports = [`${prefix}_rd`, `${prefix}_op`].map(name => this.portValue(edge, name, cycle)).filter(Boolean);
+    const names = fields.writesRd && fields.rd !== 0 ? [`${prefix}_rd`, `${prefix}_op`] : [`${prefix}_op`, `${prefix}_valid`];
+    const ports = names.map(name => this.portValue(edge, name, cycle)).filter(Boolean);
     const rd = ports.find(port => /_rd$/.test(port.name));
     if (rd && parseInt(rd.value, 16) !== fields.rd) return null;
     return this.handshakeStep({
       linkId: linkKey(DISPATCH, module), from: DISPATCH, to: module, name: handshake.name,
-      ports, label: `${record.unit.toUpperCase()} Dispatch`, note: "command rd matches this rd",
+      ports, label: `${record.unit.toUpperCase()} Dispatch`, note: "sampled dispatch command",
     });
   }
 
@@ -434,6 +435,7 @@ export class Replay {
     const out = [];
     for (const [name, handshakeName, want] of [["rf_rs1_read_addr", "top.u_core.rf_rs1_read", fields.rs1],
       ["rf_rs2_read_addr", "top.u_core.rf_rs2_read", fields.rs2]]) {
+      if (!(name === "rf_rs1_read_addr" ? fields.usesRs1 : fields.usesRs2)) continue;
       const handshake = edge.handshakes.find(item => item.name === handshakeName);
       if (!handshake) continue;
       if (handshakeState(this.model, this.trace, handshake, cycle).state !== "fired") continue;
@@ -451,7 +453,7 @@ export class Replay {
   /** Dispatch → scoreboard busy mark for this instruction's rd. */
   markEvidence(record, fields, cycle) {
     const edge = this.edge(DISPATCH, SCOREBOARD);
-    if (!edge || !fields) return null;
+    if (!edge || !fields?.writesRd || !fields.rd) return null;
     const handshake = edge.handshakes.find(item => item.name === "top.u_core.score_mark");
     if (!handshake) return null;
     if (handshakeState(this.model, this.trace, handshake, cycle).state !== "fired") return null;
@@ -599,7 +601,7 @@ export class Replay {
    * level: animate it only when the unit's inputs equal the file's outputs and
    * occupancy proves the instruction is the one being computed.
    */
-  operandEvidence(record, cycle) {
+  operandEvidence(record, fields, cycle) {
     const unit = record.unit;
     if (!unit) return null;
     const module = UNITS[unit];
@@ -609,14 +611,14 @@ export class Replay {
     if (record.dispatch !== null && record.dispatch !== undefined && cycle > record.dispatch + 1) return null;
     const edge = this.edge(REGFILE, module);
     if (!edge) return null;
-    const ports = ["rf_rs1_data", "rf_rs2_data"]
-      .map(name => this.portValue(edge, name, cycle)).filter(Boolean);
-    if (ports.length < 2) return null;
-    const inputA = this.signal(module, "rs1", cycle);
-    const inputB = this.signal(module, "rs2", cycle);
-    if (!inputA || !inputB) return null;
-    if (parseInt(ports[0].value, 16) !== parseInt(inputA.value, 16)) return null;
-    if (parseInt(ports[1].value, 16) !== parseInt(inputB.value, 16)) return null;
+    const ports = [];
+    for (const [pin,used] of [["rs1",fields?.usesRs1],["rs2",fields?.usesRs2]]) {
+      if (!used) continue;
+      const port = this.portValue(edge, "rf_"+pin+"_data", cycle);
+      const input = this.signal(module, pin, cycle);
+      if (port && input && /^[\da-f]+$/i.test(port.value) && port.value === input.value) ports.push(port);
+    }
+    if (!ports.length) return null;
     return {
       from: REGFILE, to: module, linkId: linkKey(REGFILE, module),
       values: ports.map(port => ({ name: port.name, width: port.width, value: port.value, label: port.label })),

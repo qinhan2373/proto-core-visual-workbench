@@ -60,7 +60,7 @@ export class PairWires {
     this.carriers.clear();
   }
 
-  apply() {
+  apply(feedback) {
     const graph = this.graph, selection = graph.selected;
     this.clearCarriers();
     if (graph.logic || (graph.session.timing?.active && !graph.session.timing.profile.timingDecision)) return;
@@ -70,14 +70,19 @@ export class PairWires {
         ? graph.linkEls.get(selection.id) : null;
       const open = pair.entries.filter(({e}) => drill ? drill.family.includes(e.id) : graph.expanded.has(e.id));
       const visible = pair.entries.filter(({e,g}) => g.style.display !== "none" && !graph.expanded.has(e.id));
-      if (!visible.length) continue;
+      // An auxiliary return leg can be hidden while the bidirectional cable
+      // remains on the canvas. Project its sampled state onto the closed pair.
+      const driven = feedback && !open.length ? pair.entries.filter(({e}) =>
+        feedback.active.has(e.id) && !graph.wireHidden(e.id)) : [];
+      if (!visible.length && !driven.length) continue;
       // "Active only" may remove an idle primary member. Keep the cable on
       // its normal guide while a different eligible member is transmitting.
       const eligible = pair.entries.filter(entry => entry.pairEligible);
       const carrier = eligible[0];
+      if (!carrier) continue;
       if (!open.length) {
-        const active = visible.some(entry => entry.g.classList.contains("cycle-active"));
-        const waiting = visible.some(entry => entry.g.classList.contains("cycle-wait"));
+        const active = driven.length>0 || visible.some(entry => entry.g.classList.contains("cycle-active"));
+        const waiting = driven.some(({e})=>feedback.waiting.has(e.id)) || visible.some(entry => entry.g.classList.contains("cycle-wait"));
         const replaying = visible.some(entry => entry.g.classList.contains("replay-focus"));
         carrier.g.classList.toggle("replay-focus",replaying);
         const selected = visible.some(entry => entry.g.classList.contains("selected"));
@@ -94,7 +99,7 @@ export class PairWires {
         carrier.g.classList.toggle("selected", selected);
         carrier.g.classList.toggle("touches", touches);
         carrier.g.classList.toggle("muted", !!selection && !touches);
-        for (const {e} of visible) this.carriers.set(e.id,carrier);
+        for (const {e} of [...visible,...driven]) this.carriers.set(e.id,carrier);
       }
       for (const entry of visible) {
         if (open.length ? open.includes(entry) : entry === carrier) continue;

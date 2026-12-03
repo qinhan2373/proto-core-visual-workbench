@@ -213,10 +213,11 @@ export class WorkbenchDataflow extends Dataflow {
         .map(card=>box({x:card.x,y:card.y,w:card.width,h:card.height})),
       ...this._chipRects.filter(r => !r.chip._wirePoints && !r.chip._follow && !parked(r.chip)).map(rect)
     ];
-    const obstacles = [...keepouts,...surroundings];
+    const conductors = this.wireObstacles?.(project) ?? [];
+    const obstacles = [...keepouts,...surroundings,...conductors];
     const moving = this.movingChipBoxes(obstacles,margin ? bodies : null);
     obstacles.push(...moving);
-    const tight = [...bodies,...surroundings,...moving];
+    const tight = [...bodies,...surroundings,...conductors,...moving];
     const mag = this.chipMagnification();
     const viewport = {x:screen.svg.left,y:screen.svg.top,w:screen.svg.width,h:screen.svg.height};
     const park = chip => {

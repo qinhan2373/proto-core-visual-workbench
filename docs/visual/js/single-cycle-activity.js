@@ -11,7 +11,7 @@ const phases = {
   reset:["RST","复位","Reset"], issue:["ID","派发","Issue"], idle:["—","等待指令","Idle"],
   hazard:["SB","Scoreboard 停顿","Scoreboard stall"], busy:["EX","执行单元占用","EX interlock"],
   memory:["M","访存等待","Memory stall"], held:["S","派发停顿","Dispatch held"],
-  redirect:["BR","分支重定向","Branch redirect"], trap:["T","异常","Trap"],
+  redirect:["BR","重定向","Redirect"], trap:["T","异常","Trap"],
   halt:["H","停机","Halted"], unknown:["?","未采样","Unknown"]
 };
 const tones = {"fetch-wait":"wait",hazard:"wait",busy:"wait",memory:"wait",held:"wait",trap:"trap",unknown:"idle",reset:"idle",idle:"idle",halt:"idle"};
@@ -52,8 +52,8 @@ function evidence(program,k) {
   const dispatched=program.trace.eventsAt(k).find(e=>e.kind==="dispatch");
   if (f.phase==="issue" && dispatched) return "#"+dispatched.inst+" "+(program.rows.find(r=>r.id===dispatched.inst)?.asm ?? "")+" · "+dispatched.unit.toUpperCase();
   if (f.phase==="redirect") {
-    const pc=program.trace.value(core+"redirect_pc",k);
-    return "redirect_valid=1"+(pc && !/[xz]/i.test(pc) ? " · PC → 0x"+pc : "");
+    const pc=program.trace.value(core+"ifu_redirect_pc",k);
+    return "ifu_redirect_valid=1"+(pc && !/[xz]/i.test(pc) ? " · PC → 0x"+pc : "");
   }
   if (f.phase==="fetch-wait") return "ibus_valid=1 · ibus_ready=0";
   if (f.phase==="memory" && waitingForBus(program.trace,k,"d")) return "dbus_valid=1 · dbus_ready=0";

@@ -1,6 +1,7 @@
-import { WorkbenchDataflow } from "./workbench-dataflow.js?v=si-owners-1";
+import { WorkbenchDataflow } from "./workbench-dataflow.js?v=si-canvas-2";
 import { axiPhase } from "./multi-bus.js?v=5e832a8284d1e9ce";
 import { parsePathPoints } from "./dataflow.js?v=si-owners-1";
+import { placeSignalLabels } from "./signal-labels.js?v=5e832a8284d1e9ce";
 import { updateSharedInk } from "./single-wire-ink.js?v=si-owners-1";
 
 function corePriority(bus) {
@@ -17,6 +18,7 @@ export class SingleDataflow extends WorkbenchDataflow {
   followValues = true;
   tokenClearance = 8;
   labelLimit = 16;
+  foldedFeedback = true;
 
   constructor(graph,pins) {
     super(graph,pins);
@@ -26,6 +28,17 @@ export class SingleDataflow extends WorkbenchDataflow {
       this.hoverSource=el;
       this.syncInstructionFocus();
     };
+    // An SVG path or caption may be replaced while under the pointer. In that
+    // case the removed element receives no pointerleave.
+    graph.svg.closest(".graph-wrap").append(graph.tooltip);
+    const dismiss=()=>graph.hideTip();
+    graph.session.app.addEventListener("pointerdown",dismiss,true);
+    graph.session.app.addEventListener("click",dismiss,true);
+    graph.session.app.addEventListener("focusin",event=>{ if(!graph.svg.contains(event.target)) dismiss(); });
+    graph.svg.addEventListener("pointerleave",dismiss);
+    graph.session.app.addEventListener("pointerover",event=>{
+      if(!event.target.closest(".edge,.mc-caption,.flow-chip,.shared-branch,.operand-tap,.class-tap")) dismiss();
+    });
     graph.session.app.addEventListener("pointerover",ev=>hover(target(ev.target)));
     graph.session.app.addEventListener("pointerout",ev=>hover(target(ev.relatedTarget)));
   }
@@ -44,11 +57,13 @@ export class SingleDataflow extends WorkbenchDataflow {
     if(!parts && !svg.classList.contains("si-instruction-focus")) return;
     const marked=new Set();
     if(parts) {
-      for(const node of parts.nodes) marked.add(nodeEls.get(model.canvasId(node))?.g);
+      for(const node of parts.residents) marked.add(nodeEls.get(model.canvasId(node))?.g);
       const wires=new Set(parts.links);
       for(const link of parts.links) {
         const entry=linkEls.get(link);
         if(!entry) continue;
+        // Endpoints of a retirement-only route do not participate on Pipeline.
+        for(const node of [entry.e.from,entry.e.to]) marked.add(nodeEls.get(model.canvasId(node))?.g);
         const carrier=pairWires?.conductor(entry) ?? entry;
         wires.add(carrier.e.id);
         marked.add(carrier.g);
@@ -67,7 +82,7 @@ export class SingleDataflow extends WorkbenchDataflow {
 
   routeAttrs(item) {
     const attrs=super.routeAttrs(item);
-    if(item?.captionPrefix) attrs["data-si-instruction"]=item.instruction;
+    if(Number.isInteger(item?.instruction) && item.captionPrefix) attrs["data-si-instruction"]=item.instruction;
     return attrs;
   }
 
@@ -97,6 +112,51 @@ export class SingleDataflow extends WorkbenchDataflow {
     }
     this.clearGateOverlap();
     this.syncInstructionFocus();
+  }
+
+  placeBranchLabels(wires,boxes,options,font) {
+    // Reserve a readable footprint in schematic units. Changing magnification
+    // resizes the lettering in that footprint, never the chosen branch or dot.
+    const reference = 10.5;
+    const labels = wires.map(w=>{
+      let points=w.points;
+      if (w.e.routeChannel==="issue" || w.e.layer==="operand" && w.e.from.endsWith(".u_regfile"))
+        points=points.slice(-2);
+      else if (w.e.sinkChannel) points=points.slice(0,2);
+      return {...w,points,width:w.label.length*reference*.61+7,height:reference+2};
+    });
+    const positions=placeSignalLabels(labels,boxes,options);
+    for(const p of positions.values()) {
+      const scale=Math.min(1,font/reference), b=p.box;
+      b.x+=b.w*(1-scale)/2; b.y+=b.h*(1-scale)/2;
+      b.w*=scale; b.h*=scale;
+      const end=p.leader.at(-1);
+      end.x=p.x+(end.x-p.x)*scale; end.y=p.y+(end.y-p.y)*scale;
+      p.scale=(p.scale ?? 1)*reference*scale/font;
+    }
+    return positions;
+  }
+
+  measureOverlays() {
+    const overlays=super.measureOverlays();
+    for(const el of this.graph.svg.closest(".graph-wrap").querySelectorAll(".canvas-status,.gating-panel:not([hidden])")) {
+      if (el.getClientRects().length) overlays.push(el.getBoundingClientRect());
+    }
+    return overlays;
+  }
+
+  wireObstacles(project) {
+    const runs=[];
+    if(this.graph.captionDetail!==2) return runs;
+    for(const {g,points} of this.graph.linkEls.values()) {
+      if(!points || g.style.display==="none" || !g.classList.contains("cycle-active")) continue;
+      for(let i=1;i<points.length;i++) {
+        const a=project(points[i-1]), b=project(points[i]);
+        if(a.x===b.x && a.y===b.y) continue;
+        runs.push({x:Math.min(a.x,b.x)-1,y:Math.min(a.y,b.y)-1,w:Math.abs(a.x-b.x)+2,h:Math.abs(a.y-b.y)+2});
+      }
+    }
+    return runs;
   }
 
   captionObstacle() {
@@ -132,8 +192,23 @@ export class SingleDataflow extends WorkbenchDataflow {
     return super.shellSignature()+"|"+(gate && !gate.root.hidden ? gate.strip.style.cssText : "");
   }
 
+  setSamples(program,k,instruction) {
+    if (this.program!==program || this.k!==k) this.graph.hideTip();
+    super.setSamples(program,k,instruction);
+  }
+
   qualify(frame,trace) {
     super.qualify(frame,trace);
+    // The retired BRU's counter output exists on Instruction retirement only.
+    // A correctly predicted jump has no coincident redirect or GPR write.
+    if(this.graph.session.mode==="pipeline" && frame.active.has("bru--retire_count")) {
+      const bru="top.u_core.u_bru";
+      const connected=[...this.active].some(id=>{
+        const e=this.graph.linkEls.get(id)?.e;
+        return e && (e.from===bru || e.to===bru);
+      });
+      if(!connected) this.modules=this.modules.filter(id=>id!==bru);
+    }
     // The control and retirement diagrams show their own sampled connections.
     // Pipeline residency alone says nothing about activity on those diagrams.
     if(this.graph.session.mode!=="pipeline") this.modules=[];
@@ -148,6 +223,8 @@ export class SingleDataflow extends WorkbenchDataflow {
       const side=bus.layer==="memory" && [bus.from,bus.to].find(id=>/u_[id]bus_router$/.test(id));
       if((bus.layer!=="memory" || side) && Number.isInteger(item.instruction))
         item.captionPrefix="I"+item.instruction+" · ";
+      else if ([bus.from,bus.to].includes("redirect_select") && this.program.frames[this.k].phase==="trap" &&
+          this.program.trace.bit("top.u_core.u_csr.trap_valid",this.k)) item.captionPrefix="TRAP · ";
       item.labelKey=bus.id;
       item.priority=item.inspected ? -2 : corePriority(bus);
       if(bus.layer!=="memory" || !row.payload.length) continue;

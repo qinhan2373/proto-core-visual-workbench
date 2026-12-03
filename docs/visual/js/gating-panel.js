@@ -6,7 +6,6 @@ import {phrase} from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import {singleText as t} from "./single-panel-text.js?v=si-gate-copy-1";
 import { readGating, GROUP_BY_ID, DISPATCH_ID } from "./gating.js";
 
-const PANEL_HEIGHT = 380;
 const checkLabels = {ok:"Pass", bad:"Fail", warn:"Warn", idle:"N/A"};
 const resultTitles = {"Issue blocked":"Issue Blocked", "No valid instruction":"No Valid Inst"};
 
@@ -400,7 +399,7 @@ export class GatingPanel {
 
     if (!this.open || this.panel.hidden) return;
     // A hard cap keeps the teaching card a card even when all values are open.
-    this.panel.style.maxHeight = `${Math.min(PANEL_HEIGHT, wrap.height - pad * 2)}px`;
+    this.panel.style.maxHeight = `min(var(--gate-max-height, 380px), ${wrap.height - pad * 2}px)`;
     const pw = this._metrics.panel.w || this.panel.offsetWidth;
     const ph = this._metrics.panel.h || this.panel.offsetHeight;
     if (this.manual) {

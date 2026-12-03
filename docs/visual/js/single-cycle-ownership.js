@@ -12,13 +12,13 @@ const clearInputs=[
 const faultInputs=[
   ["bru--fault_ctrl","sys_valid"],["bru--fault_ctrl","mis_valid"],
   ["lsu--fault_ctrl","lsu_fault_valid"],["csr--fault_ctrl","csr_fault_valid"],
-  ["dispatch--fault_ctrl","fault_valid"],["ifu--fault_ctrl","fetch_fault_valid"]
+  ["fault_ctrl--csr","trap_valid"],["dispatch--fault_ctrl","fault_valid"],["ifu--fault_ctrl","fetch_fault_valid"]
 ];
 
 export function projectCycleOwners(frame,trace,k,links) {
   const byInstruction=frame.byInstruction=new Map();
   const owners=id=>{
-    if (!byInstruction.has(id)) byInstruction.set(id,{nodes:new Set(),links:new Set()});
+    if (!byInstruction.has(id)) byInstruction.set(id,{nodes:new Set(),residents:new Set(),links:new Set()});
     return byInstruction.get(id);
   };
   const attribute=(id,link)=>{
@@ -46,6 +46,7 @@ export function projectCycleOwners(frame,trace,k,links) {
     if(!["exec","ifu-hold","ifu-skid","dispatch-wait"].includes(a.kind)) continue;
     if(!frame.modules.includes(a.module)) frame.modules.push(a.module);
     owners(a.inst).nodes.add(a.module);
+    owners(a.inst).residents.add(a.module);
   }
   const head=trace.occupants(dispatch,k)[0]?.inst;
   for(const reason of frame.gate.reasons) {

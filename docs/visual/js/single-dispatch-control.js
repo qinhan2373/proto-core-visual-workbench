@@ -1,7 +1,7 @@
 import { registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
 import { DISPATCH } from "./dispatch-gating.js";
-import { gateCardData } from "./single-issue-dispatch.js?v=dispatch-control-1";
-import { dispatchPhases, dispatchTones } from "./single-cycle-activity.js?v=dispatch-control-1";
+import { gateCardData } from "./single-issue-dispatch.js?v=si-canvas-2";
+import { dispatchPhases, dispatchTones } from "./single-cycle-activity.js?v=si-canvas-2";
 import { lsuMachine } from "./proto-core-fsm.js?v=5e832a8284d1e9ce";
 import { addText } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
@@ -32,7 +32,7 @@ function button(parent,text,action,key) {
   return b;
 }
 
-function indexTrace(program) {
+export function indexTrace(program) {
   const buckets=new Map(groups.map(([id])=>[id,[]]));
   const transitions=[];
   program.frames.forEach((frame,t)=>{
@@ -104,12 +104,13 @@ function drawBoard(host,p,k,index,inspect) {
     const incoming=dispatches.filter(e=>e.unit===unit).map(e=>index.rows.get(e.inst)).filter(Boolean);
     const pins=unit==="mlu" ? ["valid_q","valid2_q"] : unit==="dvu" ? ["busy"] : unit==="lsu" ? ["state"] : ["valid_q"];
     const values=pins.map(val);
-    const live=values.some(v=>v>0) || entries.length>0 || incoming.length>0;
+    const csrControl=unit==="csr" && (val("trap_valid")===1 ? "TRAP" : val("csr_redirect_valid")===1 ? "REDIRECT" : null);
+    const live=Boolean(csrControl) || values.some(v=>v>0) || entries.length>0 || incoming.length>0;
     card.dataset.live=String(live);
     const head=element(card,"span","dc-unit-head");
     addText(head,"strong",unit.toUpperCase());
-    const mark=incoming.length ? "ISSUE" : entries.some(r=>r.wb?.cycle===k) ? "WB" : live ? "EX" :
-      values.every(v=>v===0) ? "IDLE" : "—";
+    const mark=csrControl || (incoming.length ? "ISSUE" : entries.some(r=>r.wb?.cycle===k) ? "WB" : live ? "EX" :
+      values.every(v=>v===0) ? "IDLE" : "—");
     addText(head,"small",mark);
     const instructions=[...entries,...incoming.filter(row=>!entries.includes(row))];
     if(instructions.length===1) card.dataset.siInstruction=instructions[0].id;
@@ -184,7 +185,7 @@ function drawChecks(host,data,selection,focus,inspect) {
     b.dataset.status=group.status;
     b.setAttribute("aria-pressed",String(selection?.focus===group.id));
     addText(b,"small",group.letter);
-    addText(b,"b",group.id==="exception" ? "Flush & Exc" : group.title);
+    addText(b,"b",group.title);
     addText(b,"em",statusNames[group.status]);
     b.title=group.chips.map(c=>c.name+"="+c.raw).join(" · ");
   }
