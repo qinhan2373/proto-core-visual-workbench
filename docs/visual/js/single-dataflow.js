@@ -145,11 +145,13 @@ export class SingleDataflow extends WorkbenchDataflow {
     for (const item of items) {
       item.inspected=item.focused && ["bundle","link","pair"].includes(selected?.kind);
       const {bus,row}=item;
-      if(bus.layer!=="memory" && Number.isInteger(item.instruction)) item.captionPrefix="I"+item.instruction+" · ";
+      const side=bus.layer==="memory" && [bus.from,bus.to].find(id=>/u_[id]bus_router$/.test(id));
+      if((bus.layer!=="memory" || side) && Number.isInteger(item.instruction))
+        item.captionPrefix="I"+item.instruction+" · ";
       item.labelKey=bus.id;
       item.priority=item.inspected ? -2 : corePriority(bus);
       if(bus.layer!=="memory" || !row.payload.length) continue;
-      const axi=axiPhase(row.validPort), side=[bus.from,bus.to].find(id=>/u_[id]bus_router$/.test(id));
+      const axi=axiPhase(row.validPort);
       const channel=axi ? "AXI "+axi.toUpperCase() : side?.includes("ibus") ? "I-Bus" : side ? "D-Bus" : null;
       if (!channel) continue;
       const principal=row.payload.find(p=>/(?:addr|[rw]data|bresp)$/.test(p.name)) ?? row.payload[0];

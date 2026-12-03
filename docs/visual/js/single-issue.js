@@ -5,13 +5,13 @@ import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-
 import { arrangeSingleShell, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=dispatch-control-1";
 import { mountDispatchControl } from "./single-dispatch-control.js?v=si-owners-1";
 import { singleTiming, timingText } from "./single-timing.js?v=si-hier-1";
-import { SingleDataflow } from "./single-dataflow.js?v=si-owners-1";
+import { SingleDataflow } from "./single-dataflow.js?v=si-bus-owners-1";
 import { portDiagram } from "./single-internals.js";
 import { Model } from "./model.js";
 import { loadJson } from "./data.js?v=5e832a8284d1e9ce";
 import { DISPATCH } from "./dispatch-gating.js";
 import { stateFocus, updateNodeDecorations as updateDispatch } from "./single-issue-dispatch.js?v=dispatch-control-1";
-import { createPipelineProgram } from "./single-issue-program.js?v=si-owners-1";
+import { createPipelineProgram } from "./single-issue-program.js?v=si-bus-owners-1";
 import { resultLogicGeometry } from "./writeback.js?v=5e832a8284d1e9ce";
 import { bindMachine, busMachines, faultPending, singleDivider, lsuMachine, systemStatusPins } from "./proto-core-fsm.js?v=5e832a8284d1e9ce";
 

@@ -6,6 +6,7 @@ import { dispatchStatus } from "./single-issue-dispatch.js?v=dispatch-control-1"
 import {timelineCycles,detailText} from "./single-detail.js?v=split-cache-1";
 import {cacheProjector,waitingForBus} from "./single-cache.js?v=split-cache-1";
 import {projectCycleOwners} from "./single-cycle-ownership.js?v=si-owners-1";
+import {attributeBusTransfers} from "./single-bus-ownership.js?v=si-bus-owners-1";
 
 // A redirect address is projected only when both valid pins are asserted and
 // the two sampled data endpoints agree. A stalled or unselected mux input
@@ -162,6 +163,7 @@ export function createPipelineProgram(raw, model, links) {
       }
     }
   }
+  attributeBusTransfers(frames,trace);
   frames.forEach((frame,k)=>projectCycleOwners(frame,trace,k,links));
   const count=trace.column("top.u_core.retire_cnt");
   const statistics={held:frames.filter(f=>f.gate.state==="HELD").length,
