@@ -1,38 +1,72 @@
-# Proto-Core 多周期 CPU 可视化工作台
+# Proto-Core RTL 可视化工作台
 
-在公开包根目录运行以下命令，然后打开[首页](http://localhost:8000/)或[多周期工作台](http://localhost:8000/docs/visual/multi-cycle.html)或[多周期模块图鉴](http://localhost:8000/interactive/proto-core-visual-lab/#catalog/multi)。
+面向 RISC-V 处理器核（RV32IM）的交互式 RTL 轨迹与静态时序可视化工具，目前包含 **Single-Issue（单发射流水线）** 与 **Multi-Cycle（多周期）** 两套工作台。页面基于真实 RTL 仿真波形和 OpenSTA 报告生成，纯静态部署，无需后端服务。
+
+## 快速打开
+
+在仓库根目录起一个静态 HTTP 服务即可：
 
 ```sh
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-## 五个精选场景
+主要入口：
 
-打开顶栏「精选场景」，可用引导条的箭头连续体验。拖动周期滑块即可自由探索。
+- 首页门户：`http://localhost:8000/`（自动跳转至 `interactive/proto-core-visual-lab/`）
+- 单发射工作台：`http://localhost:8000/docs/visual/single-issue.html`
+- 多周期工作台：`http://localhost:8000/docs/visual/multi-cycle.html`
+- 模块图鉴：`http://localhost:8000/interactive/proto-core-visual-lab/#catalog/single` / `#catalog/multi`
 
-| 场景 | 观察点 |
+## 评审推荐看点
+
+如果是第一次打开，可以直接看下面几个典型拍点：
+
+### Single-Issue（单发射）
+
+| 位置 | 看什么 |
 |---|---|
-| ALU 常规计算 · T26 | 看 `li t0,21` 的操作数进入 ALU，结果为 `0x15`。 |
-| 寄存器写回 · T27 | Regfile 写入 `t0 ← 0x15`，PC 更新到下一条。 |
-| 多周期除法 · T58 | DIV 显示 `16/32`，核心等待 `div_done`，本拍没有总线传输。 |
-| 异常接管 · With Traps T42 | 跟随 `ecall` 的异常原因 `0xb` 和 `mtvec` 转向。 |
-| 关键时序 → RTL | 观察默认 OpenSTA 报告的最差路径，点击路径节点核对引脚、时序和对应 RTL 行。 |
+| `Datapath · T28` | 多指令并发在轨、悬停指令聚焦路径；切到「回放」可逐动步看 `Regfile → ALU → wb0 → Regfile` 两跳写回。 |
+| `Datapath · T48` | `DVU` 多周期迭代除法进度（`N/32`）、核内阻塞反馈线，以及右侧 `Dispatch Control` 状态。 |
+| `Trap · T31` | 异常触发后的 `TRAP` 重定向、`GATE` 触发链，以及 230 拍轨迹的七类周期占比。 |
+| `时序` 模式 | 12 组工况（Synth / Routed × SS / TT / FF × Setup / Hold）下的 OpenSTA 关键路径、节点延时与 RTL 源码行联动。 |
 
-点击模块可查看角色、本拍变化和关键信号。展开「RTL 采样明细」可钉选值。用「复制链接」分享当前视角；自有程序的接收者还需在浏览器选择相同的 trace 文件。
+### Multi-Cycle（多周期）
 
-## 采集自有程序
+| 位置 | 看什么 |
+|---|---|
+| `T26 / T27` | `li t0, 21` 经 ALU 算出 `0x15` 并写回 `Regfile`，同时更新 `PC`。 |
+| `T58` | `DIV` 处于迭代计算（`16/32`），核心等待 `div_done`。 |
+| `With Traps · T42` | `ecall` 触发异常，记录 `mcause = 0xb` 并跳转到 `mtvec`。 |
+| `时序` 模式 | 默认 OpenSTA 最差路径，点选路径节点可核对引脚到达时间、Slack 与本地 RTL 源码。 |
 
-准备 Python 3、Git、Icarus Verilog（含 `iverilog-vpi`），以及与 [topology.json](docs/visual/data/multi-cycle/topology.json) 中 `revision` 一致的 [Proto-Core RTL](https://github.com/openecos-projects/proto-core)。汇编输入需要 RISC-V GCC，也可使用已链接的 RV32IM 裸机 ELF。
+## 常用交互
+
+- **画布与检视**：滚轮缩放、拖拽平移；点击任意模块或连线查看信号值、角色说明和历史窗口，在「RTL 采样明细」里可钉选关心的信号。
+- **时间轴与回放**：支持拖动周期滑块、展开详细指令时间轴，或进入拍内回放观察单拍微动作。
+- **视角分享与自有轨迹**：顶栏「复制链接」可把当前视图与拍数发给同事；也可以通过「轨迹 → 导入 JSON」加载本地采集的仿真轨迹。
+- **双语与主题**：右上角支持中/英文与浅色/暗色实时切换。
+
+## 采集自有程序轨迹
+
+依赖：Python 3、Git、Icarus Verilog（含 `iverilog-vpi`）、`riscv64-linux-gnu-gcc`，以及与对应 `topology.json` 中 `revision` 一致的上游 [Proto-Core RTL](https://github.com/openecos-projects/proto-core) 仓库。
+
+**Single-Issue**（`split-cache-4k`，对应 [docs/visual/data/single-issue/topology.json](docs/visual/data/single-issue/topology.json)）：
+
+```sh
+python3 docs/visual/tools/capture_single.py docs/visual/programs/multi-datapath.S \
+  --rtl /path/to/proto-core -o /tmp/single-datapath.trace.json
+```
+
+**Multi-Cycle**（对应 [docs/visual/data/multi-cycle/topology.json](docs/visual/data/multi-cycle/topology.json)）：
 
 ```sh
 python3 docs/visual/tools/capture_multi.py docs/visual/programs/multi-sum.S \
   --rtl /path/to/proto-core --verify-wave -o /tmp/multi-sum.trace.json
 ```
 
-`--verify-wave` 用同次运行的 VCD 波形逐拍核对导出值。在「轨迹 → 导入 JSON」选择生成的文件，使用回放查看每条指令。
+生成的 JSON 可直接在对应工作台的「轨迹 → 导入 JSON」中加载查看。
 
-## 离线核验时序
+## 静态部署说明
 
-保持本地静态服务运行即可断开外网。打开「时序」，选择阶段、PVT、Setup/Hold 和路径，核对 Arrival、Required、Slack，再点路径节点对照本地源码摘录。报告保留了对应 RTL 版本和来源，完整上游源码链接在联网时可访问。导入程序会改变执行轨迹，STA 报告对应的综合版本和工况由报告本身记录。
-
-内网更新时替换整份公开包，并让入口 HTML 每次刷新重新验证。导出的脚本、样式与采样资源使用同一个内容版本号。
+- 整个仓库即为静态站点包，所有入口均使用相对路径，可直接部署到内网 Nginx、对象存储或 GitHub Pages 子路径，离线环境同样可用（仅「查看上游完整源码」的外链需联网）。
+- 版本更新时整包替换；入口 HTML 已声明 `Cache-Control: no-cache`，建议在静态服务器侧也对 `.html` 保持刷新校验，避免浏览器命中旧入口缓存。
