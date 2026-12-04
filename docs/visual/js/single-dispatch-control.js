@@ -1,6 +1,6 @@
-import { registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
+import { formatWord, registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
 import { DISPATCH } from "./dispatch-gating.js";
-import { gateCardData } from "./single-issue-dispatch.js?v=si-canvas-2";
+import { dispatchFocusGroups, gateCardData } from "./single-issue-dispatch.js?v=si-canvas-2";
 import { dispatchPhases, dispatchTones } from "./single-cycle-activity.js?v=si-canvas-2";
 import { lsuMachine } from "./proto-core-fsm.js?v=5e832a8284d1e9ce";
 import { addText } from "./workbench-dom.js?v=5e832a8284d1e9ce";
@@ -84,16 +84,61 @@ function drawWindow(host,frames,k,index,jump) {
   });
 }
 
+function scoreboardConflicts(trace,k) {
+  const read=pin=>trace.int(instance("scoreboard")+"."+pin,k);
+  return [["raw_rs1","rs1","RAW"],["raw_rs2","rs2","RAW"],["waw_rd","rd","WAW"]]
+    .filter(([flag])=>read(flag)===1)
+    .map(([,operand,kind])=>({operand,kind,rd:read("score_"+operand)}));
+}
+
+function drawGateFlow(host,trace,k,data,selection,focus,conflicts) {
+  const read=pin=>trace.int(DISPATCH+"."+pin,k);
+  const flow=element(host,"div","dc-gate-flow");
+  const input=element(flow,"div","dc-gate-input");
+  const decode=element(input,"div","dc-decode-word");
+  addText(decode,"small","u_decode · inst bits");
+  addText(decode,"strong",formatWord(read("inst_bits")));
+  if(read("inst_valid")===0) decode.title=phrase("inst_valid=0，当前显示保持的位值。","inst_valid=0; the displayed bits are held.");
+  const lamps=element(input,"div","dc-lamps");
+  for(const pin of ["inst_valid","dispatch_fire"]) {
+    const bit=read(pin), lamp=element(lamps,"span","dc-lamp",pin);
+    addText(lamp,"b",bit ?? "—");
+    lamp.dataset.on=String(bit===1);
+  }
+  const arrow=pin=>{
+    const el=element(flow,"div","dc-gate-arrow");
+    el.dataset.on=String(read(pin)===1);
+    el.setAttribute("aria-hidden","true");
+  };
+  arrow("inst_valid");
+  const gates=element(flow,"div","dc-gates");
+  const hazard=conflicts.map(({kind,rd})=>kind+" "+(registerAliases[rd] ?? "—"));
+  const commonPins=["ex_in_flight","lsu_block","ex_kill","trap_pending"];
+  const sampledCommon=commonPins.filter(pin=>read(pin)===1);
+  for(const [group,label,pin,pass] of [
+    ["hazard","Hazard","score_hazard",0],["common","Common gate","blocked",0],["ready","Target ready","target_ready",1]
+  ]) {
+    const bit=read(pin), blocked=bit!=null && bit!==pass;
+    const gate=button(gates,"",()=>focus(group,null),"gate-"+group);
+    gate.dataset.status=bit==null ? "unknown" : blocked ? "blocked" : "pass";
+    const groups=dispatchFocusGroups(group,data.reasons);
+    gate.setAttribute("aria-pressed",String(selection?.focus===group || groups.includes(selection?.focus)));
+    addText(gate,"span",label);
+    addText(gate,"strong",bit==null ? "—" : group==="ready" ? bit : blocked ? "Blocked" : "Pass");
+    const causes=data.reasons.filter(r=>groups.includes(r.group)).map(r=>r.label);
+    if(blocked) {
+      const reasons=group==="hazard" && hazard.length ? hazard : causes.length ? causes :
+        group==="common" && sampledCommon.length ? sampledCommon : [pin+"="+bit];
+      addText(gate,"small",[...new Set(reasons)].join(" · "));
+    }
+    gate.title=pin+"="+(bit ?? "—");
+  }
+  arrow("dispatch_fire");
+}
+
 function drawBoard(host,p,k,index,inspect) {
   const trace=p.trace, sample=(unit,pin)=>trace.int(instance(unit)+"."+pin,k);
-  addText(host,"h3","Pipeline Occupancy");
-  const ifu=element(host,"div","dc-port");
-  addText(ifu,"b","IFU");
-  const ifuPins=["occupancy","pend_valid","skid_valid"];
-  const queue=addText(ifu,"span",ifuPins.map((pin,i)=>
-    ["occ","pend","skid"][i]+" "+(sample("ifu",pin) ?? "—")).join(" · "));
-  queue.title=ifuPins.map(pin=>pin+"="+(sample("ifu",pin) ?? "—")).join(" · ");
-  addText(ifu,"b","I-Bus "+handshake(sample("ifu","ibus_valid"),sample("ifu","ibus_ready")));
+  element(host,"h3","dc-board-title","Pipeline Occupancy");
   const grid=element(host,"div","dc-units"), residents=[];
   const dispatches=trace.eventsAt(k).filter(e=>e.kind==="dispatch");
   for (const unit of units) {
@@ -105,23 +150,28 @@ function drawBoard(host,p,k,index,inspect) {
     const pins=unit==="mlu" ? ["valid_q","valid2_q"] : unit==="dvu" ? ["busy"] : unit==="lsu" ? ["state"] : ["valid_q"];
     const values=pins.map(val);
     const csrControl=unit==="csr" && (val("trap_valid")===1 ? "TRAP" : val("csr_redirect_valid")===1 ? "REDIRECT" : null);
-    const live=Boolean(csrControl) || values.some(v=>v>0) || entries.length>0 || incoming.length>0;
+    const issue=sample("dispatch",unit+"_valid")===1;
+    const occupied=Boolean(csrControl) || values.some(v=>v>0) || entries.length>0;
+    const live=occupied || issue;
     card.dataset.live=String(live);
+    card.dataset.issue=String(issue);
     const head=element(card,"span","dc-unit-head");
     addText(head,"strong",unit.toUpperCase());
-    const mark=csrControl || (incoming.length ? "ISSUE" : entries.some(r=>r.wb?.cycle===k) ? "WB" : live ? "EX" :
+    const mark=csrControl || (entries.some(r=>r.wb?.cycle===k) ? "WB" : occupied ? "EX" :
       values.every(v=>v===0) ? "IDLE" : "—");
-    addText(head,"small",mark);
+    if(issue) element(head,"small","dc-issue","ISSUE");
+    if(!issue || occupied) addText(head,"small",mark);
     const instructions=[...entries,...incoming.filter(row=>!entries.includes(row))];
     if(instructions.length===1) card.dataset.siInstruction=instructions[0].id;
     if(instructions.length) {
       const line=element(card,"span","dc-unit-inst");
       for(const row of instructions) {
         if(line.firstChild) line.append(" · ");
-        addText(line,"span","I"+row.id+" "+(row.op ?? row.asm)).dataset.siInstruction=row.id;
+        const role=entries.length && incoming.length ? (incoming.includes(row) ? "ISSUE " : mark+" ") : "";
+        addText(line,"span",role+"I"+row.id+" "+(row.op ?? row.asm)).dataset.siInstruction=row.id;
       }
     }
-    card.title=[...entries.map(r=>"EX · I"+r.id+" "+r.asm),...incoming.map(r=>"ISSUE → I"+r.id+" "+r.asm),
+    card.title=[unit+"_valid="+(sample("dispatch",unit+"_valid") ?? "—"),...entries.map(r=>"EX · I"+r.id+" "+r.asm),...incoming.map(r=>"ISSUE → I"+r.id+" "+r.asm),
       ...pins.map((pin,i)=>pin+"="+(values[i] ?? "—"))].join("\n");
     if(unit==="mlu") element(card,"small","dc-detail","V1 "+(values[0] ?? "—")+" · V2 "+(values[1] ?? "—"));
     if(unit==="lsu") {
@@ -137,6 +187,13 @@ function drawBoard(host,p,k,index,inspect) {
       meter.setAttribute("aria-label",phrase("除法迭代进度","Division progress"));
     }
   }
+  const ifu=element(host,"div","dc-port dc-ifu");
+  addText(ifu,"b","IFU");
+  const ifuPins=["occupancy","pend_valid","skid_valid"];
+  const queue=addText(ifu,"span",ifuPins.map((pin,i)=>
+    ["occ","pend","skid"][i]+" "+(sample("ifu",pin) ?? "—")).join(" · "));
+  queue.title=ifuPins.map(pin=>pin+"="+(sample("ifu",pin) ?? "—")).join(" · ");
+  addText(ifu,"b","I-Bus "+handshake(sample("ifu","ibus_valid"),sample("ifu","ibus_ready")));
   const ports=element(host,"div","dc-writeback");
   for(const port of ["wb0","wb1"]) {
     const valid=sample("regfile",port+"_valid"), field=element(ports,"div","dc-port");
@@ -148,7 +205,7 @@ function drawBoard(host,p,k,index,inspect) {
   return residents;
 }
 
-function drawScoreboard(host,trace,k,residents) {
+function drawScoreboard(host,trace,k,residents,conflicts) {
   const val=pin=>trace.int(instance("scoreboard")+"."+pin,k);
   const busy=val("busy");
   const heading=addText(host,"h3","Scoreboard");
@@ -163,9 +220,7 @@ function drawScoreboard(host,trace,k,residents) {
     }
   }
   if(val("score_hazard")!==1) return;
-  for (const [flag,operand,kind] of [["raw_rs1","rs1","RAW"],["raw_rs2","rs2","RAW"],["waw_rd","rd","WAW"]]) {
-    if(val(flag)!==1) continue;
-    const rd=val("score_"+operand);
+  for (const {operand,kind,rd} of conflicts) {
     // Only an older, resident writer with a matching sampled destination can own this dependency.
     const owners=residents.filter(({row})=>rd>0 && row.rd===rd && row.dispatch!=null && row.dispatch<k &&
       (trace.int(instance("scoreboard")+".set_mask",row.dispatch) >>> rd & 1));
@@ -180,19 +235,20 @@ function drawChecks(host,data,selection,focus,inspect) {
   const head=addText(host,"h3","Dispatch Checks");
   button(head,phrase("Dispatch 模块信号 ↗","Dispatch signals ↗"),()=>inspect(DISPATCH),"signals");
   const grid=element(host,"div","dc-checks");
+  const selected=dispatchFocusGroups(selection?.focus,data.reasons);
   for(const group of data.groups) {
     const b=button(grid,"",()=>focus(group.id,null),"check-"+group.id);
     b.dataset.status=group.status;
-    b.setAttribute("aria-pressed",String(selection?.focus===group.id));
+    b.setAttribute("aria-pressed",String(selected.includes(group.id)));
     addText(b,"small",group.letter);
     addText(b,"b",group.title);
     addText(b,"em",statusNames[group.status]);
     b.title=group.chips.map(c=>c.name+"="+c.raw).join(" · ");
   }
-  const active=data.groupById.get(selection?.focus ?? data.primary);
-  if(active) {
+  const chips=(selected.length ? selected : [data.primary]).flatMap(id=>data.groupById.get(id)?.chips ?? []);
+  if(chips.length) {
     const signals=element(host,"div","dc-badges");
-    for(const c of active.chips) element(signals,"code","dc-signal",c.name+"="+c.raw);
+    for(const c of chips) element(signals,"code","dc-signal",c.name+"="+c.raw);
   }
   if(!data.reasons.length) return;
   const reasons=element(host,"div","dc-reasons");
@@ -274,8 +330,10 @@ export function mountDispatchControl(host,session) {
     const head=addText(verdict,"code",valid===0 ? "No valid instruction" : valid===1 && inst ? "I"+inst.id+" "+inst.asm : "—");
     if(valid===1 && Number.isInteger(inst?.id)) head.dataset.siInstruction=inst.id;
     drawWindow(content,p.frames,k,index,jump);
+    const conflicts=scoreboardConflicts(p.trace,k);
+    drawGateFlow(content,p.trace,k,data,selection,focus,conflicts);
     const residents=drawBoard(content,p,k,index,inspect);
-    drawScoreboard(content,p.trace,k,residents);
+    drawScoreboard(content,p.trace,k,residents,conflicts);
     drawChecks(content,data,selection,focus,inspect);
     drawDistribution(content,p,k,index,jump);
     card.replaceChildren(content);

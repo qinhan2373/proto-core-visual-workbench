@@ -70,6 +70,13 @@ export function dispatchStatus(trace, k) {
 // Use the same strip, condition lights and movable detail card as the RTL
 // experiment. Source selection uses the newer floorplan's actual route IDs.
 const reasonGroups = {hazard:"hazard", ready:"ready", flight:"inflight", memory:"inflight", kill:"exception", trap:"exception"};
+// The sampled u_dispatch.blocked signal combines the in-flight and flush/exception inputs.
+export function dispatchFocusGroups(focus,reasons) {
+  if (focus!=="common") return focus ? [focus] : [];
+  const common=["inflight","exception"];
+  const blocking=common.filter(group=>reasons.some(r=>reasonGroups[r.id]===group));
+  return blocking.length ? blocking : common;
+}
 const contextLinks = {
   valid:["ifu--dispatch"], hazard:["scoreboard--dispatch"], ready:["lsu--dispatch","ex_interlocks--dispatch"],
   inflight:["ex_interlocks--dispatch"], exception:["ex_interlocks--dispatch","trap_hold--dispatch"],
@@ -155,8 +162,9 @@ export function updateNodeDecorations(session) {
 export function stateFocus(session) {
   const panel=session.graph.gating?.open ? session.graph.gating : session.dispatchCheck;
   const reasons=session.player?.program?.frames[session.player.k].gate.reasons ?? [];
-  const active=reasons.filter(r=>panel?.reason ? r.id===panel.reason : reasonGroups[r.id]===panel?.focus);
-  const links=active.length ? active.flatMap(r=>r.links) : panel?.reason ? [] : contextLinks[panel?.focus] ?? [];
+  const groups=dispatchFocusGroups(panel?.focus,reasons);
+  const active=reasons.filter(r=>panel?.reason ? r.id===panel.reason : groups.includes(reasonGroups[r.id]));
+  const links=active.length ? active.flatMap(r=>r.links) : panel?.reason ? [] : groups.flatMap(group=>contextLinks[group] ?? []);
   const nodes=new Set([DISPATCH]);
   for (const id of links) {
     const e=session.topology.links[id];
