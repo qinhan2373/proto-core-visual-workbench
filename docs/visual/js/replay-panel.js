@@ -354,13 +354,19 @@ export class ReplayPanel {
     return tab;
   }
 
+  stepDescription(step,cycle) {
+    return this.engine.describeStep?.(step,cycle,this.inst.record)
+      ?? this.execution.describeStep?.(step,cycle.cycle,this.inst.record)
+      ?? this.t(step.detail || step.label);
+  }
+
   renderStepRail() {
     const cycle = this.inst.cycles[this.cycleIndex];
     this.steps.innerHTML = cycle.steps.length ? cycle.steps.map((step, index) => {
       const value = step.values?.[0];
       return `<button class="rp-step kind-${esc(step.kind === "evidence" ? step.evidence : KIND_CLASS[step.kind] || "idle")}${index === this.stepIndex ? " on" : ""}${step.stalled ? " stalled" : ""}"
         data-step-index="${index}" role="tab" aria-selected="${index === this.stepIndex}"
-        title="${esc(this.t(step.detail || step.label))}">
+        title="${esc(this.stepDescription(step,cycle))}">
         <span class="rp-step-no">${this.actionLabel(index,cycle.steps.length)}</span>
         <span class="rp-step-label">${esc(this.t(step.label || SHORT_TEXT[step.kind] || step.kind))}</span>
         <span class="rp-step-value">${esc(value ? value.label || `${value.name} = ${formatValue(value.value, value.width)}` : (step.module ? String(step.module).split(".").pop().replace(/^u_/, "") : ""))}</span>
@@ -381,7 +387,7 @@ export class ReplayPanel {
         ? (step.evidence === "handshake" ? "Handshake" : step.evidence === "wait" ? "Wait" : "Data sample")
         : step.kind === "level" ? "Level sample" : "Recorded action";
       head = `<span class="rp-detail-kicker">${this.actionLabel(this.stepIndex,cycle.steps.length)} · ${this.t(evidence)}<span class="rp-motion-note"></span></span>
-        <strong>${esc(this.t(step.detail || step.label))}</strong>
+        <strong>${esc(this.stepDescription(step,cycle))}</strong>
         ${modules.length ? `<span class="rp-detail-modules">${modules.join(" → ")}</span>` : ""}`;
     } else {
       head = `<span class="rp-detail-kicker">${this.actionLabel(0,0)}</span><strong>${this.t("No action this cycle")}</strong>`;

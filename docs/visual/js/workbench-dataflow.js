@@ -177,6 +177,15 @@ export class WorkbenchDataflow extends Dataflow {
       // Prefer one offset throughout. At a bend in a crowded route each
       // straight run can use its own free side.
       sweep.captionLanes = shared.cost < .01 ? [shared] : segments.map(seg=>choose([seg]));
+      if (this.parkCrowdedCaptions && !this.replayStepData && sweep.captionLanes.some(lane=>lane.cost >= .01)) {
+        // The packet still travels both hops. Park only its label if there is
+        // no collision-free lane for its entire journey at this zoom.
+        chip._parkedDuringSweep = true;
+        chip._follow = false;
+        chip.style.opacity = "1";
+        for (let i=reserved.length-1;i>=0;i--) if (reserved[i].chip === chip) reserved.splice(i,1);
+        continue;
+      }
       for (const lane of sweep.captionLanes) reserved.push(...lane.boxes.map(box=>({...box,chip})));
       if (sweep.progress != null) this.applySweep(sweep,sweep.progress,sweep.hidden);
     }

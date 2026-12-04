@@ -31,6 +31,8 @@ const valueFields = {
   target_mis:["target"], mem_mis:["mem_addr","addr_q"]
 };
 export class MultiDataflow extends WorkbenchDataflow {
+  labelLimit = 16;
+  parkCrowdedCaptions = true;
   followValues = true;
   tokenClearance = 10;
 
@@ -221,7 +223,10 @@ export class MultiDataflow extends WorkbenchDataflow {
         // very same I/D request. Keep their activity without another WAIT box.
         channel = bus.id === "fetch" ? "I-Bus" : "D-Bus";
         if (!inspecting) item.priority += .3;
-      } else continue;
+      } else {
+        item.labelKey ??= item.view.linkId;
+        continue;
+      }
       const pin = row.payload[0];
       item.wireCaption = inspecting ? pin.name : channel;
       if (!inspecting && !waiting && channel === "AXI R" && row.to === bus.from) {
@@ -411,7 +416,7 @@ export class MultiDataflow extends WorkbenchDataflow {
 
   valuePriority(id, frame, bit) {
     // Execute writes several scratch registers unconditionally. Keep incidental
-    // values available for inspection without using the overview's two labels.
+    // values available for inspection without using an overview label.
     if (frame.name === "Execute") {
       const csr = bit("is_csr"), mem = bit("is_mem");
       const alu = bit("writes_rd") && !csr && !mem && !bit("is_div") &&

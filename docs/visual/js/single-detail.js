@@ -7,7 +7,7 @@ export function timelineCycles(record, cycles, trace, execution) {
   for (let k=record.fetch-1; k>=0 && waitingForBus(trace,k,"i") &&
       trace.int("top.u_core.u_ifu.ibus_addr",k)===parseInt(record.pc,16); k--) {
     result.push({cycle:k,steps:[{kind:"stall",short:"IF",fetchWait:true,record,
-      focusAction:{kind:"stall",module:"top.u_core.u_ifu",label:"ibus_valid=1 · ibus_ready=0",inst:record.id,cycle:k}}]});
+      focusAction:{kind:"stall",fetchWait:true,module:"top.u_core.u_ifu",label:"Fetch wait",inst:record.id,cycle:k}}]});
   }
   result.reverse();
   for (const {cycle,steps} of cycles) {
@@ -47,9 +47,9 @@ export function detailText(s) {
   if(s.kind==="dispatch") return [phrase("派发","Issue")+" → "+s.unit,r.rd ? "rd x"+r.rd+" · "+pc : pc];
   if(s.kind==="fetch") return [phrase("取指请求","Fetch request"),pc];
   if(s.kind==="fetch-return") return [phrase("取指应答","Fetch response"),"0x"+r.inst];
-  if(s.divCount!=null) return [phrase("除法迭代","Divide iteration"),"cnt = "+s.divCount];
+  if(s.divCount!=null) return [phrase("除法迭代","Divide iteration"),(32-s.divCount)+"/32"];
   if(s.address!=null) return [s.busWait ? phrase("LSU · 访存等待","LSU · Memory wait") : phrase("LSU · 访存","LSU · Memory"),"0x"+s.address];
   if(s.kind==="exec") return [s.unit+" · "+phrase("执行","Execute"),pc];
-  if(s.kind==="stall") return [phrase("派发停顿","Dispatch stall"),s.reasons?.join(" · ") || pc];
+  if(s.kind==="stall") return [phrase("派发停顿","Dispatch stall"),pc];
   return [s.label,pc];
 }

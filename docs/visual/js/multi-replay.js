@@ -16,6 +16,60 @@ export class MultiReplay {
       physicalChannels({id, ...edge}).channels.map(channel => ({id, edge, channel})));
   }
 
+  describeStep(step, cycle) {
+    const t=this.program.phrase, k=cycle.cycle;
+    const v=name=>{
+      const sample=step.values.find(pin=>pin.name===name);
+      return /^[0-9a-f]+$/i.test(sample?.value ?? "") ? "0x"+parseInt(sample.value,16).toString(16) : "—";
+    };
+    if (step.axiPhase) return t("AXI "+step.axiPhase.toUpperCase()+" 通道本拍握手，接收端接受下方采样的载荷。",
+      "The AXI "+step.axiPhase.toUpperCase()+" channel handshakes. The receiver accepts the sampled payload below.");
+    if (cycle.postEdge) {
+      if (step.label==="GPR write") return t("写回沿已过，寄存器采样结果见下方。","The writeback edge has passed. The register sample below shows its stored value.");
+      if (step.label==="CSR after write" || step.label==="Restored mstatus") return t("下方是写回沿后采到的 CSR 值。","These CSR values were sampled after the writeback edge.");
+      return t("时钟沿后的 PC 为 "+v("pc")+"。","The PC sampled after the edge is "+v("pc")+".");
+    }
+    switch (step.label) {
+      case "Returned instruction": return t("I-Bus 将指令字 "+v("ibus_rdata")+" 送到 IR 输入，拍末上升沿锁存。",
+        "I-Bus presents "+v("ibus_rdata")+" at the IR input. IR captures it on the rising edge.");
+      case "Select register read ports": return t("返回指令字的 rs1/rs2 位直接选通 Regfile 两个读口。",
+        "The rs1/rs2 bit fields of the returned word select both Regfile read ports.");
+      case "Register read ports": return t("拍末上升沿将两个读口的值锁存为 a_q = "+v("rs1_data")+"、b_q = "+v("rs2_data")+"，供后续执行使用。",
+        "At the rising edge a_q captures "+v("rs1_data")+" and b_q captures "+v("rs2_data")+" from the read ports for execution.");
+      case "Decode latched IR": case "Decode held IR": return t("IR 中的 "+v("inst")+" 进入 u_decode；组合逻辑提取立即数并匹配操作码。",
+        "u_decode decodes "+v("inst")+" from IR. Its combinational logic extracts immediates and matches the opcode.");
+      case "Classify instruction": return t("Instruction Class 汇总译码匹配，本拍 "+step.values[0].name+" 有效。",
+        "Instruction Class combines decoder matches. "+step.values[0].name+" is asserted this cycle.");
+      case "ALU register operands": return t("操作数锁存器向 ALU 提供下方采样的寄存器操作数。","The operand latches supply the sampled register inputs below to the ALU.");
+      case "ALU immediate": return t("ALU 的第二操作数选用译码器提取的立即数 ","The ALU selects the decoded immediate as its second operand: ")+v(step.values[0]?.name);
+      case "ALU result": case "Multiply result": return t("执行单元输出 ","The execution unit produces ")+v(step.values[0]?.name)+t("，拍末锁存供写回。"," for capture at the edge and later writeback.");
+      case "Next PC": return t("写回沿将 npc_q = "+v("npc_q")+" 装入 PC；本拍采到的 PC 仍是 "+v("pc")+"。",
+        "The writeback edge loads npc_q ("+v("npc_q")+") into PC. The current sample still reads "+v("pc")+".");
+      case "Divider operands": case "Multiply operands": case "Branch operands": case "Address base":
+        return t("操作数锁存器驱动 "+step.target+" 的输入，数值见下方采样。","The operand latches drive "+step.target+" with the sampled inputs below.");
+      case "CSR register source": case "CSR immediate source": return t("CSR 修改逻辑取本拍选中的源操作数，生成待写入值。",
+        "CSR update logic takes the selected source operand to form the pending write value.");
+      case "Divider class": return t("译码分类选择除法器，是否启动由 start 采样确认。","The instruction class selects the divider. The start input qualifies the launch.");
+      case "CSR read": return t("CSR 读口给出旧值 ","The CSR read port supplies the old value ")+v("csr_rdata");
+      case "CSR write value": return t("CSR 修改逻辑生成 ","CSR update logic produces ")+v("csr_new")+t("，先锁存，写回拍再驱动 CSR。",". The edge latches it for the CSR write port in Writeback.");
+      case "CSR write input": return t("CSR 写使能有效，时钟沿写入 ","The asserted CSR write enable captures ")+v("csr_wdata");
+      case "Branch target": return t("分支选择逻辑将目标 ","Branch logic sends target ")+v("target")+t(" 送往下一 PC 选择器。"," to the next-PC selector.");
+      case "Sequential PC": return t("选择顺序地址 PC + 4，下一地址为 ","The sequential path selects PC + 4, giving ")+v("pc_plus4");
+      case "Fault address": case "Faulting target": case "Faulting instruction": case "Faulting PC":
+        return t("异常记录逻辑接收 ","Trap recording logic receives ")+step.values.map(s=>s.name+" = "+v(s.name)).join(", ");
+      case "Trap cause and value": return t("异常写端口提供 mcause 和 mtval。写入在本拍结束的上升沿生效。",
+        "The trap port drives mcause and mtval. The CSR registers capture them on the rising edge.");
+      case "Trap vector": return t("PC 选择器取 mtvec，时钟沿后从 ","The PC mux selects mtvec. After the edge fetch resumes at ")+v("mtvec")+t(" 取指。",".");
+      case "Store register operand": case "Store operand · wait": return t("b_q 提供本次写请求的数据 ","b_q supplies the store operand ")+v("b_q");
+      case "PC operand": return t("AUIPC 将 PC 作为 ALU 的第一个操作数。","AUIPC selects PC as the first ALU operand.");
+      case "Interrupted": return t("采样中这条指令的活动到此结束。","This is the last observed activity for this instruction.");
+      case "End of capture": return t("采样在确认完成沿之前结束。","The capture ends before the completion edge is observed.");
+      case "Load return": return t("D-Bus 提供读回数据，经对齐和扩展后送往写回口。","D-Bus supplies the load data for alignment and extension before writeback.");
+    }
+    if(step.label.startsWith("GPR write input")) return t("写回口驱动 ","The write port drives ")+step.label.split(" · ")[1]+" ← "+v("rd_data")+t("，接收寄存器在拍末更新。",". The destination captures it at the edge.");
+    return this.program.transitionReason(k);
+  }
+
   instructions() { return this.program.rows; }
 
   samples(k, pins) {
@@ -157,11 +211,17 @@ export class MultiReplay {
       case "Decode":
         data("Returned instruction", "word", "ibus_rdata");
         steps.at(-1).router = "top.u_ibus_router";
+        data("Select register read ports", "rs", "u_regfile.rs1_addr u_regfile.rs2_addr");
         data("Register read ports", "read", "u_regfile.rs1_data u_regfile.rs2_data");
         break;
       case "Execute":
         if (this.program.frames[k-1]?.name === "Decode") data("Decode latched IR", "inst", "u_decode.inst");
         else add("level", "Decode held IR", "u_decode", "u_decode.inst");
+        for (const id of frame.active) {
+          const flag = this.links[id]?.classFlag;
+          if (flag && id.startsWith("match_") && bit(flag))
+            add("level", "Classify instruction", "instruction_class", flag, id);
+        }
         switch (record.unit) {
           case "div":
             data("Divider operands", "op_u_div", "u_div.dividend u_div.divisor");

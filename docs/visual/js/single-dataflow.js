@@ -18,6 +18,9 @@ export class SingleDataflow extends WorkbenchDataflow {
   followValues = true;
   tokenClearance = 8;
   labelLimit = 16;
+  get restrictToSelection() {
+    return this.graph.session.app.classList.contains("atlas-spotlight");
+  }
   foldedFeedback = true;
 
   constructor(graph,pins) {

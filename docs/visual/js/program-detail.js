@@ -298,7 +298,8 @@ export class ProgramDetail {
       const [heading,subtitle]=this.replay.detailText?.(step) ?? [step.label,this.replay.stepSummary(step,cycle)];
       const label=this.t(heading), summary=this.t(subtitle);
       const ordinal=this.phrase("步 ","S")+(step.ordinal+1);
-      const title="T"+cycle+" · "+ordinal+" · "+label+"\n"+summary+(step.detail ? "\n"+step.detail : "");
+      const description=this.replay.describeStep?.(step,cycle,step.record) ?? this.replay.transitionReason?.(cycle) ?? step.detail;
+      const title=["T"+cycle+" · "+ordinal+" · "+label,summary,description].filter(Boolean).join("\n");
       return `<button type="button" class="pd-step kind-${esc(cls)}" aria-pressed="false" data-inst="${inst}" data-cycle="${cycle}" data-step="${index}" data-c="${step.ordinal}" title="${esc(title)}">
         <span class="pd-step-top"><b class="pd-step-c">${ordinal}</b><i>${esc(step.short)}</i></span>
         <span class="pd-step-action">${esc(label)}</span>${summary!==label ? '<span class="pd-step-detail">'+esc(summary)+'</span>' : ""}</button>`;

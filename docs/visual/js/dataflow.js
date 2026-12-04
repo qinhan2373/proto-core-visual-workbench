@@ -1420,7 +1420,7 @@ Sampled data, not a completed handshake transfer.`;
       const chip = item.relay?.chip ?? item.chip;
       // Only the current hop writes the shared value card. This also holds
       // when scrubbing backwards or when priority reverses the paint order.
-      if (chip && (!item.relay || !off)) {
+      if (chip && !chip._parkedDuringSweep && (!item.relay || !off)) {
         if (item.relay && chip.dataset.flowLink !== item.sweep.dataset.flowLink) {
           Object.assign(chip.dataset, item.sweep.dataset);
           chip.querySelector("title").textContent = item.hopTitle;

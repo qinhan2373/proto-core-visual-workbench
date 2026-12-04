@@ -1,6 +1,5 @@
 import { phrase, onLanguage } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { arrangeWorkbench } from "./multi-workbench-ui.js?v=5e832a8284d1e9ce";
-import { waitingForBus } from "./single-cache.js?v=split-cache-1";
 import { SingleWireReader } from "./single-wire-reader.js?v=si-gate-copy-1";
 import { addText } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 
@@ -48,22 +47,6 @@ export function arrangeSingleShell(app) {
 }
 
 const phaseName=key=>phrase(phases[key][1],phases[key][2]);
-function evidence(program,k) {
-  const f=program.frames[k], g=f.gate;
-  const dispatched=program.trace.eventsAt(k).find(e=>e.kind==="dispatch");
-  if (f.phase==="issue" && dispatched) return "#"+dispatched.inst+" "+(program.rows.find(r=>r.id===dispatched.inst)?.asm ?? "")+" · "+dispatched.unit.toUpperCase();
-  if (f.phase==="redirect") {
-    const pc=program.trace.value(core+"ifu_redirect_pc",k);
-    return "ifu_redirect_valid=1"+(pc && !/[xz]/i.test(pc) ? " · PC → 0x"+pc : "");
-  }
-  if (f.phase==="fetch-wait") return "ibus_valid=1 · ibus_ready=0";
-  if (f.phase==="memory" && waitingForBus(program.trace,k,"d")) return "dbus_valid=1 · dbus_ready=0";
-  if (f.division && f.phase==="busy" && g.reasons.length===1 && g.reasons[0].evidence==="ex_in_flight") return phrase("等待除法完成","Waiting for divider");
-  if (g.reasons.length) return g.reasons.map(r=>r.evidence).join(" / ");
-  return ({idle:"inst_valid=0",issue:"dispatch_fire=1",reset:"rst=1",halt:"halted_q=1"})[f.phase] ??
-    (f.phase==="trap" ? ["trap_valid","trap_pending","u_dispatch.undef_fire"].filter(p=>program.trace.bit(core+p,k)).map(p=>p.split(".").at(-1)+"=1").join(" · ") : "—");
-}
-
 export function mountCycleActivity(strip,jump) {
   const app=strip.closest(".app");
   const band=document.createElement("section"); band.className="si-cycle-band";
@@ -89,7 +72,7 @@ export function mountCycleActivity(strip,jump) {
   function render(p,k) {
     if(!p) return;
     const frame=p.frames[k]; band.dataset.tone=tones[frame.phase] ?? "run";
-    label.textContent="T"+k+" · "+phaseName(frame.phase); explanation.textContent=evidence(p,k); explanation.title=explanation.textContent;
+    label.textContent="T"+k+" · "+phaseName(frame.phase); explanation.textContent=p.transitionReason(k); explanation.title=explanation.textContent;
     const sample=frame.division;
     division.hidden=!sample;
     if (sample) {

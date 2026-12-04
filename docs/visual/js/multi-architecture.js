@@ -524,7 +524,7 @@ export const multiCycle = {
     const advance=ctx.measureText(node.label).width;
     if(advance>0) name.style.setProperty("--name-limit",(node.w-20)*100/advance+"px");
   },
-  createProgram: (json, revision) => new MultiProgram(json, revision),
+  createProgram: (json, revision) => new MultiProgram(json, revision, phrase),
   createReplay: (program, links) => new MultiReplay(program, links),
   createDataflow: (graph, pins) => new MultiDataflow(graph, pins),
   wirePins, samplePins, migrateBookmark,

@@ -1,6 +1,6 @@
 import { Trace, formatValue } from "./data.js?v=5e832a8284d1e9ce";
 import { decodeRiscvWord } from "./riscv-decode.js?v=5e832a8284d1e9ce";
-import { multiAluOperations } from "./module-state.js?v=5e832a8284d1e9ce";
+import { cycleStory } from "./multi-cycle-story.js?v=cycle-story-1";
 import { registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
 const core = "top.u_core.";
 const states = ["Fetch", "Decode", "Execute", "Memory", "Divide", "Writeback", "Trap", "Halt"];
@@ -18,7 +18,8 @@ const conditions = [
 ];
 
 export class MultiProgram {
-  constructor(json, revision) {
+  constructor(json, revision, phrase = zh => zh) {
+    this.phrase = phrase;
     if (json.meta?.architecture !== "multi-cycle" || json.meta.rtl_revision !== revision)
       throw Error("架构或 RTL 版本不匹配");
     if (
@@ -276,28 +277,8 @@ export class MultiProgram {
     this.trace.instructions = this.rows;
   }
   stepSummary(step,k) {
-    const {active,name}=this.frames[k];
-    const value=pin=>this.trace.int(core+pin,k);
-    const hex=pin=>{const n=value(pin);return n==null ? "—" : "0x"+n.toString(16);};
-    if(step.kind==="stall") return step.label;
-    if(name==="Execute" && value("u_div.start")===1)
-      return "Start DIV · "+hex("u_div.dividend")+" ÷ "+hex("u_div.divisor");
-    if(name==="Execute" && active.has("alu_result")) {
-      const op=multiAluOperations[value("u_alu.alu_op")];
-      const sign={ADD:"+",SUB:"−",SLL:"<<",SRL:">>",SRA:">>>",AND:"&",OR:"|",XOR:"^"}[op];
-      return sign ? "ALU: "+hex("u_alu.alu_a")+" "+sign+" "+hex("u_alu.alu_b") : (op ?? "ALU")+" → "+hex("alu_result");
-    }
-    if(name==="Execute" && active.has("mul_result")) return "MUL → "+hex("mul_result");
-    if(name==="Writeback" && value("rd_wen")===1 && value("rd")>0) return registerAliases[value("rd")]+" ← "+hex("rd_data");
-    if(name==="Writeback") return "PC ← "+hex("npc_q");
-    if(name==="Divide") return value("div_done")===1 ? "DIV → "+hex("div_result") : "Divide iteration";
-    if(name==="Trap" && value("u_csr.trap_valid")===1) return "Write request · mcause ← "+hex("u_csr.trap_mcause");
-    if(name==="Memory" && value("dbus_valid")===1) return "D-Bus · "+hex("dbus_addr");
-    if(name==="Fetch" && value("ibus_valid")===1) return "I-Bus · "+hex("ibus_addr");
-    if(name==="Decode") return "IR ← "+hex("ibus_rdata");
-    return step.label;
+    return cycleStory(this,k).brief;
   }
-
   cycleKind(k) {
     const f = this.frames[k];
     if (["Reset","Halt","Unknown"].includes(f.name)) return "other";
@@ -357,42 +338,6 @@ export class MultiProgram {
     ).map((pin) => core + pin);
   }
   transitionReason(k) {
-    const f = this.frames[k],
-      bit = (pin) => this.trace.bit(core + pin, k);
-    if (f.name === "Reset") return "复位时 PC 取对齐后的复位向量，控制器进入 Fetch。";
-    switch (f.state) {
-      case 0:
-        return bit("int_request")
-          ? "中断请求优先于取指，保存中断原因。"
-          : !bit("ibus_fire")
-            ? "等待指令总线 valid / ready 握手。"
-            : bit("ibus_fault")
-              ? "取指握手报告访问异常。"
-              : "取指握手完成，下一拍译码。";
-      case 1:
-        return "锁存指令字和两个源寄存器的读值。";
-      case 2:
-        return bit("ex_trap")
-          ? "执行异常优先，锁存异常原因和值。"
-          : bit("is_mem")
-            ? "访存指令转入 Memory。"
-            : bit("is_div")
-              ? "除法或取余进入 Divide，等待除法器。"
-              : "执行结果和下一 PC 就绪，转入 Writeback。";
-      case 3:
-        return !bit("dbus_fire")
-          ? "等待数据总线 valid / ready 握手。"
-          : bit("dbus_fault")
-            ? "数据总线握手报告访问异常。"
-            : "访存握手完成，转入 Writeback。";
-      case 4:
-        return bit("div_done") ? "除法器给出结果，锁存并转入 Writeback。" : "除法器尚未完成，保持 Divide。";
-      case 5:
-        return "PC 装入 npc_q，开始下一次取指。";
-      case 6:
-        return bit("trap_halt") ? "trap_halt 有效，进入 Halt。" : "异常入口选取 mtvec，重新取指。";
-      default:
-        return "控制器保持当前状态。";
-    }
+    return cycleStory(this,k).text;
   }
 }

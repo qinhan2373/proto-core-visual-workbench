@@ -264,7 +264,7 @@ export function mountCycleState(host, {machine, node, emphasize, player, reader,
   const cycle = addText(heading,"span","");
   const status = addText(card,"strong","");
   status.className = "cycle-state-result";
-  const activity = node?.activity && addText(card,"p","");
+  const activity = (node?.activity || (!node && machine && showStateWindow)) && addText(card,"p","");
   if (activity) activity.className = "cache-activity";
   const changesHost = !reader && emphasize && node && addText(card,"div","");
   if (changesHost) changesHost.className = "signal-changes";
@@ -352,7 +352,7 @@ export function mountCycleState(host, {machine, node, emphasize, player, reader,
     if (machine) {
       const result = observedTransition(machine,trace,k);
       paint(result);
-      if (activity) activity.textContent = localize(node.activity(trace,k,result.to));
+      if (activity) activity.textContent = node ? localize(node.activity(trace,k,result.to)) : program.transitionReason(k);
       const label = result.from ? result.from+" → "+(result.to ?? "?") : result.to ?? "—";
       status.textContent = label+" · "+localize(result.note);
       guard.textContent = result.guard === "1" ? phrase("无条件","unconditional") : result.guard ?? "";

@@ -3,6 +3,7 @@ import { Execution } from "./execution.js";
 import { Replay } from "./replay.js?v=si-canvas-2";
 import { dispatchStatus } from "./single-issue-dispatch.js?v=si-canvas-2";
 
+import {pipelineStory,instructionStory} from "./single-cycle-story.js?v=cycle-story-1";
 import {timelineCycles,detailText} from "./single-detail.js?v=split-cache-1";
 import {cacheProjector,waitingForBus} from "./single-cache.js?v=split-cache-1";
 import {projectCycleOwners} from "./single-cycle-ownership.js?v=si-canvas-2";
@@ -199,7 +200,8 @@ export function createPipelineProgram(raw, model, links) {
           t.instruction===row.id && t.state==="stalled")) return {text:"IF wait",cls:"warn"};
     },
     timelineCycles:(record,cycles)=>timelineCycles(record,cycles,trace,execution), cycleActions:execution.cycleActions,
-    transitionReason:k=>frames[k].gate.reasons.map(r=>r.evidence).join(" · ") || frames[k].gate.state,
+    transitionReason(k) { return pipelineStory(this,k); },
+    describeStep(step,k,row) { return instructionStory(this,step,k,row); },
     stepSummary(step) {
       const data=step.values?.find(v=>/^wb[01]_data$/.test(v.name)) ?? step.values?.find(v=>v.width>1);
       return data?.label || step.reasons?.join(" · ") || step.label;

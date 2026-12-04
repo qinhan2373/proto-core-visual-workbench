@@ -36,12 +36,9 @@ function evidence(program, k) {
       label:name + (read(bus + "_fault") === 1 ? phrase(" 握手 · 访问故障"," handshake · access fault") : phrase(" 握手 · "," handshake · ") + hex(bus + "_addr"))};
     return {mode:"sample", label:name + (valid === 0 ? phrase(" · 无有效请求"," · no valid request") : phrase(" · 握手状态未知"," · handshake undetermined"))};
   }
-  if (frame.name === "Execute") {
-    if (read("ex_trap") === 1) return {mode:"trap", label:phrase("执行异常 · 锁存原因和故障值","Execution trap · latch cause and fault value")};
-    if (read("u_div.start") === 1) return {mode:"run", label:phrase("启动除法 · 送入被除数和除数","Start division · latch operands")};
-    const unit = frame.actions[0]?.unit;
-    return {mode:"run", label:({lsu:phrase("计算访存地址","Calculate memory address"), alu:phrase("ALU 计算","Compute ALU result"), mul:phrase("乘法器计算","Compute product"), branch:phrase("计算分支和目标 PC","Evaluate branch and target PC"),
-      csr:phrase("计算 CSR 读写值","Compute CSR read/write value"), mret:phrase("选择异常返回地址","Select trap return address")})[unit] ?? label};
+  if (frame.name === "Execute" || frame.name === "Decode") {
+    const mode = frame.name === "Decode" ? "sample" : read("ex_trap")===1 ? "trap" : "run";
+    return {mode,label:program.stepSummary(frame.actions[0],k)};
   }
   if (frame.name === "Writeback" && read("rd_wen") === 1 && read("rd") > 0)
     return {mode:"done", label:phrase("写回 / 更新 PC · x","Writeback / PC update · x") + read("rd") + " · " + hex("rd_data")};
@@ -252,6 +249,7 @@ export function mountCycleActivity(strip, seek) {
     const frame = program.frames[k], activity = evidence(program,k);
     band.dataset.mode = activity.mode;
     label.textContent = activity.label;
+    label.title = program.transitionReason(k);
     const dividing = frame.name === "Divide";
     meter.hidden = activity.steps == null;
     if (!meter.hidden) meter.value = activity.steps;
