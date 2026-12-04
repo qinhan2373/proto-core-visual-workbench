@@ -519,7 +519,7 @@ export class WorkbenchDataflow extends Dataflow {
 
   plan() {
     if (this.replayStepData) return this.presentTransfers(this.replayPlan(this.replayStepData));
-    const items = this.sampledTransfers(this.events, this.graph.selected);
+    const items = this.sampledTransfers(this.events, this.graph.canvasSelection);
     return this.presentTransfers(items);
   }
 

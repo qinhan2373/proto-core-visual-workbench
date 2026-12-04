@@ -130,6 +130,7 @@ class ArchitectureWorkbench {
     graph.probes.clear();
     graph.usingProbe = false;
     graph.selected = null;
+    graph.stepReading = null;
     graph.logic = null;
     graph.beforeLogic = null;
     graph.hiddenWires = this.hiddenWiresByView.get(name);
@@ -340,13 +341,28 @@ class ArchitectureWorkbench {
     const panel = addText(host,"section","");
     panel.className = "action-snapshot";
     panel.dataset.actionCycle = k;
-    panel.dataset.inst = row.id;
+    if (row) panel.dataset.inst = row.id;
     panel.action = action;
     host.prepend(panel);
     addText(panel,"h3","T"+k+" · "+(this.architecture.panelText?.(action.label) ?? action.label));
-    addText(panel,"code","#"+row.id+" · 0x"+row.pc+" · "+row.asm);
+    if (row) addText(panel,"code","#"+row.id+" · 0x"+row.pc+" · "+row.asm);
     const description = program.describeStep?.(action,k,row) ?? program.transitionReason?.(k);
     if (description) addText(panel,"p",description);
+  }
+
+  readTimelineStep(action, row, k, trackedId = row?.id) {
+    const {graph, player} = this;
+    const isModule = graph.model.nodeById.has(action.module);
+    const kind = isModule ? "node" : "state";
+    const id = isModule ? action.module : this.architecture.stateId;
+    const reading = {program:player.program, cycle:k, trackedId};
+    if (graph.stepReading && graph.selected?.kind === kind && graph.selected.id === id) {
+      graph.stepReading = reading;
+    } else {
+      graph.select(kind, id, false, reading);
+      if (isModule) graph.reveal(id);
+    }
+    this.renderActionSnapshot(action, row, k);
   }
 
   bindProgram() {
@@ -364,28 +380,18 @@ class ArchitectureWorkbench {
       workbench.setCamera("cycle");
       workbench.clearCamera();
     };
-    let programSelection, programEdits, stepSelection;
+    let programSelection, programEdits;
     const player = this.player = new ProgramControls(
       this.architecture, this.topology.revision,
       (frame, k) => {
         if (controller) $("corePhase").textContent = sampledState(controller,player.program.trace,k) ?? "—";
         this.timing?.updateReplay();
-        const picked = $("content").querySelector(".action-snapshot");
-        if (stepSelection && stepSelection.cycle !== k) {
-          // A card selected this module for one sample. A later explicit
-          // inspector selection has its own identity, even for the same node.
-          if (graph.selected === stepSelection.selection && !player.replay.isOpen()) {
-            const {fit,width,height} = stepSelection;
-            const restore = fit && graph.isFitView() && graph.svg.clientWidth===width && graph.svg.clientHeight===height;
-            graph.select(null);
-            if (restore) {
-              graph.lastFitView = fit;
-              graph.setCameraView(fit);
-            }
-          }
-          stepSelection = null;
+        const reading = graph.stepReading;
+        if (reading && reading.program !== player.program) graph.select(null);
+        else if (reading && reading.cycle !== k && !player.replay.isOpen() && !this.timing?.active) {
+          const {action, row} = player.readingAction(k, reading.trackedId);
+          this.readTimelineStep(action, row, k, reading.trackedId);
         }
-        if (picked && Number(picked.dataset.actionCycle) !== k) picked.remove();
         const replay = player.replay.inst;
         const phase = replay?.cycles[player.replay.cycleIndex].phase.text ?? frame.name;
         const records = replay ? [replay.record] : frame.instructions.map(id => player.rowsById.get(id));
@@ -405,15 +411,8 @@ class ArchitectureWorkbench {
         this.syncLocation();
       },
       (action, row, k) => {
-        const id = action.module;
-        const transient = this.architecture.id === "single-issue";
-        const fit = transient && graph.isFitView() ? stepSelection?.fit ?? {...graph.lastFitView} : null;
-        if (graph.model.nodeById.has(id)) {
-          graph.select("node", id);
-          graph.reveal(id);
-        } else if (!$("gatingModeBtn").disabled) graph.select("state", this.architecture.stateId);
-        if (transient) stepSelection = {cycle:k,selection:graph.selected,fit,width:graph.svg.clientWidth,height:graph.svg.clientHeight};
-        this.renderActionSnapshot(action,row,k);
+        if ($("inspectorPanel").classList.contains("is-collapsed")) $("inspectorRail").click();
+        this.readTimelineStep(action, row, k);
         this.syncLocation();
       },
       message => { $("status").value = message; },
@@ -421,7 +420,8 @@ class ArchitectureWorkbench {
         workbench.setMode(single ? "single" : "program");
         if (!showActivity && graph.isFitView()) graph.fit();
         if (single) {
-          programSelection = stepSelection?.selection === graph.selected ? null : graph.selected;
+          programSelection = graph.stepReading ? null : graph.selected;
+          if (graph.stepReading) graph.select(null);
           programEdits = [$("edit").checked, $("editWiringToggle").checked];
           for (const id of ["edit","editWiringToggle"]) {
             $(id).disabled = true;

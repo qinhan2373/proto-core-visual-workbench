@@ -155,6 +155,9 @@ html[data-theme="dark"] .mc :is(.mode-button.on,.camera-switch button.on,.mc-vie
 .mc .app:not(.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) :is(.node,.logic-block):not(.cycle-active,.cycle-wait,.selected,.mc-inspected,.hover-focus) {opacity:.36}
 .mc .app:not(.atlas-spotlight) #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) :is(.edge,.operand-tap,.class-tap,.audit-tap):not(.cycle-active,.cycle-wait,.selected,.touches,.focus,.hover-focus) {opacity:var(--mc-idle-wire)}
 .mc .app #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) :is(.node,.logic-block,.edge,.operand-tap,.class-tap,.audit-tap):is(.cycle-active,.cycle-wait,.selected,.touches,.focus,.mc-inspected,.hover-focus) {opacity:1}
+/* Neighbourhood shows connectivity; only sampled activity gets cycle emphasis. */
+.mc .app:not(.atlas-spotlight) #graph.mc-cycle-focus[data-node-selection]:not(.mc-replay-footprint) :is(.edge,.operand-tap,.class-tap,.audit-tap).touches:not(.cycle-active,.cycle-wait,.selected,:hover) {opacity:var(--mc-idle-wire)}
+.mc .app:not(.atlas-spotlight) #graph.mc-cycle-focus[data-node-selection]:not(.mc-replay-footprint) :is(.node,.logic-block).mc-inspected:not(.cycle-active,.cycle-wait,.selected,:hover) {opacity:.36}
 .mc #graph.mc-cycle-focus:where(:not(.mc-replay-footprint)) .cycle-active {--cycle-ink:var(--mc-package-ink);--wire-glow:var(--bundle-color)}
 .mc #graph.mc-cycle-focus:where(:not(.mc-replay-footprint))[data-trap-capture] .cycle-active:is(.layer-trap,.layer-exception,[data-link="trap_record"],[data-link="trap_pc"]),
 .mc #graph.mc-cycle-focus:where(:not(.mc-replay-footprint))[data-trap-capture] .cycle-active:is([data-node="trap"],[data-node="cause"],[data-link="capture"],[data-link$="_fault"],[data-link$="_trap"]),

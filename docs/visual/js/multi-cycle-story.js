@@ -29,7 +29,7 @@ export function cycleStory(program, k) {
         const fault = sample(p+"_fault");
         const outcome = fault === 1 ? t("总线报告访问异常，准备进入 Trap。","The bus reports an access fault for Trap handling.") :
           fault !== 0 ? t("故障位未知。","The fault bit is unknown.") : fetch ?
-          t("下一拍从应答中取出指令字。","Decode receives the instruction word in the following cycle.") :
+          t("下一拍接收指令字并预读 Regfile。","The next cycle latches the instruction word and pre-reads the register file.") :
           t("请求完成，进入 Writeback。","The accepted request advances to Writeback.");
         return {brief:bus+t(" 握手 · "," accepted · ")+addr,text:t(bus+" 接受地址 "+addr+" 的"+request+"请求。",bus+" accepts the "+request+" at "+addr+". ")+outcome};
       }
@@ -41,8 +41,8 @@ export function cycleStory(program, k) {
     case "Decode": {
       const word = hex("ibus_rdata");
       return story(t("I-Bus 返回指令 · 预读 Regfile","I-Bus return · Regfile pre-read"),
-        "I-Bus 返回指令字 "+word+"。其中的 rs1/rs2 位直接选通 Regfile 两个读口；拍末上升沿把指令锁存到 IR，把读值锁存到 a_q / b_q。下一拍才由 u_decode 组合译码。",
-        "I-Bus returns "+word+". Its rs1/rs2 fields select the two Regfile read ports. At the rising edge IR captures the word and a_q / b_q capture the read values. u_decode decodes IR in Execute.");
+        "RTL 状态 S_DECODE：I-Bus 返回指令字 "+word+"。其中的 rs1/rs2 位直接选通 Regfile 两个读口；拍末上升沿把指令锁存到 IR，把读值锁存到 a_q / b_q。下一拍才由 u_decode 组合译码。",
+        "In RTL state S_DECODE, I-Bus returns "+word+". Its rs1/rs2 fields select the two Regfile read ports. At the rising edge IR captures the word and a_q / b_q capture the read values. u_decode decodes IR in Execute.");
     }
     case "Execute": {
       if (unit === "trap") return result(t("捕获异常 · ","Capture exception · ")+hex("ex_cause"),

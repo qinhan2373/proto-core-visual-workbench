@@ -309,7 +309,7 @@ export class MultiReplay {
     const wait = steps.some(step => step.stalled);
     const waitGroup=frame.busWaitCycles ? frame.name+" wait" :
       frame.name==="Divide" && trace.int(core+"u_div.busy",k)===1 && trace.int(core+"div_done",k)===0 ? "Divide wait" : null;
-    return {cycle:k, index, waitGroup, phase:{text:wait ? frame.name+" wait" : frame.name,
+    return {cycle:k, index, waitGroup, phase:{text:wait ? frame.name+" wait" : frame.stageLabel,
       kind:wait ? "stall" : phaseKinds[frame.name]}, steps, state:[]};
   }
 }

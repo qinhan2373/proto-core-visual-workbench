@@ -4,7 +4,7 @@ import { cycleStory } from "./multi-cycle-story.js?v=cycle-story-1";
 import { registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
 const core = "top.u_core.";
 const states = ["Fetch", "Decode", "Execute", "Memory", "Divide", "Writeback", "Trap", "Halt"];
-const glyphs = ["F", "D", "E", "M", "÷", "W", "T", "H"];
+const glyphs = ["F", "L", "E", "M", "÷", "W", "T", "H"];
 const kinds = ["fetch", "decode", "exec", "memory", "divide", "wb", "trap", "halt"];
 const conditions = [
   ["ibus_valid", "ibus_ready", "ibus_fault", "int_request"],
@@ -68,7 +68,7 @@ export class MultiProgram {
         reset = bit("rst");
       const active = new Set(),
         name = reset ? "Reset" : (states[state] ?? "Unknown");
-      const frame = { name, state, active, modules: [], actions: [], instructions: [] };
+      const frame = { name, stageLabel: name === "Decode" ? "Latch / RegRead" : name, state, active, modules: [], actions: [], instructions: [] };
       this.frames.push(frame);
       if (reset || !states[state]) {
         if (reset) {
@@ -242,7 +242,7 @@ export class MultiProgram {
         instruction: current?.id,
         kind: waiting ? "stall" : kinds[state],
         short: waiting ? "S" : glyphs[state],
-        label: waiting ? name + " wait" : name,
+        label: waiting ? name + " wait" : frame.stageLabel,
         module: focus,
         detail,
         unit: current?.unit,
@@ -275,6 +275,9 @@ export class MultiProgram {
       this.writeHistory[addr].push({cycle:k,row:frame.instructions[0],verified});
     }
     this.trace.instructions = this.rows;
+  }
+  listStatus(row,k,actions) {
+    if (actions[0]?.kind === "decode") return {text:this.phrase("锁存预读",this.frames[k].stageLabel)};
   }
   stepSummary(step,k) {
     return cycleStory(this,k).brief;

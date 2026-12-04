@@ -152,7 +152,7 @@ export class MultiWireReader {
     }
     if(id==="u_div" && frame.name==="Divide" && read("div_done")===1)
       return "div_done · "+this.value(program.trace,"top.u_core.div_result",k).text;
-    return line || node.statusLabel?.(program,k) || frame.name;
+    return line || node.statusLabel?.(program,k) || this.session.architecture.panelText(frame.stageLabel);
   }
 
   rows(edges,program,k) {return orderedSamples(this,edges,program,k);}

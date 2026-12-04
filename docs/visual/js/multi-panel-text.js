@@ -8,7 +8,7 @@ const words = {
   "Post-edge register sample · no cross-module wire":"沿后寄存器采样，无跨模块走线",
   "Signal sample · no cross-module transfer":"本拍信号采样，无跨模块传输",
   "Click cell: locate this action":"点击单元格定位动作",
-  Fetch:"取指", Decode:"译码", Execute:"执行", Memory:"访存", Divide:"除法", Writeback:"写回", Trap:"异常", Halt:"停机",
+  Fetch:"取指", Decode:"译码", "Latch / RegRead":"锁存预读", Execute:"执行", Memory:"访存", Divide:"除法", Writeback:"写回", Trap:"异常", Halt:"停机",
   "Bus wait":"总线等待", "Fetch wait":"I-Bus 等待", "Memory wait":"D-Bus 等待", "Divide wait":"除法等待",
   "Single Replay":"单指令回放", "No instruction":"未选择指令", Inst:"指令", Speed:"速度",
   CYCLES:"周期", ACTIONS:"动作", "real clock":"采样时钟", "parallel steps":"拍内步骤",
@@ -78,7 +78,10 @@ export function bindPanelLanguage(player) {
   player.app.querySelector("nav.toolband").prepend(root.querySelector(".rp-foot"));
   function refresh() {
     copies.forEach(update=>update());
-    if (player.program) player.updateTraceNote();
+    if (player.program) {
+      player.updateTraceNote();
+      player.list.setCycle(player.k, false);
+    }
     const toggle=root.querySelector("#programViewToggle");
     toggle.textContent=panelText(toggle.getAttribute("aria-pressed")==="true" ? "Compact" : "Detail");
     toggle.title=phrase("切换时间轴视图","Switch timeline view")+" · "+root.querySelector(".timeline-hint").textContent.trim();

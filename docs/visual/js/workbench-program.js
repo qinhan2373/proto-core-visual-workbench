@@ -313,6 +313,20 @@ export class ProgramControls {
       }
     }
   }
+  readingAction(k, trackedId) {
+    const frame = this.program.frames[k];
+    const tracked = this.detail.stepAt(trackedId, k, 0);
+    if (tracked) return {action:tracked.focusAction ?? tracked, row:this.rowsById.get(trackedId)};
+    // Use the recorded action priority for concurrent instructions. Before a
+    // fetch is accepted the only card can be its trace-derived bus wait.
+    const primary = frame.actions.reduce((best, a) =>
+      !best || a.priority > best.priority ? a : best, null);
+    const id = primary?.inst ?? primary?.instruction ?? this.detail.chains(k)[0]?.inst;
+    const step = this.detail.stepAt(id, k, 0);
+    return {action:step?.focusAction ?? step ?? primary ?? {label:frame.gate?.label ?? frame.name},
+      row:this.rowsById.get(id)};
+  }
+
   syncZoom() {
     this.detail.setZoom(this.matrix.zoom);
     $("tlZoom").textContent = this.matrix.zoom.toFixed(2) + "×";
@@ -337,7 +351,7 @@ export class ProgramControls {
     $("cycleSlider").value = this.k;
     $("cycleLabel").textContent = "cycle " + this.k + " / " + (this.program.frames.length - 1);
     $("canvasCycle").textContent = "cycle " + this.k;
-    $("canvasLoad").textContent = this.architecture.id + " · " + frame.name;
+    $("canvasLoad").textContent = this.architecture.id + " · " + (frame.stageLabel ? this.architecture.panelText?.(frame.stageLabel) ?? frame.stageLabel : frame.name);
     if (!fromReplay) {
       if (this.architecture.id === "multi-cycle" || this.architecture.compactReader) {
         this.detail.follow = followTimeline;

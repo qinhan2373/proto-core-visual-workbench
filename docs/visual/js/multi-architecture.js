@@ -357,8 +357,8 @@ const moduleRoles = {
   ibus:"Issues instruction addresses and receives instruction words and bus responses.",
   u_regfile:"Supplies two source operands and accepts the writeback result. Reads of x0 return zero.",
   u_decode:"Decodes the 32-bit instruction into register indices, immediates and instruction matches.",
-  ir:"Latches the I-Bus instruction word on the rising edge at the end of Decode.",
-  operands:"Latch the two Regfile read ports at the end of Decode for subsequent execution.",
+  ir:"Latches the I-Bus instruction word on the rising edge at the end of S_DECODE.",
+  operands:"Latch the two Regfile read ports at the end of S_DECODE for the next cycle.",
   u_alu:"Performs the integer operation or comparison selected by alu_op and feeds the result selector.",
   u_mul:"Selects the high or low product according to mul_op and feeds the result selector.",
   u_csr:"Writes enabled CSR values during Writeback and records trap state through a separate port.",
@@ -487,7 +487,7 @@ export const multiCycle = {
     {id: "pilot", label: "ALU datapath", node: n => pilot.has(n.id), region: r => ["fetch","decode","execute","writeback"].includes(r.group)}
   ],
   stages: [
-    ["F", "Fetch", "--tl-fetch"], ["D", "Decode", "--tl-head"], ["EX", "Execute", "--tl-alu"],
+    ["F", "Fetch", "--tl-fetch"], ["L", "Latch / RegRead", "--tl-head"], ["EX", "Execute", "--tl-alu"],
     ["M", "Memory", "--bus"], ["÷", "Divide", "--tl-alu"], ["WB", "Writeback", "--active"],
     ["S", "Bus wait", "--tl-stall"], ["T", "Trap", "--tl-bad"]
   ],

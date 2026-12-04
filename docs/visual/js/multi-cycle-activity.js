@@ -1,3 +1,4 @@
+import { panelText } from "./multi-panel-text.js";
 import { reflectCycleFocus } from "./multi-workbench-ui.js?v=5e832a8284d1e9ce";
 import { decodeRiscvWord } from "./riscv-decode.js?v=5e832a8284d1e9ce";
 import { registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
@@ -5,7 +6,7 @@ import { addText, draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 
 import { phrase, onLanguage } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 
-const glyphs = {Reset:"R", Fetch:"F", Decode:"D", Execute:"EX", Memory:"M", Divide:"÷", Writeback:"W", Trap:"T", Halt:"H"};
+const glyphs = {Reset:"R", Fetch:"F", Decode:"L", Execute:"EX", Memory:"M", Divide:"÷", Writeback:"W", Trap:"T", Halt:"H"};
 const stageLabels = () => ( {
   Reset:phrase("复位","Resetting the core"), Fetch:phrase("取指","Fetching instruction"), Decode:phrase("锁存指令和操作数","Latch instruction and operands"), Execute:phrase("执行","Execute instruction"), Memory:phrase("访存","Access memory"),
   Divide:phrase("除法器运行","Division in progress"), Writeback:phrase("写回 / 更新 PC","Writeback / PC update"), Trap:phrase("处理异常或中断","Handle trap or interrupt"), Halt:phrase("核心已停机","Core halted"), Unknown:phrase("状态未采样","State unavailable")
@@ -250,6 +251,8 @@ export function mountCycleActivity(strip, seek) {
     band.dataset.mode = activity.mode;
     label.textContent = activity.label;
     label.title = program.transitionReason(k);
+    if (frame.name === "Decode" && strip.firstElementChild)
+      strip.firstElementChild.textContent = "T"+k+" · "+panelText(frame.stageLabel);
     const dividing = frame.name === "Divide";
     meter.hidden = activity.steps == null;
     if (!meter.hidden) meter.value = activity.steps;
@@ -268,7 +271,7 @@ export function mountCycleActivity(strip, seek) {
       cell.disabled = !sample;
       cell.textContent = sample ? glyphs[sample.name] ?? "?" : "";
       cell.dataset.cycle = sample ? String(t) : "";
-      cell.title = sample ? "T" + t + " · " + sample.name : "无更早采样 / No earlier sample";
+      cell.title = sample ? "T" + t + " · " + panelText(sample.stageLabel) : "无更早采样 / No earlier sample";
       cell.dataset.kind = sample?.busWaitCycles || sample?.name === "Divide" && program.trace.int("top.u_core.div_done",t) === 0
         ? "wait" : sample && (sample.name==="Trap" || sample.active.has("capture")) ? "trap" : sample?.name ?? "";
     }

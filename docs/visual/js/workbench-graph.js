@@ -549,7 +549,14 @@ export class WorkbenchGraph extends Graph {
     if (probe) this.probes.wire(edge, event);
   }
 
-  select(kind, id, probe = false) {
+  get canvasSelection() {
+    // Reading a step supplies inspector context without narrowing concurrent dataflow.
+    return this.stepReading ? null : this.selected;
+  }
+
+  select(kind, id, probe = false, reading = null) {
+    if (Boolean(reading) !== Boolean(this.stepReading)) this.dataflow?.invalidate();
+    this.stepReading = reading;
     const edge = (kind === "link" || kind === "bundle") && this.linkEls.get(id)?.e;
     this.usingProbe = probe && !edge?.internal && !this.readerWires?.reading;
     if (this.focusedField && this.focusedField.id !== id) {
@@ -1053,7 +1060,7 @@ export class WorkbenchGraph extends Graph {
     const level = this.captionDetail = this.captionLevel(zoom);
     const showSignals = level === 2, showBuses = level >= 1;
     const font = Math.min(34, 10.5 / zoom);
-    const sel = this.selected;
+    const sel = this.canvasSelection;
     const trace = this.session.player?.program?.trace;
     const wires = [];
     for (const { e, g, points } of this.linkEls.values()) {
@@ -1253,7 +1260,8 @@ export class WorkbenchGraph extends Graph {
     this.svg.classList.toggle("replay-focus-on", !!step);
     const player = this.session.player;
     this.dataflow?.setSamples(player?.program, player?.k ?? 0, player?.replay.inst?.inst);
-    const sel = this.selected;
+    const sel = this.canvasSelection;
+    this.svg.toggleAttribute("data-node-selection",sel?.kind === "node");
     this.probes?.selectionChanged(sel);
     const wireSelection = sel?.kind === "link" || sel?.kind === "bundle";
     const inspectedNet = sel?.kind === "link" && this.linkEls.get(sel.id)?.e.classNet;
@@ -1359,8 +1367,9 @@ export class WorkbenchGraph extends Graph {
       if (!logic && this.nodeEls.has(id) && (visibility !== "selection" || selectedNode === canvasId(id))) participating.add(canvasId(id));
     }
     const replayNodes = step && new Set((step.routeNodes ?? [step.module,step.target]).map(id => canvasId(id)));
+    const inspectedNode = this.selected?.kind === "node" ? canvasId(this.selected.id) : null;
     for (const [id, { g }] of this.nodeEls) {
-      g.classList.toggle("selected", selectedNode ? id === selectedNode : focus.has(id));
+      g.classList.toggle("selected", inspectedNode ? id === inspectedNode : focus.has(id));
       g.classList.toggle("muted", Boolean(sel && !focus.has(id)));
       const replayNode = !!replayNodes?.has(id);
       g.classList.toggle("replay-focus", replayNode);
