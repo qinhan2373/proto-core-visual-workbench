@@ -21,11 +21,13 @@ async function readJson(url) {
 
 class DiagramCamera extends Workbench {
   setCamera(kind = "all") {
-    super.setCamera(kind);
-    this.graph.dataflow?.syncCameraInk?.();
     if (kind === "all") {
-      this.graph.overviewZoom = (this.graph.cameraTarget ?? this.graph.view).k;
+      this.restoreCamera("all");
+      this.graph.fit();
       this.graph.labelWires();
+    } else {
+      super.setCamera(kind);
+      this.graph.dataflow?.syncCameraInk?.();
     }
   }
   restoreCamera(kind) {
@@ -300,10 +302,12 @@ class ArchitectureWorkbench {
       graph.select(null);
     };
     const collapse = () => {
+      const fit = graph.isFitView();
       const on = $("inspectorPanel").classList.toggle("is-collapsed");
       $("inspectorRail").hidden = !on;
       $("inspectorCollapse").setAttribute("aria-expanded", String(!on));
       $("inspectorCollapse").textContent = on ? "‹" : "›";
+      if (fit && !this.timing?.active) graph.fit();
     };
     $("inspectorCollapse").onclick = $("inspectorRail").onclick = collapse;
     $("fitBtn").onclick = () => {
@@ -360,7 +364,6 @@ class ArchitectureWorkbench {
       graph.stepReading = reading;
     } else {
       graph.select(kind, id, false, reading);
-      if (isModule) graph.reveal(id);
     }
     this.renderActionSnapshot(action, row, k);
   }

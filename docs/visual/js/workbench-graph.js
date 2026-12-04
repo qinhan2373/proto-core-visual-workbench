@@ -555,6 +555,7 @@ export class WorkbenchGraph extends Graph {
   }
 
   select(kind, id, probe = false, reading = null) {
+    const previousRoom = this.isFitView() && !this.session.timing?.active ? this.fitRoom() : null;
     if (Boolean(reading) !== Boolean(this.stepReading)) this.dataflow?.invalidate();
     this.stepReading = reading;
     const edge = (kind === "link" || kind === "bundle") && this.linkEls.get(id)?.e;
@@ -573,10 +574,11 @@ export class WorkbenchGraph extends Graph {
     if (kind === "bundle" && !edge.internal) this.prepareFieldPanel(edge);
     if (parent && !edge.internal) this.setBundleOpen(parent, true, edge);
     const previousNode = this.selected?.kind === "node" ? this.selected.id : null;
-    const refitModule = this.readerWires?.reading && this.isFitView() &&
-      ((kind === "node") !== (previousNode !== null)) && !this.session.timing?.active;
     super.select(kind, id);
-    if (refitModule) this.fit();
+    if (previousRoom) {
+      const room = this.fitRoom();
+      if (previousRoom.width !== room.width || previousRoom.height !== room.height) this.fit();
+    }
     if (this.session.architecture.id === "multi-cycle" && previousNode !== (kind === "node" ? id : null))
       this.sampledInternals();
     if (kind === "logic" && this.logic) {
@@ -1522,20 +1524,29 @@ export class WorkbenchGraph extends Graph {
     // Keep the fitted labels clear of the camera controls and bottom status chip.
     const architecture = this.session.architecture;
     const [top, bottom] = r.height > 380 ? architecture.overviewInsets ?? [94,76] : architecture.compactOverviewInsets ?? [40,44];
-    const panel=$("inspectorPanel");
-    const besidePanel=sta || this.session.architecture.compactReader || (this.readerWires?.reading && this.selected?.kind==="node");
-    const room=besidePanel && !panel.hidden && !panel.classList.contains("is-collapsed") && window.innerWidth>760 ? Math.max(80,Math.min(r.width,panel.getBoundingClientRect().left-r.left)) : r.width;
-    const availableHeight = Math.max(60, (sta ? this.visibleHeight() : r.height) - top - bottom);
-    const k = Math.min((room - 20) / width, (availableHeight - 18) / height, 1.5);
+    const room = this.fitRoom(r);
+    const availableHeight = Math.max(60, room.height - top - bottom);
+    const k = Math.min((room.width - 20) / width, (availableHeight - 18) / height, 1.5);
     this.overviewZoom = k;
-    const target = { k, x: (room - width * k) / 2 - x * k, y: (availableHeight - height * k) / 2 - y * k + top };
+    const target = { k, x: (room.width - width * k) / 2 - x * k, y: (availableHeight - height * k) / 2 - y * k + top };
     if(this.session.architecture.mountCycleActivity) this.lastFitView={...target};
     this.setCameraView(target);
   }
 
-  visibleHeight() {
-    const r = this.svg.getBoundingClientRect(),
-      panel = $("inspectorPanel");
+  fitRoom(r = this.svg.getBoundingClientRect()) {
+    const besidePanel = this.session.timing?.active || this.session.architecture.compactReader ||
+      this.stepReading || (this.readerWires?.reading && this.selected?.kind === "node");
+    return besidePanel ? {width:this.visibleWidth(r), height:this.visibleHeight(r)} : {width:r.width, height:r.height};
+  }
+
+  visibleWidth(r = this.svg.getBoundingClientRect()) {
+    const panel = $("inspectorPanel");
+    return panel.hidden || window.innerWidth <= 760 ? r.width :
+      Math.max(0, Math.min(r.width, panel.getBoundingClientRect().left - r.left));
+  }
+
+  visibleHeight(r = this.svg.getBoundingClientRect()) {
+    const panel = $("inspectorPanel");
     if (!panel.hidden && window.innerWidth <= 760 && panel.getBoundingClientRect().top > r.top + 50)
       return Math.min(r.height, panel.getBoundingClientRect().top - r.top);
     return r.height;
@@ -1562,9 +1573,14 @@ export class WorkbenchGraph extends Graph {
 
   reveal(id) {
     id = this.model.canvasId(id);
-    const box = this.nodeEls.get(id).g.getBoundingClientRect(),
-      r = this.svg.getBoundingClientRect();
-    if (box.left < r.left || box.right > r.right || box.top < r.top || box.bottom > r.top + this.visibleHeight())
+    const target = this.logicBlocks?.byMember.get(id)?.g ?? this.nodeEls.get(id)?.g;
+    const box = target?.getBoundingClientRect();
+    // A selection can open the inspector during a Fit animation. Fit owns that
+    // transition; revealing a member must not replace it with a local camera.
+    if (!box?.width || !box.height || this.isFitView()) return;
+    const r = this.svg.getBoundingClientRect();
+    if (box.left < r.left || box.right > r.left + this.visibleWidth(r) ||
+        box.top < r.top || box.bottom > r.top + this.visibleHeight(r))
       this.centerOn(id, this.view.k);
   }
 
@@ -1581,16 +1597,14 @@ export class WorkbenchGraph extends Graph {
 
   centerOn(id, zoom, exact = false) {
     id = this.model.canvasId(id);
-    const n = this.model.nodeById.get(id),
-      p = this.layout[id],
-      r = this.svg.getBoundingClientRect();
+    const block = this.logicBlocks?.byMember.get(id);
+    const n = block ?? this.model.nodeById.get(id), p = block ?? this.layout[id];
+    const r = this.svg.getBoundingClientRect();
     const k = exact ? Math.max(.2, zoom) : Math.max(this.cameraTarget?.k ?? this.view.k, zoom);
-    const panel = $("inspectorPanel"),
-      right = panel.hidden || window.innerWidth <= 760 ? 0 : panel.getBoundingClientRect().width;
     this.setCameraView({
       k,
-      x: Math.max(120, r.width - right) / 2 - (p.x + n.w / 2) * k,
-      y: this.visibleHeight() / 2 - (p.y + n.h / 2) * k
+      x: this.visibleWidth(r) / 2 - (p.x + n.w / 2) * k,
+      y: this.visibleHeight(r) / 2 - (p.y + n.h / 2) * k
     });
   }
 }

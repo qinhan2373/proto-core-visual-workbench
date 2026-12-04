@@ -50,6 +50,6 @@ export function detailText(s) {
   if(s.divCount!=null) return [phrase("除法迭代","Divide iteration"),(32-s.divCount)+"/32"];
   if(s.address!=null) return [s.busWait ? phrase("LSU · 访存等待","LSU · Memory wait") : phrase("LSU · 访存","LSU · Memory"),"0x"+s.address];
   if(s.kind==="exec") return [s.unit+" · "+phrase("执行","Execute"),pc];
-  if(s.kind==="stall") return [phrase("派发停顿","Dispatch stall"),pc];
+  if(s.kind==="stall") return ["Dispatch Stall",pc];
   return [s.label,pc];
 }

@@ -8,8 +8,8 @@ const viewLabels = {pipeline:["流水线","Pipeline"], control:["异常控制","
 const phases = {
   "fetch-wait":["IF","等待取指","Fetch wait"],
   reset:["RST","复位","Reset"], issue:["ID","派发","Issue"], idle:["—","等待指令","Idle"],
-  hazard:["SB","Scoreboard 停顿","Scoreboard stall"], busy:["EX","执行单元占用","EX interlock"],
-  memory:["M","访存等待","Memory stall"], held:["S","派发停顿","Dispatch held"],
+  hazard:["SB","Scoreboard Stall","Scoreboard Stall"], busy:["EX","执行单元占用","EX interlock"],
+  memory:["M","访存等待","Memory stall"], held:["S","Dispatch Stall","Dispatch Stall"],
   redirect:["BR","重定向","Redirect"], trap:["T","异常","Trap"],
   halt:["H","停机","Halted"], unknown:["?","未采样","Unknown"]
 };
@@ -104,10 +104,10 @@ export function mountCycleActivity(strip,jump) {
       for(const [name,value] of [[phrase("采样周期","Sampled cycles"),p.frames.length],
         [phrase("动态指令记录","Dynamic instruction records"),p.rows.length],
         [phrase("已提交指令","Instructions retired"),retired ?? "—"],
-        [phrase("派发停顿","Dispatch stalls"),held+" / "+p.frames.length+" · "+(held*100/p.frames.length).toFixed(1)+"%"]]) {
+        ["Dispatch Stall",held+" / "+p.frames.length+" · "+(held*100/p.frames.length).toFixed(1)+"%"]]) {
         const row=addText(card,"div","");addText(row,"span",name);addText(row,"strong",String(value));
       }
-      addText(card,"small",phrase("停顿按有效指令未获派发的采样拍统计。","Stalls count sampled cycles with a valid instruction held at dispatch."));
+      addText(card,"small",phrase("Stall 按有效指令未获派发的采样拍统计。","Stalls count sampled cycles with a valid instruction held at dispatch."));
     }
     if(last!==p) {
       const colors={run:"var(--mc-rail-run)",wait:"var(--mc-rail-wait)",trap:"var(--mc-rail-trap)",idle:"var(--mc-rail-idle)"};
