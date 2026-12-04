@@ -573,6 +573,9 @@ html:not([data-authoring="1"]) .mc #toolsMenu {display:none!important}
 .mc .rp-cycles .rp-cycle:hover {background:var(--surface-2)}
 .mc .rp-steps {padding-inline-start:0}
 .mc .rp-step-no {white-space:nowrap}
+.mc .replay-panel:has(#rpPhase:is(.kind-wb,.kind-done,.kind-bad)) .rp-detail-main strong {
+  max-width:none;white-space:normal;overflow-wrap:anywhere
+}
 .mc .mc-drawer-tools,.mc .mc-canvas-nav .canvas-tools {
   display:flex;align-items:center;gap:1px;padding:2px;box-sizing:border-box;height:30px;border-radius:6px;pointer-events:auto
 }

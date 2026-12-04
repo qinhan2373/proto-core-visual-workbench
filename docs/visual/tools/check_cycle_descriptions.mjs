@@ -30,6 +30,51 @@ function checkText(text) {
   assert.doesNotMatch(text,/\b(?:undefined|null|NaN)\b|\[object Object\]/);
 }
 
+function checkWriteback(program,replay,row,record) {
+  const {trace}=program;
+  const core="top.u_core.";
+  for(const cycle of record.cycles) {
+    const k=cycle.cycle, steps=cycle.steps;
+    assert.ok(steps.length,row.asm+" empty replay cycle T"+k);
+    if(cycle.postEdge) {
+      assert.equal(steps.length,1);
+      const [step]=steps;
+      assert.ok(!step.animatable && !step.linkId);
+      let pins=["pc"], nodes=["pc"];
+      if(row.wb) {
+        pins.push("u_regfile.regs["+row.wb.addr+"]");
+        nodes.push("u_regfile");
+        assert.ok(replay.describeStep(step,cycle).includes("(x"+row.wb.addr+")"));
+      }
+      if(cycle.postEdge==="Trap") {
+        nodes.push("u_csr");
+        pins.push("u_csr.mepc","u_csr.mcause_r","u_csr.mtval_r","u_csr.mstatus_val","halted");
+      } else if(trace.bit(core+"u_csr.csr_wen",k-1)) {
+        nodes.push("u_csr"); pins.push("u_csr.csr_addr","u_csr.csr_rdata");
+      } else if(trace.bit(core+"u_csr.mret",k-1)) {
+        nodes.push("u_csr"); pins.push("u_csr.mstatus_val");
+      }
+      assert.deepEqual(new Set(step.cursorNodes),new Set(nodes));
+      for(const node of nodes) assert.ok(record.replayFootprint.nodes.has(node));
+      for(const pin of pins) assert.equal(step.values.find(s=>s.path===core+pin)?.value,trace.value(core+pin,k));
+      continue;
+    }
+    if(program.frames[k].name!=="Writeback") continue;
+    const actions=steps.filter(s=>!s.axiPhase && s.label!=="End of capture" && s.label!=="Interrupted");
+    const links=[];
+    if(trace.bit(core+"is_load",k)) links.push("load");
+    if(trace.bit(core+"rd_wen",k) && trace.int(core+"rd",k)>0) links.push("write");
+    if(trace.bit(core+"u_csr.csr_wen",k)) links.push("csr_data");
+    assert.deepEqual(actions.filter(s=>s.animatable).map(s=>s.linkId),links);
+    const output=links.includes("write") || links.includes("csr_data") || trace.bit(core+"u_csr.mret",k);
+    assert.equal(actions.filter(s=>s.label==="Next PC").length,output ? 0 : 1);
+    const withPC=actions.filter(s=>s.values.some(v=>v.name==="npc_q"));
+    assert.deepEqual(withPC,[actions.at(-1)]);
+    assert.equal(withPC[0].values.find(s=>s.name==="npc_q").value,trace.value(core+"npc_q",k));
+    assert.ok(replay.describeStep(withPC[0],cycle).includes("0x"+trace.int(core+"npc_q",k).toString(16)));
+  }
+}
+
 for (const name of ["datapath","trap"]) {
   const raw = await read("multi-cycle/"+name+"-trace");
   for (const translate of [zh=>zh,(_,en)=>en]) {
@@ -37,7 +82,9 @@ for (const name of ["datapath","trap"]) {
     const replay = new MultiReplay(program,multi.links);
     for (const [k] of program.frames.entries()) checkText(program.transitionReason(k));
     for (const row of program.rows) {
-      for (const cycle of replay.build(row.id).cycles) {
+      const record=replay.build(row.id);
+      checkWriteback(program,replay,row,record);
+      for (const cycle of record.cycles) {
         for (const step of cycle.steps) checkText(replay.describeStep(step,cycle));
       }
     }

@@ -31,9 +31,23 @@ export class MultiReplay {
         route.join(" → ")+" · AXI "+step.axiPhase.toUpperCase();
     }
     if (cycle.postEdge) {
-      if (step.label==="GPR write") return t("写回沿已过，寄存器采样结果见下方。","The writeback edge has passed. The register sample below shows its stored value.");
-      if (step.label==="CSR after write" || step.label==="Restored mstatus") return t("下方是写回沿后采到的 CSR 值。","These CSR values were sampled after the writeback edge.");
-      return t("时钟沿后的 PC 为 "+v("pc")+"。","The PC sampled after the edge is "+v("pc")+".");
+      const names={pc:"PC",mstatus_val:"mstatus",mcause_r:"mcause",mtval_r:"mtval"};
+      const readings=step.values.filter(s=>s.name!=="csr_addr" || !step.values.some(v=>v.name==="csr_rdata")).map(s=>{
+        if (s.name==="csr_rdata") return "CSR["+v("csr_addr")+"] = "+v(s.name);
+        if (s.name===step.gpr) return s.name+" ← "+formatValue(s.value,s.width).replaceAll(" ","");
+        return (names[s.name] ?? s.name)+" = "+(s.width===1 ? s.value : v(s.name));
+      });
+      return t("上升沿后，"+readings.join("，")+"。","After the rising edge: "+readings.join(", ")+".");
+    }
+    if (step.label.startsWith("GPR write input") || step.label==="CSR write input" || step.label==="Restore interrupt state") {
+      let input;
+      if (step.label==="Restore interrupt state") input=t("mret 恢复中断状态","mret restores interrupt state");
+      else if (step.label==="CSR write input") input="CSR ← "+v("csr_wdata");
+      else input=step.label.split(" · ")[1]+" ← "+v("rd_data");
+      if (step.values.some(s=>s.name==="npc_q"))
+        return t(input+"，下一 PC 为 "+v("npc_q")+"，两者在拍末上升沿更新。",
+          input+" and PC ← "+v("npc_q")+" at the same rising edge.");
+      return t(input+"，在拍末上升沿生效。",input+" at the rising edge.");
     }
     switch (step.label) {
       case "Returned instruction": return t("I-Bus 将指令字 "+v("ibus_rdata")+" 送到 IR 输入，拍末上升沿锁存。",
@@ -58,7 +72,6 @@ export class MultiReplay {
       case "Divider class": return t("译码分类选择除法器，是否启动由 start 采样确认。","The instruction class selects the divider. The start input qualifies the launch.");
       case "CSR read": return t("CSR 读口给出旧值 ","The CSR read port supplies the old value ")+v("csr_rdata");
       case "CSR write value": return t("CSR 修改逻辑生成 ","CSR update logic produces ")+v("csr_new")+t("，先锁存，写回拍再驱动 CSR。",". The edge latches it for the CSR write port in Writeback.");
-      case "CSR write input": return t("CSR 写使能有效，时钟沿写入 ","The asserted CSR write enable captures ")+v("csr_wdata");
       case "Branch target": return t("分支选择逻辑将目标 ","Branch logic sends target ")+v("target")+t(" 送往下一 PC 选择器。"," to the next-PC selector.");
       case "Sequential PC": return t("选择顺序地址 PC + 4，下一地址为 ","The sequential path selects PC + 4, giving ")+v("pc_plus4");
       case "Fault address": case "Faulting target": case "Faulting instruction": case "Faulting PC":
@@ -72,7 +85,6 @@ export class MultiReplay {
       case "End of capture": return t("采样在确认完成沿之前结束。","The capture ends before the completion edge is observed.");
       case "Load return": return t("D-Bus 提供读回数据，经对齐和扩展后送往写回口。","D-Bus supplies the load data for alignment and extension before writeback.");
     }
-    if(step.label.startsWith("GPR write input")) return t("写回口驱动 ","The write port drives ")+step.label.split(" · ")[1]+" ← "+v("rd_data")+t("，接收寄存器在拍末更新。",". The destination captures it at the edge.");
     return this.program.transitionReason(k);
   }
 
@@ -89,6 +101,33 @@ export class MultiReplay {
       const width = t.width(path), value = t.value(path, k);
       return [{ name: path.split(".").at(-1), path, width, value, label: formatValue(value, width) }];
     });
+  }
+
+  settledStep(record,k,label,trapped) {
+    const step={kind:trapped ? "trap" : "complete",label,module:trapped ? "u_csr" : "pc",cursorNodes:["pc"],values:[]};
+    const {trace}=this.program;
+    if (record.wb) {
+      const {addr,data,cycle}=record.wb;
+      const [stored]=this.samples(k,`u_regfile.regs[${addr}]`);
+      // Older captures have only the write port. Confirm it against the register after the edge.
+      const confirmed=stored && /^[0-9a-f]+$/i.test(data) && trace.int(stored.path,k)===parseInt(data,16);
+      if (cycle===k || confirmed) {
+        step.gpr=registerAliases[addr]+" (x"+addr+")";
+        const sample=stored ?? {width:32,value:data,label:formatValue(data,32)};
+        step.values.push({...sample,name:step.gpr});
+        step.cursorNodes.push("u_regfile");
+      }
+    }
+    let pins="";
+    if (trapped) pins="u_csr.mepc u_csr.mcause_r u_csr.mtval_r u_csr.mstatus_val halted";
+    else if (trace.bit(core+"u_csr.csr_wen",k-1)) pins="u_csr.csr_addr u_csr.csr_rdata";
+    else if (trace.bit(core+"u_csr.mret",k-1)) pins="u_csr.mstatus_val";
+    if (pins) {
+      step.cursorNodes.push("u_csr");
+      step.values.push(...this.samples(k,pins));
+    }
+    step.values.push(...this.samples(k,"pc"));
+    return step;
   }
 
   // Either side of the arbiter can handshake independently. Join two sampled
@@ -133,27 +172,7 @@ export class MultiReplay {
     if (settled) {
       const trapped = before.name === "Trap";
       const label = trapped ? (after.name === "Halt" ? "Halted" : "Trap entry") : "Committed";
-      const steps = [];
-      if (record.wb) {
-        const {addr, data} = record.wb;
-        const values = this.samples(k, "u_regfile.regs[" + addr + "]");
-        const captured = record.wb.cycle === k;
-        if (captured || (values[0] && values[0].value === data && !/[xz]/i.test(data))) {
-          steps.push({kind:"wb", label:"GPR write", module:"u_regfile", values,
-            detail:`${registerAliases[addr]} (x${addr}) ← ${formatValue(data, 32)} · ${captured ? "sampled write edge" : "write port and post-edge register"}`});
-        }
-      }
-      const trace = this.program.trace;
-      if (!trapped && trace.bit(core+"u_csr.csr_wen", last.cycle)) {
-        // IR still addresses this CSR immediately after the write edge.
-        steps.push({kind:"level", label:"CSR after write", module:"u_csr",
-          values:this.samples(k, "u_csr.csr_addr u_csr.csr_rdata")});
-      } else if (record.unit === "mret") {
-        steps.push({kind:"level", label:"Restored mstatus", module:"u_csr", values:this.samples(k, "u_csr.mstatus_val")});
-      }
-      steps.push({kind:trapped ? "trap" : "complete", label, module:trapped ? "u_csr" : "pc",
-        detail:trapped ? "Post-edge trap CSRs and PC" : "Post-edge PC after Writeback",
-        values:this.samples(k, trapped ? "pc u_csr.mepc u_csr.mcause_r u_csr.mtval_r halted" : "pc")});
+      const steps=[this.settledStep(record,k,label,trapped)];
       cycles.push({cycle:k, index:cycles.length + 1, postEdge:before.name, phase:{text:label, kind:trapped ? "bad" : "done"}, steps, state:[]});
     } else {
       const endOfTrace = k === this.program.frames.length;
@@ -173,7 +192,7 @@ export class MultiReplay {
         else step.sampleNote = "Signal sample · no cross-module transfer";
       }
       if (!step.hasSampledActivity) continue;
-      for(const node of [...(step.routeNodes ?? []),step.module,step.target,step.router]) if(node) nodes.add(node);
+      for(const node of step.cursorNodes ?? [...(step.routeNodes ?? []),step.module,step.target,step.router]) if(node) nodes.add(node);
       for(const link of step.linkIds ?? [step.linkId]) if(link) links.add(link);
     }
     for (const {cycle} of record.steps) {
@@ -298,10 +317,16 @@ export class MultiReplay {
           data("Load return", "load", "dbus_rdata");
           steps.at(-1).router = "top.u_dbus_router";
         }
+        const beforeWrites=steps.length;
         if (bit("rd_wen") && addr > 0) data("GPR write input · x"+addr, "write", "rd_data");
         if (bit("u_csr.csr_wen")) data("CSR write input", "csr_data", "u_csr.csr_wdata");
         if (bit("u_csr.mret")) add("exec", "Restore interrupt state", "u_csr", "u_csr.mret mepc");
-        add("wb", "Next PC", "npc_q", "npc_q pc");
+        if (steps.length===beforeWrites) add("wb", "Next PC", "npc_q", "npc_q pc");
+        else {
+          const write=steps.at(-1);
+          write.values.push(...this.samples(k,"npc_q"));
+          write.cursorNodes=[write.module,write.target,"npc_q","pc"].filter(Boolean);
+        }
         break;
       }
       case "Trap":
