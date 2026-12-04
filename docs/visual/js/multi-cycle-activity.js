@@ -1,3 +1,4 @@
+import {cacheBusStory} from "./cache-bus-story.js";
 import { panelText } from "./multi-panel-text.js";
 import { reflectCycleFocus } from "./multi-workbench-ui.js?v=5e832a8284d1e9ce";
 import { decodeRiscvWord } from "./riscv-decode.js?v=5e832a8284d1e9ce";
@@ -32,7 +33,8 @@ function evidence(program, k) {
     if (fetch && read("int_request") === 1) return {mode:"trap", label:phrase("中断请求 · 保存中断原因","Interrupt requested · save cause")};
     const ready = read(bus + "_ready"), valid = read(bus + "_valid");
     if (valid === 1 && ready === 0)
-      return {mode:"wait", label:name + phrase(" 等待应答 · 第 "," waiting for response · cycle ") + frame.busWaitCycles + phrase(" 拍","")};
+      return {mode:"wait", label:name+phrase(" 等待"," wait")+" · "+
+        (cacheBusStory(program.trace,k,phrase).brief || phrase("第 "+frame.busWaitCycles+" 拍","cycle "+frame.busWaitCycles))};
     if (valid === 1 && ready === 1) return {mode:read(bus + "_fault") === 1 ? "trap" : "done",
       label:name + (read(bus + "_fault") === 1 ? phrase(" 握手 · 访问故障"," handshake · access fault") : phrase(" 握手 · "," handshake · ") + hex(bus + "_addr"))};
     return {mode:"sample", label:name + (valid === 0 ? phrase(" · 无有效请求"," · no valid request") : phrase(" · 握手状态未知"," · handshake undetermined"))};

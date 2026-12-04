@@ -1,9 +1,16 @@
+import {cacheBusStory} from "./cache-bus-story.js";
 import { multiAluOperations } from "./module-state.js?v=5e832a8284d1e9ce";
 import { registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
 
 // Each view describes the same sampled interval. Register inputs in Tk become
 // stored values on the rising edge into Tk+1; a replay action adds no clocks.
 export function cycleStory(program, k) {
+  const core = coreStory(program,k), bus = cacheBusStory(program.trace,k,program.phrase);
+  return {brief:bus.brief && program.frames[k].busWaitCycles ? bus.brief : core.brief,
+          text:bus.text ? core.text+program.phrase(""," ")+bus.text : core.text};
+}
+
+function coreStory(program, k) {
   const frame = program.frames[k], t = program.phrase;
   const sample = pin => program.trace.int("top.u_core." + pin, k);
   const hex = pin => { const n = sample(pin); return n == null ? "—" : "0x" + n.toString(16); };

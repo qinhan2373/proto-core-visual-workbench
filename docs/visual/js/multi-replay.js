@@ -1,3 +1,4 @@
+import {cacheBusStory} from "./cache-bus-story.js";
 // Project one dynamic instruction onto the shared replay panel. S_WRITEBACK and
 // S_TRAP drive writes; the following sampled edge is where their effects appear.
 import { axiPhase, channelState, payloadSignature, physicalChannels } from "./multi-bus.js?v=5e832a8284d1e9ce";
@@ -22,8 +23,13 @@ export class MultiReplay {
       const sample=step.values.find(pin=>pin.name===name);
       return /^[0-9a-f]+$/i.test(sample?.value ?? "") ? "0x"+parseInt(sample.value,16).toString(16) : "—";
     };
-    if (step.axiPhase) return t("AXI "+step.axiPhase.toUpperCase()+" 通道本拍握手，接收端接受下方采样的载荷。",
-      "The AXI "+step.axiPhase.toUpperCase()+" channel handshakes. The receiver accepts the sampled payload below.");
+    if (step.axiPhase) {
+      const names = {"top":"External AXI","top.u_axi_arbiter":"AXI Arbiter",
+                     "top.g_icache.u_icache":"I-Cache","top.g_dcache.u_dcache":"D-Cache"};
+      const route = step.routeNodes.map(n=>names[n]);
+      return cacheBusStory(this.program.trace,k,t,step.axiPhase,route).text ||
+        route.join(" → ")+" · AXI "+step.axiPhase.toUpperCase();
+    }
     if (cycle.postEdge) {
       if (step.label==="GPR write") return t("写回沿已过，寄存器采样结果见下方。","The writeback edge has passed. The register sample below shows its stored value.");
       if (step.label==="CSR after write" || step.label==="Restored mstatus") return t("下方是写回沿后采到的 CSR 值。","These CSR values were sampled after the writeback edge.");

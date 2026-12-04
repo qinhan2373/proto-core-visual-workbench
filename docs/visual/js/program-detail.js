@@ -295,7 +295,7 @@ export class ProgramDetail {
   card(inst, cycle, step, index, total) {
     const cls = KIND_CLASS[step.kind] || "idle";
     if(this.replay?.stepSummary) {
-      const [heading,subtitle]=this.replay.detailText?.(step) ?? [step.label,this.replay.stepSummary(step,cycle)];
+      const [heading,subtitle]=this.replay.detailText?.(step,cycle) ?? [step.label,this.replay.stepSummary(step,cycle)];
       const label=this.t(heading), summary=this.t(subtitle);
       const ordinal=this.phrase("步 ","S")+(step.ordinal+1);
       const description=this.replay.describeStep?.(step,cycle,step.record) ?? this.replay.transitionReason?.(cycle) ?? step.detail;

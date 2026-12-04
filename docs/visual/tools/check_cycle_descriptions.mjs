@@ -82,3 +82,86 @@ for (const name of ["datapath","trap"]) {
   }
   console.log(name+": "+raw.cycles+" multi-cycle and "+program.frames.length+" single-issue cycles, timeline cards and replay actions passed");
 }
+
+const channels = {ar:"addr", r:"data", aw:"addr", w:"data", b:"resp"};
+
+// Decode the reference directly from the unmodified samples, independently of the story.
+function verifyCacheCycles(program, name, replay, requireWrites=false) {
+  const {trace} = program;
+  const counts = {ar:0,r:0,aw:0,w:0,b:0};
+  const readStep = stepReader(program);
+  const acceptedIn = text => [...text.matchAll(/[（(]AXI (AR|AW|R|W|B)\b/g)].map(m=>m[1].toLowerCase()).sort();
+  for (let k=0; k<trace.cycles; k++) {
+    const text = program.transitionReason(k);
+    const reported = acceptedIn(text);
+    const expected = [];
+    for (const [phase,field] of Object.entries(channels)) {
+      const external = "top.axi_"+phase;
+      if (!(trace.bit(external+"valid",k) && trace.bit(external+"ready",k))) continue;
+      expected.push(phase);
+      counts[phase]++;
+      const owners = ["i","d"].filter(side=>{
+        const pin = `top.g_${side}cache.u_${side}cache.axi_${phase}`;
+        return trace.bit(pin+"valid",k) && trace.bit(pin+"ready",k);
+      });
+      assert.equal(owners.length,1,name+" owner T"+k);
+      const side = owners[0], cache = side.toUpperCase()+"-Cache", path = `top.g_${side}cache.u_${side}cache`;
+      const value = trace.int(external+field,k);
+      assert.equal(value,trace.int(path+".axi_"+phase+field,k));
+      const clause = text.split(/(?<=[。.)])\s*/u).find(s=>s.includes("(AXI "+phase.toUpperCase()) || s.includes("（AXI "+phase.toUpperCase()));
+      assert.ok(clause && clause.includes("AXI Arbiter") && clause.includes("External AXI") && clause.includes(cache),
+        name+" T"+k+": "+text);
+      const inbound = phase==="r" || phase==="b";
+      assert.equal(clause.indexOf("External AXI") < clause.indexOf(cache),inbound,name+" direction T"+k);
+      if (value!=null) assert.ok(clause.match(/0x[0-9a-f]+/ig)?.includes("0x"+value.toString(16)),name+" sampled payload T"+k);
+      if (phase==="r" && trace.int(path+".state",k)===(side==="i"?2:5)) {
+        const pos=trace.int(path+(side==="i"?".rf_beat":".beat"),k)+1;
+        const total=trace.int(path+".burst_len",k)+1;
+        assert.ok(clause.includes(pos+"/"+total),name+" refill T"+k);
+      }
+      if (replay) {
+        const step = replay.axiSteps(k).find(s=>s.axiPhase===phase);
+        assert.ok(step,name+" missing replay action T"+k);
+        const description = replay.describeStep(step,{cycle:k});
+        assert.ok(description.includes(cache) && description.includes("AXI Arbiter"),description);
+      }
+    }
+    assert.deepEqual(reported,expected.sort(),name+" accepted channels T"+k);
+    if (program.describeStep) {
+      const {action,row} = readStep(k);
+      if (action) assert.deepEqual(acceptedIn(program.describeStep(action,k,row)),expected,name+" step T"+k);
+    }
+    if (!expected.length) {
+      for (const side of ["i","d"]) {
+        const path = `top.g_${side}cache.u_${side}cache`;
+        const state = trace.int(path+".state",k);
+        const phase = (side==="i" ? state===2 : [5,7].includes(state)) ? "r" :
+          side==="d" && [3,9].includes(state) ? "b" : null;
+        if (phase && trace.bit(path+".axi_"+phase+"ready",k) && trace.int(path+".axi_"+phase+"valid",k)===0)
+          assert.ok(text.includes(side.toUpperCase()+"-Cache is waiting for AXI "+phase.toUpperCase()),name+" pending T"+k);
+      }
+    }
+  }
+  if (requireWrites) for (const n of Object.values(counts)) assert.ok(n>0,name+" missing channel");
+  return counts;
+}
+
+async function checkCapturePair(label, multiRaw, singleRaw, writes=false) {
+  const mc = new MultiProgram(multiRaw,multi.revision,(_,en)=>en);
+  const si = createPipelineProgram(singleRaw,model,single.links);
+  if (writes) for (const raw of [multiRaw,singleRaw]) assert.equal(raw.meta.stop_reason,"tohost-pass");
+  const report = (arch,program,replay) => console.log(label,arch,program.trace.cycles,
+    verifyCacheCycles(program,label+" "+arch,replay,writes));
+  report("multi-cycle",mc,new MultiReplay(mc,multi.links));
+  report("single-issue",si);
+}
+
+for (const name of ["datapath","trap"])
+  await checkCapturePair(name,await read("multi-cycle/"+name+"-trace"),await read("single-issue/"+name+"-trace"));
+
+// Optional pair from capture_multi.py / capture_single.py using programs/cache-writeback.S.
+if (process.argv.length>2) {
+  assert.equal(process.argv.length,4,"Expected multi-cycle and single-issue capture paths");
+  const [mc,si]=await Promise.all(process.argv.slice(2).map(async path=>JSON.parse(await readFile(path))));
+  await checkCapturePair("dirty eviction",mc,si,true);
+}

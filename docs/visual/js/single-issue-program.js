@@ -1,3 +1,5 @@
+import {cacheBusStory} from "./cache-bus-story.js";
+import {phrase} from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { Trace, formatValue } from "./data.js?v=5e832a8284d1e9ce";
 import { Execution } from "./execution.js";
 import { Replay } from "./replay.js?v=si-canvas-2";
@@ -188,7 +190,15 @@ export function createPipelineProgram(raw, model, links) {
     // The last sample has no following edge in this capture.
     retired:count?.slice(0,-1).every(v=>/^[\da-f]+$/i.test(v)) ?
       count.slice(0,-1).reduce((n,v)=>n+parseInt(v,16),0) : null};
-  return {trace, rows, frames, execution, replay, statistics, detailText,
+  return {trace, rows, frames, execution, replay, statistics,
+    detailText(step,k) {
+      const card = detailText(step);
+      if (step.fetchWait || step.busWait || step.kind === "stall") {
+        const bus = cacheBusStory(trace,k,phrase);
+        if (bus.brief) return [card[0],bus.brief];
+      }
+      return card;
+    },
     listStatus(row,k,actions) {
       const action=actions[0];
       if (action) {
@@ -200,7 +210,7 @@ export function createPipelineProgram(raw, model, links) {
           t.instruction===row.id && t.state==="stalled")) return {text:"IF wait",cls:"warn"};
     },
     timelineCycles:(record,cycles)=>timelineCycles(record,cycles,trace,execution), cycleActions:execution.cycleActions,
-    transitionReason(k) { return pipelineStory(this,k); },
+    transitionReason(k,short=false) { return pipelineStory(this,k,short); },
     describeStep(step,k,row) { return instructionStory(this,step,k,row); },
     stepSummary(step) {
       const data=step.values?.find(v=>/^wb[01]_data$/.test(v.name)) ?? step.values?.find(v=>v.width>1);

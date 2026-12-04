@@ -1,3 +1,4 @@
+import {cacheBusStory} from "./cache-bus-story.js";
 import {phrase} from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import {decodeFields} from "./replay.js?v=si-canvas-2";
 import {registerAliases} from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
@@ -27,7 +28,15 @@ function holdReason(frame) {
   return clauses.join(phrase("，","; ")) || phrase("本拍未接受队头指令","the head instruction was not accepted");
 }
 
-export function pipelineStory(program,k) {
+export function pipelineStory(program,k,short=false) {
+  const core = corePipelineStory(program,k), bus = cacheBusStory(program.trace,k,phrase);
+  if (short && bus.brief && program.frames[k].phase === "fetch-wait")
+    return phrase("I-Bus 等待","I-Bus wait")+" · "+bus.brief;
+  const extra = short ? bus.brief : bus.text;
+  return extra ? core+" · "+extra : core;
+}
+
+function corePipelineStory(program,k) {
   const f = program.frames[k], trace = program.trace;
   const addr = name => hex(trace.value(core+name,k));
   const issue = trace.eventsAt(k).find(e=>e.kind==="dispatch");
@@ -53,8 +62,14 @@ export function pipelineStory(program,k) {
   }
 }
 
-export function instructionStory(program, step, k, row) {
-  if (!row) return pipelineStory(program,k);
+export function instructionStory(program,step,k,row) {
+  const core = coreInstructionStory(program,step,k,row), bus = cacheBusStory(program.trace,k,phrase);
+  // AXI bursts belong to the cache line. Keep them distinct from the instruction's own step.
+  return bus.text ? core+phrase(" 同一拍，"," This cycle, ")+bus.text : core;
+}
+
+function coreInstructionStory(program, step, k, row) {
+  if (!row) return corePipelineStory(program,k);
   const trace=program.trace, frame=program.frames[k], unit=(row.unit || "EX").toUpperCase();
   const v = pin => hex(trace.value(core+pin,k));
   const id="I"+row.id, pc=hex(row.pc);
@@ -112,5 +127,5 @@ export function instructionStory(program, step, k, row) {
     case "halt": return phrase("核心停止执行。","The core halts.");
     case "complete": return row.retired ? phrase(id+" 已完成并提交。",id+" completes and retires.") : phrase(id+" 结束执行。",id+" finishes execution.");
   }
-  return pipelineStory(program,k);
+  return corePipelineStory(program,k);
 }

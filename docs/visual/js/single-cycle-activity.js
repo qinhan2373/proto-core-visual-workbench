@@ -72,7 +72,7 @@ export function mountCycleActivity(strip,jump) {
   function render(p,k) {
     if(!p) return;
     const frame=p.frames[k]; band.dataset.tone=tones[frame.phase] ?? "run";
-    label.textContent="T"+k+" · "+phaseName(frame.phase); explanation.textContent=p.transitionReason(k); explanation.title=explanation.textContent;
+    label.textContent="T"+k+" · "+phaseName(frame.phase); explanation.textContent=p.transitionReason(k,true); explanation.title=p.transitionReason(k);
     const sample=frame.division;
     division.hidden=!sample;
     if (sample) {
