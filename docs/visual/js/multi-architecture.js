@@ -494,6 +494,8 @@ export const multiCycle = {
   waitLabel: "Bus wait cycles", stateLabel:"Core FSM", stateHint: "查看整核控制状态、本拍转移和 RTL 条件",
   layers, isCore, explorerSections, caption, translate, phrase, panelText, bindPanelLanguage, stateId: "fsm", peer: {href: "../../interactive/proto-core-visual-lab/#catalog/multi", label: "Module catalog ↗"},
   get traceNote() { return phrase("内置程序在 I-Cache、D-Cache 各 4 KiB 的多周期 RTL 上逐拍采样。","Built-in traces sample the multi-cycle RTL with 4 KiB I-Cache and D-Cache."); },
+  replayLibraryView: "traps",
+  replayLibrary: "data/multi-cycle/isa-replay-trace.json",
   traces: [
     {id: "datapath", label: "Datapath", url: "data/multi-cycle/datapath-trace.json?v=5e832a8284d1e9ce"},
     {id: "trap", label: "Trap handler", url: "data/multi-cycle/trap-trace.json?v=5e832a8284d1e9ce"}

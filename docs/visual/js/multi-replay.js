@@ -61,7 +61,15 @@ export class MultiReplay {
       case "Classify instruction": return t("Instruction Class 汇总译码匹配，本拍 "+step.values[0].name+" 有效。",
         "Instruction Class combines decoder matches. "+step.values[0].name+" is asserted this cycle.");
       case "ALU register operands": return t("操作数锁存器向 ALU 提供下方采样的寄存器操作数。","The operand latches supply the sampled register inputs below to the ALU.");
-      case "ALU immediate": return t("ALU 的第二操作数选用译码器提取的立即数 ","The ALU selects the decoded immediate as its second operand: ")+v(step.values[0]?.name);
+      case "ALU immediate": {
+        const ir=this.program.trace.int(core+"ir",k);
+        if (ir!=null && (ir & 127)===0x13 && [1,5].includes(ir>>>12 & 7)) {
+          const count=ir>>>20 & 31;
+          return t("移位器使用立即数的低五位，本拍移动 "+count+" 位。",
+            "The shifter uses the low five immediate bits, shifting by "+count+" positions.");
+        }
+        return t("ALU 的第二操作数选用译码器提取的立即数 ","The ALU selects the decoded immediate as its second operand: ")+v(step.values[0]?.name);
+      }
       case "ALU result": case "Multiply result": return t("执行单元输出 ","The execution unit produces ")+v(step.values[0]?.name)+t("，拍末锁存供写回。"," for capture at the edge and later writeback.");
       case "Next PC": return t("写回沿将 npc_q = "+v("npc_q")+" 装入 PC；本拍采到的 PC 仍是 "+v("pc")+"。",
         "The writeback edge loads npc_q ("+v("npc_q")+") into PC. The current sample still reads "+v("pc")+".");

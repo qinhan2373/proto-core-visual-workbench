@@ -1,4 +1,6 @@
 """Run a student program on the multi-cycle Proto-Core RTL and export a Web trace."""
+from isa_replay_capture import catalog, trap_ebreak
+
 import argparse
 import json
 import os
@@ -187,7 +189,7 @@ def verify_wave(work, trace):
         raise ValueError('VPI 写回事件与 VCD 沿前写口不符')
 
 
-def capture(program, core, limit, check_wave, work, *, stimulus=None):
+def capture(program, core, limit, check_wave, work, *, stimulus=None, isa_replay=False):
     revision = json.loads((DATA / 'topology.json').read_text())['revision']
     if not core.is_dir() or run(['git', 'rev-parse', 'HEAD'], core).strip() != revision:
         raise ValueError(f'--rtl 需要 proto-core 的多周期检出 {revision}')
@@ -201,6 +203,8 @@ def capture(program, core, limit, check_wave, work, *, stimulus=None):
         f"{DUT}{s['path'][4:]} {s['width']}\n" for s in signals))
     run(['iverilog-vpi', VISUAL / 'harness/multi_capture.c'], work)
     cmd = cache_sim_command(core, work, 'sim')
+    if isa_replay:
+        cmd.extend(trap_ebreak(work, TB))
     if stimulus is not None:
         cmd.extend(['-s', stimulus.stem, stimulus])
     if check_wave:
@@ -224,11 +228,16 @@ def capture(program, core, limit, check_wave, work, *, stimulus=None):
         stop = 'cycle-limit'
     else:
         raise ValueError(f'仿真异常结束\n{log.strip()}')
+    if isa_replay and stop != "tohost-pass":
+        raise ValueError(f"ISA replay self-check failed ({stop}): {log.strip()}")
     cycles, values, writes = read_delta(work, signals)
     meta = {'architecture': 'multi-cycle', 'rtl_revision': revision, 'name': program.name,
             'memory_config': 'split-cache-4k', 'simulator': 'Icarus VPI', 'sample_phase': 'posedge-readonly', 'stop_reason': stop}
     if stimulus is not None:
         meta['testbench_stimulus'] = stimulus.name
+    if isa_replay:
+        elf = work / "program.elf" if program.suffix.lower() == ".s" else program
+        meta["isa_replay"] = catalog(elf, program)
     detail = re.search(r'RISCV TEST FAIL[^\n]*', log)
     if detail:
         meta['stop_detail'] = detail.group()
@@ -246,6 +255,7 @@ def main():
     parser.add_argument('-o', '--output', type=Path, help='default: <program>.trace.json beside the input')
     parser.add_argument('--max-cycles', type=int, default=2000, help='capture limit including reset (default 2000)')
     parser.add_argument('--verify-wave', action='store_true', help='compare every signal with a VCD from the same run')
+    parser.add_argument("--isa-replay", action="store_true", help="capture isa_* examples with architectural ebreak traps")
     args = parser.parse_args()
     if not 1 <= args.max_cycles <= 100000:
         parser.error('--max-cycles 须在 1 到 100000 之间')
@@ -254,7 +264,7 @@ def main():
         parser.error('输出路径和程序输入路径相同')
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            trace = capture(args.program.resolve(), args.rtl.resolve(), args.max_cycles, args.verify_wave, Path(tmp))
+            trace = capture(args.program.resolve(), args.rtl.resolve(), args.max_cycles, args.verify_wave, Path(tmp), isa_replay=args.isa_replay)
         output.parent.mkdir(parents=True, exist_ok=True)
         out = tempfile.NamedTemporaryFile('w', dir=output.parent, delete=False)
         try:

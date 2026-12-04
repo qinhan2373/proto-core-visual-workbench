@@ -80,8 +80,10 @@ function coreStory(program, k) {
       if (["d_fence","d_fencei","d_wfi"].some(pin=>sample(pin)===1)) return result("next PC → "+hex("npc"),
         "系统指令准备下一 PC "+hex("npc")+"。","The system instruction prepares next PC "+hex("npc")+".");
       const op = multiAluOperations[sample("u_alu.alu_op")] ?? "ALU";
-      const sign = {ADD:"+",SUB:"−",SLL:"<<",SRL:">>",SRA:">>>",XOR:"^",AND:"&",OR:"|",SLT:"<s",SLTU:"<u"}[op];
-      const expr = sign ? hex("u_alu.alu_a")+" "+sign+" "+hex("u_alu.alu_b") : op+" "+hex("u_alu.alu_b");
+      const sign = {ADD:"+",SUB:"−",SLL:"<<",SRL:t("逻辑右移","shift right logical"),SRA:t("算术右移","shift right arithmetic"),XOR:"^",AND:"&",OR:"|",SLT:"<s",SLTU:"<u"}[op];
+      const b = sample("u_alu.alu_b");
+      const operand = ["SLL","SRL","SRA"].includes(op) && b != null ? String(b & 31) : hex("u_alu.alu_b");
+      const expr = sign ? hex("u_alu.alu_a")+" "+sign+" "+operand : op+" "+hex("u_alu.alu_b");
       const inputs = sample("is_alu_imm")===1 ? "a_q / imm_i" : sample("d_lui")===1 ? "imm_u" : sample("d_auipc")===1 ? "PC / imm_u" : "a_q / b_q";
       return result("ALU: "+expr, "ALU 的输入来自 "+inputs+"，计算 "+expr+" = "+hex("alu_result")+"。拍末锁存结果和下一 PC。",
         "The ALU takes "+inputs+" and computes "+expr+" = "+hex("alu_result")+". The edge latches the result and next PC.");

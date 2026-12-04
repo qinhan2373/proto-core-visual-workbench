@@ -102,7 +102,9 @@ function coreInstructionStory(program, step, k, row) {
     case "exec":
       if(unit==="DVU" && frame.division) return phrase("DVU 正在迭代，已完成 ","DVU is iterating, completed ")+(frame.division.rounds ?? "—")+"/32"+phrase(" 轮。"," rounds.");
       if(unit==="LSU" && trace.bit(core+"u_lsu.dbus_valid",k)) {
-        const addr=v("u_lsu.dbus_addr"), op=trace.int(core+"u_lsu.dbus_write",k)===1 ? phrase("写入","store") : phrase("读取","load");
+        const addr=v("u_lsu.dbus_addr");
+        const op=trace.int(core+"u_lsu.dbus_cbo",k)>0 ? phrase("缓存块维护","cache-block operation")
+          : trace.bit(core+"u_lsu.dbus_write",k) ? phrase("写入","store") : phrase("读取","load");
         return phrase("LSU 向 D-Bus 发出"+op+"请求，地址 ","LSU presents a "+op+" on D-Bus at ")+addr+
           (trace.bit(core+"u_lsu.dbus_fire",k) ? phrase("，本拍握手。","; accepted this cycle.") : phrase("，等待握手。","; awaiting acceptance."));
       }
@@ -114,7 +116,14 @@ function coreInstructionStory(program, step, k, row) {
           (stages.length ? phrase("本拍有效流水级："," Valid multiplier stages: ")+stages.join(", ")+phrase("。",".") : "");
       }
       if(unit==="ALU") return phrase("ALU 执行 "+row.asm+"，组合结果为 ","ALU executes "+row.asm+" and produces ")+v("u_alu.result")+phrase("。",".");
-      if(unit==="CSR") return phrase("CSR 访问地址 ","CSR accesses ")+v("u_csr.addr_q")+phrase("，读出 "," and reads ")+v("u_csr.rdval");
+      if(unit==="CSR") {
+        if (fields?.opcode===0x73 && fields.funct3!==0) {
+          const read=phrase("CSR 访问地址 ","CSR accesses ")+v("u_csr.addr_q")+phrase("，读出旧值 "," and reads the old value ")+v("u_csr.rdval");
+          return trace.bit(core+"u_csr.csr_wr",k) ?
+            read+phrase("，本拍写端口提供 ",". The write port presents ")+v("u_csr.wrval")+phrase("。",".") : read;
+        }
+        return phrase("CSR 执行 ","CSR executes ")+row.asm+phrase("。",".");
+      }
       return phrase(id+" 正在 "+unit+" 中执行 "+row.asm+"。",unit+" is executing "+id+" ("+row.asm+").");
     case "redirect": return phrase("重定向取指，新的 PC 为 ","Redirect fetch to PC ")+hex(row.redirect?.pc);
     case "kill": case "fetch-drop": return phrase("重定向使这条路径失效，丢弃 "+id+"。","A redirect invalidates this path. Discard "+id+".");

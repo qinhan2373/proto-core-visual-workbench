@@ -1,4 +1,6 @@
 """Capture the pinned split-cache single-issue testbench; requires Icarus and RISC-V GCC on PATH."""
+from isa_replay_capture import catalog, trap_ebreak
+
 import argparse
 import hashlib
 import json
@@ -50,7 +52,7 @@ def verify(trace):
                                                   column(cache + prefix + "_ready"), start, states))
 
 
-def capture(core, program, work):
+def capture(core, program, work, *, isa_replay=False):
     if run(["git", "rev-parse", "HEAD"], core).strip() != REVISION or run(
             ["git", "status", "--porcelain", "--", "rtl", "tb/program", "soc/nic400"], core):
         raise ValueError("Expected clean single-issue RTL " + REVISION)
@@ -69,7 +71,7 @@ def capture(core, program, work):
         f'module wave; initial begin $dumpfile("wave.vcd"); $dumpvars(0,{TB}.dut); '
         f'$dumpvars(0,{regs}); end initial begin repeat(10000) @(posedge {DUT}clk); '
         '$fatal(1,"capture limit"); end endmodule')
-    run([*cache_sim_command(core, work, "sim"), "-s", "wave", "wave.v"], work)
+    run([*cache_sim_command(core, work, "sim"), *(trap_ebreak(work, TB) if isa_replay else []), "-s", "wave", "wave.v"], work)
     log = run(["vvp", "sim", "+seed=1", *images], work)
     if "RISCV TEST PASS" not in log:
         raise ValueError(log)
@@ -78,6 +80,8 @@ def capture(core, program, work):
     trace["meta"].update(architecture="single-issue", rtl_revision=REVISION, name=program.name,
                          memory_config="split-cache-4k", stop_reason="tohost-pass", seed=1,
                          elf_sha256=hashlib.sha256(elf.read_bytes()).hexdigest())
+    if isa_replay:
+        trace["meta"]["isa_replay"] = catalog(elf, program)
     verify(trace)
     return trace
 
@@ -87,8 +91,9 @@ if __name__ == "__main__":
     parser.add_argument("program", type=Path)
     parser.add_argument("--rtl", type=Path, required=True)
     parser.add_argument("-o", type=Path, required=True)
+    parser.add_argument("--isa-replay", action="store_true", help="capture isa_* examples with architectural ebreak traps")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        trace = capture(args.rtl.resolve(), args.program.resolve(), Path(tmp))
+        trace = capture(args.rtl.resolve(), args.program.resolve(), Path(tmp), isa_replay=args.isa_replay)
     args.o.write_bytes((json.dumps(trace, separators=(",", ":")) + "\n").encode())
     print(trace["cycles"], trace["summary"])

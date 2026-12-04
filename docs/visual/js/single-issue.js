@@ -257,6 +257,8 @@ async function start() {
       phrase("4 KiB I/D-Cache · 32 B/行","4 KiB I/D-Cache · 32 B/line")+" · "+
       (trace.meta.stop_reason==="tohost-pass" ? phrase("tohost 通过","tohost passed") : trace.meta.stop_reason ?? "—") :
       phrase("导入的 Trace · "+trace.cycles+" 拍","Imported trace · "+trace.cycles+" cycles"),
+    replayLibraryView: "pipeline",
+    replayLibrary:directory+"isa-replay-trace.json",
     traces:[{id:"datapath",label:"Datapath",url:directory+"datapath-trace.json"},
       {id:"trap",label:"Trap handler",url:directory+"trap-trace.json"}],
     createProgram:(raw,revision,links)=>createPipelineProgram(raw,model,links),createReplay:program=>program.replay

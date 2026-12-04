@@ -69,7 +69,7 @@ export function decodeFields(hex) {
   let format = "?", imm = null;
   switch (opcode) {
     case 0x33: case 0x3b: format = "R"; break;
-    case 0x13: case 0x1b: format = "I"; imm = immI; break;
+    case 0x13: case 0x1b: format = "I"; imm = funct3 === 1 || funct3 === 5 ? rs2 : immI; break;
     case 0x03: case 0x67: format = "I"; imm = immI; break;
     case 0x23: format = "S"; imm = immS; break;
     case 0x63: format = "B"; imm = immB; break;

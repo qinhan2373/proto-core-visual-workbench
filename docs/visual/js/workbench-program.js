@@ -1,3 +1,4 @@
+import {createReplayLibrary} from "./isa-replay-library.js";
 import { ReplayPanel } from "./replay-panel.js?v=5e832a8284d1e9ce";
 import { InstList } from "./instlist.js?v=5e832a8284d1e9ce";
 import { Timeline } from "./timeline.js?v=5e832a8284d1e9ce";
@@ -13,6 +14,7 @@ export class ProgramControls {
     this.notice = notice;
     this.k = 0;
     this.ticket = 0;
+    this.replayRequest = 0;
     this.app = document.querySelector(".app");
     this.replay = new ReplayPanel($("replayPanel"), {
       panelText: architecture.panelText, phrase: architecture.phrase,
@@ -25,8 +27,9 @@ export class ProgramControls {
           this.fold("timeline", false);
           this.app.classList.add("single-mode");
           replayView.setMode(true);
+          if (this.returnToProgram) replayView.showView(architecture.replayLibraryView);
         }
-        this.list.setReplayInst(data.inst);
+        if (!this.returnToProgram) this.list.setReplayInst(data.inst);
         this.setReplayButtons(true);
       },
       onStep: (step, cycle) => {
@@ -39,6 +42,7 @@ export class ProgramControls {
       },
       onClose: () => {
         this.replayStep = null;
+        const previousView = this.restoreProgramSource();
         this.list.setReplayInst(null);
         this.app.classList.remove("single-mode");
         this.collapseReplay(false);
@@ -47,6 +51,7 @@ export class ProgramControls {
         this.fold("inst", inst);
         this.fold("timeline", timeline);
         this.setReplayButtons(false);
+        if (previousView) replayView.showView(previousView);
         replayView.setMode(false);
         replayView.flow?.invalidate();
         this.seek(this.k);
@@ -69,9 +74,10 @@ export class ProgramControls {
     });
     this.replay.root.querySelector(".rp-foot").textContent = "T is the RTL cycle. Actions in the same cycle share one clock edge. The last sample shows the observed writeback or trap state when available.";
     if (replayView.flow) replayView.flow.onProgress = p => { if (this.replayStep?.animatable) this.replay.showProgress(p); };
+    this.getReplayView = replayView.getView;
     this.replayLinks = replayView.links;
-    $("replayBtn").onclick = () => this.replay.isOpen() ? this.replay.close() : this.openReplay();
-    $("execModeBtn").onclick = () => { if (this.replay.isOpen()) this.replay.close(); };
+    $("replayBtn").onclick = () => this.replay.isOpen() ? this.replay.close() : this.openTopReplay();
+    $("execModeBtn").onclick = () => { this.replayRequest++; if (this.replay.isOpen()) this.replay.close(); };
     const centeredTimeline = architecture.id === "multi-cycle" || architecture.compactReader;
     const followSelectedInstruction = architecture.id === "single-issue";
     const selectRow = id => {
@@ -114,11 +120,12 @@ export class ProgramControls {
           ? this.k : row.fetch ?? row.steps?.[0]?.cycle;
         if (cycle != null) jump(cycle, id);
       },
+      onReplay: centeredTimeline ? id => this.openReplay(id) : null,
       onAction: pick
     };
     this.matrix = new Timeline($("timeline"), cb);
     this.detail = new ProgramDetail($("programDetail"), {
-      ...cb, followSelectedInstruction, onReplay:followSelectedInstruction ? id=>this.openReplay(id) : null, onZoom: f => this.zoom(f),
+      ...cb, followSelectedInstruction, onZoom: f => this.zoom(f),
       onAction: (id, k, step) => pick(id, k, step, {followTimeline: false})
     });
     $("timeline").addEventListener("wheel", () => this.syncZoom(), { passive: true });
@@ -239,7 +246,55 @@ export class ProgramControls {
     const label = collapsed ? "Expand replay panel" : "Collapse replay panel";
     $("rpCollapse").title = this.architecture.panelText?.(label) ?? label;
   }
+  bindReplaySource(program, engine, catalog) {
+    this.program = program;
+    this.rowsById = new Map(program.rows.map(row => [row.id,row]));
+    this.replay.setTrace(program.trace, program, engine, catalog);
+    $("cycleSlider").max = program.frames.length - 1;
+  }
+
+  restoreProgramSource() {
+    if (!this.returnToProgram) return;
+    const {program,engine,k,view} = this.returnToProgram;
+    this.returnToProgram = null;
+    this.bindReplaySource(program,engine);
+    this.k = k;
+    return view;
+  }
+
+  async openTopReplay(id) {
+    const url = this.architecture.replayLibrary;
+    if (!url || this.source === "file") return this.openReplay(id);
+    if (!this.program) return;
+    const request = ++this.replayRequest;
+    this.stop();
+    try {
+      if (!this.library) {
+        const response = await fetch(url);
+        if (!response.ok) throw Error("HTTP " + response.status);
+        const raw = await response.json();
+        if (request !== this.replayRequest) return;
+        this.library = createReplayLibrary(raw,this.architecture,this.revision,this.replayLinks);
+      }
+      const {program,engine,catalog} = this.library;
+      const entries = catalog.flatMap(group => group.entries);
+      const target = entries.find(item => item.id === id) ?? entries[0];
+      this.returnToProgram = {program:this.program,engine:this.replay.engine,k:this.k,view:this.getReplayView()};
+      this.bindReplaySource(program,engine,catalog);
+      const opened = this.replay.open(target.id);
+      if (!opened) throw Error("Missing replay: "+target.mnemonic);
+      return opened;
+    } catch (error) {
+      if (this.returnToProgram) {
+        if (this.replay.isOpen()) this.replay.close();
+        else this.restoreProgramSource();
+      }
+      this.notice(this.architecture.phrase("指令库加载失败","Instruction library unavailable")+" · "+error.message);
+    }
+  }
+
   openReplay(id) {
+    this.replayRequest++;
     if (!this.program?.rows.length) return;
     const picked = this.rowsById.get(this.list.selected);
     const selected = picked && this.k >= picked.fetch && this.k <= (picked.complete ?? picked.killed ?? picked.steps?.at(-1)?.cycle ?? this.program.frames.length - 1);
@@ -270,6 +325,7 @@ export class ProgramControls {
       ? trace.cycles+phrase(" 拍 · "," cycles · ")+phrase(...result) : this.architecture.traceNote;
   }
   async load(name, file) {
+    this.replayRequest++;
     const request = ++this.ticket;
     this.stop();
     this.replay.pause();
@@ -285,10 +341,8 @@ export class ProgramControls {
       if (request !== this.ticket) return;
       const replay = this.architecture.createReplay(program, this.replayLinks);
       if (this.replay.isOpen()) this.replay.close();
-      this.program = program;
-      this.rowsById = new Map(program.rows.map(row => [row.id, row]));
+      this.bindReplaySource(program,replay);
       this.list.setSelected(null);
-      this.replay.setTrace(program.trace, program, replay);
       $("replayBtn").disabled = !program.rows.length;
       this.source = name;
       this.importedFile = file;
@@ -304,7 +358,6 @@ export class ProgramControls {
       this.matrix.setTrace(program.trace);
       this.matrix.setExecution(program);
       this.detail.setTrace(program.trace, program);
-      $("cycleSlider").max = program.frames.length - 1;
       this.seek(this.architecture.initialCycles?.[name] ?? 0);
     } catch (e) {
       if (request === this.ticket) {

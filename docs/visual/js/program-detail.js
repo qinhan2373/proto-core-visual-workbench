@@ -72,7 +72,7 @@ export class ProgramDetail {
     this.cycleEls = new Map();
     this.root.addEventListener("click", event => this.onClick(event));
     if (callbacks.onReplay) this.root.addEventListener("dblclick", event=>{
-      const label=event.target.closest(".pd-label");
+      const label=event.target.closest(".pd-label,.pd-step");
       if (label) callbacks.onReplay(Number(label.dataset.inst));
     });
     this.root.addEventListener("wheel", event => {

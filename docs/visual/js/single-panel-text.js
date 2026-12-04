@@ -20,7 +20,7 @@ const terms = {
   "RTL instance":"RTL 实例", "Combinational logic":"组合逻辑", "System interface":"系统接口",
   "Dispatch decision":"派发判定", "State machine":"状态机", "Module signals":"模块信号",
   "Response selector":"应答选择", "Control register":"控制寄存器", "Decode / issue":"译码 / 派发", Stall:"Stall",
-  "Fetch Request":"取指请求", "Fetch Return":"取指应答", "Output Dispatch":"指令送达 Dispatch", "Deliver Inst":"指令送达",
+  "D-Bus request":"D-Bus 请求", "D-Bus wait":"等待 D-Bus", "Fetch Request":"取指请求", "Fetch Return":"取指应答", "Output Dispatch":"指令送达 Dispatch", "Deliver Inst":"指令送达",
   "Dispatch wait":"等待派发", "Clear busy":"清除占用", "Mark busy":"标记占用", "Fetch Drop":"取指作废",
   Issue:"派发", "Dispatch not ready":"Dispatch 未就绪", "IFU hold":"IFU 保持", "IFU skid":"IFU 缓冲",
   "Complete":"完成", retired:"已提交", killed:"已冲刷", "instruction retired":"指令已提交",
@@ -63,7 +63,7 @@ export function singleText(text) {
     .replace(/^(\w+) in flight$/,"$1 正在执行").replace(/^(\w+) not ready$/,"$1 未就绪")
     .replace(/^(\w+) Dispatch$/,"派发至 $1").replace(/^Read (rs[12]) /,"读取 $1 ")
     .replace(/^Mark (x\d+) busy$/,"标记 $1 占用").replace(/^WB (x\d+)$/,"写回 $1")
-    .replace(/^Occupies /,"占用 ").replace(/^Next PC = /,"下一 PC = ").replace(/^Redirect → /,"重定向 → ")
+    .replace(/^Trap mcause=/,"异常 · mcause=").replace(/^Occupies /,"占用 ").replace(/^Next PC = /,"下一 PC = ").replace(/^Redirect → /,"重定向 → ")
     .replace(/^wait: /,"等待 ").replace(/^Regfile write-port sample: (wb[01])_valid \/ addr \/ data match this writeback$/,
       "Regfile 写入采样：$1 的有效位、地址和数据均相符");
 }

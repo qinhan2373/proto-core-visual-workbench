@@ -25,7 +25,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 | 位置 | 看什么 |
 |---|---|
-| `Datapath · T28` | 多指令并发在轨、悬停指令聚焦路径；切到「回放」可逐动步看 `Regfile → ALU → wb0 → Regfile` 两跳写回。 |
+| `Datapath · T28` | 多指令并发在轨、悬停指令聚焦路径；双击写回指令可逐步查看 `Regfile → ALU → wb0 → Regfile` 两跳写回。 |
 | `Datapath · T48` | `DVU` 多周期迭代除法进度（`N/32`）、核内阻塞反馈线，以及右侧 `Dispatch Control` 状态。 |
 | `Trap · T31` | 异常触发后的 `TRAP` 重定向、`GATE` 触发链，以及 230 拍轨迹的七类周期占比。 |
 | `时序` 模式 | 12 组工况（Synth / Routed × SS / TT / FF × Setup / Hold）下的 OpenSTA 关键路径、节点延时与 RTL 源码行联动。 |
@@ -42,7 +42,8 @@ python3 -m http.server 8000 --bind 127.0.0.1
 ## 常用交互
 
 - **画布与检视**：滚轮缩放、拖拽平移；点击任意模块或连线查看信号值、角色说明和历史窗口，在「RTL 采样明细」里可钉选关心的信号。
-- **时间轴与回放**：支持拖动周期滑块、展开详细指令时间轴，或进入拍内回放观察单拍微动作。
+- **指令库**：在内置程序中点顶栏「回放」，可按类别选择 60 种指令的真实执行记录。「返回程序」恢复原轨迹与周期。
+- **当前程序回放**：双击指令列表或时间轴中的一条指令，可查看该次执行的逐拍动作。导入自己的 JSON 后，顶栏「回放」也使用该程序。
 - **视角分享与自有轨迹**：顶栏「复制链接」可把当前视图与拍数发给同事；也可以通过「轨迹 → 导入 JSON」加载本地采集的仿真轨迹。
 - **双语与主题**：右上角支持中/英文与浅色/暗色实时切换。
 
@@ -65,6 +66,10 @@ python3 docs/visual/tools/capture_multi.py docs/visual/programs/multi-sum.S \
 ```
 
 生成的 JSON 可直接在对应工作台的「轨迹 → 导入 JSON」中加载查看。
+
+### 复现指令库
+
+两套核使用同一份 `docs/visual/programs/rv32im-isa-replay.S`。在上述采集命令中换用该程序并加 `--isa-replay`，Multi-Cycle 另加 `--max-cycles 4000 --verify-wave`。专用测试台启用架构断点异常（`EBREAK_HALT=0`），程序核对运算结果、内存和异常原因后报告 `tohost=1`。选择器按 ELF 中的 `isa_*` 符号及实际执行记录定位示例。运行 `node docs/visual/tools/check_isa_replay.mjs` 可复核两份轨迹。
 
 ## 静态部署说明
 

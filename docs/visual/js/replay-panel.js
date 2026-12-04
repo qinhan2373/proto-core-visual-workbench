@@ -37,7 +37,7 @@ export class ReplayPanel {
     this.trace = null;
     this.execution = null;
     this.engine = null;
-    this.model = null;
+    this.catalog = null;
     this.inst = null;
     this.cycleIndex = 0;
     this.stepIndex = 0;
@@ -143,11 +143,22 @@ export class ReplayPanel {
     });
   }
 
-  setTrace(trace, execution, engine, model) {
+  setTrace(trace, execution, engine, catalog) {
     this.trace = trace;
     this.execution = execution;
     this.engine = engine;
-    this.model = model;
+    this.catalog = catalog;
+    if (catalog) {
+      const groups = catalog.map(({zh,en,entries}) => {
+        const group = document.createElement("optgroup");
+        group.label = this.phrase(zh,en);
+        group.append(...entries.map(item => new Option(item.mnemonic+" · "+item.asm,item.id)));
+        return group;
+      });
+      this.pick.replaceChildren(...groups);
+      this.setSpeed(this.speed);
+      return;
+    }
     const includeUnit = trace?.meta?.architecture !== "multi-cycle";
     this.pick.innerHTML = (engine?.instructions() || []).map(item =>
       `<option value="${item.id}">#${item.id} ${esc(item.asm)}${includeUnit && item.unit ? ` · ${item.unit.toUpperCase()}` : ""}</option>`).join("");
@@ -403,9 +414,12 @@ export class ReplayPanel {
     const cycle = data.cycles[this.cycleIndex];
     const lastCycle = data.cycles[data.cycles.length - 1];
     const span = data.start === data.end ? `C${data.cycles[0].index}` : `C${data.cycles[0].index}–${lastCycle.index}`;
+    if (scroll && this.catalog) {
+      this.catalog.forEach(({zh,en},i) => { this.pick.children[i].label = this.phrase(zh,en); });
+    }
     this.asm.textContent = `#${data.inst} ${data.record.asm || "(no code)"}`;
     const timing=data.replayFootprint ? this.phrase(`T${data.start}–T${data.end} · 相隔 ${data.end-data.start} 拍 · ${data.total} 个采样点`,data.timing) : data.timing;
-    this.meta.innerHTML = `${esc(timing ?? (span+" · "+data.total+" cycles"))}${data.unit ? ` · <b>${esc(data.unit.toUpperCase())}</b>` : ""}`;
+    this.meta.innerHTML = `${this.catalog ? this.phrase("指令库","ISA library")+" · " : ""}${esc(timing ?? (span+" · "+data.total+" cycles"))}${data.unit ? ` · <b>${esc(data.unit.toUpperCase())}</b>` : ""}`;
     this.meta.title = `PC ${data.record.pc} · ${timing ?? span}`;
     this.phase.textContent = `${this.cycleLabel(cycle.index)} · ${this.t(cycle.phase.text)}`;
     this.phase.className = `rp-phase kind-${cycle.phase.kind}`;

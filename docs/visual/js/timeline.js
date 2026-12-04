@@ -42,6 +42,12 @@ export class Timeline {
     this.tooltip = document.getElementById("tooltip");
     canvas.addEventListener("wheel", event => this.onWheel(event), { passive: false });
     canvas.addEventListener("click", event => this.onClick(event));
+    if (callbacks.onReplay) canvas.addEventListener("dblclick", event => {
+      if (!this.trace) return;
+      const cell = this.cellAt(event);
+      if (cell.row != null && (cell.x < GUTTER || this.actionsAt(cell.row,cell.col).length))
+        callbacks.onReplay(this.rows[cell.row].id);
+    });
     canvas.addEventListener("pointermove", event => this.onMove(event));
     canvas.addEventListener("pointerleave", () => { this.hover = null; this.tooltip.hidden = true; this.draw(); });
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);

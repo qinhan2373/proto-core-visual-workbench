@@ -210,7 +210,11 @@ class ArchitectureWorkbench {
     }
     if (player?.program && player.source !== "file") {
       hash.set("t", player.source);
-      hash.set("c", String(player.k));
+      hash.set("c", String(player.returnToProgram?.k ?? player.k));
+      if (player.returnToProgram) {
+        hash.set("lib","1");
+        hash.set("pv",player.returnToProgram.view);
+      }
       if (player.replay.inst) {
         hash.set("r", String(player.replay.inst.inst));
         hash.set("rc", String(player.replay.cycleIndex));
@@ -419,7 +423,7 @@ class ArchitectureWorkbench {
         this.syncLocation();
       },
       message => { $("status").value = message; },
-      {links:this.topology.links, flow:graph.dataflow, setMode(single) {
+      {links:this.topology.links, flow:graph.dataflow, getView:()=>this.mode, showView:name=>this.showView(name), setMode(single) {
         workbench.setMode(single ? "single" : "program");
         if (!showActivity && graph.isFitView()) graph.fit();
         if (single) {
@@ -489,6 +493,7 @@ class ArchitectureWorkbench {
       return false;
     });
     this.openTiming = async (...args) => {
+      if (player) player.replayRequest++;
       const current = ++intent;
       if (await ensureEvidence() && intent === current) timing.open(...args);
     };
@@ -504,7 +509,7 @@ class ArchitectureWorkbench {
         intent++;
         if (!timing.active) { normalClick(); return; }
         timing.close();
-        if (id === "replayBtn" && !player.replay.isOpen()) player.openReplay();
+        if (id === "replayBtn" && !player.replay.isOpen()) player.openTopReplay();
         if (id === "execModeBtn" && player.replay.isOpen()) player.replay.close();
       };
     }
@@ -660,7 +665,13 @@ class ArchitectureWorkbench {
     }
     const action = /^(\d+):(\d+)$/.exec(bookmark.get("a") ?? "");
     if (action && player.program?.actionsFor(+action[1], +action[2]).length) player.pickAction(+action[1], +action[2]);
-    if (/^\d+$/.test(bookmark.get("r")) && player.openReplay(Number(bookmark.get("r")))) {
+    if (/^\d+$/.test(bookmark.get("r"))) {
+      const id = Number(bookmark.get("r"));
+      if (bookmark.get("lib") === "1") await player.openTopReplay(id);
+      else player.openReplay(id);
+      if (token !== this.restoreToken) return;
+    }
+    if (player.replay.isOpen()) {
       const index = key => /^\d+$/.test(bookmark.get(key)) ? Number(bookmark.get(key)) : 0;
       player.replay.select(index("rc"), index("rs"));
     }
@@ -703,7 +714,8 @@ class ArchitectureWorkbench {
     const scope = architecture.scopes.find(scope => scope.id === initial.get("scope"));
     if (scope) $("scopeSelect").value = scope.id;
     $("edit").checked = initial.get("edit") === "1";
-    const view = architecture.views.find(view => view.id === initial.get("view")) ?? architecture.views[0];
+    const savedView = bookmark.get("lib") === "1" ? bookmark.get("pv") : null;
+    const view = architecture.views.find(view => view.id === (savedView ?? initial.get("view"))) ?? architecture.views[0];
     this.showView(view.id);
     this.layout.bindEditing();
     this.bindBrowsing();

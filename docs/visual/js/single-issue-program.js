@@ -184,6 +184,30 @@ export function createPipelineProgram(raw, model, links) {
     }
   }
   attributeBusTransfers(frames,trace);
+  for (const [k,frame] of frames.entries()) {
+    for (const transfer of frame.transfers) {
+      if (transfer.link!=="lsu--dbus_router" || transfer.instruction==null ||
+          !transfer.fields.some(f=>f.path.endsWith("_addr"))) continue;
+      // The cache projection and ownership check have already proved this
+      // request. Reuse it in the instruction's replay without emitting it twice.
+      const record=replay.build(transfer.instruction), cycle=record.cycles[k-record.start];
+      const exec=cycle?.steps.find(s=>s.kind==="exec");
+      if (!exec) continue;
+      const {from,to}=links[transfer.link], stalled=transfer.state==="stalled";
+      const request={...exec,label:stalled ? "D-Bus wait" : "D-Bus request",module:from,target:to,from,to,
+        linkId:transfer.link,links:[transfer.link],linkIds:[transfer.link],cursorNodes:[from,to],
+        evidence:stalled ? "wait" : "handshake",animatable:!stalled,stalled,hasSampledActivity:true,
+        values:transfer.fields.map(({path})=>({path,name:path.split(".").at(-1),width:trace.width(path),value:trace.value(path,k)}))};
+      if (exec.linkId) {
+        cycle.steps.splice(exec.index+1,0,request);
+        record.steps++;
+        cycle.steps.forEach((s,i)=>{s.index=i; s.id=record.inst+":"+k+":"+i; s.count=cycle.steps.length;});
+      } else Object.assign(exec,request);
+      record.replayFootprint.links.add(transfer.link);
+      record.replayFootprint.nodes.add(from);
+      record.replayFootprint.nodes.add(to);
+    }
+  }
   frames.forEach((frame,k)=>projectCycleOwners(frame,trace,k,links));
   const count=trace.column("top.u_core.retire_cnt");
   const statistics={held:frames.filter(f=>f.gate.state==="HELD").length,
