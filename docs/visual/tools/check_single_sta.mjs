@@ -58,6 +58,7 @@ for(const stage of ["synth","routed"]) for(const corner of ["ss","tt","ff"]) for
   }
 }
 const edges=new Set(),ids=new Set();
+let directTerminalSteps=0;
 for(const p of paths){
   assert.ok(scenes.has(p.scenario) && !ids.has(p.id),p.id);
   ids.add(p.id);
@@ -92,12 +93,24 @@ for(const p of paths){
     for(const [index,view] of ["pipeline","control","retirement"].entries()){
       const layout=views[index];
       const terminals=Object.values(layout.nodes).flatMap(n=>n.terminals ?? []).filter(t=>t.links.includes(step.edge));
-      assert.deepEqual(step.terminals?.[view] ?? [],[...new Set(terminals.map(t=>t.code))].sort());
-      assert.deepEqual(step.routes[view],Object.hasOwn(layout.routes,step.edge) && !terminals.length ? [step.edge] : []);
+      const folded=terminals.filter(t=>!t.bindings);
+      const direct=terminals.filter(t=>t.bindings?.[step.edge]?.includes(step.binding));
+      if(direct.length) {
+        assert.ok(Object.hasOwn(layout.routes,step.edge));
+        for(const owner of [link.from,link.to])
+          assert.ok(layout.nodes[owner].terminals?.some(t=>direct.includes(t)),owner+" · "+step.binding);
+        directTerminalSteps++;
+      }
+      assert.deepEqual(step.terminals?.[view] ?? [],[...new Set(folded.map(t=>t.code))].sort());
+      assert.deepEqual(step.routes[view],Object.hasOwn(layout.routes,step.edge) && !folded.length ? [step.edge] : []);
     }
   }
 }
 assert.ok(edges.size>0);
+if(architecture in revisions) {
+  assert.ok(directTerminalSteps>0);
+  console.log(directTerminalSteps+" STA steps matched direct terminal pin bindings.");
+}
 // On the EDA host, also compare the exported fingerprints to the native files.
 const [build,rtlDir,pdk] = process.argv.slice(3);
 if (build) {

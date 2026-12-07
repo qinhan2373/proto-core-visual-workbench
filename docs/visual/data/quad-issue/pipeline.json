@@ -4,59 +4,225 @@
    "x": 820,
    "y": 124,
    "w": 150,
-   "h": 60
+   "h": 54,
+   "terminals": [
+    {
+     "code": "IL",
+     "links": [
+      "dispatch--bru"
+     ],
+     "bindings": {
+      "dispatch--bru": [
+       "top.u_core.u_bru.mis_valid → top.u_core.u_dispatch.ex_kill",
+       "top.u_core.u_bru.redirect_valid → top.u_core.u_dispatch.ex_kill",
+       "top.u_core.u_bru.sys_valid → top.u_core.u_dispatch.ex_kill"
+      ]
+     },
+     "x": 117,
+     "y": 12,
+     "w": 24,
+     "h": 14
+    },
+    {
+     "code": "TR",
+     "links": [
+      "bru--fault_ctrl"
+     ],
+     "bindings": {
+      "bru--fault_ctrl": [
+       "top.u_core.u_bru.mis_pc → top.u_core.u_fault_ctrl.bru_mis_pc",
+       "top.u_core.u_bru.mis_target → top.u_core.u_fault_ctrl.bru_mis_target",
+       "top.u_core.u_bru.mis_valid → top.u_core.u_fault_ctrl.bru_mis_valid",
+       "top.u_core.u_bru.sys_op → top.u_core.u_fault_ctrl.sys_op",
+       "top.u_core.u_bru.sys_pc → top.u_core.u_fault_ctrl.sys_pc",
+       "top.u_core.u_bru.sys_valid → top.u_core.u_fault_ctrl.sys_valid"
+      ]
+     },
+     "x": 117,
+     "y": 28,
+     "w": 24,
+     "h": 14
+    }
+   ]
   },
   "csr": {
    "x": 820,
-   "y": 208,
+   "y": 194,
    "w": 150,
-   "h": 60
+   "h": 54,
+   "terminals": [
+    {
+     "code": "IL",
+     "links": [
+      "dispatch--csr"
+     ],
+     "bindings": {
+      "dispatch--csr": [
+       "top.u_core.u_csr.csr_fault_valid → top.u_core.u_dispatch.ex_kill",
+       "top.u_core.u_csr.csr_redirect_valid → top.u_core.u_dispatch.ex_kill"
+      ]
+     },
+     "x": 117,
+     "y": 4,
+     "w": 24,
+     "h": 14
+    },
+    {
+     "code": "TH",
+     "links": [
+      "dispatch--csr"
+     ],
+     "bindings": {
+      "dispatch--csr": [
+       "top.u_core.u_csr.int_request → top.u_core.u_dispatch.trap_pending"
+      ]
+     },
+     "x": 117,
+     "y": 20,
+     "w": 24,
+     "h": 14
+    },
+    {
+     "code": "TR",
+     "links": [
+      "csr--fault_ctrl"
+     ],
+     "bindings": {
+      "csr--fault_ctrl": [
+       "top.u_core.u_csr.csr_fault_inst → top.u_core.u_fault_ctrl.csr_fault_inst",
+       "top.u_core.u_csr.csr_fault_pc → top.u_core.u_fault_ctrl.csr_fault_pc",
+       "top.u_core.u_csr.csr_fault_valid → top.u_core.u_fault_ctrl.csr_fault_valid",
+       "top.u_core.u_csr.int_cause → top.u_core.u_fault_ctrl.int_cause",
+       "top.u_core.u_csr.int_request → top.u_core.u_fault_ctrl.int_valid",
+       "top.u_core.u_fault_ctrl.trap_mcause → top.u_core.u_csr.trap_mcause",
+       "top.u_core.u_fault_ctrl.trap_mepc → top.u_core.u_csr.trap_mepc",
+       "top.u_core.u_fault_ctrl.trap_mtval → top.u_core.u_csr.trap_mtval",
+       "top.u_core.u_fault_ctrl.trap_valid → top.u_core.u_csr.trap_valid"
+      ]
+     },
+     "x": 117,
+     "y": 36,
+     "w": 24,
+     "h": 14
+    }
+   ]
   },
   "alu0": {
    "x": 820,
-   "y": 334,
+   "y": 294,
    "w": 150,
-   "h": 60
+   "h": 44
   },
   "alu1": {
    "x": 820,
-   "y": 418,
+   "y": 346,
    "w": 150,
-   "h": 60
+   "h": 44
   },
   "alu2": {
    "x": 820,
-   "y": 502,
+   "y": 398,
    "w": 150,
-   "h": 60
+   "h": 44
   },
   "alu3": {
    "x": 820,
-   "y": 586,
+   "y": 450,
    "w": 150,
-   "h": 60
+   "h": 44
   },
   "mlu": {
    "x": 820,
-   "y": 682,
+   "y": 522,
    "w": 150,
-   "h": 60
+   "h": 54,
+   "terminals": [
+    {
+     "code": "IL",
+     "links": [
+      "dispatch--mlu"
+     ],
+     "bindings": {
+      "dispatch--mlu": [
+       "top.u_core.u_mlu.mlu_in_flight → top.u_core.u_dispatch.mdu_in_flight"
+      ]
+     },
+     "x": 117,
+     "y": 20,
+     "w": 24,
+     "h": 14
+    }
+   ]
   },
   "dvu": {
    "x": 820,
-   "y": 766,
+   "y": 592,
    "w": 150,
-   "h": 60
+   "h": 54,
+   "terminals": [
+    {
+     "code": "IL",
+     "links": [
+      "dispatch--dvu"
+     ],
+     "bindings": {
+      "dispatch--dvu": [
+       "top.u_core.u_dvu.dvu_in_flight → top.u_core.u_dispatch.mdu_in_flight"
+      ]
+     },
+     "x": 117,
+     "y": 20,
+     "w": 24,
+     "h": 14
+    }
+   ]
   },
   "lsu": {
    "x": 820,
-   "y": 850,
+   "y": 662,
    "w": 150,
-   "h": 60
+   "h": 54,
+   "terminals": [
+    {
+     "code": "IL",
+     "links": [
+      "dispatch--lsu"
+     ],
+     "bindings": {
+      "dispatch--lsu": [
+       "top.u_core.u_lsu.lsu_ext_active → top.u_core.u_dispatch.lsu_block",
+       "top.u_core.u_lsu.lsu_fault_valid → top.u_core.u_dispatch.lsu_block"
+      ]
+     },
+     "x": 117,
+     "y": 12,
+     "w": 24,
+     "h": 14
+    },
+    {
+     "code": "TR",
+     "links": [
+      "lsu--fault_ctrl"
+     ],
+     "bindings": {
+      "lsu--fault_ctrl": [
+       "top.u_core.u_lsu.lsu_fault_addr → top.u_core.u_fault_ctrl.lsu_fault_addr",
+       "top.u_core.u_lsu.lsu_fault_misalign → top.u_core.u_fault_ctrl.lsu_fault_misalign",
+       "top.u_core.u_lsu.lsu_fault_pc → top.u_core.u_fault_ctrl.lsu_fault_pc",
+       "top.u_core.u_lsu.lsu_fault_valid → top.u_core.u_fault_ctrl.lsu_fault_valid",
+       "top.u_core.u_lsu.lsu_fault_write → top.u_core.u_fault_ctrl.lsu_fault_write"
+      ]
+     },
+     "x": 117,
+     "y": 28,
+     "w": 24,
+     "h": 14
+    }
+   ]
   },
   "ifu": {
    "x": 87,
-   "y": 401,
+   "y": 347,
    "w": 164,
    "h": 94
   },
@@ -75,22 +241,135 @@
   },
   "dispatch": {
    "x": 364,
-   "y": 398,
+   "y": 344,
    "w": 208,
-   "h": 100
+   "h": 100,
+   "terminals": [
+    {
+     "code": "IL",
+     "links": [
+      "dispatch--bru",
+      "dispatch--csr",
+      "dispatch--mlu",
+      "dispatch--dvu",
+      "dispatch--lsu"
+     ],
+     "bindings": {
+      "dispatch--bru": [
+       "top.u_core.u_bru.mis_valid → top.u_core.u_dispatch.ex_kill",
+       "top.u_core.u_bru.redirect_valid → top.u_core.u_dispatch.ex_kill",
+       "top.u_core.u_bru.sys_valid → top.u_core.u_dispatch.ex_kill"
+      ],
+      "dispatch--csr": [
+       "top.u_core.u_csr.csr_fault_valid → top.u_core.u_dispatch.ex_kill",
+       "top.u_core.u_csr.csr_redirect_valid → top.u_core.u_dispatch.ex_kill"
+      ],
+      "dispatch--mlu": [
+       "top.u_core.u_mlu.mlu_in_flight → top.u_core.u_dispatch.mdu_in_flight"
+      ],
+      "dispatch--dvu": [
+       "top.u_core.u_dvu.dvu_in_flight → top.u_core.u_dispatch.mdu_in_flight"
+      ],
+      "dispatch--lsu": [
+       "top.u_core.u_lsu.lsu_ext_active → top.u_core.u_dispatch.lsu_block",
+       "top.u_core.u_lsu.lsu_fault_valid → top.u_core.u_dispatch.lsu_block"
+      ]
+     },
+     "x": 175,
+     "y": 35,
+     "w": 24,
+     "h": 14
+    },
+    {
+     "code": "TH",
+     "links": [
+      "dispatch--csr",
+      "dispatch--fault_ctrl"
+     ],
+     "bindings": {
+      "dispatch--csr": [
+       "top.u_core.u_csr.int_request → top.u_core.u_dispatch.trap_pending"
+      ],
+      "dispatch--fault_ctrl": [
+       "top.u_core.u_fault_ctrl.trap_pending → top.u_core.u_dispatch.trap_pending"
+      ]
+     },
+     "x": 175,
+     "y": 51,
+     "w": 24,
+     "h": 14
+    }
+   ]
   },
   "regfile": {
    "x": 374,
-   "y": 594,
+   "y": 571,
    "w": 208,
    "h": 96
   },
   "fault_ctrl": {
    "x": 86,
-   "y": 802,
+   "y": 608,
    "w": 168,
    "h": 74,
-   "orientation": 0
+   "orientation": 0,
+   "terminals": [
+    {
+     "code": "TR",
+     "links": [
+      "bru--fault_ctrl",
+      "csr--fault_ctrl",
+      "lsu--fault_ctrl"
+     ],
+     "bindings": {
+      "bru--fault_ctrl": [
+       "top.u_core.u_bru.mis_pc → top.u_core.u_fault_ctrl.bru_mis_pc",
+       "top.u_core.u_bru.mis_target → top.u_core.u_fault_ctrl.bru_mis_target",
+       "top.u_core.u_bru.mis_valid → top.u_core.u_fault_ctrl.bru_mis_valid",
+       "top.u_core.u_bru.sys_op → top.u_core.u_fault_ctrl.sys_op",
+       "top.u_core.u_bru.sys_pc → top.u_core.u_fault_ctrl.sys_pc",
+       "top.u_core.u_bru.sys_valid → top.u_core.u_fault_ctrl.sys_valid"
+      ],
+      "csr--fault_ctrl": [
+       "top.u_core.u_csr.csr_fault_inst → top.u_core.u_fault_ctrl.csr_fault_inst",
+       "top.u_core.u_csr.csr_fault_pc → top.u_core.u_fault_ctrl.csr_fault_pc",
+       "top.u_core.u_csr.csr_fault_valid → top.u_core.u_fault_ctrl.csr_fault_valid",
+       "top.u_core.u_csr.int_cause → top.u_core.u_fault_ctrl.int_cause",
+       "top.u_core.u_csr.int_request → top.u_core.u_fault_ctrl.int_valid",
+       "top.u_core.u_fault_ctrl.trap_mcause → top.u_core.u_csr.trap_mcause",
+       "top.u_core.u_fault_ctrl.trap_mepc → top.u_core.u_csr.trap_mepc",
+       "top.u_core.u_fault_ctrl.trap_mtval → top.u_core.u_csr.trap_mtval",
+       "top.u_core.u_fault_ctrl.trap_valid → top.u_core.u_csr.trap_valid"
+      ],
+      "lsu--fault_ctrl": [
+       "top.u_core.u_lsu.lsu_fault_addr → top.u_core.u_fault_ctrl.lsu_fault_addr",
+       "top.u_core.u_lsu.lsu_fault_misalign → top.u_core.u_fault_ctrl.lsu_fault_misalign",
+       "top.u_core.u_lsu.lsu_fault_pc → top.u_core.u_fault_ctrl.lsu_fault_pc",
+       "top.u_core.u_lsu.lsu_fault_valid → top.u_core.u_fault_ctrl.lsu_fault_valid",
+       "top.u_core.u_lsu.lsu_fault_write → top.u_core.u_fault_ctrl.lsu_fault_write"
+      ]
+     },
+     "x": 135,
+     "y": 22,
+     "w": 24,
+     "h": 14
+    },
+    {
+     "code": "TH",
+     "links": [
+      "dispatch--fault_ctrl"
+     ],
+     "bindings": {
+      "dispatch--fault_ctrl": [
+       "top.u_core.u_fault_ctrl.trap_pending → top.u_core.u_dispatch.trap_pending"
+      ]
+     },
+     "x": 135,
+     "y": 38,
+     "w": 24,
+     "h": 14
+    }
+   ]
   },
   "system": {
    "x": 1080,
@@ -101,44 +380,44 @@
   },
   "writeback": {
    "x": 1088,
-   "y": 396,
+   "y": 342,
    "w": 180,
    "h": 104,
    "outputSide": "right"
   },
   "irouter": {
    "x": 85,
-   "y": 1088,
+   "y": 894,
    "w": 140,
    "h": 48
   },
   "icache": {
    "x": 330,
-   "y": 1080,
+   "y": 886,
    "w": 158,
    "h": 64
   },
   "dcache": {
    "x": 672,
-   "y": 1080,
+   "y": 886,
    "w": 158,
    "h": 64
   },
   "drouter": {
    "x": 854,
-   "y": 1088,
+   "y": 894,
    "w": 140,
    "h": 48
   },
   "arbiter": {
    "x": 858,
-   "y": 1186,
+   "y": 992,
    "w": 154,
    "h": 54
   },
   "axi": {
    "x": 1082,
-   "y": 1188,
+   "y": 994,
    "w": 160,
    "h": 50
   }
@@ -150,7 +429,7 @@
    "x": 24,
    "y": 18,
    "w": 272,
-   "h": 698,
+   "h": 504,
    "fill": "#edf3f7"
   },
   {
@@ -159,7 +438,7 @@
    "x": 312,
    "y": 18,
    "w": 324,
-   "h": 968,
+   "h": 774,
    "fill": "#f6f3eb"
   },
   {
@@ -168,23 +447,24 @@
    "x": 652,
    "y": 18,
    "w": 632,
-   "h": 968,
+   "h": 774,
    "fill": "#edf3f0"
   },
   {
    "group": "lanes",
    "label": "Integer lanes ×4",
    "x": 796,
-   "y": 298,
+   "y": 268,
    "w": 198,
-   "h": 356,
-   "fill": "#e1ebe6"
+   "h": 234,
+   "fill": "#e1ebe6",
+   "titleOffsetY": 18
   },
   {
    "group": "fault",
    "label": "Exceptions",
    "x": 24,
-   "y": 732,
+   "y": 538,
    "w": 272,
    "h": 254,
    "fill": "#f3f0f4",
@@ -194,7 +474,7 @@
    "group": "memory",
    "label": "Cache subsystem",
    "x": 24,
-   "y": 1014,
+   "y": 820,
    "w": 1260,
    "h": 246,
    "fill": "#eef2f5",
@@ -205,11 +485,11 @@
   "ifu--dispatch": [
    [
     251,
-    448
+    394
    ],
    [
     364,
-    448
+    394
    ]
   ],
   "redirect--ifu": [
@@ -219,7 +499,7 @@
    ],
    [
     169,
-    401
+    347
    ]
   ],
   "bru--redirect": [
@@ -243,11 +523,11 @@
   "csr--redirect": [
    [
     970,
-    222
+    208
    ],
    [
     1008,
-    222
+    208
    ],
    [
     1008,
@@ -275,7 +555,7 @@
   "dispatch--scoreboard": [
    [
     445,
-    398
+    344
    ],
    [
     445,
@@ -285,17 +565,17 @@
   "dispatch--regfile": [
    [
     451,
-    498
+    444
    ],
    [
     451,
-    594
+    571
    ]
   ],
   "writeback--scoreboard": [
    [
     1236,
-    396
+    342
    ],
    [
     1236,
@@ -313,33 +593,33 @@
   "writeback--regfile": [
    [
     1268,
-    448
+    394
    ],
    [
     1280,
-    448
+    394
    ],
    [
     1280,
-    970
+    776
    ],
    [
     518,
-    970
+    776
    ],
    [
     518,
-    690
+    667
    ]
   ],
   "dispatch--bru": [
    [
     572,
-    438
+    384
    ],
    [
     680,
-    438
+    384
    ],
    [
     680,
@@ -353,11 +633,11 @@
   "regfile--bru": [
    [
     582,
-    638
+    615
    ],
    [
     742,
-    638
+    615
    ],
    [
     742,
@@ -379,443 +659,443 @@
    ],
    [
     1040,
-    448
+    394
    ],
    [
     1088,
-    448
+    394
    ]
   ],
   "dispatch--csr": [
    [
     572,
-    438
+    384
    ],
    [
     680,
-    438
+    384
    ],
    [
     680,
-    224
+    210
    ],
    [
     820,
-    224
+    210
    ]
   ],
   "regfile--csr": [
    [
     582,
-    638
+    615
    ],
    [
     742,
-    638
+    615
    ],
    [
     742,
-    248
+    234
    ],
    [
     820,
-    248
+    234
    ]
   ],
   "csr--writeback": [
    [
     970,
-    240
+    226
    ],
    [
     1040,
-    240
+    226
    ],
    [
     1040,
-    448
+    394
    ],
    [
     1088,
-    448
+    394
    ]
   ],
   "dispatch--alu0": [
    [
     572,
-    438
+    384
    ],
    [
     680,
-    438
+    384
    ],
    [
     680,
-    350
+    310
    ],
    [
     820,
-    350
+    310
    ]
   ],
   "regfile--alu0": [
    [
     582,
-    638
+    615
    ],
    [
     742,
-    638
+    615
    ],
    [
     742,
-    374
+    334
    ],
    [
     820,
-    374
+    334
    ]
   ],
   "alu0--writeback": [
    [
     970,
-    366
+    326
    ],
    [
     1040,
-    366
+    326
    ],
    [
     1040,
-    448
+    394
    ],
    [
     1088,
-    448
+    394
    ]
   ],
   "dispatch--alu1": [
    [
     572,
-    438
+    384
    ],
    [
     680,
-    438
+    384
    ],
    [
     680,
-    434
+    362
    ],
    [
     820,
-    434
+    362
    ]
   ],
   "regfile--alu1": [
    [
     582,
-    638
+    615
    ],
    [
     742,
-    638
+    615
    ],
    [
     742,
-    458
+    386
    ],
    [
     820,
-    458
+    386
    ]
   ],
   "alu1--writeback": [
    [
     970,
-    450
+    378
    ],
    [
     1040,
-    450
+    378
    ],
    [
     1040,
-    448
+    394
    ],
    [
     1088,
-    448
+    394
    ]
   ],
   "dispatch--alu2": [
    [
     572,
-    438
+    384
    ],
    [
     680,
-    438
+    384
    ],
    [
     680,
-    518
+    414
    ],
    [
     820,
-    518
+    414
    ]
   ],
   "regfile--alu2": [
    [
     582,
-    638
+    615
    ],
    [
     742,
-    638
+    615
    ],
    [
     742,
-    542
+    438
    ],
    [
     820,
-    542
+    438
    ]
   ],
   "alu2--writeback": [
    [
     970,
-    534
+    430
    ],
    [
     1040,
-    534
+    430
    ],
    [
     1040,
-    448
+    394
    ],
    [
     1088,
-    448
+    394
    ]
   ],
   "dispatch--alu3": [
    [
     572,
-    438
+    384
    ],
    [
     680,
-    438
+    384
    ],
    [
     680,
-    602
+    466
    ],
    [
     820,
-    602
+    466
    ]
   ],
   "regfile--alu3": [
    [
     582,
-    638
+    615
    ],
    [
     742,
-    638
+    615
    ],
    [
     742,
-    626
+    490
    ],
    [
     820,
-    626
+    490
    ]
   ],
   "alu3--writeback": [
    [
     970,
-    618
+    482
    ],
    [
     1040,
-    618
+    482
    ],
    [
     1040,
-    448
+    394
    ],
    [
     1088,
-    448
+    394
    ]
   ],
   "dispatch--mlu": [
    [
     572,
-    438
+    384
    ],
    [
     680,
-    438
+    384
    ],
    [
     680,
-    698
+    538
    ],
    [
     820,
-    698
+    538
    ]
   ],
   "regfile--mlu": [
    [
     582,
-    638
+    615
    ],
    [
     742,
-    638
+    615
    ],
    [
     742,
-    722
+    562
    ],
    [
     820,
-    722
+    562
    ]
   ],
   "mlu--writeback": [
    [
     970,
-    714
+    554
    ],
    [
     1040,
-    714
+    554
    ],
    [
     1040,
-    448
+    394
    ],
    [
     1088,
-    448
+    394
    ]
   ],
   "dispatch--dvu": [
    [
     572,
-    438
+    384
    ],
    [
     680,
-    438
+    384
    ],
    [
     680,
-    782
+    608
    ],
    [
     820,
-    782
+    608
    ]
   ],
   "regfile--dvu": [
    [
     582,
-    638
+    615
    ],
    [
     742,
-    638
+    615
    ],
    [
     742,
-    806
+    632
    ],
    [
     820,
-    806
+    632
    ]
   ],
   "dvu--writeback": [
    [
     970,
-    798
+    624
    ],
    [
     1040,
-    798
+    624
    ],
    [
     1040,
-    448
+    394
    ],
    [
     1088,
-    448
+    394
    ]
   ],
   "dispatch--lsu": [
    [
     572,
-    438
+    384
    ],
    [
     680,
-    438
+    384
    ],
    [
     680,
-    866
+    678
    ],
    [
     820,
-    866
+    678
    ]
   ],
   "regfile--lsu": [
    [
     582,
-    638
+    615
    ],
    [
     742,
-    638
+    615
    ],
    [
     742,
-    890
+    702
    ],
    [
     820,
-    890
+    702
    ]
   ],
   "lsu--writeback": [
    [
     970,
-    882
+    694
    ],
    [
     1040,
-    882
+    694
    ],
    [
     1040,
-    448
+    394
    ],
    [
     1088,
-    448
+    394
    ]
   ],
   "bru--fault_ctrl": [
@@ -829,151 +1109,151 @@
    ],
    [
     1018,
-    940
+    746
    ],
    [
     273,
-    940
+    746
    ],
    [
     273,
-    837
+    643
    ],
    [
     254,
-    837
+    643
    ]
   ],
   "csr--fault_ctrl": [
    [
     970,
-    255
+    241
    ],
    [
     1018,
-    255
+    241
    ],
    [
     1018,
-    940
+    746
    ],
    [
     273,
-    940
+    746
    ],
    [
     273,
-    837
+    643
    ],
    [
     254,
-    837
+    643
    ]
   ],
   "mlu--fault_ctrl": [
    [
     970,
-    729
+    569
    ],
    [
     1018,
-    729
+    569
    ],
    [
     1018,
-    940
+    746
    ],
    [
     273,
-    940
+    746
    ],
    [
     273,
-    837
+    643
    ],
    [
     254,
-    837
+    643
    ]
   ],
   "dvu--fault_ctrl": [
    [
     970,
-    813
+    639
    ],
    [
     1018,
-    813
+    639
    ],
    [
     1018,
-    940
+    746
    ],
    [
     273,
-    940
+    746
    ],
    [
     273,
-    837
+    643
    ],
    [
     254,
-    837
+    643
    ]
   ],
   "lsu--fault_ctrl": [
    [
     970,
-    897
+    709
    ],
    [
     1018,
-    897
+    709
    ],
    [
     1018,
-    940
+    746
    ],
    [
     273,
-    940
+    746
    ],
    [
     273,
-    837
+    643
    ],
    [
     254,
-    837
+    643
    ]
   ],
   "ifu--fault_ctrl": [
    [
     119,
-    495
+    441
    ],
    [
     119,
-    802
+    608
    ]
   ],
   "dispatch--fault_ctrl": [
    [
     364,
-    476
+    422
    ],
    [
     286,
-    476
+    422
    ],
    [
     286,
-    817
+    623
    ],
    [
     254,
-    817
+    623
    ]
   ],
   "scoreboard--fault_ctrl": [
@@ -987,187 +1267,187 @@
    ],
    [
     303,
-    855
+    661
    ],
    [
     254,
-    855
+    661
    ]
   ],
   "bru--csr": [
    [
     875,
-    184
+    178
    ],
    [
     875,
-    208
+    194
    ]
   ],
   "ifu--irouter": [
    [
     87,
-    464
+    410
    ],
    [
     48,
-    464
+    410
    ],
    [
     48,
-    1112
+    918
    ],
    [
     85,
-    1112
+    918
    ]
   ],
   "lsu--drouter": [
    [
     924,
-    910
+    716
    ],
    [
     924,
-    1088
+    894
    ]
   ],
   "irouter--icache": [
    [
     225,
-    1112
+    918
    ],
    [
     330,
-    1112
+    918
    ]
   ],
   "drouter--dcache": [
    [
     854,
-    1112
+    918
    ],
    [
     830,
-    1112
+    918
    ]
   ],
   "icache--arbiter": [
    [
     410,
-    1144
+    950
    ],
    [
     410,
-    1224
+    1030
    ],
    [
     858,
-    1224
+    1030
    ]
   ],
   "dcache--arbiter": [
    [
     751,
-    1144
+    950
    ],
    [
     751,
-    1198
+    1004
    ],
    [
     858,
-    1198
+    1004
    ]
   ],
   "arbiter--axi": [
    [
     1012,
-    1213
+    1019
    ],
    [
     1082,
-    1213
+    1019
    ]
   ],
   "dcache--icache": [
    [
     672,
-    1112
+    918
    ],
    [
     488,
-    1112
+    918
    ]
   ],
   "drouter--writeback": [
    [
     978,
-    1088
+    894
    ],
    [
     978,
-    1002
+    808
    ],
    [
     1208,
-    1002
+    808
    ],
    [
     1208,
-    500
+    446
    ]
   ],
   "dispatch--icache": [
    [
     402,
-    498
+    444
    ],
    [
     402,
-    557
+    534
    ],
    [
     333,
-    557
+    534
    ],
    [
     333,
-    1043
+    849
    ],
    [
     392,
-    1043
+    849
    ],
    [
     392,
-    1080
+    886
    ]
   ],
   "dispatch--dcache": [
    [
     420,
-    498
+    444
    ],
    [
     420,
-    546
+    523
    ],
    [
     322,
-    546
+    523
    ],
    [
     322,
-    1054
+    860
    ],
    [
     778,
-    1054
+    860
    ],
    [
     778,
-    1080
+    886
    ]
   ],
   "bru--ifu": [
@@ -1185,11 +1465,11 @@
    ],
    [
     56,
-    430
+    376
    ],
    [
     87,
-    430
+    376
    ]
   ],
   "bru--lsu": [
@@ -1203,21 +1483,21 @@
    ],
    [
     1063,
-    859
+    671
    ],
    [
     970,
-    859
+    671
    ]
   ],
   "mlu--scoreboard": [
    [
     820,
-    691
+    531
    ],
    [
     655,
-    691
+    531
    ],
    [
     655,
@@ -1235,11 +1515,11 @@
   "lsu--scoreboard": [
    [
     820,
-    859
+    671
    ],
    [
     642,
-    859
+    671
    ],
    [
     642,
@@ -1257,15 +1537,19 @@
   "writeback--fault_ctrl": [
    [
     1088,
-    448
+    394
    ],
    [
     1088,
-    839
+    512
    ],
    [
     254,
-    839
+    512
+   ],
+   [
+    254,
+    645
    ]
   ]
  }

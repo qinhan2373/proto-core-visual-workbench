@@ -248,7 +248,8 @@
      "file": "rtl/cache/dcache.v",
      "sourceLine": 64
     }
-   }
+   },
+   "sub": "4 KiB · 2-way"
   },
   "icache": {
    "label": "I-Cache",
@@ -384,7 +385,8 @@
      "file": "rtl/cache/icache.v",
      "sourceLine": 43
     }
-   }
+   },
+   "sub": "4 KiB · 2-way"
   },
   "arbiter": {
    "label": "AXI Arbiter",
@@ -1416,7 +1418,8 @@
      "file": "rtl/core/ex_stage/bru.v",
      "sourceLine": 42
     }
-   }
+   },
+   "sub": "branch"
   },
   "csr": {
    "label": "CSR",
@@ -1636,7 +1639,8 @@
      "file": "rtl/core/ex_stage/csr.v",
      "sourceLine": 49
     }
-   }
+   },
+   "sub": "machine CSRs"
   },
   "dispatch": {
    "label": "Dispatch",
@@ -2042,7 +2046,8 @@
      "file": "rtl/core/id_stage/dispatch.v",
      "sourceLine": 110
     }
-   }
+   },
+   "sub": "2× decode / issue"
   },
   "dvu": {
    "label": "DVU",
@@ -2112,7 +2117,8 @@
      "file": "rtl/core/ex_stage/dvu.v",
      "sourceLine": 18
     }
-   }
+   },
+   "sub": "divide"
   },
   "fault_ctrl": {
    "label": "Fault Ctrl",
@@ -2326,7 +2332,8 @@
      "file": "rtl/core/fault_ctrl.v",
      "sourceLine": 47
     }
-   }
+   },
+   "sub": "trap capture / delivery"
   },
   "ifu": {
    "label": "IFU",
@@ -2444,7 +2451,8 @@
      "file": "rtl/core/if_stage/ifu.v",
      "sourceLine": 38
     }
-   }
+   },
+   "sub": "8 B / fetch"
   },
   "lsu": {
    "label": "LSU",
@@ -2646,7 +2654,8 @@
      "file": "rtl/core/ex_stage/lsu.v",
      "sourceLine": 54
     }
-   }
+   },
+   "sub": "load / store"
   },
   "mlu": {
    "label": "MLU",
@@ -2722,7 +2731,8 @@
      "file": "rtl/core/ex_stage/mlu.v",
      "sourceLine": 26
     }
-   }
+   },
+   "sub": "multiply"
   },
   "regfile": {
    "label": "Regfile",

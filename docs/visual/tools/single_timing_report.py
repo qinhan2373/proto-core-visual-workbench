@@ -158,6 +158,9 @@ class Projection:
             folded = defaultdict(set)
             for node in layout["nodes"].values():
                 for terminal in node.get("terminals", []):
+                    # Per-field badges annotate a visible bundle; its STA route still exists.
+                    if terminal.get("bindings"):
+                        continue
                     for wire in terminal["links"]:
                         folded[wire].add(terminal["code"])
             self.terminals[view] = folded

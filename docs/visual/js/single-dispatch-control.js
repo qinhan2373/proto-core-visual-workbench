@@ -54,7 +54,7 @@ function handshake(valid,ready) {
   return "—";
 }
 
-function drawWindow(host,frames,k,index,jump) {
+export function drawWindow(host,frames,k,index,jump) {
   const win=element(host,"figure","fsm-window"), last=frames.length-1;
   addText(win,"figcaption",phrase("近期派发","Dispatch window")+" · T"+Math.max(0,k-4)+"–T"+Math.min(last,k+4));
   const track=element(win,"div","fsm-window-track");
@@ -63,10 +63,10 @@ function drawWindow(host,frames,k,index,jump) {
     b.dataset.cycle=f ? String(t) : "";
     b.disabled=!f;
     if(t===k) b.setAttribute("aria-current","step");
-    b.toggleAttribute("data-change",!!f && frames[t-1]?.phase!==f.phase);
-    const phase=dispatchPhases[f?.phase];
-    b.dataset.tone=dispatchTones[f?.phase] ?? "run";
-    element(b,"span","fsm-window-code",phase?.[0] ?? "");
+    b.toggleAttribute("data-change",!!f && index.transitions.includes(t));
+    const phase=dispatchPhases[index.phases?.[t] ?? f?.phase];
+    b.dataset.tone=dispatchTones[index.phases?.[t] ?? f?.phase] ?? "run";
+    element(b,"span","fsm-window-code",f?.issued ? "×"+f.issued : phase?.[0] ?? "");
     element(b,"span","fsm-window-tick",f ? String(t) : "");
     if(f) b.title="T"+t+" · "+f.gate.state+" · "+phrase(phase[1],phase[2]);
   }
@@ -75,7 +75,7 @@ function drawWindow(host,frames,k,index,jump) {
     [phrase("← 上次变化","← Prev change"),index.transitions.findLast(t=>t<k)],
     [phrase("下次变化 →","Next change →"),index.transitions.find(t=>t>k)],
     [phrase("下次阻塞","Next held"),frames.findIndex((f,t)=>t>k && f.gate.state==="HELD")],
-    [phrase("下次派发","Next issue"),index.buckets.get("issue").find(t=>t>k)]
+    [phrase("下次派发","Next issue"),frames.findIndex((f,t)=>t>k && f.gate.state==="ISSUED")]
   ];
   links.forEach(([label,t],i)=>{
     const b=button(nav,label,()=>jump(t),"nav"+i);
@@ -136,6 +136,16 @@ function drawGateFlow(host,trace,k,data,selection,focus,conflicts) {
   arrow("dispatch_fire");
 }
 
+export function drawIfu(host,sample,wide) {
+  const ifu=element(host,"div","dc-port dc-ifu");
+  addText(ifu,"b","IFU");
+  const ifuPins=wide ? ["count","pend_valid"] : ["occupancy","pend_valid","skid_valid"];
+  const queue=addText(ifu,"span",ifuPins.map((pin,i)=>
+    ["occ","pend","skid"][i]+" "+(sample("ifu",pin) ?? "—")).join(" · "));
+  queue.title=ifuPins.map(pin=>pin+"="+(sample("ifu",pin) ?? "—")).join(" · ");
+  addText(ifu,"b","I-Bus "+handshake(sample("ifu","ibus_valid"),sample("ifu","ibus_ready")));
+}
+
 function drawBoard(host,p,k,index,inspect) {
   const trace=p.trace, sample=(unit,pin)=>trace.int(instance(unit)+"."+pin,k);
   element(host,"h3","dc-board-title","Pipeline Occupancy");
@@ -187,13 +197,7 @@ function drawBoard(host,p,k,index,inspect) {
       meter.setAttribute("aria-label",phrase("除法迭代进度","Division progress"));
     }
   }
-  const ifu=element(host,"div","dc-port dc-ifu");
-  addText(ifu,"b","IFU");
-  const ifuPins=["occupancy","pend_valid","skid_valid"];
-  const queue=addText(ifu,"span",ifuPins.map((pin,i)=>
-    ["occ","pend","skid"][i]+" "+(sample("ifu",pin) ?? "—")).join(" · "));
-  queue.title=ifuPins.map(pin=>pin+"="+(sample("ifu",pin) ?? "—")).join(" · ");
-  addText(ifu,"b","I-Bus "+handshake(sample("ifu","ibus_valid"),sample("ifu","ibus_ready")));
+  drawIfu(host,sample,false);
   const ports=element(host,"div","dc-writeback");
   for(const port of ["wb0","wb1"]) {
     const valid=sample("regfile",port+"_valid"), field=element(ports,"div","dc-port");
@@ -205,8 +209,7 @@ function drawBoard(host,p,k,index,inspect) {
   return residents;
 }
 
-function drawScoreboard(host,trace,k,residents,conflicts) {
-  const val=pin=>trace.int(instance("scoreboard")+"."+pin,k);
+export function drawBusyRegisters(host,val) {
   const busy=val("busy");
   const heading=addText(host,"h3","Scoreboard");
   const maskNames=masks(busy);
@@ -219,6 +222,11 @@ function drawScoreboard(host,trace,k,residents,conflicts) {
       badge.dataset.kind=label;
     }
   }
+}
+
+function drawScoreboard(host,trace,k,residents,conflicts) {
+  const val=pin=>trace.int(instance("scoreboard")+"."+pin,k);
+  drawBusyRegisters(host,val);
   if(val("score_hazard")!==1) return;
   for (const {operand,kind,rd} of conflicts) {
     // Only an older, resident writer with a matching sampled destination can own this dependency.
@@ -259,14 +267,14 @@ function drawChecks(host,data,selection,focus,inspect) {
   }
 }
 
-function drawDistribution(host,p,k,index,jump) {
+export function drawDistribution(host,p,k,index,jump,categories=groups) {
   const head=addText(host,"h3",phrase("周期分布","Cycle distribution"));
   const total=p.frames.length;
   addText(head,"small",phrase(total+" 拍",total+" cycles"));
   const hint=phrase("每拍按主状态计一次；点击跳至下一次出现。","One primary state per cycle. Click to visit the next occurrence.");
   head.title=hint;
   const strip=element(host,"div","dc-distribution"), legend=element(host,"div","dc-legend");
-  for(const [id,label,ink] of groups) {
+  for(const [id,label,ink] of categories) {
     const cycles=index.buckets.get(id), n=cycles.length;
     if(id==="other" && !n) continue;
     const name=p.trace.meta.memory_config==="split-cache-4k" ? label : label.replace("I-Cache","I-Bus").replace("D-Cache","D-Bus");
@@ -283,6 +291,20 @@ function drawDistribution(host,p,k,index,jump) {
     item.style.setProperty("--category","var("+ink+")");
     addText(item,"span",name); addText(item,"b",n+" · "+pct);
   }
+}
+
+export function drawDispatchHeading(content,session,id,k,state,label) {
+  const title=element(content,"div","dc-title");
+  addText(title,"h2","Dispatch Control");
+  const node=session.topology.nodes[id];
+  const source=addText(title,"a","RTL ↗");
+  source.href=session.graph.model.nodeById.get(id)?.source?.href ??
+    "https://github.com/openecos-projects/proto-core/blob/"+session.topology.revision+"/"+node.file;
+  source.target="_blank"; source.rel="noopener noreferrer"; source.title=node.file;
+  const verdict=element(content,"div","dc-verdict");
+  const badge=addText(verdict,"b","T"+k+" · "+label);
+  badge.dataset.state=state;
+  return verdict;
 }
 
 export function mountDispatchControl(host,session) {
@@ -314,17 +336,9 @@ export function mountDispatchControl(host,session) {
     const frame=p.frames[k], panel=graph.gating;
     const data=panel?.trace===p.trace && panel.data?.cycle===k ? panel.data : gateCardData(p.trace,k,frame.gate);
     const content=document.createDocumentFragment();
-    const title=element(content,"div","dc-title");
-    addText(title,"h2","Dispatch Control");
-    const node=session.topology.nodes[DISPATCH];
-    const source=addText(title,"a","RTL ↗");
-    source.href=graph.model.nodeById.get(DISPATCH)?.source?.href ??
-      "https://github.com/openecos-projects/proto-core/blob/"+session.topology.revision+"/"+node.file;
-    source.target="_blank"; source.rel="noopener noreferrer"; source.title=node.file;
-    const verdict=element(content,"div","dc-verdict");
     const unit=p.trace.eventsAt(k).find(e=>e.kind==="dispatch")?.unit;
-    const badge=addText(verdict,"b","T"+k+" · "+frame.gate.state+(frame.gate.state==="ISSUED" && unit ? " → "+unit.toUpperCase() : ""));
-    badge.dataset.state=frame.gate.state;
+    const label=frame.gate.state+(frame.gate.state==="ISSUED" && unit ? " → "+unit.toUpperCase() : "");
+    const verdict=drawDispatchHeading(content,session,DISPATCH,k,frame.gate.state,label);
     const inst=data.instruction;
     const valid=p.trace.int(DISPATCH+".inst_valid",k);
     const head=addText(verdict,"code",valid===0 ? "No valid instruction" : valid===1 && inst ? "I"+inst.id+" "+inst.asm : "—");

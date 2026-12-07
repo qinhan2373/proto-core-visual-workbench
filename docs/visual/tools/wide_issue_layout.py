@@ -12,19 +12,18 @@ def floorplan(lanes, nodes, bindings):
 
     alus = [f"alu{i}" for i in range(lanes)]
     units = ["bru", "csr", *alus, "mlu", "dvu", "lsu"]
-    pos = {}
-    y = 124
+    lane_height, lane_gap = (50, 10) if lanes == 2 else (44, 8)
+    lane_top = 294
+    lane_bottom = lane_top + lanes * lane_height + (lanes - 1) * lane_gap
+    pos = {"bru": 124, "csr": 194}
+    pos.update({u: lane_top + i * (lane_height + lane_gap) for i, u in enumerate(alus)})
+    # Reserve a header and footer inside the integer bank, then a 20-unit gap to the next group.
+    pos.update({u: lane_bottom + 28 + i * 70 for i, u in enumerate(("mlu", "dvu", "lsu"))})
     for unit in units:
-        if unit == alus[0]:
-            y += 42
-        if unit == "mlu":
-            y += 12
-        pos[unit] = y
-        box(unit, 820, y, 150, 60)
-        y += 84
-    center = pos[alus[lanes // 2 - 1]] + 30
-    rf = center + 146
-    last = pos["lsu"] + 60
+        box(unit, 820, pos[unit], 150, lane_height if unit in alus else 54)
+    center = (lane_top + lane_bottom) // 2
+    rf = pos["dvu"] - 21
+    last = pos["lsu"] + 54
     mem = last + 126
 
     region("fetch", "IF  /  Fetch", 24, 18, 272, last - 212, "#edf3f7")
@@ -34,10 +33,10 @@ def floorplan(lanes, nodes, bindings):
         "lanes",
         f"Integer lanes ×{lanes}",
         796,
-        pos[alus[0]] - 36,
+        lane_top - 26,
         198,
-        pos[alus[-1]] - pos[alus[0]] + 104,
-        "#e1ebe6",
+        lane_bottom - lane_top + 34,
+        "#e1ebe6", titleOffsetY=18,
     )
     region("fault", "Exceptions", 24, last - 178, 272, 254, "#f3f0f4", titleX=145)
     region("memory", "Cache subsystem", 24, mem - 22, 1260, 246, "#eef2f5", titleX=75)
@@ -195,7 +194,7 @@ def floorplan(lanes, nodes, bindings):
         "csr",
         "System instruction",
         "control",
-        [(875, pos["bru"] + 60), (875, pos["csr"])],
+        [(875, pos["bru"] + 54), (875, pos["csr"])],
         secondary=True,
     )
     cable(
@@ -318,7 +317,43 @@ def floorplan(lanes, nodes, bindings):
                     assert max(min(y, yy), top) >= min(max(y, yy), bottom), (key, owner)
                 if y == yy and top < y < bottom:
                     assert max(min(x, xx), left) >= min(max(x, xx), right), (key, owner)
+    add_terminals(boxes, links)
     return dict(nodes=boxes, regions=regions, routes=routes), links
+
+
+def add_terminals(boxes, links):
+    """Index feedback pins inside real bidirectional bundles, separately from forward commands."""
+    ports = {}
+    for key, edge in links.items():
+        a, b = edge["from"], edge["to"]
+        for binding in edge["signals"]:
+            src, dst = binding.split(" → ")
+            source, sink = src.rsplit(".", 1)[1], dst.rsplit(".", 1)[1]
+            code = None
+            if ".u_dispatch." in dst:
+                if sink in {"ex_kill", "lsu_block", "mdu_in_flight"}:
+                    code = "IL"
+                elif sink == "trap_pending":
+                    code = "TH"
+            if b == "fault_ctrl" and a in {"bru", "csr", "lsu"}:
+                if (".u_fault_ctrl." in dst and not sink.endswith("_idle")) or source.startswith("trap_"):
+                    code = "TR"
+            if not code:
+                continue
+            for owner in (a, b):
+                port = ports.setdefault(owner, {}).setdefault(code, {})
+                port.setdefault(key, []).append(binding)
+    for owner, codes in ports.items():
+        node = boxes[owner]
+        height, pitch = 14, 16
+        y = (node["h"] - (height + pitch * (len(codes) - 1))) // 2
+        node["terminals"] = []
+        for code in ("IL", "TR", "TH") if owner == "fault_ctrl" else ("IL", "TH", "TR"):
+            if code in codes:
+                bindings = codes[code]
+                node["terminals"].append(dict(code=code, links=list(bindings), bindings=bindings,
+                                              x=node["w"]-33, y=y, w=24, h=height))
+                y += pitch
 
 
 def orthogonal(boxes, a, b):
@@ -394,7 +429,8 @@ def focused_layout(view, pipeline, links):
     else:
         visible = {"writeback", "regfile", "scoreboard", "mlu", "dvu", "lsu", "csr", "bru"}
         visible.update(k for k in pipeline["nodes"] if k.startswith("alu"))
-    boxes = {k: v for k, v in pipeline["nodes"].items() if k in visible}
+    boxes = {k: {field: value for field, value in v.items() if field != "terminals"}
+             for k, v in pipeline["nodes"].items() if k in visible}
     routes = {
         k: v
         for k, v in pipeline["routes"].items()

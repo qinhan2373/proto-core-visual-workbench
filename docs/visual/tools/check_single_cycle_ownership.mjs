@@ -146,7 +146,8 @@ for(const name of ["datapath","trap"]) {
 }
 
 // Cross-check the displayed slot / write-port associations against packed RTL pins.
-const {createWideProgram}=await import("../js/wide-program.js");
+const {indexWideDecisions}=await import("../js/pipeline-controls.js");
+const {createWideProgram,writePortSample}=await import("../js/wide-program.js");
 const {pipelineConfig}=await import("../js/pipeline-config.js");
 for (const architecture of ["dual","quad"]) {
   const config=pipelineConfig(architecture), topology=await read(config.id+"/topology");
@@ -190,6 +191,8 @@ for (const architecture of ["dual","quad"]) {
       }
       for(const step of frame.actions.filter(s=>s.kind==="wb")) {
         const {wb}=step.row,port=Number(wb.port.slice(2));
+        const sampled=writePortSample(trace,k,port);
+        assert.ok(sampled.valid && sampled.rd===wb.addr && parseInt(sampled.data,16)===parseInt(wb.data,16),where+" sampled write port");
         assert.ok(port<config.writePorts && (trace.int("top.u_core.wb_valid",k) & (1<<port)),where+" wb_valid");
         for (const [name,width,value] of [["wb_addr",5,wb.addr],["wb_data",32,parseInt(wb.data,16)]]) {
           const path="top.u_core."+name;
@@ -205,6 +208,10 @@ for (const architecture of ["dual","quad"]) {
       }
     }
     assert.deepEqual(histogram,statistics.histogram);
+    const {buckets}=indexWideDecisions(program);
+    assert.deepEqual([...buckets.values()].flat().sort((a,b)=>a-b),frames.map((_,k)=>k));
+    assert.equal(buckets.get("full").length,histogram[config.lanes]);
+    assert.equal(buckets.get("partial").length,histogram.slice(1,-1).reduce((a,b)=>a+b,0));
     console.log(config.title+" "+name+": "+frames.length+" cycles, "+issues+" issues, "+writes+" port writes, histogram "+histogram.join("/"));
   }
 }

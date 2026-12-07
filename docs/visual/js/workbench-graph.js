@@ -114,6 +114,7 @@ export class WorkbenchGraph extends Graph {
     }
     for (const r of this.model.regions) {
       draw(this.gStages, "rect", {
+        "data-region": r.group,
         x: r.x,
         y: r.y,
         width: r.w,

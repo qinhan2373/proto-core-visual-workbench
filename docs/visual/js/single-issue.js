@@ -24,7 +24,7 @@ import {mountWideDispatch,wideFocus,mountArchitectureSwitch} from "./pipeline-co
 const config=pipelineConfig(new URLSearchParams(location.search).get("arch"));
 const directory=config.directory, timing=pipelineTiming(config);
 const layoutUrl = name => directory + name + ".json" +
-  (config.wide ? "?v=pipeline-layout-2" : name === "pipeline" ? "?v=split-cache-1" : "");
+  (config.wide ? "?v=lane-banks-1" : name === "pipeline" ? "?v=split-cache-1" : "");
 const core=id=>config.wide ? !["irouter","drouter","icache","dcache","arbiter","axi","system"].includes(id) : id.startsWith("top.u_core.") || Object.hasOwn(operators,id) && id!=="i_request_gate";
 const operators={
   redirect_select:["select","MUX"],wb0_select:["select","MUX"],score_clear:["mask","MASK"],
@@ -38,9 +38,12 @@ function bindOperator(n,operator) {
   n.subtitle=n.sub;
 }
 
+function reserveTerminals(n) {
+  if (n.terminals?.length) n.faceRightInset=n.w-Math.min(...n.terminals.map(port=>port.x))+3;
+}
+
 function bindNode(n, design, topology) {
-  if (n.terminals?.length)
-    n.faceRightInset=n.w-Math.min(...n.terminals.map(port=>port.x))+3;
+  reserveTerminals(n);
   if (design.cacheIntegration && n.cacheIntegration) Object.assign(n,n.cacheIntegration);
   if (design.cacheIntegration) n.symbolOptions={cachePath:true};
   [n.description,n.roleEnglish]=nodeRole(n.description || n.sub,n.symbol ?? n.id);
@@ -110,6 +113,7 @@ function bindNode(n, design, topology) {
   }
 }
 function bindWideNode(n,design,topology) {
+  reserveTerminals(n);
   n.tracePath=n.rtlPath;
   n.fitFace=true;
   n.writePorts=config.writePorts;
@@ -124,23 +128,30 @@ function bindWideNode(n,design,topology) {
 function decorate(entry,graph) {
   const {g,node}=entry;
   if (node.geometry?.specimen) {
-    draw(g,"text",{class:"overview-module-name",x:(node.w-(node.faceRightInset ?? 0))/2,y:node.h/2,
+    const cx=(node.w-(node.faceRightInset ?? 0))/2;
+    const spec=config.wide && ["dispatch","ifu","regfile"].includes(node.id);
+    if(spec) draw(g,"text",{class:"wide-node-spec",x:cx,y:node.h/2+15,"text-anchor":"middle"},node.sub);
+    draw(g,"text",{class:"overview-module-name",x:cx,y:node.h/2-(spec ? 6 : 0),
       "text-anchor":"middle","dominant-baseline":"central"},node.overviewLabel ?? node.label);
   }
   for (const port of node.terminals ?? []) {
     const links=port.links.map(id=>graph.session.topology.links[id]);
     const name=({IL:"EX interlocks",TH:"Trap / IRQ hold",TR:"Exception events / CSR trap record"})[port.code];
-    const target=({IL:"ex_interlocks",TH:"trap_hold",TR:"top.u_core.u_fault_ctrl"})[port.code];
+    const target=config.wide ? (port.code==="IL" ? "dispatch" : "fault_ctrl") : ({IL:"ex_interlocks",TH:"trap_hold",TR:"top.u_core.u_fault_ctrl"})[port.code];
     const badge=draw(g,"g",{class:"pipeline-terminal",transform:`translate(${port.x} ${port.y})`,
       role:"button",tabindex:0,"aria-label":name,"data-terminal-code":port.code});
-    (entry.terminals ??= []).push({badge,port});
+    // A wide bundle also carries commands. Only its sampled feedback flags drive the terminal.
+    const drivePins=port.bindings && [...new Set(Object.values(port.bindings).flat()
+      .map(field=>field.split(" → ")[0]).filter(pin=>/(?:_valid|_in_flight|_active|\.trap_pending|\.int_request|\.int_cfg_wr)$/.test(pin)))];
+    (entry.terminals ??= []).push({badge,port,drivePins});
     draw(badge,"rect",{width:port.w,height:port.h,rx:3});
     draw(badge,"text",{x:port.w/2,y:port.h/2,"text-anchor":"middle","dominant-baseline":"central"},port.code);
-    draw(badge,"title",{},name+" · "+links.map(e=>e.label).join(" / "));
+    const signals=port.bindings ? "\n"+Object.values(port.bindings).flat().join("\n") : "";
+    draw(badge,"title",{},name+" · "+links.map(e=>e.label).join(" / ")+signals);
     const inspect=ev=>{
       ev.stopPropagation();
       if (graph.session.timing?.active && badge.hasAttribute("data-sta-step")) {
-        graph.session.timing.revealTerminal(Number(badge.dataset.staStep));
+        graph.session.timing.revealTerminal(Number(badge.dataset.staStep),Boolean(port.bindings));
         return;
       }
       if (port.links.length===1) graph.activateWire(graph.linkEls.get(port.links[0]).e,ev);
@@ -173,7 +184,10 @@ function updateNodeDecorations(session) {
   const toggle=document.getElementById("cycleFocusToggle"), player=session.player;
   const active=!session.timing?.active && !player?.replay.isOpen() && player?.program?.frames[player.k]?.active;
   for(const {terminals} of session.graph.nodeEls.values())
-    for(const {badge,port} of terminals ?? []) badge.toggleAttribute("data-cycle-driven",Boolean(active && port.links.some(link=>active.has(link))));
+    for(const {badge,port,drivePins} of terminals ?? []) {
+      const driven=active && (drivePins ? drivePins.some(pin=>player.program.trace.bit(pin,player.k)) : port.links.some(link=>active.has(link)));
+      badge.toggleAttribute("data-cycle-driven",Boolean(driven));
+    }
   const dvu=session.graph.nodeEls.get(config.node("dvu"));
   if (dvu?.divider) {
     const {strip,fill,label,width}=dvu.divider;

@@ -188,6 +188,12 @@ def build(modules, lanes):
                 todo.extend(deps.get(i, ()))
     nodes["writeback"]["sub"] = f"{lanes+2} write ports"
     nodes["regfile"]["sub"] = f"{lanes*2}R / {lanes+2}W"
+    for key, sub in {
+        "icache": "4 KiB · 2-way", "dcache": "4 KiB · 2-way", "ifu": f"{4*lanes} B / fetch",
+        "dispatch": f"{lanes}× decode / issue", "bru": "branch", "csr": "machine CSRs",
+        "mlu": "multiply", "dvu": "divide", "lsu": "load / store", "fault_ctrl": "trap capture / delivery",
+    }.items():
+        nodes[key]["sub"] = sub
     layout, links = floorplan(lanes, nodes, bindings)
     topology = dict(
         revision=REVISIONS[lanes],

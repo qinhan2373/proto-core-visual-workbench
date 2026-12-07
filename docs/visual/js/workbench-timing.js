@@ -277,8 +277,15 @@ export class WorkbenchTiming {
     this.refresh();
   }
 
-  revealTerminal(index) {
+  revealTerminal(index, directBinding=false) {
     const step = this.path?.steps[index];
+    if (directBinding && step) {
+      this.focus(index,false);
+      if (this.variant()==="pipeline" && step.routes?.control?.includes(step.edge))
+        this.changeView("control",this.scopes[0].id);
+      this.sync();
+      return;
+    }
     if (!step?.terminals?.[this.variant()]) return;
     const direct = this.views.find(view=>step.routes[view.id]?.includes(step.edge));
     if (direct) {
@@ -301,7 +308,9 @@ export class WorkbenchTiming {
       g.classList.toggle("sta-node", shown.some(nodes=>nodes.includes(id)));
       g.classList.toggle("sta-current", !!shown[this.index]?.includes(id));
       for (const {badge,port} of terminals ?? []) {
-        const matches = step => step?.terminals?.[variant]?.includes(port.code) && port.links.includes(step.edge);
+        const matches = step => step && (port.bindings
+          ? port.bindings[step.edge]?.includes(step.binding)
+          : step.terminals?.[variant]?.includes(port.code) && port.links.includes(step.edge));
         const index = matches(steps[this.index]) ? this.index : steps.findIndex(matches);
         badge.classList.toggle("sta-terminal",index >= 0);
         badge.classList.toggle("sta-terminal-current",index >= 0 && index === this.index);

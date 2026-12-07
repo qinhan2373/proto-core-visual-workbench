@@ -1,7 +1,10 @@
+import {drawDispatchHeading,drawWindow,drawIfu,drawBusyRegisters,drawDistribution} from "./single-dispatch-control.js";
+import {waitingForBus} from "./single-cache.js?v=split-cache-1";
+import {registerAliases} from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
 import {phrase,onLanguage} from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import {addText} from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import {decodeRiscvWord} from "./riscv-decode.js?v=5e832a8284d1e9ce";
-import {reasonsText,slotFeedback} from "./wide-program.js";
+import {reasonsText,slotFeedback,writePortSample} from "./wide-program.js";
 
 export function mountArchitectureSwitch(session,config) {
   const {app,player}=session,brand=app.querySelector(".brand"),bar=document.createElement("nav");
@@ -48,21 +51,59 @@ export function wideFocus(session) {
   return {nodes:new Set(parts?.residents ?? ["dispatch"]),links:[...(parts?.links ?? [])]};
 }
 
+const distribution = [
+  ["full","Full issue","--wire-writeback"], ["partial","Partial issue","--active"],
+  ["hazard","Scoreboard Stall","--wire-feedback"], ["group","Group dependency","--wire-control"],
+  ["fetch-wait","I-Cache Wait","--bus"], ["memory","D-Cache Wait","--stall"],
+  ["busy","EX / LSU interlock","--wire-data"], ["held","Dispatch Stall","--muted"],
+  ["redirect","Redirect / Trap","--bad"], ["idle","Idle / Reset","--line-dark"]
+];
+
+export function indexWideDecisions(p) {
+  const buckets=new Map(distribution.map(([id])=>[id,[]])), transitions=[], phases=[];
+  let previous;
+  p.frames.forEach((f,k)=>{
+    const reasons=f.slots.flatMap(s=>s.reasons ?? []);
+    let bucket=f.phase;
+    if(f.issued) bucket=f.issued===p.config.lanes ? "full" : "partial";
+    else if(f.phase==="reset") bucket="idle";
+    else if(f.phase==="trap") bucket="redirect";
+    else if(f.phase!=="redirect") {
+      if(reasons.some(r=>r.startsWith("score_"))) bucket="hazard";
+      else if(reasons.some(r=>r.startsWith("group_"))) bucket="group";
+      else if(waitingForBus(p.trace,k,"d")) bucket="memory";
+      else if(reasons.some(r=>["mdu_in_flight","lsu_block"].includes(r))) bucket="busy";
+      else if(!reasons.length && waitingForBus(p.trace,k,"i")) bucket="fetch-wait";
+    }
+    buckets.get(bucket).push(k);
+    phases[k]=bucket==="group" ? "held" : ["partial","full","idle","redirect"].includes(bucket) ? f.phase : bucket;
+    const state=bucket+"/"+f.phase+"/"+f.issued;
+    if(k && previous!==state) transitions.push(k);
+    previous=state;
+  });
+  return {buckets,transitions,phases};
+}
+
 export function mountWideDispatch(host,session) {
   const card=addText(host,"section","");card.className="si-dispatch-control wide-control";
-  let last;
+  let last,program,index;
+  const jump=t=>{session.player.stop();session.player.seek(t);};
   function update(p,k) {
     if(!p?.config)return;
+    if(program!==p) {program=p;index=indexWideDecisions(p);}
     const f=p.frames[k], lang=phrase("zh","en"),previous=last;
     last={f,lang,selection:session.dispatchCheck};
     if(previous?.f===f && previous.lang===lang && previous.selection===last.selection)return;
     const frag=document.createDocumentFragment(), {lanes,writePorts}=p.config;
     const rowOf=id=>session.player.rowsById.get(id);
-    addText(frag,"h2","Dispatch Control");addText(frag,"small","T"+k+" · "+f.issued+"/"+lanes+" "+phrase("发射","issued"));
+    const focused=card.contains(document.activeElement) && document.activeElement.dataset.control;
+    const state=f.gate.state;
+    drawDispatchHeading(frag,session,"dispatch",k,state,f.issued ? f.issued+"/"+lanes+" ISSUED" : state);
+    drawWindow(frag,p.frames,k,index,jump);
     const matrix=addText(frag,"div","");matrix.className="slot-matrix";
     for(const s of f.slots) {
       const row=rowOf(s.inst),b=addText(matrix,"button","");
-      b.disabled=!row;b.dataset.state=s.unit?"issue":row?"hold":"idle";b.type="button";
+      b.dataset.control="lane"+s.lane;b.disabled=!row;b.dataset.state=s.unit?"issue":row?"hold":"idle";b.type="button";
       addText(b,"b","S"+s.lane);addText(b,"span",row?"I"+row.id+" · "+row.asm:"—");
       addText(b,"strong",s.unit?"ISSUE → "+s.unit.toUpperCase():row?"HOLD":"IDLE");
       if(s.reasons)addText(b,"small",reasonsText(s.reasons));
@@ -80,27 +121,56 @@ export function mountWideDispatch(host,session) {
         e.signal.split(".").at(-1)+" = 0x"+e.mask.toString(16)).join(" · ");
     }
     addText(frag,"h3","Pipeline Occupancy");
-    const units=addText(frag,"div","");units.className="unit-board";
-    const cell=(parent,id)=>{
-      const b=addText(parent,"button",""),res=f.execution.filter(e=>e.unit===id),issued=f.slots.find(s=>s.unit===id);
-      addText(b,"b",id.toUpperCase());addText(b,"span",[issued?"ISSUE I"+issued.inst:"",...res.map(e=>"EX I"+e.inst)].filter(Boolean).join(" · ")||"IDLE");
-      if(id==="dvu" && f.division?.rounds!=null)
-        b.lastChild.append(" · "+f.division.rounds+"/32");
-      if(res.length===1||issued)b.dataset.siInstruction=issued?.inst ?? res[0].inst;
+    const units=addText(frag,"div","");units.className="dc-units unit-board";
+    function cell(parent,id) {
+      const b=addText(parent,"button",""), res=f.execution.filter(e=>e.unit===id);
+      const incoming=f.slots.find(s=>s.unit===id);
+      b.type="button";b.dataset.control=id;b.dataset.live=String(!!(res.length || incoming));
+      b.dataset.issue=String(!!incoming);
+      const head=addText(b,"span","");head.className="dc-unit-head";
+      addText(head,"strong",id.toUpperCase());
+      if(incoming) addText(head,"small","ISSUE").className="dc-issue";
+      if(res.length || !incoming) addText(head,"small",res.length ? "EX" : "IDLE");
+      if(incoming || res.length) {
+        const line=addText(b,"span","");line.className="dc-unit-inst";
+        const ids=[...new Set([incoming?.inst,...res.map(e=>e.inst)].filter(Number.isInteger))];
+        for(const id of ids) {
+          if(line.childNodes.length) line.append(" · ");
+          const row=rowOf(id), op=row?.op ?? row?.asm?.split(/\s+/)[0];
+          const role=incoming && res.length ? (id===incoming.inst ? "ISSUE " : "EX ") : "";
+          addText(line,"span",role+"I"+id+(op ? " "+op : "")).dataset.siInstruction=id;
+        }
+        if(ids.length===1)b.dataset.siInstruction=ids[0];
+      }
+      if(id==="dvu" && f.division?.rounds!=null) {
+        addText(b,"small",f.division.rounds+"/32").className="dc-detail";
+        const meter=addText(b,"progress","");meter.max=32;meter.value=f.division.rounds;
+        meter.setAttribute("aria-label",phrase("除法迭代进度","Division progress"));
+      }
       b.onclick=()=>session.graph.select("node",id);
-    };
+    }
     const alus=lanes===4 ? addText(units,"div","") : units;
     if(lanes===4)alus.className="integer-lanes";
     for(let i=0;i<lanes;i++)cell(alus,"alu"+i);
     for(const unit of ["bru","csr","mlu","dvu","lsu"])cell(units,unit);
+    const sample=(unit,pin)=>p.trace.int("top.u_core.u_"+unit+"."+pin,k);
+    drawIfu(frag,sample,true);
     addText(frag,"h3","Writeback · "+writePorts+"W");
-    const ports=addText(frag,"div","");ports.className="wb-board";
+    const ports=addText(frag,"div","");ports.className="dc-writeback wb-board";
     for(let i=0;i<writePorts;i++) {
       const row=f.actions.find(s=>s.kind==="wb" && s.row.wb.port==="wb"+i)?.row;
-      const el=addText(ports,"div","");addText(el,"b","wb"+i+" · "+(i<lanes?"S"+i:i===lanes?"MDU":"LSU"));
-      addText(el,"span",row?"I"+row.id+" · x"+row.wb.addr+" ← 0x"+row.wb.data:"IDLE");
+      const wb=writePortSample(p.trace,k,i);
+      const el=addText(ports,"div","");el.className="dc-port";el.dataset.live=String(wb.valid===true);
+      addText(el,"b","wb"+i+" · "+(i<lanes?"S"+i:i===lanes?"MDU":"LSU"));
+      const origin=row ? "I"+row.id+" · " : "";
+      const result=wb.rd===0 ? phrase("x0 · 忽略写入","x0 · write ignored") :
+        (registerAliases[wb.rd] ?? "—")+" ← "+(wb.data==null ? "—" : "0x"+wb.data);
+      addText(el,"span",wb.valid ? origin+result : wb.valid===false ? "IDLE" : "—");
     }
+    drawBusyRegisters(frag,pin=>sample("scoreboard",pin));
+    drawDistribution(frag,p,k,index,jump,distribution);
     card.replaceChildren(frag);
+    if(focused)card.querySelector('[data-control="'+focused+'"]')?.focus({preventScroll:true});
   }
   return {card,update};
 }

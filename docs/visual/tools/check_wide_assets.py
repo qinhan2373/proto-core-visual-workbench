@@ -58,8 +58,22 @@ def geometry(directory, topology):
             lanes = topology["lanes"]
             assert nodes["redirect"]["outputSide"] == "bottom" and nodes["writeback"]["outputSide"] == "right"
             assert topology["nodes"]["writeback"]["sub"] == f"{lanes+2} write ports"
-            for unit in ["bru", "csr", "mlu", "dvu", "lsu", *(f"alu{i}" for i in range(lanes))]:
-                assert 140 <= nodes[unit]["w"] <= 150 and 58 <= nodes[unit]["h"] <= 62, unit
+            alus = [nodes[f"alu{i}"] for i in range(lanes)]
+            height, gap = (50, 10) if lanes == 2 else (44, 8)
+            for unit in ["bru", "csr", "mlu", "dvu", "lsu"]:
+                assert nodes[unit]["h"] == 54, unit
+            assert all(b["h"] == height and b["w"] == 150 for b in alus)
+            assert all(b["y"] - a["y"] == height + gap for a, b in zip(alus, alus[1:]))
+            assert 2*nodes["dispatch"]["y"] + nodes["dispatch"]["h"] == alus[0]["y"] + alus[-1]["y"] + height
+            for owner, codes in {"dispatch": "IL TH", "fault_ctrl": "TR TH", "bru": "IL TR", "csr": "IL TH TR",
+                                 "mlu": "IL", "dvu": "IL", "lsu": "IL TR"}.items():
+                ports = nodes[owner]["terminals"]
+                assert [p["code"] for p in ports] == codes.split(), owner
+                for port in ports:
+                    assert port["links"] == list(port["bindings"]) and port["links"]
+                    for link, fields in port["bindings"].items():
+                        e = topology["links"][link]
+                        assert owner in (e["from"], e["to"]) and fields and set(fields) <= set(e["signals"])
             top_row = [boxes[n] for n in ("irouter", "icache", "dcache", "drouter")]
             lower_row = [boxes[n] for n in ("arbiter", "axi")]
             for row in (top_row, lower_row):

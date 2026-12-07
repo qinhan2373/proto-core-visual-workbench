@@ -32,6 +32,13 @@ function portValue(raw, width, index, totalWidth) {
   }
   return "x";
 }
+export function writePortSample(trace,k,port) {
+  const valid=trace.int("top.u_core.wb_valid",k);
+  if(valid==null || !(valid & (1<<port))) return {valid:valid==null ? null : false};
+  const word=(pin,width)=>portValue(trace.value(pin,k),width,port,trace.width(pin));
+  const rd=word("top.u_core.wb_addr",5);
+  return {valid:true,rd:/^[a-f0-9]+$/i.test(rd ?? "") ? parseInt(rd,16) : null,data:word("top.u_core.wb_data",32)};
+}
 function owner(frame,id) {
   if(!frame.byInstruction.has(id)) frame.byInstruction.set(id,{residents:new Set(),links:new Set()});
   return frame.byInstruction.get(id);
