@@ -11,6 +11,12 @@ from build_single_timing import QUERIES, sha
 CORE = "top.u_core."
 
 
+def sta_name(name):
+    # report_parasitic_annotation and full reports escape generate indices;
+    # native JSON and Yosys use literal square brackets for the same pins.
+    return name.replace(r"\[", "[").replace(r"\]", "]")
+
+
 class Netlist:
     def __init__(self, modules):
         self.scopes = {}
@@ -76,8 +82,10 @@ class Netlist:
         return {net[0] for net in pins.values() if len(net) == 1}
 
     def signal_bits(self, signal):
-        scope, _, name = signal.removeprefix(CORE).replace(".", "/").rpartition("/")
-        scope = scope + "/" if scope else ""
+        scope, _, name = signal.removeprefix(CORE).rpartition(".")
+        # Generated instances such as g_alu[0].u_alu remain one Yosys cell name.
+        if scope:
+            scope = (scope if scope + "/" in self.scopes else scope.replace(".", "/")) + "/"
         net = self.scopes.get(scope, {}).get("netnames", {}).get(name)
         return {self.root((scope, bit)) for bit in net["bits"]} if net else set()
 
@@ -111,7 +119,7 @@ def native_checks(folder, query):
         rows = re.findall(r"^\s*[-+\d.]+\s+([-+\d.]+)\s+[v^] (\S+) \(", block[: arrival.start()], re.M)[
             1:
         ]
-        seq = tuple(pin for _, pin in rows)
+        seq = tuple(sta_name(pin) for _, pin in rows)
         if seq in precise:
             raise ValueError("Duplicate native path")
         precise[seq] = dict(
@@ -123,7 +131,10 @@ def native_checks(folder, query):
     for check in checks:
         timing = precise.pop(tuple(p["pin"] for p in check["source_path"]))
         margin = timing["required_ns"] - timing["arrival_ns"]
-        if abs((margin if check["path_type"] == "max" else -margin) - timing["slack_ns"]) > 0.00001:
+        # OpenSTA computes in single precision before printing six decimals.
+        magnitude = max(abs(timing[k]) for k in ("arrival_ns","required_ns","slack_ns"))
+        tolerance = max(0.00001, magnitude * 2**-23 + 0.000002)
+        if abs((margin if check["path_type"] == "max" else -margin) - timing["slack_ns"]) > tolerance:
             raise ValueError("Inconsistent native slack")
         yield check, timing
     if precise:
@@ -139,6 +150,8 @@ class Projection:
             v: json.loads((data / (v + ".json")).read_text())
             for v in ("pipeline", "control", "retirement")
         }
+        self.node_ids = {v.get("rtlPath", key): key for key, v in self.topology["nodes"].items()
+                         if v.get("kind") != "local"}
         self.bindings = defaultdict(list)
         self.terminals = {}
         for view, layout in self.views.items():
@@ -149,7 +162,9 @@ class Projection:
                         folded[wire].add(terminal["code"])
             self.terminals[view] = folded
         for key, edge in self.topology["links"].items():
-            for signal in edge.get("signals", []):
+            for index, signal in enumerate(edge.get("signals", [])):
+                if index in edge.get("reverseFields", []):
+                    continue  # A reverse feedback pin cannot prove a forward timing arc.
                 src, dst = signal.split(" → ")
                 self.bindings[edge["from"], edge["to"]].append(
                     (key, signal, netlist.signal_bits(src), netlist.signal_bits(dst))
@@ -249,7 +264,8 @@ class Projection:
 
         def module(i):
             inst = points[i]["instance"]
-            return CORE + inst.split("/")[0] if "/" in inst else None
+            name = CORE + inst.split("/")[0] if "/" in inst else None
+            return self.node_ids.get(name, name)
 
         steps = []
 
@@ -324,28 +340,28 @@ class Projection:
         )
 
 
-def export(args, revision, files, libs):
+def export(args, revision, files, libs, queries=QUERIES):
     b = args.build
     modules = json.loads((b / "core.json").read_text())["modules"]
-    for name in (
-        "ifu",
-        "dispatch",
-        "scoreboard",
-        "regfile",
-        "alu",
-        "bru",
-        "mlu",
-        "dvu",
-        "csr",
-        "lsu",
-        "fault_ctrl",
-    ):
-        if modules["core"]["cells"]["u_" + name]["type"] != name:
-            raise ValueError("Missing instance: " + name)
     proj = Projection(Netlist(modules), args.rtl, files, args.data, revision)
+    # Verify all expected unit types even if the drawing omits a node.
+    expected = {"u_"+u:u for u in ("ifu","dispatch","scoreboard","regfile","bru","mlu","dvu","csr","lsu","fault_ctrl")}
+    lanes = proj.topology.get("lanes", 1)
+    alus = [f"g_alu[{i}].u_alu" for i in range(4)] if lanes == 4 else ["u_alu","u_alu1"][:lanes]
+    expected.update(dict.fromkeys(alus, "alu"))
+    for inst, unit in expected.items():
+        cell = modules["core"]["cells"][inst]
+        if modules[cell["type"]]["attributes"].get("hdlname", cell["type"]) != unit:
+            raise ValueError(f"Wrong module type for {inst}")
+    for node in proj.topology["nodes"].values():
+        path = node.get("rtlPath", "")
+        if path.startswith(CORE) and node["kind"] == "unit":
+            inst = path[len(CORE):]
+            if inst not in modules["core"]["cells"]:
+                raise ValueError("Missing instance: " + inst)
     scenarios, paths = [], []
     physical = None
-    periods = set()
+    periods, clocks = set(), set()
     if args.routed:
         unloaded = proj.netlist.unloaded_pins()
         if (b / "core.drc").read_text().strip():
@@ -368,7 +384,7 @@ def export(args, revision, files, libs):
                 if not re.search(r"Found 0 partially unannotated drivers", annotation):
                     raise ValueError("Partial SPEF annotation")
                 missing = int(re.search(r"Found (\d+) unannotated drivers", annotation)[1])
-                unannotated = set(re.findall(r"^ (\S+)$", annotation, re.M))
+                unannotated = {sta_name(p) for p in re.findall(r"^ (\S+)$", annotation, re.M)}
                 if missing != len(unannotated):
                     raise ValueError("Incomplete annotation audit")
                 if unannotated - unloaded:
@@ -396,18 +412,21 @@ def export(args, revision, files, libs):
                 )
                 if mode == "setup":
                     captures = re.findall(
-                        r"^\s*[-+\d.]+\s+([-+\d.]+)\s+clock clk \(rise edge\)",
+                        r"^\s*[-+\d.]+\s+([-+\d.]+)\s+clock (\S+) \(rise edge\)",
                         (work / mode / "global.rpt").read_text(),
                         re.M,
                     )
                     if len(captures) != 16:
                         raise ValueError("Missing launch/capture clocks")
-                    periods.update(float(b) - float(a) for a, b in zip(captures[::2], captures[1::2]))
-                for query in QUERIES:
+                    clocks.update(name for _, name in captures)
+                    periods.update(float(b[0]) - float(a[0]) for a, b in zip(captures[::2], captures[1::2]))
+                for query in queries:
                     reports[query] = sha(work / mode / (query + ".rpt"))
                     checks = sorted(
                         native_checks(work / mode, query), key=lambda item: item[1]["slack_ns"]
                     )
+                    if not checks:
+                        raise ValueError(f"No constrained path for {scenario}/{query}")
                     if query == "global" and len(checks) != 8:
                         raise ValueError("Missing ranked paths")
                     for rank, (check, timing) in enumerate(checks, 1):
@@ -416,13 +435,15 @@ def export(args, revision, files, libs):
                         ):
                             raise ValueError("Missing SPEF on reported path")
                         paths.append(proj.annotate(check, timing, query, rank, scenario))
-    if len(periods) != 1 or min(periods) <= 0:
+    if len(clocks) != 1 or len(periods) != 1 or min(periods) <= 0:
         raise ValueError(f"Inconsistent clock periods: {periods}")
+    architecture = {1: "single-issue", 2: "dual-issue", 4: "quad-issue"}[lanes]
     report = dict(
-        schema="single-issue-timing/v3",
+        schema=f"{architecture}-timing/v3",
         revision=revision,
+        queries=queries,
         top="core",
-        clock="clk",
+        clock=clocks.pop(),
         period_ns=periods.pop(),
         physical=physical,
         scenarios=scenarios,

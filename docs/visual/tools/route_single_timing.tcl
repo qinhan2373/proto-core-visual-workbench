@@ -14,6 +14,12 @@ global_placement -density 0.48
 detailed_placement
 check_placement
 set_routing_layers -signal MET1-MET5 -clock MET1-MET5
+# OpenDB can create a synthetic constant net for a hierarchical unused port.
+# No pins means there is no physical wire to route. Keep connected nets intact.
+foreach net [[ord::get_db_block] getNets] {
+    if {[$net getSigType] in {GROUND POWER} && ![llength [$net getITerms]] &&
+        ![llength [$net getBTerms]]} { $net setSpecial }
+}
 global_route -guide_file core.guide
 write_db guided.odb
 detailed_route -output_drc core.drc

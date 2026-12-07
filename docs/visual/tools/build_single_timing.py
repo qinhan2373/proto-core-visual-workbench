@@ -58,7 +58,7 @@ def inputs(args):
     return revision, files, sdc
 
 
-def native(args):
+def native(args, queries=QUERIES):
     revision, files, sdc = inputs(args)
     b = args.build
     cell_dir = args.pdk / "IP/STD_cell/ics55_LLSC_H7C_V1p10C100/ics55_LLSC_H7CL"
@@ -96,8 +96,8 @@ def native(args):
         )
         if (b / "core.drc").read_text().strip():
             raise ValueError("Nonzero DRC")
-    if args.stage in ("synth", "route"):
-        stage = "routed" if args.stage == "route" else "synth"
+    if args.stage in ("synth", "route", "analyze-synth", "analyze-route"):
+        stage = "routed" if args.stage.endswith("route") else "synth"
         for corner, lib in libs.items():
             work = b / f"{stage}-{corner}"
             work.mkdir(exist_ok=True)
@@ -116,8 +116,11 @@ def native(args):
                 sub = work / mode
                 sub.mkdir(exist_ok=True)
                 lines.append(f"cd {{{sub}}}")
-                for query, port in QUERIES.items():
-                    select = f"-through [get_pins {{{port}}}]" if port else "-group_path_count 8"
+                for query, port in queries.items():
+                    if port:
+                        lines.append(f"set pins [get_pins {{{port}}}]")
+                        lines.append(f'if {{![llength $pins]}} {{error "Missing through pins: {query}"}}')
+                    select = "-through $pins" if port else "-group_path_count 8"
                     check = f"report_checks -from [all_registers -clock_pins] -to [all_registers -data_pins] {select} -path_delay {delay} -sort_by_slack"
                     lines.extend(
                         [
@@ -130,7 +133,7 @@ def native(args):
     else:
         from single_timing_report import export
 
-        export(args, revision, files, libs)
+        export(args, revision, files, libs, queries)
 
 
 if __name__ == "__main__":

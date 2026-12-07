@@ -1,14 +1,23 @@
 // Validate the published evidence without requiring installed EDA tools.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 
-const directory = new URL("../data/single-issue/",import.meta.url);
+const architecture = process.argv[2] ?? "single-issue";
+assert.ok(["single-issue","dual-issue","quad-issue"].includes(architecture));
+const directory = new URL(`../data/${architecture}/`,import.meta.url);
 const load = async name => JSON.parse(await readFile(new URL(name+".json",directory)));
 const [evidence,topology,...views] = await Promise.all(
   ["timing","topology","pipeline","control","retirement"].map(load));
 const {scenarios,paths,rtl_source:rtl,physical} = evidence;
-assert.equal(evidence.schema,"single-issue-timing/v3");
+assert.equal(evidence.schema,`${architecture}-timing/v3`);
+const revisions = {"dual-issue":"fb56a68751a16e2af8a2f24165120b0257da7829",
+  "quad-issue":"efecd37c746a698bfa522220cff95633c44b7fda"};
+if (architecture in revisions) {
+  assert.equal(evidence.revision,revisions[architecture]);
+  assert.equal(evidence.clock,"core_clock");
+}
 assert.equal(evidence.revision,topology.revision);
 assert.equal(rtl.revision,evidence.revision);
 assert.ok(evidence.period_ns>0);
@@ -31,6 +40,17 @@ for(const stage of ["synth","routed"]) for(const corner of ["ss","tt","ff"]) for
   assert.equal(ranked.length,8,id);
   assert.ok(ranked.every((p,i)=>p.rank===i+1 && (!i || p.timing.slack_ns>=ranked[i-1].timing.slack_ns)));
   for(const query of Object.keys(scene.report_sha256)) assert.match(scene.report_sha256[query],/^[0-9a-f]{64}$/);
+  if(architecture in revisions){
+    const names = ["global","multiply","divide","branch","lsu","scoreboard","writeback","trap",
+      ...Array.from({length:topology.lanes},(_,lane)=>"alu"+lane)];
+    assert.deepEqual(Object.keys(scene.report_sha256).sort(),names.sort());
+    for(const name of names){
+      assert.ok(paths.some(p=>p.scenario===id && p.query===name), id+"/"+name);
+      if(name!=="global") assert.ok(evidence.queries[name]);
+    }
+    for(const hash of [evidence.libraries[corner].sha256,...Object.values(evidence.inputs)])
+      assert.match(hash,/^[0-9a-f]{64}$/);
+  }
   if(stage==="routed"){
     const audit=physical.annotation[corner];
     assert.equal(audit.unannotated_loaded_drivers,0);
@@ -49,7 +69,9 @@ for(const p of paths){
   assert.equal(timing.point_ns.length,pins.length);
   assert.equal(timing.point_ns.at(-1),timing.arrival_ns);
   const margin=timing.required_ns-timing.arrival_ns;
-  assert.ok(Math.abs(timing.slack_ns-(report.path_type==="max" ? margin : -margin))<0.00001);
+  const magnitude = Math.max(Math.abs(timing.arrival_ns),Math.abs(timing.slack_ns),Math.abs(timing.required_ns));
+  const tolerance = Math.max(0.00001, magnitude * 2**-23 + 0.000002);
+  assert.ok(Math.abs(timing.slack_ns-(report.path_type==="max" ? margin : -margin)) <= tolerance);
   for(const {rtl:refs} of [...pins,...steps]){
     assert.ok(refs.length);
     for(const id of refs){
@@ -64,7 +86,9 @@ for(const p of paths){
     edges.add(step.edge);
     const link=topology.links[step.edge];
     assert.deepEqual([steps[i-1].node,step.node],[link.from,link.to]);
-    assert.ok(link.signals.includes(step.binding));
+    const binding = link.signals.indexOf(step.binding);
+    assert.ok(binding >= 0);
+    if (architecture in revisions) assert.ok(!link.reverseFields.includes(binding));
     for(const [index,view] of ["pipeline","control","retirement"].entries()){
       const layout=views[index];
       const terminals=Object.values(layout.nodes).flatMap(n=>n.terminals ?? []).filter(t=>t.links.includes(step.edge));
@@ -74,4 +98,33 @@ for(const p of paths){
   }
 }
 assert.ok(edges.size>0);
+// On the EDA host, also compare the exported fingerprints to the native files.
+const [build,rtlDir,pdk] = process.argv.slice(3);
+if (build) {
+  async function verifyFile(file, expected) {
+    assert.equal(createHash("sha256").update(await readFile(file)).digest("hex"),expected,file);
+  }
+  await verifyFile(join(build,"core.v"),evidence.netlist_sha256);
+  await verifyFile(join(build,"core.json"),evidence.yosys_json_sha256);
+  await verifyFile(join(build,"core.spef"),physical.spef_sha256);
+  assert.equal((await readFile(join(build,"core.drc"),"utf8")).trim(),"");
+  for (const scene of scenarios) {
+    const dir = join(build,scene.stage+"-"+scene.corner);
+    for (const [query,hash] of Object.entries(scene.report_sha256)) {
+      await verifyFile(join(dir,scene.mode,query+".rpt"),hash);
+    }
+    if (scene.stage==="routed" && scene.mode==="setup") {
+      await verifyFile(join(dir,"annotation.txt"),physical.annotation[scene.corner].report_sha256);
+    }
+  }
+  if (rtlDir) {
+    for (const [name,hash] of Object.entries(evidence.inputs)) await verifyFile(join(rtlDir,name),hash);
+  }
+  if (pdk) {
+    const cells = join(pdk,"IP/STD_cell/ics55_LLSC_H7C_V1p10C100/ics55_LLSC_H7CL");
+    for (const lib of Object.values(evidence.libraries)) await verifyFile(join(cells,"liberty",lib.file),lib.sha256);
+    await verifyFile(join(cells,"lef/ics55_LLSC_H7CL_ecos.lef"),physical.cell_lef_sha256);
+    await verifyFile(join(pdk,"prtech/techLEF/N551P6M_ecos.lef"),physical.tech_lef_sha256);
+  }
+}
 console.log(`Verified ${scenarios.length} scenarios, ${paths.length} paths, ${edges.size} directed schematic connections.`);

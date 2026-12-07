@@ -1,0 +1,7651 @@
+{
+ "revision": "efecd37c746a698bfa522220cff95633c44b7fda",
+ "lanes": 4,
+ "aluCount": 4,
+ "rfReadPorts": 8,
+ "rfWritePorts": 6,
+ "axiDataWidth": 128,
+ "nodes": {
+  "dcache": {
+   "label": "D-Cache",
+   "kind": "memory",
+   "rtlPath": "top.g_dcache.u_dcache",
+   "pins": [
+    "top.g_dcache.u_dcache.dbus_valid",
+    "top.g_dcache.u_dcache.dbus_write",
+    "top.g_dcache.u_dcache.dbus_cbo",
+    "top.g_dcache.u_dcache.dbus_addr",
+    "top.g_dcache.u_dcache.dbus_wdata",
+    "top.g_dcache.u_dcache.dbus_wmask",
+    "top.g_dcache.u_dcache.dbus_rdata",
+    "top.g_dcache.u_dcache.dbus_ready",
+    "top.g_dcache.u_dcache.dbus_fault",
+    "top.g_dcache.u_dcache.iflush",
+    "top.g_dcache.u_dcache.flush_busy",
+    "top.g_dcache.u_dcache.axi_awvalid",
+    "top.g_dcache.u_dcache.axi_awaddr",
+    "top.g_dcache.u_dcache.axi_awlen",
+    "top.g_dcache.u_dcache.axi_awsize",
+    "top.g_dcache.u_dcache.axi_awburst",
+    "top.g_dcache.u_dcache.axi_awprot",
+    "top.g_dcache.u_dcache.axi_awready",
+    "top.g_dcache.u_dcache.axi_wvalid",
+    "top.g_dcache.u_dcache.axi_wdata",
+    "top.g_dcache.u_dcache.axi_wstrb",
+    "top.g_dcache.u_dcache.axi_wlast",
+    "top.g_dcache.u_dcache.axi_wready",
+    "top.g_dcache.u_dcache.axi_bvalid",
+    "top.g_dcache.u_dcache.axi_bresp",
+    "top.g_dcache.u_dcache.axi_bready",
+    "top.g_dcache.u_dcache.axi_arvalid",
+    "top.g_dcache.u_dcache.axi_araddr",
+    "top.g_dcache.u_dcache.axi_arlen",
+    "top.g_dcache.u_dcache.axi_arsize",
+    "top.g_dcache.u_dcache.axi_arburst",
+    "top.g_dcache.u_dcache.axi_arprot",
+    "top.g_dcache.u_dcache.axi_arready",
+    "top.g_dcache.u_dcache.axi_rvalid",
+    "top.g_dcache.u_dcache.axi_rdata",
+    "top.g_dcache.u_dcache.axi_rresp",
+    "top.g_dcache.u_dcache.axi_rlast",
+    "top.g_dcache.u_dcache.axi_rready"
+   ],
+   "file": "rtl/cache/dcache.v",
+   "sourceLine": 6,
+   "symbol": "dcache",
+   "instanceSource": {
+    "file": "rtl/top.v",
+    "sourceLine": 532
+   },
+   "portInfo": {
+    "dbus_valid": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 20
+    },
+    "dbus_write": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 21
+    },
+    "dbus_cbo": {
+     "width": 2,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 22
+    },
+    "dbus_addr": {
+     "width": 32,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 23
+    },
+    "dbus_wdata": {
+     "width": 32,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 24
+    },
+    "dbus_wmask": {
+     "width": 4,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 25
+    },
+    "dbus_rdata": {
+     "width": 32,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 26
+    },
+    "dbus_ready": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 27
+    },
+    "dbus_fault": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 28
+    },
+    "iflush": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 30
+    },
+    "flush_busy": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 31
+    },
+    "axi_awvalid": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 33
+    },
+    "axi_awaddr": {
+     "width": 32,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 34
+    },
+    "axi_awlen": {
+     "width": 8,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 35
+    },
+    "axi_awsize": {
+     "width": 3,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 36
+    },
+    "axi_awburst": {
+     "width": 2,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 37
+    },
+    "axi_awprot": {
+     "width": 3,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 38
+    },
+    "axi_awready": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 39
+    },
+    "axi_wvalid": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 40
+    },
+    "axi_wdata": {
+     "width": 128,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 41
+    },
+    "axi_wstrb": {
+     "width": 16,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 42
+    },
+    "axi_wlast": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 43
+    },
+    "axi_wready": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 44
+    },
+    "axi_bvalid": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 45
+    },
+    "axi_bresp": {
+     "width": 2,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 47
+    },
+    "axi_bready": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 49
+    },
+    "axi_arvalid": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 51
+    },
+    "axi_araddr": {
+     "width": 32,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 52
+    },
+    "axi_arlen": {
+     "width": 8,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 53
+    },
+    "axi_arsize": {
+     "width": 3,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 54
+    },
+    "axi_arburst": {
+     "width": 2,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 55
+    },
+    "axi_arprot": {
+     "width": 3,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 56
+    },
+    "axi_arready": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 57
+    },
+    "axi_rvalid": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 58
+    },
+    "axi_rdata": {
+     "width": 128,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 59
+    },
+    "axi_rresp": {
+     "width": 2,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 61
+    },
+    "axi_rlast": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 63
+    },
+    "axi_rready": {
+     "width": 1,
+     "file": "rtl/cache/dcache.v",
+     "sourceLine": 64
+    }
+   }
+  },
+  "icache": {
+   "label": "I-Cache",
+   "kind": "memory",
+   "rtlPath": "top.g_icache.u_icache",
+   "pins": [
+    "top.g_icache.u_icache.ibus_valid",
+    "top.g_icache.u_icache.ibus_addr",
+    "top.g_icache.u_icache.iflush",
+    "top.g_icache.u_icache.hold",
+    "top.g_icache.u_icache.ibus_quad",
+    "top.g_icache.u_icache.ibus_rdata",
+    "top.g_icache.u_icache.ibus_fault",
+    "top.g_icache.u_icache.ibus_ready",
+    "top.g_icache.u_icache.axi_arvalid",
+    "top.g_icache.u_icache.axi_araddr",
+    "top.g_icache.u_icache.axi_arlen",
+    "top.g_icache.u_icache.axi_arsize",
+    "top.g_icache.u_icache.axi_arburst",
+    "top.g_icache.u_icache.axi_arprot",
+    "top.g_icache.u_icache.axi_arready",
+    "top.g_icache.u_icache.axi_rvalid",
+    "top.g_icache.u_icache.axi_rdata",
+    "top.g_icache.u_icache.axi_rresp",
+    "top.g_icache.u_icache.axi_rlast",
+    "top.g_icache.u_icache.axi_rready"
+   ],
+   "file": "rtl/cache/icache.v",
+   "sourceLine": 14,
+   "symbol": "icache",
+   "instanceSource": {
+    "file": "rtl/top.v",
+    "sourceLine": 327
+   },
+   "portInfo": {
+    "ibus_valid": {
+     "width": 1,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 23
+    },
+    "ibus_addr": {
+     "width": 32,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 25
+    },
+    "iflush": {
+     "width": 1,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 27
+    },
+    "hold": {
+     "width": 1,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 28
+    },
+    "ibus_quad": {
+     "width": 1,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 29
+    },
+    "ibus_rdata": {
+     "width": 128,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 30
+    },
+    "ibus_fault": {
+     "width": 1,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 31
+    },
+    "ibus_ready": {
+     "width": 1,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 32
+    },
+    "axi_arvalid": {
+     "width": 1,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 34
+    },
+    "axi_araddr": {
+     "width": 32,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 35
+    },
+    "axi_arlen": {
+     "width": 8,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 36
+    },
+    "axi_arsize": {
+     "width": 3,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 37
+    },
+    "axi_arburst": {
+     "width": 2,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 38
+    },
+    "axi_arprot": {
+     "width": 3,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 39
+    },
+    "axi_arready": {
+     "width": 1,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 40
+    },
+    "axi_rvalid": {
+     "width": 1,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 42
+    },
+    "axi_rdata": {
+     "width": 128,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 43
+    },
+    "axi_rresp": {
+     "width": 2,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 45
+    },
+    "axi_rlast": {
+     "width": 1,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 47
+    },
+    "axi_rready": {
+     "width": 1,
+     "file": "rtl/cache/icache.v",
+     "sourceLine": 48
+    }
+   }
+  },
+  "arbiter": {
+   "label": "AXI Arbiter",
+   "kind": "memory",
+   "rtlPath": "top.u_axi_arbiter",
+   "pins": [
+    "top.u_axi_arbiter.ibus_arvalid",
+    "top.u_axi_arbiter.ibus_araddr",
+    "top.u_axi_arbiter.ibus_arlen",
+    "top.u_axi_arbiter.ibus_arsize",
+    "top.u_axi_arbiter.ibus_arburst",
+    "top.u_axi_arbiter.ibus_arprot",
+    "top.u_axi_arbiter.ibus_arready",
+    "top.u_axi_arbiter.ibus_rvalid",
+    "top.u_axi_arbiter.ibus_rdata",
+    "top.u_axi_arbiter.ibus_rresp",
+    "top.u_axi_arbiter.ibus_rlast",
+    "top.u_axi_arbiter.ibus_rready",
+    "top.u_axi_arbiter.dbus_arvalid",
+    "top.u_axi_arbiter.dbus_araddr",
+    "top.u_axi_arbiter.dbus_arlen",
+    "top.u_axi_arbiter.dbus_arsize",
+    "top.u_axi_arbiter.dbus_arburst",
+    "top.u_axi_arbiter.dbus_arprot",
+    "top.u_axi_arbiter.dbus_arready",
+    "top.u_axi_arbiter.dbus_rvalid",
+    "top.u_axi_arbiter.dbus_rdata",
+    "top.u_axi_arbiter.dbus_rresp",
+    "top.u_axi_arbiter.dbus_rlast",
+    "top.u_axi_arbiter.dbus_rready",
+    "top.u_axi_arbiter.dbus_awvalid",
+    "top.u_axi_arbiter.dbus_awaddr",
+    "top.u_axi_arbiter.dbus_awlen",
+    "top.u_axi_arbiter.dbus_awsize",
+    "top.u_axi_arbiter.dbus_awburst",
+    "top.u_axi_arbiter.dbus_awprot",
+    "top.u_axi_arbiter.dbus_awready",
+    "top.u_axi_arbiter.dbus_wvalid",
+    "top.u_axi_arbiter.dbus_wdata",
+    "top.u_axi_arbiter.dbus_wstrb",
+    "top.u_axi_arbiter.dbus_wlast",
+    "top.u_axi_arbiter.dbus_wready",
+    "top.u_axi_arbiter.dbus_bvalid",
+    "top.u_axi_arbiter.dbus_bresp",
+    "top.u_axi_arbiter.dbus_bready",
+    "top.u_axi_arbiter.axi_arvalid",
+    "top.u_axi_arbiter.axi_araddr",
+    "top.u_axi_arbiter.axi_arlen",
+    "top.u_axi_arbiter.axi_arsize",
+    "top.u_axi_arbiter.axi_arburst",
+    "top.u_axi_arbiter.axi_arprot",
+    "top.u_axi_arbiter.axi_arid",
+    "top.u_axi_arbiter.axi_arready",
+    "top.u_axi_arbiter.axi_rvalid",
+    "top.u_axi_arbiter.axi_rdata",
+    "top.u_axi_arbiter.axi_rresp",
+    "top.u_axi_arbiter.axi_rlast",
+    "top.u_axi_arbiter.axi_rid",
+    "top.u_axi_arbiter.axi_rready",
+    "top.u_axi_arbiter.axi_awvalid",
+    "top.u_axi_arbiter.axi_awaddr",
+    "top.u_axi_arbiter.axi_awlen",
+    "top.u_axi_arbiter.axi_awsize",
+    "top.u_axi_arbiter.axi_awburst",
+    "top.u_axi_arbiter.axi_awprot",
+    "top.u_axi_arbiter.axi_awid",
+    "top.u_axi_arbiter.axi_awready",
+    "top.u_axi_arbiter.axi_wvalid",
+    "top.u_axi_arbiter.axi_wdata",
+    "top.u_axi_arbiter.axi_wstrb",
+    "top.u_axi_arbiter.axi_wlast",
+    "top.u_axi_arbiter.axi_wready",
+    "top.u_axi_arbiter.axi_bvalid",
+    "top.u_axi_arbiter.axi_bresp",
+    "top.u_axi_arbiter.axi_bid",
+    "top.u_axi_arbiter.axi_bready"
+   ],
+   "file": "rtl/bus/axi_arbiter.v",
+   "sourceLine": 1,
+   "symbol": "axi_arbiter",
+   "instanceSource": {
+    "file": "rtl/top.v",
+    "sourceLine": 583
+   },
+   "portInfo": {
+    "ibus_arvalid": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 7
+    },
+    "ibus_araddr": {
+     "width": 32,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 8
+    },
+    "ibus_arlen": {
+     "width": 8,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 9
+    },
+    "ibus_arsize": {
+     "width": 3,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 10
+    },
+    "ibus_arburst": {
+     "width": 2,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 11
+    },
+    "ibus_arprot": {
+     "width": 3,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 12
+    },
+    "ibus_arready": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 13
+    },
+    "ibus_rvalid": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 14
+    },
+    "ibus_rdata": {
+     "width": 128,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 15
+    },
+    "ibus_rresp": {
+     "width": 2,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 16
+    },
+    "ibus_rlast": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 17
+    },
+    "ibus_rready": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 18
+    },
+    "dbus_arvalid": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 20
+    },
+    "dbus_araddr": {
+     "width": 32,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 21
+    },
+    "dbus_arlen": {
+     "width": 8,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 22
+    },
+    "dbus_arsize": {
+     "width": 3,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 23
+    },
+    "dbus_arburst": {
+     "width": 2,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 24
+    },
+    "dbus_arprot": {
+     "width": 3,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 25
+    },
+    "dbus_arready": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 26
+    },
+    "dbus_rvalid": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 27
+    },
+    "dbus_rdata": {
+     "width": 128,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 28
+    },
+    "dbus_rresp": {
+     "width": 2,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 29
+    },
+    "dbus_rlast": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 30
+    },
+    "dbus_rready": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 31
+    },
+    "dbus_awvalid": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 33
+    },
+    "dbus_awaddr": {
+     "width": 32,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 34
+    },
+    "dbus_awlen": {
+     "width": 8,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 35
+    },
+    "dbus_awsize": {
+     "width": 3,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 36
+    },
+    "dbus_awburst": {
+     "width": 2,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 37
+    },
+    "dbus_awprot": {
+     "width": 3,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 38
+    },
+    "dbus_awready": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 39
+    },
+    "dbus_wvalid": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 40
+    },
+    "dbus_wdata": {
+     "width": 128,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 41
+    },
+    "dbus_wstrb": {
+     "width": 16,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 42
+    },
+    "dbus_wlast": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 43
+    },
+    "dbus_wready": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 44
+    },
+    "dbus_bvalid": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 45
+    },
+    "dbus_bresp": {
+     "width": 2,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 46
+    },
+    "dbus_bready": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 47
+    },
+    "axi_arvalid": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 49
+    },
+    "axi_araddr": {
+     "width": 32,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 50
+    },
+    "axi_arlen": {
+     "width": 8,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 51
+    },
+    "axi_arsize": {
+     "width": 3,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 52
+    },
+    "axi_arburst": {
+     "width": 2,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 53
+    },
+    "axi_arprot": {
+     "width": 3,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 54
+    },
+    "axi_arid": {
+     "width": 4,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 55
+    },
+    "axi_arready": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 56
+    },
+    "axi_rvalid": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 57
+    },
+    "axi_rdata": {
+     "width": 128,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 58
+    },
+    "axi_rresp": {
+     "width": 2,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 59
+    },
+    "axi_rlast": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 60
+    },
+    "axi_rid": {
+     "width": 4,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 61
+    },
+    "axi_rready": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 62
+    },
+    "axi_awvalid": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 64
+    },
+    "axi_awaddr": {
+     "width": 32,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 65
+    },
+    "axi_awlen": {
+     "width": 8,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 66
+    },
+    "axi_awsize": {
+     "width": 3,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 67
+    },
+    "axi_awburst": {
+     "width": 2,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 68
+    },
+    "axi_awprot": {
+     "width": 3,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 69
+    },
+    "axi_awid": {
+     "width": 4,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 70
+    },
+    "axi_awready": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 71
+    },
+    "axi_wvalid": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 72
+    },
+    "axi_wdata": {
+     "width": 128,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 73
+    },
+    "axi_wstrb": {
+     "width": 16,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 74
+    },
+    "axi_wlast": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 75
+    },
+    "axi_wready": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 76
+    },
+    "axi_bvalid": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 77
+    },
+    "axi_bresp": {
+     "width": 2,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 78
+    },
+    "axi_bid": {
+     "width": 4,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 79
+    },
+    "axi_bready": {
+     "width": 1,
+     "file": "rtl/bus/axi_arbiter.v",
+     "sourceLine": 80
+    }
+   }
+  },
+  "drouter": {
+   "label": "D-Bus Router",
+   "kind": "memory",
+   "rtlPath": "top.u_dbus_router",
+   "pins": [
+    "top.u_dbus_router.dbus_valid",
+    "top.u_dbus_router.dbus_write",
+    "top.u_dbus_router.dbus_cbo",
+    "top.u_dbus_router.dbus_addr",
+    "top.u_dbus_router.dbus_wdata",
+    "top.u_dbus_router.dbus_wmask",
+    "top.u_dbus_router.dbus_rdata",
+    "top.u_dbus_router.dbus_ready",
+    "top.u_dbus_router.dbus_fault",
+    "top.u_dbus_router.dtcm_enable",
+    "top.u_dbus_router.dtcm_write",
+    "top.u_dbus_router.dtcm_addr",
+    "top.u_dbus_router.dtcm_wdata",
+    "top.u_dbus_router.dtcm_wmask",
+    "top.u_dbus_router.dtcm_rdata",
+    "top.u_dbus_router.ditcm_valid",
+    "top.u_dbus_router.ditcm_write",
+    "top.u_dbus_router.ditcm_addr",
+    "top.u_dbus_router.ditcm_wdata",
+    "top.u_dbus_router.ditcm_wmask",
+    "top.u_dbus_router.ditcm_rdata",
+    "top.u_dbus_router.ditcm_ready",
+    "top.u_dbus_router.dext_valid",
+    "top.u_dbus_router.dext_write",
+    "top.u_dbus_router.dext_cbo",
+    "top.u_dbus_router.dext_addr",
+    "top.u_dbus_router.dext_wdata",
+    "top.u_dbus_router.dext_wmask",
+    "top.u_dbus_router.dext_rdata",
+    "top.u_dbus_router.dext_ready",
+    "top.u_dbus_router.dext_fault"
+   ],
+   "file": "rtl/bus/dbus_router.v",
+   "sourceLine": 1,
+   "symbol": "dbus_router",
+   "instanceSource": {
+    "file": "rtl/top.v",
+    "sourceLine": 409
+   },
+   "portInfo": {
+    "dbus_valid": {
+     "width": 1,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 12
+    },
+    "dbus_write": {
+     "width": 1,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 13
+    },
+    "dbus_cbo": {
+     "width": 2,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 14
+    },
+    "dbus_addr": {
+     "width": 32,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 15
+    },
+    "dbus_wdata": {
+     "width": 32,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 16
+    },
+    "dbus_wmask": {
+     "width": 4,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 17
+    },
+    "dbus_rdata": {
+     "width": 32,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 18
+    },
+    "dbus_ready": {
+     "width": 1,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 19
+    },
+    "dbus_fault": {
+     "width": 1,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 20
+    },
+    "dtcm_enable": {
+     "width": 1,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 22
+    },
+    "dtcm_write": {
+     "width": 1,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 23
+    },
+    "dtcm_addr": {
+     "width": 2,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 24
+    },
+    "dtcm_wdata": {
+     "width": 32,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 25
+    },
+    "dtcm_wmask": {
+     "width": 4,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 26
+    },
+    "dtcm_rdata": {
+     "width": 32,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 27
+    },
+    "ditcm_valid": {
+     "width": 1,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 29
+    },
+    "ditcm_write": {
+     "width": 1,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 30
+    },
+    "ditcm_addr": {
+     "width": 3,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 31
+    },
+    "ditcm_wdata": {
+     "width": 32,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 32
+    },
+    "ditcm_wmask": {
+     "width": 4,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 33
+    },
+    "ditcm_rdata": {
+     "width": 32,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 34
+    },
+    "ditcm_ready": {
+     "width": 1,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 35
+    },
+    "dext_valid": {
+     "width": 1,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 37
+    },
+    "dext_write": {
+     "width": 1,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 38
+    },
+    "dext_cbo": {
+     "width": 2,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 39
+    },
+    "dext_addr": {
+     "width": 32,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 40
+    },
+    "dext_wdata": {
+     "width": 32,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 41
+    },
+    "dext_wmask": {
+     "width": 4,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 42
+    },
+    "dext_rdata": {
+     "width": 32,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 43
+    },
+    "dext_ready": {
+     "width": 1,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 44
+    },
+    "dext_fault": {
+     "width": 1,
+     "file": "rtl/bus/dbus_router.v",
+     "sourceLine": 45
+    }
+   }
+  },
+  "irouter": {
+   "label": "I-Bus Router",
+   "kind": "memory",
+   "rtlPath": "top.u_ibus_router",
+   "pins": [
+    "top.u_ibus_router.ibus_valid",
+    "top.u_ibus_router.ibus_addr",
+    "top.u_ibus_router.ibus_quad",
+    "top.u_ibus_router.ibus_rdata",
+    "top.u_ibus_router.ibus_fault",
+    "top.u_ibus_router.ibus_ready",
+    "top.u_ibus_router.itcm_enable",
+    "top.u_ibus_router.itcm_addr",
+    "top.u_ibus_router.itcm_rdata",
+    "top.u_ibus_router.itcm_ready",
+    "top.u_ibus_router.iext_valid",
+    "top.u_ibus_router.iext_addr",
+    "top.u_ibus_router.iext_quad",
+    "top.u_ibus_router.iext_rdata",
+    "top.u_ibus_router.iext_fault",
+    "top.u_ibus_router.iext_ready"
+   ],
+   "file": "rtl/bus/ibus_router.v",
+   "sourceLine": 1,
+   "symbol": "ibus_router",
+   "instanceSource": {
+    "file": "rtl/top.v",
+    "sourceLine": 212
+   },
+   "portInfo": {
+    "ibus_valid": {
+     "width": 1,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 14
+    },
+    "ibus_addr": {
+     "width": 32,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 15
+    },
+    "ibus_quad": {
+     "width": 1,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 19
+    },
+    "ibus_rdata": {
+     "width": 128,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 20
+    },
+    "ibus_fault": {
+     "width": 1,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 21
+    },
+    "ibus_ready": {
+     "width": 1,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 22
+    },
+    "itcm_enable": {
+     "width": 1,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 24
+    },
+    "itcm_addr": {
+     "width": 3,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 25
+    },
+    "itcm_rdata": {
+     "width": 128,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 26
+    },
+    "itcm_ready": {
+     "width": 1,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 27
+    },
+    "iext_valid": {
+     "width": 1,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 29
+    },
+    "iext_addr": {
+     "width": 32,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 30
+    },
+    "iext_quad": {
+     "width": 1,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 31
+    },
+    "iext_rdata": {
+     "width": 128,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 32
+    },
+    "iext_fault": {
+     "width": 1,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 33
+    },
+    "iext_ready": {
+     "width": 1,
+     "file": "rtl/bus/ibus_router.v",
+     "sourceLine": 34
+    }
+   }
+  },
+  "alu0": {
+   "label": "ALU0",
+   "kind": "unit",
+   "rtlPath": "top.u_core.g_alu[0].u_alu",
+   "pins": [
+    "top.u_core.g_alu[0].u_alu.alu_valid",
+    "top.u_core.g_alu[0].u_alu.alu_op",
+    "top.u_core.g_alu[0].u_alu.alu_rd",
+    "top.u_core.g_alu[0].u_alu.rf_rs1_data",
+    "top.u_core.g_alu[0].u_alu.rf_rs2_data",
+    "top.u_core.g_alu[0].u_alu.wb_valid",
+    "top.u_core.g_alu[0].u_alu.wb_addr",
+    "top.u_core.g_alu[0].u_alu.wb_data"
+   ],
+   "file": "rtl/core/ex_stage/alu.v",
+   "sourceLine": 3,
+   "symbol": "alu",
+   "instanceSource": {
+    "file": "rtl/core/core.v",
+    "sourceLine": 712
+   },
+   "portInfo": {
+    "alu_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 7
+    },
+    "alu_op": {
+     "width": 4,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 8
+    },
+    "alu_rd": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 9
+    },
+    "rf_rs1_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 11
+    },
+    "rf_rs2_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 12
+    },
+    "wb_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 14
+    },
+    "wb_addr": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 15
+    },
+    "wb_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 16
+    }
+   }
+  },
+  "alu1": {
+   "label": "ALU1",
+   "kind": "unit",
+   "rtlPath": "top.u_core.g_alu[1].u_alu",
+   "pins": [
+    "top.u_core.g_alu[1].u_alu.alu_valid",
+    "top.u_core.g_alu[1].u_alu.alu_op",
+    "top.u_core.g_alu[1].u_alu.alu_rd",
+    "top.u_core.g_alu[1].u_alu.rf_rs1_data",
+    "top.u_core.g_alu[1].u_alu.rf_rs2_data",
+    "top.u_core.g_alu[1].u_alu.wb_valid",
+    "top.u_core.g_alu[1].u_alu.wb_addr",
+    "top.u_core.g_alu[1].u_alu.wb_data"
+   ],
+   "file": "rtl/core/ex_stage/alu.v",
+   "sourceLine": 3,
+   "symbol": "alu",
+   "instanceSource": {
+    "file": "rtl/core/core.v",
+    "sourceLine": 712
+   },
+   "portInfo": {
+    "alu_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 7
+    },
+    "alu_op": {
+     "width": 4,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 8
+    },
+    "alu_rd": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 9
+    },
+    "rf_rs1_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 11
+    },
+    "rf_rs2_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 12
+    },
+    "wb_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 14
+    },
+    "wb_addr": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 15
+    },
+    "wb_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 16
+    }
+   }
+  },
+  "alu2": {
+   "label": "ALU2",
+   "kind": "unit",
+   "rtlPath": "top.u_core.g_alu[2].u_alu",
+   "pins": [
+    "top.u_core.g_alu[2].u_alu.alu_valid",
+    "top.u_core.g_alu[2].u_alu.alu_op",
+    "top.u_core.g_alu[2].u_alu.alu_rd",
+    "top.u_core.g_alu[2].u_alu.rf_rs1_data",
+    "top.u_core.g_alu[2].u_alu.rf_rs2_data",
+    "top.u_core.g_alu[2].u_alu.wb_valid",
+    "top.u_core.g_alu[2].u_alu.wb_addr",
+    "top.u_core.g_alu[2].u_alu.wb_data"
+   ],
+   "file": "rtl/core/ex_stage/alu.v",
+   "sourceLine": 3,
+   "symbol": "alu",
+   "instanceSource": {
+    "file": "rtl/core/core.v",
+    "sourceLine": 712
+   },
+   "portInfo": {
+    "alu_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 7
+    },
+    "alu_op": {
+     "width": 4,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 8
+    },
+    "alu_rd": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 9
+    },
+    "rf_rs1_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 11
+    },
+    "rf_rs2_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 12
+    },
+    "wb_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 14
+    },
+    "wb_addr": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 15
+    },
+    "wb_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 16
+    }
+   }
+  },
+  "alu3": {
+   "label": "ALU3",
+   "kind": "unit",
+   "rtlPath": "top.u_core.g_alu[3].u_alu",
+   "pins": [
+    "top.u_core.g_alu[3].u_alu.alu_valid",
+    "top.u_core.g_alu[3].u_alu.alu_op",
+    "top.u_core.g_alu[3].u_alu.alu_rd",
+    "top.u_core.g_alu[3].u_alu.rf_rs1_data",
+    "top.u_core.g_alu[3].u_alu.rf_rs2_data",
+    "top.u_core.g_alu[3].u_alu.wb_valid",
+    "top.u_core.g_alu[3].u_alu.wb_addr",
+    "top.u_core.g_alu[3].u_alu.wb_data"
+   ],
+   "file": "rtl/core/ex_stage/alu.v",
+   "sourceLine": 3,
+   "symbol": "alu",
+   "instanceSource": {
+    "file": "rtl/core/core.v",
+    "sourceLine": 712
+   },
+   "portInfo": {
+    "alu_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 7
+    },
+    "alu_op": {
+     "width": 4,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 8
+    },
+    "alu_rd": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 9
+    },
+    "rf_rs1_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 11
+    },
+    "rf_rs2_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 12
+    },
+    "wb_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 14
+    },
+    "wb_addr": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 15
+    },
+    "wb_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/alu.v",
+     "sourceLine": 16
+    }
+   }
+  },
+  "bru": {
+   "label": "BRU",
+   "kind": "unit",
+   "rtlPath": "top.u_core.u_bru",
+   "pins": [
+    "top.u_core.u_bru.bru_valid",
+    "top.u_core.u_bru.bru_lane",
+    "top.u_core.u_bru.bru_op",
+    "top.u_core.u_bru.bru_pc",
+    "top.u_core.u_bru.bru_rd",
+    "top.u_core.u_bru.bru_target",
+    "top.u_core.u_bru.bru_fwd",
+    "top.u_core.u_bru.bru_behind_lsu",
+    "top.u_core.u_bru.lsu_wait",
+    "top.u_core.u_bru.lsu_fault",
+    "top.u_core.u_bru.rf_rs1_data",
+    "top.u_core.u_bru.rf_rs2_data",
+    "top.u_core.u_bru.wb_valid",
+    "top.u_core.u_bru.wb_lane",
+    "top.u_core.u_bru.wb_addr",
+    "top.u_core.u_bru.wb_data",
+    "top.u_core.u_bru.redirect_valid",
+    "top.u_core.u_bru.redirect_pc",
+    "top.u_core.u_bru.mis_valid",
+    "top.u_core.u_bru.mis_pc",
+    "top.u_core.u_bru.mis_target",
+    "top.u_core.u_bru.mis_rd",
+    "top.u_core.u_bru.bru_in_flight",
+    "top.u_core.u_bru.bru_busy",
+    "top.u_core.u_bru.res_bxx",
+    "top.u_core.u_bru.res_pc",
+    "top.u_core.u_bru.res_target",
+    "top.u_core.u_bru.res_fwd",
+    "top.u_core.u_bru.drop_valid",
+    "top.u_core.u_bru.drop_rd",
+    "top.u_core.u_bru.sys_valid",
+    "top.u_core.u_bru.sys_op",
+    "top.u_core.u_bru.sys_pc"
+   ],
+   "file": "rtl/core/ex_stage/bru.v",
+   "sourceLine": 15,
+   "symbol": "bru",
+   "instanceSource": {
+    "file": "rtl/core/core.v",
+    "sourceLine": 732
+   },
+   "portInfo": {
+    "bru_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 22
+    },
+    "bru_lane": {
+     "width": 2,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 23
+    },
+    "bru_op": {
+     "width": 4,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 24
+    },
+    "bru_pc": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 25
+    },
+    "bru_rd": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 26
+    },
+    "bru_target": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 27
+    },
+    "bru_fwd": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 28
+    },
+    "bru_behind_lsu": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 29
+    },
+    "lsu_wait": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 30
+    },
+    "lsu_fault": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 31
+    },
+    "rf_rs1_data": {
+     "width": 128,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 33
+    },
+    "rf_rs2_data": {
+     "width": 128,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 34
+    },
+    "wb_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 36
+    },
+    "wb_lane": {
+     "width": 2,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 37
+    },
+    "wb_addr": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 38
+    },
+    "wb_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 39
+    },
+    "redirect_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 41
+    },
+    "redirect_pc": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 42
+    },
+    "mis_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 44
+    },
+    "mis_pc": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 45
+    },
+    "mis_target": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 46
+    },
+    "mis_rd": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 47
+    },
+    "bru_in_flight": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 49
+    },
+    "bru_busy": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 50
+    },
+    "res_bxx": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 52
+    },
+    "res_pc": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 53
+    },
+    "res_target": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 54
+    },
+    "res_fwd": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 55
+    },
+    "drop_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 56
+    },
+    "drop_rd": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 57
+    },
+    "sys_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 59
+    },
+    "sys_op": {
+     "width": 4,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 60
+    },
+    "sys_pc": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/bru.v",
+     "sourceLine": 61
+    }
+   }
+  },
+  "csr": {
+   "label": "CSR",
+   "kind": "unit",
+   "rtlPath": "top.u_core.u_csr",
+   "pins": [
+    "top.u_core.u_csr.csr_valid",
+    "top.u_core.u_csr.csr_op",
+    "top.u_core.u_csr.csr_addr",
+    "top.u_core.u_csr.csr_rd",
+    "top.u_core.u_csr.csr_wen",
+    "top.u_core.u_csr.csr_pc",
+    "top.u_core.u_csr.csr_inst",
+    "top.u_core.u_csr.rf_rs1_data",
+    "top.u_core.u_csr.irq_software",
+    "top.u_core.u_csr.irq_timer",
+    "top.u_core.u_csr.irq_external",
+    "top.u_core.u_csr.retire_cnt",
+    "top.u_core.u_csr.wb_valid",
+    "top.u_core.u_csr.wb_addr",
+    "top.u_core.u_csr.wb_data",
+    "top.u_core.u_csr.csr_fault_valid",
+    "top.u_core.u_csr.csr_fault_pc",
+    "top.u_core.u_csr.csr_fault_inst",
+    "top.u_core.u_csr.csr_fault_rd",
+    "top.u_core.u_csr.trap_valid",
+    "top.u_core.u_csr.trap_mepc",
+    "top.u_core.u_csr.trap_mcause",
+    "top.u_core.u_csr.trap_mtval",
+    "top.u_core.u_csr.sys_valid",
+    "top.u_core.u_csr.sys_op",
+    "top.u_core.u_csr.ebreak_halt",
+    "top.u_core.u_csr.sim_halt",
+    "top.u_core.u_csr.csr_redirect_valid",
+    "top.u_core.u_csr.csr_redirect_pc",
+    "top.u_core.u_csr.halt_valid",
+    "top.u_core.u_csr.csr_in_flight",
+    "top.u_core.u_csr.int_request",
+    "top.u_core.u_csr.int_cause"
+   ],
+   "file": "rtl/core/ex_stage/csr.v",
+   "sourceLine": 3,
+   "symbol": "csr",
+   "instanceSource": {
+    "file": "rtl/core/core.v",
+    "sourceLine": 939
+   },
+   "portInfo": {
+    "csr_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 7
+    },
+    "csr_op": {
+     "width": 2,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 8
+    },
+    "csr_addr": {
+     "width": 12,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 9
+    },
+    "csr_rd": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 10
+    },
+    "csr_wen": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 11
+    },
+    "csr_pc": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 12
+    },
+    "csr_inst": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 13
+    },
+    "rf_rs1_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 15
+    },
+    "irq_software": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 17
+    },
+    "irq_timer": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 18
+    },
+    "irq_external": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 19
+    },
+    "retire_cnt": {
+     "width": 3,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 20
+    },
+    "wb_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 22
+    },
+    "wb_addr": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 23
+    },
+    "wb_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 24
+    },
+    "csr_fault_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 26
+    },
+    "csr_fault_pc": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 27
+    },
+    "csr_fault_inst": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 28
+    },
+    "csr_fault_rd": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 29
+    },
+    "trap_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 31
+    },
+    "trap_mepc": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 32
+    },
+    "trap_mcause": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 33
+    },
+    "trap_mtval": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 34
+    },
+    "sys_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 36
+    },
+    "sys_op": {
+     "width": 4,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 37
+    },
+    "ebreak_halt": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 39
+    },
+    "sim_halt": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 40
+    },
+    "csr_redirect_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 42
+    },
+    "csr_redirect_pc": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 43
+    },
+    "halt_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 44
+    },
+    "csr_in_flight": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 45
+    },
+    "int_request": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 47
+    },
+    "int_cause": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/csr.v",
+     "sourceLine": 48
+    }
+   }
+  },
+  "dispatch": {
+   "label": "Dispatch",
+   "kind": "unit",
+   "rtlPath": "top.u_core.u_dispatch",
+   "pins": [
+    "top.u_core.u_dispatch.inst_valid",
+    "top.u_core.u_dispatch.inst_ready",
+    "top.u_core.u_dispatch.inst_addr",
+    "top.u_core.u_dispatch.inst_bits",
+    "top.u_core.u_dispatch.inst_branch_forward",
+    "top.u_core.u_dispatch.lsu_block",
+    "top.u_core.u_dispatch.mdu_in_flight",
+    "top.u_core.u_dispatch.ex_kill",
+    "top.u_core.u_dispatch.trap_pending",
+    "top.u_core.u_dispatch.score_hazard",
+    "top.u_core.u_dispatch.score_early_use",
+    "top.u_core.u_dispatch.score_early_use_mdu",
+    "top.u_core.u_dispatch.score_uses_rs1",
+    "top.u_core.u_dispatch.score_rs1",
+    "top.u_core.u_dispatch.score_uses_rs2",
+    "top.u_core.u_dispatch.score_rs2",
+    "top.u_core.u_dispatch.score_writes_rd",
+    "top.u_core.u_dispatch.score_rd",
+    "top.u_core.u_dispatch.score_mark_valid",
+    "top.u_core.u_dispatch.score_mark_addr",
+    "top.u_core.u_dispatch.score_mark_src",
+    "top.u_core.u_dispatch.rf_rs1_read_valid",
+    "top.u_core.u_dispatch.rf_rs1_read_addr",
+    "top.u_core.u_dispatch.rf_rs2_read_valid",
+    "top.u_core.u_dispatch.rf_rs2_read_addr",
+    "top.u_core.u_dispatch.rf_rs1_set_valid",
+    "top.u_core.u_dispatch.rf_rs1_set_value",
+    "top.u_core.u_dispatch.rf_rs2_set_valid",
+    "top.u_core.u_dispatch.rf_rs2_set_value",
+    "top.u_core.u_dispatch.alu_valid",
+    "top.u_core.u_dispatch.alu_op",
+    "top.u_core.u_dispatch.alu_rd",
+    "top.u_core.u_dispatch.mlu_valid",
+    "top.u_core.u_dispatch.mlu_lane",
+    "top.u_core.u_dispatch.mlu_op",
+    "top.u_core.u_dispatch.mlu_rd",
+    "top.u_core.u_dispatch.dvu_valid",
+    "top.u_core.u_dispatch.dvu_op",
+    "top.u_core.u_dispatch.dvu_rd",
+    "top.u_core.u_dispatch.bru_valid",
+    "top.u_core.u_dispatch.bru_lane",
+    "top.u_core.u_dispatch.bru_op",
+    "top.u_core.u_dispatch.bru_pc",
+    "top.u_core.u_dispatch.bru_rd",
+    "top.u_core.u_dispatch.bru_target",
+    "top.u_core.u_dispatch.bru_fwd",
+    "top.u_core.u_dispatch.lsu_valid",
+    "top.u_core.u_dispatch.lsu_lane",
+    "top.u_core.u_dispatch.lsu_ready",
+    "top.u_core.u_dispatch.lsu_store",
+    "top.u_core.u_dispatch.lsu_cbo",
+    "top.u_core.u_dispatch.lsu_behind_cf",
+    "top.u_core.u_dispatch.bru_behind_lsu",
+    "top.u_core.u_dispatch.lsu_op",
+    "top.u_core.u_dispatch.lsu_rd",
+    "top.u_core.u_dispatch.lsu_imm",
+    "top.u_core.u_dispatch.lsu_pc",
+    "top.u_core.u_dispatch.csr_valid",
+    "top.u_core.u_dispatch.csr_ready",
+    "top.u_core.u_dispatch.csr_op",
+    "top.u_core.u_dispatch.csr_addr",
+    "top.u_core.u_dispatch.csr_rd",
+    "top.u_core.u_dispatch.csr_wen",
+    "top.u_core.u_dispatch.csr_pc",
+    "top.u_core.u_dispatch.csr_inst",
+    "top.u_core.u_dispatch.behind_lsu",
+    "top.u_core.u_dispatch.fault_valid",
+    "top.u_core.u_dispatch.fault_pc",
+    "top.u_core.u_dispatch.fault_inst",
+    "top.u_core.u_dispatch.iflush"
+   ],
+   "file": "rtl/core/id_stage/dispatch.v",
+   "sourceLine": 31,
+   "symbol": "dispatch",
+   "instanceSource": {
+    "file": "rtl/core/core.v",
+    "sourceLine": 554
+   },
+   "portInfo": {
+    "inst_valid": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 37
+    },
+    "inst_ready": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 38
+    },
+    "inst_addr": {
+     "width": 128,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 39
+    },
+    "inst_bits": {
+     "width": 128,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 40
+    },
+    "inst_branch_forward": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 41
+    },
+    "lsu_block": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 43
+    },
+    "mdu_in_flight": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 44
+    },
+    "ex_kill": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 45
+    },
+    "trap_pending": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 46
+    },
+    "score_hazard": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 48
+    },
+    "score_early_use": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 49
+    },
+    "score_early_use_mdu": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 50
+    },
+    "score_uses_rs1": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 51
+    },
+    "score_rs1": {
+     "width": 20,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 52
+    },
+    "score_uses_rs2": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 53
+    },
+    "score_rs2": {
+     "width": 20,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 54
+    },
+    "score_writes_rd": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 55
+    },
+    "score_rd": {
+     "width": 20,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 56
+    },
+    "score_mark_valid": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 57
+    },
+    "score_mark_addr": {
+     "width": 20,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 58
+    },
+    "score_mark_src": {
+     "width": 8,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 59
+    },
+    "rf_rs1_read_valid": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 61
+    },
+    "rf_rs1_read_addr": {
+     "width": 20,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 62
+    },
+    "rf_rs2_read_valid": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 63
+    },
+    "rf_rs2_read_addr": {
+     "width": 20,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 64
+    },
+    "rf_rs1_set_valid": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 65
+    },
+    "rf_rs1_set_value": {
+     "width": 128,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 66
+    },
+    "rf_rs2_set_valid": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 67
+    },
+    "rf_rs2_set_value": {
+     "width": 128,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 68
+    },
+    "alu_valid": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 71
+    },
+    "alu_op": {
+     "width": 16,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 72
+    },
+    "alu_rd": {
+     "width": 20,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 73
+    },
+    "mlu_valid": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 76
+    },
+    "mlu_lane": {
+     "width": 2,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 77
+    },
+    "mlu_op": {
+     "width": 2,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 78
+    },
+    "mlu_rd": {
+     "width": 5,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 79
+    },
+    "dvu_valid": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 81
+    },
+    "dvu_op": {
+     "width": 2,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 82
+    },
+    "dvu_rd": {
+     "width": 5,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 83
+    },
+    "bru_valid": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 85
+    },
+    "bru_lane": {
+     "width": 2,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 86
+    },
+    "bru_op": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 87
+    },
+    "bru_pc": {
+     "width": 32,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 88
+    },
+    "bru_rd": {
+     "width": 5,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 89
+    },
+    "bru_target": {
+     "width": 32,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 90
+    },
+    "bru_fwd": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 91
+    },
+    "lsu_valid": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 93
+    },
+    "lsu_lane": {
+     "width": 2,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 94
+    },
+    "lsu_ready": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 95
+    },
+    "lsu_store": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 96
+    },
+    "lsu_cbo": {
+     "width": 2,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 97
+    },
+    "lsu_behind_cf": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 98
+    },
+    "bru_behind_lsu": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 99
+    },
+    "lsu_op": {
+     "width": 3,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 100
+    },
+    "lsu_rd": {
+     "width": 5,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 101
+    },
+    "lsu_imm": {
+     "width": 32,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 102
+    },
+    "lsu_pc": {
+     "width": 32,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 103
+    },
+    "csr_valid": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 105
+    },
+    "csr_ready": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 106
+    },
+    "csr_op": {
+     "width": 2,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 107
+    },
+    "csr_addr": {
+     "width": 12,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 108
+    },
+    "csr_rd": {
+     "width": 5,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 109
+    },
+    "csr_wen": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 110
+    },
+    "csr_pc": {
+     "width": 32,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 111
+    },
+    "csr_inst": {
+     "width": 32,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 112
+    },
+    "behind_lsu": {
+     "width": 4,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 116
+    },
+    "fault_valid": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 118
+    },
+    "fault_pc": {
+     "width": 32,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 119
+    },
+    "fault_inst": {
+     "width": 32,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 120
+    },
+    "iflush": {
+     "width": 1,
+     "file": "rtl/core/id_stage/dispatch.v",
+     "sourceLine": 124
+    }
+   }
+  },
+  "dvu": {
+   "label": "DVU",
+   "kind": "unit",
+   "rtlPath": "top.u_core.u_dvu",
+   "pins": [
+    "top.u_core.u_dvu.dvu_valid",
+    "top.u_core.u_dvu.dvu_op",
+    "top.u_core.u_dvu.dvu_rd",
+    "top.u_core.u_dvu.rf_rs1_data",
+    "top.u_core.u_dvu.rf_rs2_data",
+    "top.u_core.u_dvu.wb_valid",
+    "top.u_core.u_dvu.wb_addr",
+    "top.u_core.u_dvu.wb_data",
+    "top.u_core.u_dvu.dvu_in_flight"
+   ],
+   "file": "rtl/core/ex_stage/dvu.v",
+   "sourceLine": 3,
+   "symbol": "dvu",
+   "instanceSource": {
+    "file": "rtl/core/core.v",
+    "sourceLine": 799
+   },
+   "portInfo": {
+    "dvu_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/dvu.v",
+     "sourceLine": 7
+    },
+    "dvu_op": {
+     "width": 2,
+     "file": "rtl/core/ex_stage/dvu.v",
+     "sourceLine": 8
+    },
+    "dvu_rd": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/dvu.v",
+     "sourceLine": 9
+    },
+    "rf_rs1_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/dvu.v",
+     "sourceLine": 11
+    },
+    "rf_rs2_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/dvu.v",
+     "sourceLine": 12
+    },
+    "wb_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/dvu.v",
+     "sourceLine": 14
+    },
+    "wb_addr": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/dvu.v",
+     "sourceLine": 15
+    },
+    "wb_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/dvu.v",
+     "sourceLine": 16
+    },
+    "dvu_in_flight": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/dvu.v",
+     "sourceLine": 18
+    }
+   }
+  },
+  "fault_ctrl": {
+   "label": "Fault Ctrl",
+   "kind": "unit",
+   "rtlPath": "top.u_core.u_fault_ctrl",
+   "pins": [
+    "top.u_core.u_fault_ctrl.undef_valid",
+    "top.u_core.u_fault_ctrl.undef_pc",
+    "top.u_core.u_fault_ctrl.undef_inst",
+    "top.u_core.u_fault_ctrl.sys_valid",
+    "top.u_core.u_fault_ctrl.sys_op",
+    "top.u_core.u_fault_ctrl.sys_pc",
+    "top.u_core.u_fault_ctrl.lsu_fault_valid",
+    "top.u_core.u_fault_ctrl.lsu_fault_misalign",
+    "top.u_core.u_fault_ctrl.lsu_fault_write",
+    "top.u_core.u_fault_ctrl.lsu_fault_pc",
+    "top.u_core.u_fault_ctrl.lsu_fault_addr",
+    "top.u_core.u_fault_ctrl.bru_mis_valid",
+    "top.u_core.u_fault_ctrl.bru_mis_pc",
+    "top.u_core.u_fault_ctrl.bru_mis_target",
+    "top.u_core.u_fault_ctrl.fetch_fault_valid",
+    "top.u_core.u_fault_ctrl.fetch_fault_pc",
+    "top.u_core.u_fault_ctrl.csr_fault_valid",
+    "top.u_core.u_fault_ctrl.csr_fault_pc",
+    "top.u_core.u_fault_ctrl.csr_fault_inst",
+    "top.u_core.u_fault_ctrl.int_valid",
+    "top.u_core.u_fault_ctrl.int_pc",
+    "top.u_core.u_fault_ctrl.int_cause",
+    "top.u_core.u_fault_ctrl.score_idle",
+    "top.u_core.u_fault_ctrl.lsu_idle",
+    "top.u_core.u_fault_ctrl.bru_idle",
+    "top.u_core.u_fault_ctrl.mdu_idle",
+    "top.u_core.u_fault_ctrl.halted",
+    "top.u_core.u_fault_ctrl.trap_valid",
+    "top.u_core.u_fault_ctrl.trap_mepc",
+    "top.u_core.u_fault_ctrl.trap_mcause",
+    "top.u_core.u_fault_ctrl.trap_mtval",
+    "top.u_core.u_fault_ctrl.trap_pending"
+   ],
+   "file": "rtl/core/fault_ctrl.v",
+   "sourceLine": 3,
+   "symbol": "fault_ctrl",
+   "instanceSource": {
+    "file": "rtl/core/core.v",
+    "sourceLine": 866
+   },
+   "portInfo": {
+    "undef_valid": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 7
+    },
+    "undef_pc": {
+     "width": 32,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 8
+    },
+    "undef_inst": {
+     "width": 32,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 9
+    },
+    "sys_valid": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 11
+    },
+    "sys_op": {
+     "width": 4,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 12
+    },
+    "sys_pc": {
+     "width": 32,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 13
+    },
+    "lsu_fault_valid": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 15
+    },
+    "lsu_fault_misalign": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 16
+    },
+    "lsu_fault_write": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 17
+    },
+    "lsu_fault_pc": {
+     "width": 32,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 18
+    },
+    "lsu_fault_addr": {
+     "width": 32,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 19
+    },
+    "bru_mis_valid": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 21
+    },
+    "bru_mis_pc": {
+     "width": 32,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 22
+    },
+    "bru_mis_target": {
+     "width": 32,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 23
+    },
+    "fetch_fault_valid": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 25
+    },
+    "fetch_fault_pc": {
+     "width": 32,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 26
+    },
+    "csr_fault_valid": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 28
+    },
+    "csr_fault_pc": {
+     "width": 32,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 29
+    },
+    "csr_fault_inst": {
+     "width": 32,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 30
+    },
+    "int_valid": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 32
+    },
+    "int_pc": {
+     "width": 32,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 33
+    },
+    "int_cause": {
+     "width": 32,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 34
+    },
+    "score_idle": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 36
+    },
+    "lsu_idle": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 37
+    },
+    "bru_idle": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 38
+    },
+    "mdu_idle": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 39
+    },
+    "halted": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 40
+    },
+    "trap_valid": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 42
+    },
+    "trap_mepc": {
+     "width": 32,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 43
+    },
+    "trap_mcause": {
+     "width": 32,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 44
+    },
+    "trap_mtval": {
+     "width": 32,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 45
+    },
+    "trap_pending": {
+     "width": 1,
+     "file": "rtl/core/fault_ctrl.v",
+     "sourceLine": 46
+    }
+   }
+  },
+  "ifu": {
+   "label": "IFU",
+   "kind": "unit",
+   "rtlPath": "top.u_core.u_ifu",
+   "pins": [
+    "top.u_core.u_ifu.in_reset_vector",
+    "top.u_core.u_ifu.redirect_valid",
+    "top.u_core.u_ifu.redirect_pc",
+    "top.u_core.u_ifu.bru_res_valid",
+    "top.u_core.u_ifu.bru_res_bxx",
+    "top.u_core.u_ifu.bru_res_pc",
+    "top.u_core.u_ifu.bru_res_target",
+    "top.u_core.u_ifu.bru_res_fwd",
+    "top.u_core.u_ifu.bru_redirect",
+    "top.u_core.u_ifu.ibus_valid",
+    "top.u_core.u_ifu.ibus_addr",
+    "top.u_core.u_ifu.ibus_quad",
+    "top.u_core.u_ifu.ibus_rdata",
+    "top.u_core.u_ifu.ibus_fault",
+    "top.u_core.u_ifu.ibus_ready",
+    "top.u_core.u_ifu.inst_valid",
+    "top.u_core.u_ifu.inst_addr",
+    "top.u_core.u_ifu.inst_bits",
+    "top.u_core.u_ifu.inst_branch_forward",
+    "top.u_core.u_ifu.inst_ready",
+    "top.u_core.u_ifu.fetch_fault_valid",
+    "top.u_core.u_ifu.fetch_fault_pc",
+    "top.u_core.u_ifu.ifu_next_pc"
+   ],
+   "file": "rtl/core/if_stage/ifu.v",
+   "sourceLine": 27,
+   "symbol": "ifu",
+   "instanceSource": {
+    "file": "rtl/core/core.v",
+    "sourceLine": 489
+   },
+   "portInfo": {
+    "in_reset_vector": {
+     "width": 32,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 33
+    },
+    "redirect_valid": {
+     "width": 1,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 35
+    },
+    "redirect_pc": {
+     "width": 32,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 36
+    },
+    "bru_res_valid": {
+     "width": 1,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 39
+    },
+    "bru_res_bxx": {
+     "width": 1,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 40
+    },
+    "bru_res_pc": {
+     "width": 32,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 41
+    },
+    "bru_res_target": {
+     "width": 32,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 42
+    },
+    "bru_res_fwd": {
+     "width": 1,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 43
+    },
+    "bru_redirect": {
+     "width": 1,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 44
+    },
+    "ibus_valid": {
+     "width": 1,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 46
+    },
+    "ibus_addr": {
+     "width": 32,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 47
+    },
+    "ibus_quad": {
+     "width": 1,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 48
+    },
+    "ibus_rdata": {
+     "width": 128,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 49
+    },
+    "ibus_fault": {
+     "width": 1,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 50
+    },
+    "ibus_ready": {
+     "width": 1,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 51
+    },
+    "inst_valid": {
+     "width": 4,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 53
+    },
+    "inst_addr": {
+     "width": 128,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 54
+    },
+    "inst_bits": {
+     "width": 128,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 55
+    },
+    "inst_branch_forward": {
+     "width": 4,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 56
+    },
+    "inst_ready": {
+     "width": 4,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 57
+    },
+    "fetch_fault_valid": {
+     "width": 1,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 59
+    },
+    "fetch_fault_pc": {
+     "width": 32,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 60
+    },
+    "ifu_next_pc": {
+     "width": 32,
+     "file": "rtl/core/if_stage/ifu.v",
+     "sourceLine": 61
+    }
+   }
+  },
+  "lsu": {
+   "label": "LSU",
+   "kind": "unit",
+   "rtlPath": "top.u_core.u_lsu",
+   "pins": [
+    "top.u_core.u_lsu.lsu_valid",
+    "top.u_core.u_lsu.lsu_lane",
+    "top.u_core.u_lsu.lsu_behind_cf",
+    "top.u_core.u_lsu.lsu_kill_cf",
+    "top.u_core.u_lsu.lsu_kill",
+    "top.u_core.u_lsu.lsu_done_nk",
+    "top.u_core.u_lsu.lsu_fault_nk",
+    "top.u_core.u_lsu.lsu_ready",
+    "top.u_core.u_lsu.lsu_ext_active",
+    "top.u_core.u_lsu.lsu_store",
+    "top.u_core.u_lsu.lsu_cbo",
+    "top.u_core.u_lsu.lsu_op",
+    "top.u_core.u_lsu.lsu_rd",
+    "top.u_core.u_lsu.lsu_imm",
+    "top.u_core.u_lsu.lsu_pc",
+    "top.u_core.u_lsu.rf_rs1_data",
+    "top.u_core.u_lsu.rf_rs2_data",
+    "top.u_core.u_lsu.dbus_valid",
+    "top.u_core.u_lsu.dbus_write",
+    "top.u_core.u_lsu.dbus_cbo",
+    "top.u_core.u_lsu.dbus_addr",
+    "top.u_core.u_lsu.dbus_wdata",
+    "top.u_core.u_lsu.dbus_wmask",
+    "top.u_core.u_lsu.dbus_rdata",
+    "top.u_core.u_lsu.dbus_ready",
+    "top.u_core.u_lsu.dbus_fault",
+    "top.u_core.u_lsu.wb_valid",
+    "top.u_core.u_lsu.wb_addr",
+    "top.u_core.u_lsu.wb_data",
+    "top.u_core.u_lsu.lsu_in_flight",
+    "top.u_core.u_lsu.lsu_load_done",
+    "top.u_core.u_lsu.lsu_fault_valid",
+    "top.u_core.u_lsu.lsu_fault_misalign",
+    "top.u_core.u_lsu.lsu_fault_write",
+    "top.u_core.u_lsu.lsu_fault_pc",
+    "top.u_core.u_lsu.lsu_fault_addr",
+    "top.u_core.u_lsu.lsu_fault_rd"
+   ],
+   "file": "rtl/core/ex_stage/lsu.v",
+   "sourceLine": 21,
+   "symbol": "lsu",
+   "instanceSource": {
+    "file": "rtl/core/core.v",
+    "sourceLine": 815
+   },
+   "portInfo": {
+    "lsu_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 28
+    },
+    "lsu_lane": {
+     "width": 2,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 29
+    },
+    "lsu_behind_cf": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 30
+    },
+    "lsu_kill_cf": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 31
+    },
+    "lsu_kill": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 32
+    },
+    "lsu_done_nk": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 36
+    },
+    "lsu_fault_nk": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 37
+    },
+    "lsu_ready": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 38
+    },
+    "lsu_ext_active": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 39
+    },
+    "lsu_store": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 40
+    },
+    "lsu_cbo": {
+     "width": 2,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 41
+    },
+    "lsu_op": {
+     "width": 3,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 42
+    },
+    "lsu_rd": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 43
+    },
+    "lsu_imm": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 44
+    },
+    "lsu_pc": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 45
+    },
+    "rf_rs1_data": {
+     "width": 128,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 47
+    },
+    "rf_rs2_data": {
+     "width": 128,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 48
+    },
+    "dbus_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 50
+    },
+    "dbus_write": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 51
+    },
+    "dbus_cbo": {
+     "width": 2,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 52
+    },
+    "dbus_addr": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 53
+    },
+    "dbus_wdata": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 54
+    },
+    "dbus_wmask": {
+     "width": 4,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 55
+    },
+    "dbus_rdata": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 56
+    },
+    "dbus_ready": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 57
+    },
+    "dbus_fault": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 58
+    },
+    "wb_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 60
+    },
+    "wb_addr": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 61
+    },
+    "wb_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 62
+    },
+    "lsu_in_flight": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 64
+    },
+    "lsu_load_done": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 66
+    },
+    "lsu_fault_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 67
+    },
+    "lsu_fault_misalign": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 68
+    },
+    "lsu_fault_write": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 69
+    },
+    "lsu_fault_pc": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 70
+    },
+    "lsu_fault_addr": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 71
+    },
+    "lsu_fault_rd": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/lsu.v",
+     "sourceLine": 72
+    }
+   }
+  },
+  "mlu": {
+   "label": "MLU",
+   "kind": "unit",
+   "rtlPath": "top.u_core.u_mlu",
+   "pins": [
+    "top.u_core.u_mlu.mlu_valid",
+    "top.u_core.u_mlu.mlu_lane",
+    "top.u_core.u_mlu.mlu_op",
+    "top.u_core.u_mlu.mlu_rd",
+    "top.u_core.u_mlu.rf_rs1_data",
+    "top.u_core.u_mlu.rf_rs2_data",
+    "top.u_core.u_mlu.wb_valid",
+    "top.u_core.u_mlu.wb_addr",
+    "top.u_core.u_mlu.wb_data",
+    "top.u_core.u_mlu.mlu_rd1",
+    "top.u_core.u_mlu.mlu_in_flight"
+   ],
+   "file": "rtl/core/ex_stage/mlu.v",
+   "sourceLine": 10,
+   "symbol": "mlu",
+   "instanceSource": {
+    "file": "rtl/core/core.v",
+    "sourceLine": 783
+   },
+   "portInfo": {
+    "mlu_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/mlu.v",
+     "sourceLine": 17
+    },
+    "mlu_lane": {
+     "width": 2,
+     "file": "rtl/core/ex_stage/mlu.v",
+     "sourceLine": 18
+    },
+    "mlu_op": {
+     "width": 2,
+     "file": "rtl/core/ex_stage/mlu.v",
+     "sourceLine": 19
+    },
+    "mlu_rd": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/mlu.v",
+     "sourceLine": 20
+    },
+    "rf_rs1_data": {
+     "width": 128,
+     "file": "rtl/core/ex_stage/mlu.v",
+     "sourceLine": 22
+    },
+    "rf_rs2_data": {
+     "width": 128,
+     "file": "rtl/core/ex_stage/mlu.v",
+     "sourceLine": 23
+    },
+    "wb_valid": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/mlu.v",
+     "sourceLine": 25
+    },
+    "wb_addr": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/mlu.v",
+     "sourceLine": 26
+    },
+    "wb_data": {
+     "width": 32,
+     "file": "rtl/core/ex_stage/mlu.v",
+     "sourceLine": 27
+    },
+    "mlu_rd1": {
+     "width": 5,
+     "file": "rtl/core/ex_stage/mlu.v",
+     "sourceLine": 30
+    },
+    "mlu_in_flight": {
+     "width": 1,
+     "file": "rtl/core/ex_stage/mlu.v",
+     "sourceLine": 31
+    }
+   }
+  },
+  "regfile": {
+   "label": "Regfile",
+   "kind": "unit",
+   "rtlPath": "top.u_core.u_regfile",
+   "pins": [
+    "top.u_core.u_regfile.rf_rs1_read_valid",
+    "top.u_core.u_regfile.rf_rs1_read_addr",
+    "top.u_core.u_regfile.rf_rs1_set_valid",
+    "top.u_core.u_regfile.rf_rs1_set_value",
+    "top.u_core.u_regfile.rf_rs2_read_valid",
+    "top.u_core.u_regfile.rf_rs2_read_addr",
+    "top.u_core.u_regfile.rf_rs2_set_valid",
+    "top.u_core.u_regfile.rf_rs2_set_value",
+    "top.u_core.u_regfile.rf_rs1_fwd",
+    "top.u_core.u_regfile.rf_rs2_fwd",
+    "top.u_core.u_regfile.rf_rs1_fwd_src",
+    "top.u_core.u_regfile.rf_rs2_fwd_src",
+    "top.u_core.u_regfile.rf_rs1_data",
+    "top.u_core.u_regfile.rf_rs2_data",
+    "top.u_core.u_regfile.rf_rs1_data_lsu",
+    "top.u_core.u_regfile.rf_rs2_data_lsu",
+    "top.u_core.u_regfile.wb_valid",
+    "top.u_core.u_regfile.wb_addr",
+    "top.u_core.u_regfile.wb_data",
+    "top.u_core.u_regfile.late_valid",
+    "top.u_core.u_regfile.late_addr",
+    "top.u_core.u_regfile.late_data_in"
+   ],
+   "file": "rtl/core/regfile.v",
+   "sourceLine": 32,
+   "symbol": "regfile",
+   "instanceSource": {
+    "file": "rtl/core/core.v",
+    "sourceLine": 677
+   },
+   "portInfo": {
+    "rf_rs1_read_valid": {
+     "width": 4,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 47
+    },
+    "rf_rs1_read_addr": {
+     "width": 20,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 48
+    },
+    "rf_rs1_set_valid": {
+     "width": 4,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 49
+    },
+    "rf_rs1_set_value": {
+     "width": 128,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 50
+    },
+    "rf_rs2_read_valid": {
+     "width": 4,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 51
+    },
+    "rf_rs2_read_addr": {
+     "width": 20,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 52
+    },
+    "rf_rs2_set_valid": {
+     "width": 4,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 53
+    },
+    "rf_rs2_set_value": {
+     "width": 128,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 54
+    },
+    "rf_rs1_fwd": {
+     "width": 4,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 55
+    },
+    "rf_rs2_fwd": {
+     "width": 4,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 56
+    },
+    "rf_rs1_fwd_src": {
+     "width": 4,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 57
+    },
+    "rf_rs2_fwd_src": {
+     "width": 4,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 58
+    },
+    "rf_rs1_data": {
+     "width": 128,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 60
+    },
+    "rf_rs2_data": {
+     "width": 128,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 61
+    },
+    "rf_rs1_data_lsu": {
+     "width": 128,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 65
+    },
+    "rf_rs2_data_lsu": {
+     "width": 128,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 66
+    },
+    "wb_valid": {
+     "width": 6,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 68
+    },
+    "wb_addr": {
+     "width": 30,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 69
+    },
+    "wb_data": {
+     "width": 192,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 70
+    },
+    "late_valid": {
+     "width": 2,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 72
+    },
+    "late_addr": {
+     "width": 10,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 73
+    },
+    "late_data_in": {
+     "width": 64,
+     "file": "rtl/core/regfile.v",
+     "sourceLine": 74
+    }
+   },
+   "sub": "8R / 6W"
+  },
+  "scoreboard": {
+   "label": "Scoreboard",
+   "kind": "unit",
+   "rtlPath": "top.u_core.u_scoreboard",
+   "pins": [
+    "top.u_core.u_scoreboard.score_uses_rs1",
+    "top.u_core.u_scoreboard.score_rs1",
+    "top.u_core.u_scoreboard.score_uses_rs2",
+    "top.u_core.u_scoreboard.score_rs2",
+    "top.u_core.u_scoreboard.score_writes_rd",
+    "top.u_core.u_scoreboard.score_rd",
+    "top.u_core.u_scoreboard.score_hazard",
+    "top.u_core.u_scoreboard.score_mark_valid",
+    "top.u_core.u_scoreboard.score_mark_addr",
+    "top.u_core.u_scoreboard.score_mark_src",
+    "top.u_core.u_scoreboard.score_clear_mask",
+    "top.u_core.u_scoreboard.score_clear_lsu",
+    "top.u_core.u_scoreboard.score_clear_mdu",
+    "top.u_core.u_scoreboard.score_early_lsu",
+    "top.u_core.u_scoreboard.score_early_mdu",
+    "top.u_core.u_scoreboard.score_early_use",
+    "top.u_core.u_scoreboard.score_early_use_mdu",
+    "top.u_core.u_scoreboard.score_idle"
+   ],
+   "file": "rtl/core/id_stage/scoreboard.v",
+   "sourceLine": 34,
+   "symbol": "scoreboard",
+   "instanceSource": {
+    "file": "rtl/core/core.v",
+    "sourceLine": 645
+   },
+   "portInfo": {
+    "score_uses_rs1": {
+     "width": 4,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 40
+    },
+    "score_rs1": {
+     "width": 20,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 41
+    },
+    "score_uses_rs2": {
+     "width": 4,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 42
+    },
+    "score_rs2": {
+     "width": 20,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 43
+    },
+    "score_writes_rd": {
+     "width": 4,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 44
+    },
+    "score_rd": {
+     "width": 20,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 45
+    },
+    "score_hazard": {
+     "width": 4,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 46
+    },
+    "score_mark_valid": {
+     "width": 4,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 48
+    },
+    "score_mark_addr": {
+     "width": 20,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 49
+    },
+    "score_mark_src": {
+     "width": 8,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 50
+    },
+    "score_clear_mask": {
+     "width": 32,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 52
+    },
+    "score_clear_lsu": {
+     "width": 32,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 53
+    },
+    "score_clear_mdu": {
+     "width": 32,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 54
+    },
+    "score_early_lsu": {
+     "width": 32,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 55
+    },
+    "score_early_mdu": {
+     "width": 32,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 56
+    },
+    "score_early_use": {
+     "width": 4,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 57
+    },
+    "score_early_use_mdu": {
+     "width": 4,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 58
+    },
+    "score_idle": {
+     "width": 1,
+     "file": "rtl/core/id_stage/scoreboard.v",
+     "sourceLine": 63
+    }
+   }
+  },
+  "axi": {
+   "label": "External AXI",
+   "kind": "interface",
+   "rtlPath": "top",
+   "pins": [
+    "top.axi_arvalid",
+    "top.axi_araddr",
+    "top.axi_arlen",
+    "top.axi_arsize",
+    "top.axi_arburst",
+    "top.axi_arprot",
+    "top.axi_arid",
+    "top.axi_arready",
+    "top.axi_rvalid",
+    "top.axi_rdata",
+    "top.axi_rresp",
+    "top.axi_rlast",
+    "top.axi_rid",
+    "top.axi_rready",
+    "top.axi_awvalid",
+    "top.axi_awaddr",
+    "top.axi_awlen",
+    "top.axi_awsize",
+    "top.axi_awburst",
+    "top.axi_awprot",
+    "top.axi_awid",
+    "top.axi_awready",
+    "top.axi_wvalid",
+    "top.axi_wdata",
+    "top.axi_wstrb",
+    "top.axi_wlast",
+    "top.axi_wready",
+    "top.axi_bvalid",
+    "top.axi_bresp",
+    "top.axi_bid",
+    "top.axi_bready"
+   ],
+   "file": "rtl/top.v",
+   "sourceLine": 1,
+   "portInfo": {
+    "axi_arvalid": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 34
+    },
+    "axi_araddr": {
+     "width": 32,
+     "file": "rtl/top.v",
+     "sourceLine": 35
+    },
+    "axi_arlen": {
+     "width": 8,
+     "file": "rtl/top.v",
+     "sourceLine": 36
+    },
+    "axi_arsize": {
+     "width": 3,
+     "file": "rtl/top.v",
+     "sourceLine": 37
+    },
+    "axi_arburst": {
+     "width": 2,
+     "file": "rtl/top.v",
+     "sourceLine": 38
+    },
+    "axi_arprot": {
+     "width": 3,
+     "file": "rtl/top.v",
+     "sourceLine": 39
+    },
+    "axi_arid": {
+     "width": 4,
+     "file": "rtl/top.v",
+     "sourceLine": 40
+    },
+    "axi_arready": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 41
+    },
+    "axi_rvalid": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 42
+    },
+    "axi_rdata": {
+     "width": 128,
+     "file": "rtl/top.v",
+     "sourceLine": 43
+    },
+    "axi_rresp": {
+     "width": 2,
+     "file": "rtl/top.v",
+     "sourceLine": 44
+    },
+    "axi_rlast": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 45
+    },
+    "axi_rid": {
+     "width": 4,
+     "file": "rtl/top.v",
+     "sourceLine": 46
+    },
+    "axi_rready": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 47
+    },
+    "axi_awvalid": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 49
+    },
+    "axi_awaddr": {
+     "width": 32,
+     "file": "rtl/top.v",
+     "sourceLine": 50
+    },
+    "axi_awlen": {
+     "width": 8,
+     "file": "rtl/top.v",
+     "sourceLine": 51
+    },
+    "axi_awsize": {
+     "width": 3,
+     "file": "rtl/top.v",
+     "sourceLine": 52
+    },
+    "axi_awburst": {
+     "width": 2,
+     "file": "rtl/top.v",
+     "sourceLine": 53
+    },
+    "axi_awprot": {
+     "width": 3,
+     "file": "rtl/top.v",
+     "sourceLine": 54
+    },
+    "axi_awid": {
+     "width": 4,
+     "file": "rtl/top.v",
+     "sourceLine": 55
+    },
+    "axi_awready": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 56
+    },
+    "axi_wvalid": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 57
+    },
+    "axi_wdata": {
+     "width": 128,
+     "file": "rtl/top.v",
+     "sourceLine": 58
+    },
+    "axi_wstrb": {
+     "width": 16,
+     "file": "rtl/top.v",
+     "sourceLine": 59
+    },
+    "axi_wlast": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 60
+    },
+    "axi_wready": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 61
+    },
+    "axi_bvalid": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 62
+    },
+    "axi_bresp": {
+     "width": 2,
+     "file": "rtl/top.v",
+     "sourceLine": 63
+    },
+    "axi_bid": {
+     "width": 4,
+     "file": "rtl/top.v",
+     "sourceLine": 64
+    },
+    "axi_bready": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 65
+    }
+   }
+  },
+  "system": {
+   "label": "System pins",
+   "kind": "interface",
+   "rtlPath": "top",
+   "pins": [
+    "top.irq_software",
+    "top.irq_timer",
+    "top.irq_external",
+    "top.halted"
+   ],
+   "file": "rtl/top.v",
+   "sourceLine": 1,
+   "portInfo": {
+    "irq_software": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 67
+    },
+    "irq_timer": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 68
+    },
+    "irq_external": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 69
+    },
+    "halted": {
+     "width": 1,
+     "file": "rtl/top.v",
+     "sourceLine": 83
+    }
+   }
+  },
+  "redirect": {
+   "label": "Redirect select",
+   "kind": "local",
+   "rtlPath": "top.u_core",
+   "pins": [
+    "top.u_core.ifu_redirect_pc",
+    "top.u_core.ifu_redirect_valid"
+   ],
+   "file": "rtl/core/core.v",
+   "sourceLine": 432,
+   "portInfo": {
+    "ifu_redirect_pc": {
+     "width": 32,
+     "file": "rtl/core/core.v",
+     "sourceLine": 432
+    },
+    "ifu_redirect_valid": {
+     "width": 1,
+     "file": "rtl/core/core.v",
+     "sourceLine": 431
+    }
+   }
+  },
+  "writeback": {
+   "label": "Writeback ×6",
+   "kind": "local",
+   "rtlPath": "top.u_core",
+   "pins": [
+    "top.u_core.wb_valid",
+    "top.u_core.wb_addr",
+    "top.u_core.wb_data",
+    "top.u_core.score_clear_mask",
+    "top.u_core.retire_cnt"
+   ],
+   "file": "rtl/core/core.v",
+   "sourceLine": 277,
+   "portInfo": {
+    "wb_valid": {
+     "width": 6,
+     "file": "rtl/core/core.v",
+     "sourceLine": 277
+    },
+    "wb_addr": {
+     "width": 30,
+     "file": "rtl/core/core.v",
+     "sourceLine": 278
+    },
+    "wb_data": {
+     "width": 192,
+     "file": "rtl/core/core.v",
+     "sourceLine": 279
+    },
+    "score_clear_mask": {
+     "width": 32,
+     "file": "rtl/core/core.v",
+     "sourceLine": 472
+    },
+    "retire_cnt": {
+     "width": 3,
+     "file": "rtl/core/core.v",
+     "sourceLine": 935
+    }
+   }
+  }
+ },
+ "links": {
+  "ifu--dispatch": {
+   "from": "ifu",
+   "to": "dispatch",
+   "label": "Fetch group ×4 / accept",
+   "layer": "instruction",
+   "secondary": false,
+   "detail": "Fetch group ×4 / accept · 5 RTL port bindings",
+   "signals": [
+    "top.u_core.u_ifu.inst_addr → top.u_core.u_dispatch.inst_addr",
+    "top.u_core.u_ifu.inst_bits → top.u_core.u_dispatch.inst_bits",
+    "top.u_core.u_ifu.inst_branch_forward → top.u_core.u_dispatch.inst_branch_forward",
+    "top.u_core.u_ifu.inst_valid → top.u_core.u_dispatch.inst_valid",
+    "top.u_core.u_dispatch.inst_ready → top.u_core.u_ifu.inst_ready"
+   ],
+   "reverseFields": [
+    4
+   ],
+   "bidirectional": true,
+   "secondaryContrast": false,
+   "preferPanel": true
+  },
+  "redirect--ifu": {
+   "from": "redirect",
+   "to": "ifu",
+   "label": "Redirect PC",
+   "layer": "feedback",
+   "secondary": false,
+   "detail": "Redirect PC · 2 RTL port bindings",
+   "signals": [
+    "top.u_core.ifu_redirect_pc → top.u_core.u_ifu.redirect_pc",
+    "top.u_core.ifu_redirect_valid → top.u_core.u_ifu.redirect_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false
+  },
+  "bru--redirect": {
+   "from": "bru",
+   "to": "redirect",
+   "label": "BRU redirect",
+   "layer": "feedback",
+   "secondary": false,
+   "detail": "BRU redirect · 2 RTL port bindings",
+   "signals": [
+    "top.u_core.u_bru.redirect_pc → top.u_core.ifu_redirect_pc",
+    "top.u_core.u_bru.redirect_valid → top.u_core.ifu_redirect_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false
+  },
+  "csr--redirect": {
+   "from": "csr",
+   "to": "redirect",
+   "label": "CSR redirect",
+   "layer": "feedback",
+   "secondary": false,
+   "detail": "CSR redirect · 3 RTL port bindings",
+   "signals": [
+    "top.u_core.u_csr.csr_redirect_pc → top.u_core.ifu_redirect_pc",
+    "top.u_core.u_csr.csr_redirect_valid → top.u_core.ifu_redirect_pc",
+    "top.u_core.u_csr.csr_redirect_valid → top.u_core.ifu_redirect_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "preferPanel": true
+  },
+  "system--csr": {
+   "from": "system",
+   "to": "csr",
+   "label": "Interrupt inputs / halted",
+   "layer": "control",
+   "secondary": true,
+   "detail": "Interrupt inputs / halted · 3 RTL port bindings",
+   "signals": [
+    "top.irq_external → top.u_core.u_csr.irq_external",
+    "top.irq_software → top.u_core.u_csr.irq_software",
+    "top.irq_timer → top.u_core.u_csr.irq_timer"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "preferPanel": true
+  },
+  "dispatch--scoreboard": {
+   "from": "dispatch",
+   "to": "scoreboard",
+   "label": "Check / mark / hazard",
+   "layer": "control",
+   "secondary": false,
+   "detail": "Check / mark / hazard · 12 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dispatch.score_early_use → top.u_core.u_scoreboard.score_early_use",
+    "top.u_core.u_dispatch.score_early_use_mdu → top.u_core.u_scoreboard.score_early_use_mdu",
+    "top.u_core.u_dispatch.score_mark_addr → top.u_core.u_scoreboard.score_mark_addr",
+    "top.u_core.u_dispatch.score_mark_src → top.u_core.u_scoreboard.score_mark_src",
+    "top.u_core.u_dispatch.score_mark_valid → top.u_core.u_scoreboard.score_mark_valid",
+    "top.u_core.u_dispatch.score_rd → top.u_core.u_scoreboard.score_rd",
+    "top.u_core.u_dispatch.score_rs1 → top.u_core.u_scoreboard.score_rs1",
+    "top.u_core.u_dispatch.score_rs2 → top.u_core.u_scoreboard.score_rs2",
+    "top.u_core.u_dispatch.score_uses_rs1 → top.u_core.u_scoreboard.score_uses_rs1",
+    "top.u_core.u_dispatch.score_uses_rs2 → top.u_core.u_scoreboard.score_uses_rs2",
+    "top.u_core.u_dispatch.score_writes_rd → top.u_core.u_scoreboard.score_writes_rd",
+    "top.u_core.u_scoreboard.score_hazard → top.u_core.u_dispatch.score_hazard"
+   ],
+   "reverseFields": [
+    11
+   ],
+   "bidirectional": true,
+   "preferPanel": true
+  },
+  "dispatch--regfile": {
+   "from": "dispatch",
+   "to": "regfile",
+   "label": "Register addresses",
+   "layer": "operand",
+   "secondary": false,
+   "detail": "Register addresses · 12 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dispatch.rf_rs1_read_addr → top.u_core.u_regfile.rf_rs1_fwd",
+    "top.u_core.u_dispatch.rf_rs1_read_addr → top.u_core.u_regfile.rf_rs1_fwd_src",
+    "top.u_core.u_dispatch.rf_rs1_read_addr → top.u_core.u_regfile.rf_rs1_read_addr",
+    "top.u_core.u_dispatch.rf_rs1_read_valid → top.u_core.u_regfile.rf_rs1_read_valid",
+    "top.u_core.u_dispatch.rf_rs1_set_valid → top.u_core.u_regfile.rf_rs1_set_valid",
+    "top.u_core.u_dispatch.rf_rs1_set_value → top.u_core.u_regfile.rf_rs1_set_value",
+    "top.u_core.u_dispatch.rf_rs2_read_addr → top.u_core.u_regfile.rf_rs2_fwd",
+    "top.u_core.u_dispatch.rf_rs2_read_addr → top.u_core.u_regfile.rf_rs2_fwd_src",
+    "top.u_core.u_dispatch.rf_rs2_read_addr → top.u_core.u_regfile.rf_rs2_read_addr",
+    "top.u_core.u_dispatch.rf_rs2_read_valid → top.u_core.u_regfile.rf_rs2_read_valid",
+    "top.u_core.u_dispatch.rf_rs2_set_valid → top.u_core.u_regfile.rf_rs2_set_valid",
+    "top.u_core.u_dispatch.rf_rs2_set_value → top.u_core.u_regfile.rf_rs2_set_value"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "preferPanel": true
+  },
+  "writeback--scoreboard": {
+   "from": "writeback",
+   "to": "scoreboard",
+   "label": "Clear busy mask",
+   "layer": "feedback",
+   "secondary": true,
+   "detail": "Clear busy mask · 5 RTL port bindings",
+   "signals": [
+    "top.u_core.score_clear_mask → top.u_core.u_scoreboard.score_clear_mask",
+    "top.u_core.wb_addr → top.u_core.u_scoreboard.score_clear_lsu",
+    "top.u_core.wb_addr → top.u_core.u_scoreboard.score_clear_mdu",
+    "top.u_core.wb_valid → top.u_core.u_scoreboard.score_clear_lsu",
+    "top.u_core.wb_valid → top.u_core.u_scoreboard.score_clear_mdu"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "preferPanel": true
+  },
+  "writeback--regfile": {
+   "from": "writeback",
+   "to": "regfile",
+   "label": "Register write ×6",
+   "layer": "writeback",
+   "secondary": false,
+   "detail": "Register write ×6 · 6 RTL port bindings",
+   "signals": [
+    "top.u_core.wb_addr → top.u_core.u_regfile.late_addr",
+    "top.u_core.wb_addr → top.u_core.u_regfile.wb_addr",
+    "top.u_core.wb_data → top.u_core.u_regfile.late_data_in",
+    "top.u_core.wb_data → top.u_core.u_regfile.wb_data",
+    "top.u_core.wb_valid → top.u_core.u_regfile.late_valid",
+    "top.u_core.wb_valid → top.u_core.u_regfile.wb_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "preferPanel": true
+  },
+  "dispatch--bru": {
+   "from": "dispatch",
+   "to": "bru",
+   "label": "BRU issue",
+   "layer": "instruction",
+   "secondary": false,
+   "detail": "BRU issue · 11 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dispatch.bru_behind_lsu → top.u_core.u_bru.bru_behind_lsu",
+    "top.u_core.u_dispatch.bru_fwd → top.u_core.u_bru.bru_fwd",
+    "top.u_core.u_dispatch.bru_lane → top.u_core.u_bru.bru_lane",
+    "top.u_core.u_dispatch.bru_op → top.u_core.u_bru.bru_op",
+    "top.u_core.u_dispatch.bru_pc → top.u_core.u_bru.bru_pc",
+    "top.u_core.u_dispatch.bru_rd → top.u_core.u_bru.bru_rd",
+    "top.u_core.u_dispatch.bru_target → top.u_core.u_bru.bru_target",
+    "top.u_core.u_dispatch.bru_valid → top.u_core.u_bru.bru_valid",
+    "top.u_core.u_bru.mis_valid → top.u_core.u_dispatch.ex_kill",
+    "top.u_core.u_bru.redirect_valid → top.u_core.u_dispatch.ex_kill",
+    "top.u_core.u_bru.sys_valid → top.u_core.u_dispatch.ex_kill"
+   ],
+   "reverseFields": [
+    8,
+    9,
+    10
+   ],
+   "bidirectional": true,
+   "routeChannel": "Issue commands",
+   "branchSignals": [],
+   "secondaryContrast": false,
+   "preferPanel": true
+  },
+  "regfile--bru": {
+   "from": "regfile",
+   "to": "bru",
+   "label": "BRU operands",
+   "layer": "operand",
+   "secondary": false,
+   "detail": "BRU operands · 2 RTL port bindings",
+   "signals": [
+    "top.u_core.u_regfile.rf_rs1_data_lsu → top.u_core.u_bru.rf_rs1_data",
+    "top.u_core.u_regfile.rf_rs2_data_lsu → top.u_core.u_bru.rf_rs2_data"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "routeChannel": "Operand lanes",
+   "branchSignals": [],
+   "preferPanel": true
+  },
+  "bru--writeback": {
+   "from": "bru",
+   "to": "writeback",
+   "label": "BRU result",
+   "layer": "writeback",
+   "secondary": false,
+   "detail": "BRU result · 30 RTL port bindings",
+   "signals": [
+    "top.u_core.u_bru.bru_busy → top.u_core.retire_cnt",
+    "top.u_core.u_bru.bru_busy → top.u_core.wb_valid",
+    "top.u_core.u_bru.bru_in_flight → top.u_core.retire_cnt",
+    "top.u_core.u_bru.drop_rd → top.u_core.score_clear_mask",
+    "top.u_core.u_bru.drop_valid → top.u_core.score_clear_mask",
+    "top.u_core.u_bru.mis_rd → top.u_core.score_clear_mask",
+    "top.u_core.u_bru.mis_valid → top.u_core.retire_cnt",
+    "top.u_core.u_bru.mis_valid → top.u_core.score_clear_mask",
+    "top.u_core.u_bru.mis_valid → top.u_core.wb_addr",
+    "top.u_core.u_bru.mis_valid → top.u_core.wb_data",
+    "top.u_core.u_bru.mis_valid → top.u_core.wb_valid",
+    "top.u_core.u_bru.redirect_valid → top.u_core.retire_cnt",
+    "top.u_core.u_bru.redirect_valid → top.u_core.score_clear_mask",
+    "top.u_core.u_bru.redirect_valid → top.u_core.wb_addr",
+    "top.u_core.u_bru.redirect_valid → top.u_core.wb_data",
+    "top.u_core.u_bru.redirect_valid → top.u_core.wb_valid",
+    "top.u_core.u_bru.sys_op → top.u_core.retire_cnt",
+    "top.u_core.u_bru.sys_valid → top.u_core.retire_cnt",
+    "top.u_core.u_bru.wb_addr → top.u_core.score_clear_mask",
+    "top.u_core.u_bru.wb_addr → top.u_core.wb_addr",
+    "top.u_core.u_bru.wb_data → top.u_core.wb_data",
+    "top.u_core.u_bru.wb_lane → top.u_core.retire_cnt",
+    "top.u_core.u_bru.wb_lane → top.u_core.score_clear_mask",
+    "top.u_core.u_bru.wb_lane → top.u_core.wb_addr",
+    "top.u_core.u_bru.wb_lane → top.u_core.wb_data",
+    "top.u_core.u_bru.wb_lane → top.u_core.wb_valid",
+    "top.u_core.u_bru.wb_valid → top.u_core.score_clear_mask",
+    "top.u_core.u_bru.wb_valid → top.u_core.wb_addr",
+    "top.u_core.u_bru.wb_valid → top.u_core.wb_data",
+    "top.u_core.u_bru.wb_valid → top.u_core.wb_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "sinkChannel": "Execution results",
+   "preferPanel": true
+  },
+  "dispatch--csr": {
+   "from": "dispatch",
+   "to": "csr",
+   "label": "CSR issue",
+   "layer": "instruction",
+   "secondary": false,
+   "detail": "CSR issue · 10 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dispatch.csr_addr → top.u_core.u_csr.csr_addr",
+    "top.u_core.u_dispatch.csr_inst → top.u_core.u_csr.csr_inst",
+    "top.u_core.u_dispatch.csr_op → top.u_core.u_csr.csr_op",
+    "top.u_core.u_dispatch.csr_pc → top.u_core.u_csr.csr_pc",
+    "top.u_core.u_dispatch.csr_rd → top.u_core.u_csr.csr_rd",
+    "top.u_core.u_dispatch.csr_valid → top.u_core.u_csr.csr_valid",
+    "top.u_core.u_dispatch.csr_wen → top.u_core.u_csr.csr_wen",
+    "top.u_core.u_csr.csr_fault_valid → top.u_core.u_dispatch.ex_kill",
+    "top.u_core.u_csr.csr_redirect_valid → top.u_core.u_dispatch.ex_kill",
+    "top.u_core.u_csr.int_request → top.u_core.u_dispatch.trap_pending"
+   ],
+   "reverseFields": [
+    7,
+    8,
+    9
+   ],
+   "bidirectional": true,
+   "routeChannel": "Issue commands",
+   "branchSignals": [],
+   "secondaryContrast": false,
+   "preferPanel": true
+  },
+  "regfile--csr": {
+   "from": "regfile",
+   "to": "csr",
+   "label": "CSR operands",
+   "layer": "operand",
+   "secondary": false,
+   "detail": "CSR operands · 1 RTL port bindings",
+   "signals": [
+    "top.u_core.u_regfile.rf_rs1_data → top.u_core.u_csr.rf_rs1_data"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "routeChannel": "Operand lanes",
+   "branchSignals": [],
+   "preferPanel": true
+  },
+  "csr--writeback": {
+   "from": "csr",
+   "to": "writeback",
+   "label": "CSR result",
+   "layer": "writeback",
+   "secondary": false,
+   "detail": "CSR result · 10 RTL port bindings",
+   "signals": [
+    "top.u_core.u_csr.csr_fault_rd → top.u_core.score_clear_mask",
+    "top.u_core.u_csr.csr_fault_valid → top.u_core.retire_cnt",
+    "top.u_core.u_csr.csr_fault_valid → top.u_core.score_clear_mask",
+    "top.u_core.u_csr.csr_in_flight → top.u_core.retire_cnt",
+    "top.u_core.u_csr.wb_addr → top.u_core.score_clear_mask",
+    "top.u_core.u_csr.wb_addr → top.u_core.wb_addr",
+    "top.u_core.u_csr.wb_data → top.u_core.wb_data",
+    "top.u_core.u_csr.wb_valid → top.u_core.score_clear_mask",
+    "top.u_core.u_csr.wb_valid → top.u_core.wb_valid",
+    "top.u_core.retire_cnt → top.u_core.u_csr.retire_cnt"
+   ],
+   "reverseFields": [
+    9
+   ],
+   "bidirectional": true,
+   "sinkChannel": "Execution results",
+   "preferPanel": true
+  },
+  "dispatch--alu0": {
+   "from": "dispatch",
+   "to": "alu0",
+   "label": "ALU0 issue",
+   "layer": "instruction",
+   "secondary": false,
+   "detail": "ALU0 issue · 3 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dispatch.alu_op → top.u_core.g_alu[0].u_alu.alu_op",
+    "top.u_core.u_dispatch.alu_rd → top.u_core.g_alu[0].u_alu.alu_rd",
+    "top.u_core.u_dispatch.alu_valid → top.u_core.g_alu[0].u_alu.alu_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "routeChannel": "Issue commands",
+   "branchSignals": [],
+   "secondaryContrast": false,
+   "preferPanel": true
+  },
+  "regfile--alu0": {
+   "from": "regfile",
+   "to": "alu0",
+   "label": "ALU0 operands",
+   "layer": "operand",
+   "secondary": false,
+   "detail": "ALU0 operands · 2 RTL port bindings",
+   "signals": [
+    "top.u_core.u_regfile.rf_rs1_data → top.u_core.g_alu[0].u_alu.rf_rs1_data",
+    "top.u_core.u_regfile.rf_rs2_data → top.u_core.g_alu[0].u_alu.rf_rs2_data"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "routeChannel": "Operand lanes",
+   "branchSignals": [],
+   "preferPanel": true
+  },
+  "alu0--writeback": {
+   "from": "alu0",
+   "to": "writeback",
+   "label": "ALU0 result",
+   "layer": "writeback",
+   "secondary": false,
+   "detail": "ALU0 result · 8 RTL port bindings",
+   "signals": [
+    "top.u_core.g_alu[0].u_alu.wb_addr → top.u_core.score_clear_mask",
+    "top.u_core.g_alu[0].u_alu.wb_addr → top.u_core.wb_addr",
+    "top.u_core.g_alu[0].u_alu.wb_data → top.u_core.wb_data",
+    "top.u_core.g_alu[0].u_alu.wb_valid → top.u_core.retire_cnt",
+    "top.u_core.g_alu[0].u_alu.wb_valid → top.u_core.score_clear_mask",
+    "top.u_core.g_alu[0].u_alu.wb_valid → top.u_core.wb_addr",
+    "top.u_core.g_alu[0].u_alu.wb_valid → top.u_core.wb_data",
+    "top.u_core.g_alu[0].u_alu.wb_valid → top.u_core.wb_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "sinkChannel": "Execution results",
+   "preferPanel": true
+  },
+  "dispatch--alu1": {
+   "from": "dispatch",
+   "to": "alu1",
+   "label": "ALU1 issue",
+   "layer": "instruction",
+   "secondary": false,
+   "detail": "ALU1 issue · 3 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dispatch.alu_op → top.u_core.g_alu[1].u_alu.alu_op",
+    "top.u_core.u_dispatch.alu_rd → top.u_core.g_alu[1].u_alu.alu_rd",
+    "top.u_core.u_dispatch.alu_valid → top.u_core.g_alu[1].u_alu.alu_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "routeChannel": "Issue commands",
+   "branchSignals": [],
+   "secondaryContrast": false,
+   "preferPanel": true
+  },
+  "regfile--alu1": {
+   "from": "regfile",
+   "to": "alu1",
+   "label": "ALU1 operands",
+   "layer": "operand",
+   "secondary": false,
+   "detail": "ALU1 operands · 2 RTL port bindings",
+   "signals": [
+    "top.u_core.u_regfile.rf_rs1_data → top.u_core.g_alu[1].u_alu.rf_rs1_data",
+    "top.u_core.u_regfile.rf_rs2_data → top.u_core.g_alu[1].u_alu.rf_rs2_data"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "routeChannel": "Operand lanes",
+   "branchSignals": [],
+   "preferPanel": true
+  },
+  "alu1--writeback": {
+   "from": "alu1",
+   "to": "writeback",
+   "label": "ALU1 result",
+   "layer": "writeback",
+   "secondary": false,
+   "detail": "ALU1 result · 8 RTL port bindings",
+   "signals": [
+    "top.u_core.g_alu[1].u_alu.wb_addr → top.u_core.score_clear_mask",
+    "top.u_core.g_alu[1].u_alu.wb_addr → top.u_core.wb_addr",
+    "top.u_core.g_alu[1].u_alu.wb_data → top.u_core.wb_data",
+    "top.u_core.g_alu[1].u_alu.wb_valid → top.u_core.retire_cnt",
+    "top.u_core.g_alu[1].u_alu.wb_valid → top.u_core.score_clear_mask",
+    "top.u_core.g_alu[1].u_alu.wb_valid → top.u_core.wb_addr",
+    "top.u_core.g_alu[1].u_alu.wb_valid → top.u_core.wb_data",
+    "top.u_core.g_alu[1].u_alu.wb_valid → top.u_core.wb_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "sinkChannel": "Execution results",
+   "preferPanel": true
+  },
+  "dispatch--alu2": {
+   "from": "dispatch",
+   "to": "alu2",
+   "label": "ALU2 issue",
+   "layer": "instruction",
+   "secondary": false,
+   "detail": "ALU2 issue · 3 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dispatch.alu_op → top.u_core.g_alu[2].u_alu.alu_op",
+    "top.u_core.u_dispatch.alu_rd → top.u_core.g_alu[2].u_alu.alu_rd",
+    "top.u_core.u_dispatch.alu_valid → top.u_core.g_alu[2].u_alu.alu_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "routeChannel": "Issue commands",
+   "branchSignals": [],
+   "secondaryContrast": false,
+   "preferPanel": true
+  },
+  "regfile--alu2": {
+   "from": "regfile",
+   "to": "alu2",
+   "label": "ALU2 operands",
+   "layer": "operand",
+   "secondary": false,
+   "detail": "ALU2 operands · 2 RTL port bindings",
+   "signals": [
+    "top.u_core.u_regfile.rf_rs1_data → top.u_core.g_alu[2].u_alu.rf_rs1_data",
+    "top.u_core.u_regfile.rf_rs2_data → top.u_core.g_alu[2].u_alu.rf_rs2_data"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "routeChannel": "Operand lanes",
+   "branchSignals": [],
+   "preferPanel": true
+  },
+  "alu2--writeback": {
+   "from": "alu2",
+   "to": "writeback",
+   "label": "ALU2 result",
+   "layer": "writeback",
+   "secondary": false,
+   "detail": "ALU2 result · 8 RTL port bindings",
+   "signals": [
+    "top.u_core.g_alu[2].u_alu.wb_addr → top.u_core.score_clear_mask",
+    "top.u_core.g_alu[2].u_alu.wb_addr → top.u_core.wb_addr",
+    "top.u_core.g_alu[2].u_alu.wb_data → top.u_core.wb_data",
+    "top.u_core.g_alu[2].u_alu.wb_valid → top.u_core.retire_cnt",
+    "top.u_core.g_alu[2].u_alu.wb_valid → top.u_core.score_clear_mask",
+    "top.u_core.g_alu[2].u_alu.wb_valid → top.u_core.wb_addr",
+    "top.u_core.g_alu[2].u_alu.wb_valid → top.u_core.wb_data",
+    "top.u_core.g_alu[2].u_alu.wb_valid → top.u_core.wb_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "sinkChannel": "Execution results",
+   "preferPanel": true
+  },
+  "dispatch--alu3": {
+   "from": "dispatch",
+   "to": "alu3",
+   "label": "ALU3 issue",
+   "layer": "instruction",
+   "secondary": false,
+   "detail": "ALU3 issue · 3 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dispatch.alu_op → top.u_core.g_alu[3].u_alu.alu_op",
+    "top.u_core.u_dispatch.alu_rd → top.u_core.g_alu[3].u_alu.alu_rd",
+    "top.u_core.u_dispatch.alu_valid → top.u_core.g_alu[3].u_alu.alu_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "routeChannel": "Issue commands",
+   "branchSignals": [],
+   "secondaryContrast": false,
+   "preferPanel": true
+  },
+  "regfile--alu3": {
+   "from": "regfile",
+   "to": "alu3",
+   "label": "ALU3 operands",
+   "layer": "operand",
+   "secondary": false,
+   "detail": "ALU3 operands · 2 RTL port bindings",
+   "signals": [
+    "top.u_core.u_regfile.rf_rs1_data → top.u_core.g_alu[3].u_alu.rf_rs1_data",
+    "top.u_core.u_regfile.rf_rs2_data → top.u_core.g_alu[3].u_alu.rf_rs2_data"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "routeChannel": "Operand lanes",
+   "branchSignals": [],
+   "preferPanel": true
+  },
+  "alu3--writeback": {
+   "from": "alu3",
+   "to": "writeback",
+   "label": "ALU3 result",
+   "layer": "writeback",
+   "secondary": false,
+   "detail": "ALU3 result · 8 RTL port bindings",
+   "signals": [
+    "top.u_core.g_alu[3].u_alu.wb_addr → top.u_core.score_clear_mask",
+    "top.u_core.g_alu[3].u_alu.wb_addr → top.u_core.wb_addr",
+    "top.u_core.g_alu[3].u_alu.wb_data → top.u_core.wb_data",
+    "top.u_core.g_alu[3].u_alu.wb_valid → top.u_core.retire_cnt",
+    "top.u_core.g_alu[3].u_alu.wb_valid → top.u_core.score_clear_mask",
+    "top.u_core.g_alu[3].u_alu.wb_valid → top.u_core.wb_addr",
+    "top.u_core.g_alu[3].u_alu.wb_valid → top.u_core.wb_data",
+    "top.u_core.g_alu[3].u_alu.wb_valid → top.u_core.wb_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "sinkChannel": "Execution results",
+   "preferPanel": true
+  },
+  "dispatch--mlu": {
+   "from": "dispatch",
+   "to": "mlu",
+   "label": "MLU issue",
+   "layer": "instruction",
+   "secondary": false,
+   "detail": "MLU issue · 5 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dispatch.mlu_lane → top.u_core.u_mlu.mlu_lane",
+    "top.u_core.u_dispatch.mlu_op → top.u_core.u_mlu.mlu_op",
+    "top.u_core.u_dispatch.mlu_rd → top.u_core.u_mlu.mlu_rd",
+    "top.u_core.u_dispatch.mlu_valid → top.u_core.u_mlu.mlu_valid",
+    "top.u_core.u_mlu.mlu_in_flight → top.u_core.u_dispatch.mdu_in_flight"
+   ],
+   "reverseFields": [
+    4
+   ],
+   "bidirectional": true,
+   "routeChannel": "Issue commands",
+   "branchSignals": [],
+   "secondaryContrast": false,
+   "preferPanel": true
+  },
+  "regfile--mlu": {
+   "from": "regfile",
+   "to": "mlu",
+   "label": "MLU operands / late bypass",
+   "layer": "operand",
+   "secondary": false,
+   "detail": "MLU operands / late bypass · 9 RTL port bindings",
+   "signals": [
+    "top.u_core.u_regfile.rf_rs1_data → top.u_core.u_mlu.rf_rs1_data",
+    "top.u_core.u_regfile.rf_rs2_data → top.u_core.u_mlu.rf_rs2_data",
+    "top.u_core.u_mlu.mlu_in_flight → top.u_core.u_regfile.rf_rs1_fwd",
+    "top.u_core.u_mlu.mlu_in_flight → top.u_core.u_regfile.rf_rs2_fwd",
+    "top.u_core.u_mlu.mlu_rd1 → top.u_core.u_regfile.rf_rs1_fwd",
+    "top.u_core.u_mlu.mlu_rd1 → top.u_core.u_regfile.rf_rs2_fwd",
+    "top.u_core.u_mlu.wb_addr → top.u_core.u_regfile.late_addr",
+    "top.u_core.u_mlu.wb_data → top.u_core.u_regfile.late_data_in",
+    "top.u_core.u_mlu.wb_valid → top.u_core.u_regfile.late_valid"
+   ],
+   "reverseFields": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "bidirectional": true,
+   "routeChannel": "Operand lanes",
+   "branchSignals": [],
+   "preferPanel": true
+  },
+  "mlu--writeback": {
+   "from": "mlu",
+   "to": "writeback",
+   "label": "MLU result",
+   "layer": "writeback",
+   "secondary": false,
+   "detail": "MLU result · 6 RTL port bindings",
+   "signals": [
+    "top.u_core.u_mlu.wb_addr → top.u_core.wb_addr",
+    "top.u_core.u_mlu.wb_data → top.u_core.wb_data",
+    "top.u_core.u_mlu.wb_valid → top.u_core.retire_cnt",
+    "top.u_core.u_mlu.wb_valid → top.u_core.wb_addr",
+    "top.u_core.u_mlu.wb_valid → top.u_core.wb_data",
+    "top.u_core.u_mlu.wb_valid → top.u_core.wb_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "sinkChannel": "Execution results",
+   "preferPanel": true
+  },
+  "dispatch--dvu": {
+   "from": "dispatch",
+   "to": "dvu",
+   "label": "DVU issue",
+   "layer": "instruction",
+   "secondary": false,
+   "detail": "DVU issue · 4 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dispatch.dvu_op → top.u_core.u_dvu.dvu_op",
+    "top.u_core.u_dispatch.dvu_rd → top.u_core.u_dvu.dvu_rd",
+    "top.u_core.u_dispatch.dvu_valid → top.u_core.u_dvu.dvu_valid",
+    "top.u_core.u_dvu.dvu_in_flight → top.u_core.u_dispatch.mdu_in_flight"
+   ],
+   "reverseFields": [
+    3
+   ],
+   "bidirectional": true,
+   "routeChannel": "Issue commands",
+   "branchSignals": [],
+   "secondaryContrast": false,
+   "preferPanel": true
+  },
+  "regfile--dvu": {
+   "from": "regfile",
+   "to": "dvu",
+   "label": "DVU operands",
+   "layer": "operand",
+   "secondary": false,
+   "detail": "DVU operands · 2 RTL port bindings",
+   "signals": [
+    "top.u_core.u_regfile.rf_rs1_data → top.u_core.u_dvu.rf_rs1_data",
+    "top.u_core.u_regfile.rf_rs2_data → top.u_core.u_dvu.rf_rs2_data"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "routeChannel": "Operand lanes",
+   "branchSignals": [],
+   "preferPanel": true
+  },
+  "dvu--writeback": {
+   "from": "dvu",
+   "to": "writeback",
+   "label": "DVU result",
+   "layer": "writeback",
+   "secondary": false,
+   "detail": "DVU result · 4 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dvu.wb_addr → top.u_core.wb_addr",
+    "top.u_core.u_dvu.wb_data → top.u_core.wb_data",
+    "top.u_core.u_dvu.wb_valid → top.u_core.retire_cnt",
+    "top.u_core.u_dvu.wb_valid → top.u_core.wb_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "sinkChannel": "Execution results",
+   "preferPanel": true
+  },
+  "dispatch--lsu": {
+   "from": "dispatch",
+   "to": "lsu",
+   "label": "LSU issue",
+   "layer": "instruction",
+   "secondary": false,
+   "detail": "LSU issue · 12 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dispatch.lsu_behind_cf → top.u_core.u_lsu.lsu_behind_cf",
+    "top.u_core.u_dispatch.lsu_cbo → top.u_core.u_lsu.lsu_cbo",
+    "top.u_core.u_dispatch.lsu_imm → top.u_core.u_lsu.lsu_imm",
+    "top.u_core.u_dispatch.lsu_lane → top.u_core.u_lsu.lsu_lane",
+    "top.u_core.u_dispatch.lsu_op → top.u_core.u_lsu.lsu_op",
+    "top.u_core.u_dispatch.lsu_pc → top.u_core.u_lsu.lsu_pc",
+    "top.u_core.u_dispatch.lsu_rd → top.u_core.u_lsu.lsu_rd",
+    "top.u_core.u_dispatch.lsu_store → top.u_core.u_lsu.lsu_store",
+    "top.u_core.u_dispatch.lsu_valid → top.u_core.u_lsu.lsu_valid",
+    "top.u_core.u_lsu.lsu_ext_active → top.u_core.u_dispatch.lsu_block",
+    "top.u_core.u_lsu.lsu_fault_valid → top.u_core.u_dispatch.lsu_block",
+    "top.u_core.u_lsu.lsu_ready → top.u_core.u_dispatch.lsu_ready"
+   ],
+   "reverseFields": [
+    9,
+    10,
+    11
+   ],
+   "bidirectional": true,
+   "routeChannel": "Issue commands",
+   "branchSignals": [],
+   "secondaryContrast": false,
+   "preferPanel": true
+  },
+  "regfile--lsu": {
+   "from": "regfile",
+   "to": "lsu",
+   "label": "LSU operands / late bypass",
+   "layer": "operand",
+   "secondary": false,
+   "detail": "LSU operands / late bypass · 10 RTL port bindings",
+   "signals": [
+    "top.u_core.u_regfile.rf_rs1_data → top.u_core.u_lsu.rf_rs1_data",
+    "top.u_core.u_regfile.rf_rs2_data → top.u_core.u_lsu.rf_rs2_data",
+    "top.u_core.u_lsu.lsu_fault_rd → top.u_core.u_regfile.rf_rs1_fwd",
+    "top.u_core.u_lsu.lsu_fault_rd → top.u_core.u_regfile.rf_rs1_fwd_src",
+    "top.u_core.u_lsu.lsu_fault_rd → top.u_core.u_regfile.rf_rs2_fwd",
+    "top.u_core.u_lsu.lsu_fault_rd → top.u_core.u_regfile.rf_rs2_fwd_src",
+    "top.u_core.u_lsu.lsu_load_done → top.u_core.u_regfile.rf_rs1_fwd",
+    "top.u_core.u_lsu.lsu_load_done → top.u_core.u_regfile.rf_rs1_fwd_src",
+    "top.u_core.u_lsu.lsu_load_done → top.u_core.u_regfile.rf_rs2_fwd",
+    "top.u_core.u_lsu.lsu_load_done → top.u_core.u_regfile.rf_rs2_fwd_src"
+   ],
+   "reverseFields": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "bidirectional": true,
+   "routeChannel": "Operand lanes",
+   "branchSignals": [],
+   "preferPanel": true
+  },
+  "lsu--writeback": {
+   "from": "lsu",
+   "to": "writeback",
+   "label": "LSU result",
+   "layer": "writeback",
+   "secondary": false,
+   "detail": "LSU result · 14 RTL port bindings",
+   "signals": [
+    "top.u_core.u_lsu.dbus_cbo → top.u_core.retire_cnt",
+    "top.u_core.u_lsu.dbus_valid → top.u_core.retire_cnt",
+    "top.u_core.u_lsu.dbus_valid → top.u_core.score_clear_mask",
+    "top.u_core.u_lsu.dbus_valid → top.u_core.wb_addr",
+    "top.u_core.u_lsu.dbus_valid → top.u_core.wb_data",
+    "top.u_core.u_lsu.dbus_valid → top.u_core.wb_valid",
+    "top.u_core.u_lsu.dbus_write → top.u_core.retire_cnt",
+    "top.u_core.u_lsu.lsu_fault_valid → top.u_core.retire_cnt",
+    "top.u_core.u_lsu.lsu_fault_valid → top.u_core.score_clear_mask",
+    "top.u_core.u_lsu.lsu_fault_valid → top.u_core.wb_valid",
+    "top.u_core.u_lsu.wb_addr → top.u_core.wb_addr",
+    "top.u_core.u_lsu.wb_data → top.u_core.wb_data",
+    "top.u_core.u_lsu.wb_valid → top.u_core.retire_cnt",
+    "top.u_core.u_lsu.wb_valid → top.u_core.wb_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "sinkChannel": "Execution results",
+   "preferPanel": true
+  },
+  "bru--fault_ctrl": {
+   "from": "bru",
+   "to": "fault_ctrl",
+   "label": "BRU fault status",
+   "layer": "control",
+   "secondary": true,
+   "detail": "BRU fault status · 7 RTL port bindings",
+   "signals": [
+    "top.u_core.u_bru.bru_busy → top.u_core.u_fault_ctrl.bru_idle",
+    "top.u_core.u_bru.mis_pc → top.u_core.u_fault_ctrl.bru_mis_pc",
+    "top.u_core.u_bru.mis_target → top.u_core.u_fault_ctrl.bru_mis_target",
+    "top.u_core.u_bru.mis_valid → top.u_core.u_fault_ctrl.bru_mis_valid",
+    "top.u_core.u_bru.sys_op → top.u_core.u_fault_ctrl.sys_op",
+    "top.u_core.u_bru.sys_pc → top.u_core.u_fault_ctrl.sys_pc",
+    "top.u_core.u_bru.sys_valid → top.u_core.u_fault_ctrl.sys_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "sinkChannel": "Exception events",
+   "preferPanel": true
+  },
+  "csr--fault_ctrl": {
+   "from": "csr",
+   "to": "fault_ctrl",
+   "label": "CSR event / trap",
+   "layer": "control",
+   "secondary": false,
+   "detail": "CSR event / trap · 9 RTL port bindings",
+   "signals": [
+    "top.u_core.u_csr.csr_fault_inst → top.u_core.u_fault_ctrl.csr_fault_inst",
+    "top.u_core.u_csr.csr_fault_pc → top.u_core.u_fault_ctrl.csr_fault_pc",
+    "top.u_core.u_csr.csr_fault_valid → top.u_core.u_fault_ctrl.csr_fault_valid",
+    "top.u_core.u_csr.int_cause → top.u_core.u_fault_ctrl.int_cause",
+    "top.u_core.u_csr.int_request → top.u_core.u_fault_ctrl.int_valid",
+    "top.u_core.u_fault_ctrl.trap_mcause → top.u_core.u_csr.trap_mcause",
+    "top.u_core.u_fault_ctrl.trap_mepc → top.u_core.u_csr.trap_mepc",
+    "top.u_core.u_fault_ctrl.trap_mtval → top.u_core.u_csr.trap_mtval",
+    "top.u_core.u_fault_ctrl.trap_valid → top.u_core.u_csr.trap_valid"
+   ],
+   "reverseFields": [
+    5,
+    6,
+    7,
+    8
+   ],
+   "bidirectional": true,
+   "sinkChannel": "Exception events",
+   "preferPanel": true
+  },
+  "mlu--fault_ctrl": {
+   "from": "mlu",
+   "to": "fault_ctrl",
+   "label": "MLU fault status",
+   "layer": "control",
+   "secondary": true,
+   "detail": "MLU fault status · 2 RTL port bindings",
+   "signals": [
+    "top.u_core.u_mlu.mlu_in_flight → top.u_core.u_fault_ctrl.mdu_idle",
+    "top.u_core.u_mlu.wb_valid → top.u_core.u_fault_ctrl.mdu_idle"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "sinkChannel": "Exception events",
+   "preferPanel": true
+  },
+  "dvu--fault_ctrl": {
+   "from": "dvu",
+   "to": "fault_ctrl",
+   "label": "DVU fault status",
+   "layer": "control",
+   "secondary": true,
+   "detail": "DVU fault status · 1 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dvu.dvu_in_flight → top.u_core.u_fault_ctrl.mdu_idle"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "sinkChannel": "Exception events",
+   "preferPanel": true
+  },
+  "lsu--fault_ctrl": {
+   "from": "lsu",
+   "to": "fault_ctrl",
+   "label": "LSU fault status",
+   "layer": "control",
+   "secondary": true,
+   "detail": "LSU fault status · 6 RTL port bindings",
+   "signals": [
+    "top.u_core.u_lsu.lsu_fault_addr → top.u_core.u_fault_ctrl.lsu_fault_addr",
+    "top.u_core.u_lsu.lsu_fault_misalign → top.u_core.u_fault_ctrl.lsu_fault_misalign",
+    "top.u_core.u_lsu.lsu_fault_pc → top.u_core.u_fault_ctrl.lsu_fault_pc",
+    "top.u_core.u_lsu.lsu_fault_valid → top.u_core.u_fault_ctrl.lsu_fault_valid",
+    "top.u_core.u_lsu.lsu_fault_write → top.u_core.u_fault_ctrl.lsu_fault_write",
+    "top.u_core.u_lsu.lsu_in_flight → top.u_core.u_fault_ctrl.lsu_idle"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "sinkChannel": "Exception events",
+   "preferPanel": true
+  },
+  "ifu--fault_ctrl": {
+   "from": "ifu",
+   "to": "fault_ctrl",
+   "label": "Fetch fault / PC",
+   "layer": "control",
+   "secondary": false,
+   "detail": "Fetch fault / PC · 3 RTL port bindings",
+   "signals": [
+    "top.u_core.u_ifu.fetch_fault_pc → top.u_core.u_fault_ctrl.fetch_fault_pc",
+    "top.u_core.u_ifu.fetch_fault_valid → top.u_core.u_fault_ctrl.fetch_fault_valid",
+    "top.u_core.u_ifu.ifu_next_pc → top.u_core.u_fault_ctrl.int_pc"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "preferPanel": true
+  },
+  "dispatch--fault_ctrl": {
+   "from": "dispatch",
+   "to": "fault_ctrl",
+   "label": "Issue exception / hold",
+   "layer": "control",
+   "secondary": true,
+   "detail": "Issue exception / hold · 4 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dispatch.fault_inst → top.u_core.u_fault_ctrl.undef_inst",
+    "top.u_core.u_dispatch.fault_pc → top.u_core.u_fault_ctrl.undef_pc",
+    "top.u_core.u_dispatch.fault_valid → top.u_core.u_fault_ctrl.undef_valid",
+    "top.u_core.u_fault_ctrl.trap_pending → top.u_core.u_dispatch.trap_pending"
+   ],
+   "reverseFields": [
+    3
+   ],
+   "bidirectional": true,
+   "preferPanel": true
+  },
+  "scoreboard--fault_ctrl": {
+   "from": "scoreboard",
+   "to": "fault_ctrl",
+   "label": "Drain status",
+   "layer": "control",
+   "secondary": true,
+   "detail": "Drain status · 1 RTL port bindings",
+   "signals": [
+    "top.u_core.u_scoreboard.score_idle → top.u_core.u_fault_ctrl.score_idle"
+   ],
+   "reverseFields": [],
+   "bidirectional": false
+  },
+  "bru--csr": {
+   "from": "bru",
+   "to": "csr",
+   "label": "System instruction",
+   "layer": "control",
+   "secondary": true,
+   "detail": "System instruction · 2 RTL port bindings",
+   "signals": [
+    "top.u_core.u_bru.sys_op → top.u_core.u_csr.sys_op",
+    "top.u_core.u_bru.sys_valid → top.u_core.u_csr.sys_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false
+  },
+  "ifu--irouter": {
+   "from": "ifu",
+   "to": "irouter",
+   "label": "Instruction bus",
+   "layer": "memory",
+   "secondary": false,
+   "detail": "Instruction bus · 6 RTL port bindings",
+   "signals": [
+    "top.u_core.u_ifu.ibus_addr → top.u_ibus_router.ibus_addr",
+    "top.u_core.u_ifu.ibus_valid → top.u_ibus_router.ibus_valid",
+    "top.u_ibus_router.ibus_fault → top.u_core.u_ifu.ibus_fault",
+    "top.u_ibus_router.ibus_quad → top.u_core.u_ifu.ibus_quad",
+    "top.u_ibus_router.ibus_rdata → top.u_core.u_ifu.ibus_rdata",
+    "top.u_ibus_router.ibus_ready → top.u_core.u_ifu.ibus_ready"
+   ],
+   "reverseFields": [
+    2,
+    3,
+    4,
+    5
+   ],
+   "bidirectional": true,
+   "preferPanel": true
+  },
+  "lsu--drouter": {
+   "from": "lsu",
+   "to": "drouter",
+   "label": "Data bus",
+   "layer": "memory",
+   "secondary": false,
+   "detail": "Data bus · 9 RTL port bindings",
+   "signals": [
+    "top.u_core.u_lsu.dbus_addr → top.u_dbus_router.dbus_addr",
+    "top.u_core.u_lsu.dbus_cbo → top.u_dbus_router.dbus_cbo",
+    "top.u_core.u_lsu.dbus_valid → top.u_dbus_router.dbus_valid",
+    "top.u_core.u_lsu.dbus_wdata → top.u_dbus_router.dbus_wdata",
+    "top.u_core.u_lsu.dbus_wmask → top.u_dbus_router.dbus_wmask",
+    "top.u_core.u_lsu.dbus_write → top.u_dbus_router.dbus_write",
+    "top.u_dbus_router.dbus_fault → top.u_core.u_lsu.dbus_fault",
+    "top.u_dbus_router.dbus_rdata → top.u_core.u_lsu.dbus_rdata",
+    "top.u_dbus_router.dbus_ready → top.u_core.u_lsu.dbus_ready"
+   ],
+   "reverseFields": [
+    6,
+    7,
+    8
+   ],
+   "bidirectional": true,
+   "preferPanel": true
+  },
+  "irouter--icache": {
+   "from": "irouter",
+   "to": "icache",
+   "label": "Fetch / refill",
+   "layer": "memory",
+   "secondary": false,
+   "detail": "Fetch / refill · 6 RTL port bindings",
+   "signals": [
+    "top.u_ibus_router.iext_addr → top.g_icache.u_icache.ibus_addr",
+    "top.u_ibus_router.iext_valid → top.g_icache.u_icache.ibus_valid",
+    "top.g_icache.u_icache.ibus_fault → top.u_ibus_router.iext_fault",
+    "top.g_icache.u_icache.ibus_quad → top.u_ibus_router.iext_quad",
+    "top.g_icache.u_icache.ibus_rdata → top.u_ibus_router.iext_rdata",
+    "top.g_icache.u_icache.ibus_ready → top.u_ibus_router.iext_ready"
+   ],
+   "reverseFields": [
+    2,
+    3,
+    4,
+    5
+   ],
+   "bidirectional": true,
+   "preferPanel": true
+  },
+  "drouter--dcache": {
+   "from": "drouter",
+   "to": "dcache",
+   "label": "Data / response",
+   "layer": "memory",
+   "secondary": false,
+   "detail": "Data / response · 9 RTL port bindings",
+   "signals": [
+    "top.u_dbus_router.dext_addr → top.g_dcache.u_dcache.dbus_addr",
+    "top.u_dbus_router.dext_cbo → top.g_dcache.u_dcache.dbus_cbo",
+    "top.u_dbus_router.dext_valid → top.g_dcache.u_dcache.dbus_valid",
+    "top.u_dbus_router.dext_wdata → top.g_dcache.u_dcache.dbus_wdata",
+    "top.u_dbus_router.dext_wmask → top.g_dcache.u_dcache.dbus_wmask",
+    "top.u_dbus_router.dext_write → top.g_dcache.u_dcache.dbus_write",
+    "top.g_dcache.u_dcache.dbus_fault → top.u_dbus_router.dext_fault",
+    "top.g_dcache.u_dcache.dbus_rdata → top.u_dbus_router.dext_rdata",
+    "top.g_dcache.u_dcache.dbus_ready → top.u_dbus_router.dext_ready"
+   ],
+   "reverseFields": [
+    6,
+    7,
+    8
+   ],
+   "bidirectional": true,
+   "preferPanel": true
+  },
+  "icache--arbiter": {
+   "from": "icache",
+   "to": "arbiter",
+   "label": "I-cache AXI",
+   "layer": "memory",
+   "secondary": false,
+   "detail": "I-cache AXI · 12 RTL port bindings",
+   "signals": [
+    "top.g_icache.u_icache.axi_araddr → top.u_axi_arbiter.ibus_araddr",
+    "top.g_icache.u_icache.axi_arburst → top.u_axi_arbiter.ibus_arburst",
+    "top.g_icache.u_icache.axi_arlen → top.u_axi_arbiter.ibus_arlen",
+    "top.g_icache.u_icache.axi_arprot → top.u_axi_arbiter.ibus_arprot",
+    "top.g_icache.u_icache.axi_arsize → top.u_axi_arbiter.ibus_arsize",
+    "top.g_icache.u_icache.axi_arvalid → top.u_axi_arbiter.ibus_arvalid",
+    "top.g_icache.u_icache.axi_rready → top.u_axi_arbiter.ibus_rready",
+    "top.u_axi_arbiter.ibus_arready → top.g_icache.u_icache.axi_arready",
+    "top.u_axi_arbiter.ibus_rdata → top.g_icache.u_icache.axi_rdata",
+    "top.u_axi_arbiter.ibus_rlast → top.g_icache.u_icache.axi_rlast",
+    "top.u_axi_arbiter.ibus_rresp → top.g_icache.u_icache.axi_rresp",
+    "top.u_axi_arbiter.ibus_rvalid → top.g_icache.u_icache.axi_rvalid"
+   ],
+   "reverseFields": [
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "bidirectional": true,
+   "preferPanel": true
+  },
+  "dcache--arbiter": {
+   "from": "dcache",
+   "to": "arbiter",
+   "label": "D-cache AXI",
+   "layer": "memory",
+   "secondary": false,
+   "detail": "D-cache AXI · 27 RTL port bindings",
+   "signals": [
+    "top.g_dcache.u_dcache.axi_araddr → top.u_axi_arbiter.dbus_araddr",
+    "top.g_dcache.u_dcache.axi_arburst → top.u_axi_arbiter.dbus_arburst",
+    "top.g_dcache.u_dcache.axi_arlen → top.u_axi_arbiter.dbus_arlen",
+    "top.g_dcache.u_dcache.axi_arprot → top.u_axi_arbiter.dbus_arprot",
+    "top.g_dcache.u_dcache.axi_arsize → top.u_axi_arbiter.dbus_arsize",
+    "top.g_dcache.u_dcache.axi_arvalid → top.u_axi_arbiter.dbus_arvalid",
+    "top.g_dcache.u_dcache.axi_awaddr → top.u_axi_arbiter.dbus_awaddr",
+    "top.g_dcache.u_dcache.axi_awburst → top.u_axi_arbiter.dbus_awburst",
+    "top.g_dcache.u_dcache.axi_awlen → top.u_axi_arbiter.dbus_awlen",
+    "top.g_dcache.u_dcache.axi_awprot → top.u_axi_arbiter.dbus_awprot",
+    "top.g_dcache.u_dcache.axi_awsize → top.u_axi_arbiter.dbus_awsize",
+    "top.g_dcache.u_dcache.axi_awvalid → top.u_axi_arbiter.dbus_awvalid",
+    "top.g_dcache.u_dcache.axi_bready → top.u_axi_arbiter.dbus_bready",
+    "top.g_dcache.u_dcache.axi_rready → top.u_axi_arbiter.dbus_rready",
+    "top.g_dcache.u_dcache.axi_wdata → top.u_axi_arbiter.dbus_wdata",
+    "top.g_dcache.u_dcache.axi_wlast → top.u_axi_arbiter.dbus_wlast",
+    "top.g_dcache.u_dcache.axi_wstrb → top.u_axi_arbiter.dbus_wstrb",
+    "top.g_dcache.u_dcache.axi_wvalid → top.u_axi_arbiter.dbus_wvalid",
+    "top.u_axi_arbiter.dbus_arready → top.g_dcache.u_dcache.axi_arready",
+    "top.u_axi_arbiter.dbus_awready → top.g_dcache.u_dcache.axi_awready",
+    "top.u_axi_arbiter.dbus_bresp → top.g_dcache.u_dcache.axi_bresp",
+    "top.u_axi_arbiter.dbus_bvalid → top.g_dcache.u_dcache.axi_bvalid",
+    "top.u_axi_arbiter.dbus_rdata → top.g_dcache.u_dcache.axi_rdata",
+    "top.u_axi_arbiter.dbus_rlast → top.g_dcache.u_dcache.axi_rlast",
+    "top.u_axi_arbiter.dbus_rresp → top.g_dcache.u_dcache.axi_rresp",
+    "top.u_axi_arbiter.dbus_rvalid → top.g_dcache.u_dcache.axi_rvalid",
+    "top.u_axi_arbiter.dbus_wready → top.g_dcache.u_dcache.axi_wready"
+   ],
+   "reverseFields": [
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26
+   ],
+   "bidirectional": true,
+   "preferPanel": true
+  },
+  "arbiter--axi": {
+   "from": "arbiter",
+   "to": "axi",
+   "label": "AXI master",
+   "layer": "memory",
+   "secondary": false,
+   "detail": "AXI master · 31 RTL port bindings",
+   "signals": [
+    "top.u_axi_arbiter.axi_araddr → top.axi_araddr",
+    "top.u_axi_arbiter.axi_arburst → top.axi_arburst",
+    "top.u_axi_arbiter.axi_arid → top.axi_arid",
+    "top.u_axi_arbiter.axi_arlen → top.axi_arlen",
+    "top.u_axi_arbiter.axi_arprot → top.axi_arprot",
+    "top.u_axi_arbiter.axi_arsize → top.axi_arsize",
+    "top.u_axi_arbiter.axi_arvalid → top.axi_arvalid",
+    "top.u_axi_arbiter.axi_awaddr → top.axi_awaddr",
+    "top.u_axi_arbiter.axi_awburst → top.axi_awburst",
+    "top.u_axi_arbiter.axi_awid → top.axi_awid",
+    "top.u_axi_arbiter.axi_awlen → top.axi_awlen",
+    "top.u_axi_arbiter.axi_awprot → top.axi_awprot",
+    "top.u_axi_arbiter.axi_awsize → top.axi_awsize",
+    "top.u_axi_arbiter.axi_awvalid → top.axi_awvalid",
+    "top.u_axi_arbiter.axi_bready → top.axi_bready",
+    "top.u_axi_arbiter.axi_rready → top.axi_rready",
+    "top.u_axi_arbiter.axi_wdata → top.axi_wdata",
+    "top.u_axi_arbiter.axi_wlast → top.axi_wlast",
+    "top.u_axi_arbiter.axi_wstrb → top.axi_wstrb",
+    "top.u_axi_arbiter.axi_wvalid → top.axi_wvalid",
+    "top.axi_arready → top.u_axi_arbiter.axi_arready",
+    "top.axi_awready → top.u_axi_arbiter.axi_awready",
+    "top.axi_bid → top.u_axi_arbiter.axi_bid",
+    "top.axi_bresp → top.u_axi_arbiter.axi_bresp",
+    "top.axi_bvalid → top.u_axi_arbiter.axi_bvalid",
+    "top.axi_rdata → top.u_axi_arbiter.axi_rdata",
+    "top.axi_rid → top.u_axi_arbiter.axi_rid",
+    "top.axi_rlast → top.u_axi_arbiter.axi_rlast",
+    "top.axi_rresp → top.u_axi_arbiter.axi_rresp",
+    "top.axi_rvalid → top.u_axi_arbiter.axi_rvalid",
+    "top.axi_wready → top.u_axi_arbiter.axi_wready"
+   ],
+   "reverseFields": [
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30
+   ],
+   "bidirectional": true,
+   "preferPanel": true
+  },
+  "dcache--icache": {
+   "from": "dcache",
+   "to": "icache",
+   "label": "Cache maintenance",
+   "layer": "control",
+   "secondary": true,
+   "detail": "Cache maintenance · 1 RTL port bindings",
+   "signals": [
+    "top.g_dcache.u_dcache.flush_busy → top.g_icache.u_icache.hold"
+   ],
+   "reverseFields": [],
+   "bidirectional": false
+  },
+  "drouter--writeback": {
+   "from": "drouter",
+   "to": "writeback",
+   "label": "Load return qualification",
+   "layer": "control",
+   "secondary": true,
+   "detail": "Load return qualification · 10 RTL port bindings",
+   "signals": [
+    "top.u_dbus_router.dbus_fault → top.u_core.retire_cnt",
+    "top.u_dbus_router.dbus_fault → top.u_core.score_clear_mask",
+    "top.u_dbus_router.dbus_fault → top.u_core.wb_addr",
+    "top.u_dbus_router.dbus_fault → top.u_core.wb_data",
+    "top.u_dbus_router.dbus_fault → top.u_core.wb_valid",
+    "top.u_dbus_router.dbus_ready → top.u_core.retire_cnt",
+    "top.u_dbus_router.dbus_ready → top.u_core.score_clear_mask",
+    "top.u_dbus_router.dbus_ready → top.u_core.wb_addr",
+    "top.u_dbus_router.dbus_ready → top.u_core.wb_data",
+    "top.u_dbus_router.dbus_ready → top.u_core.wb_valid"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "preferPanel": true
+  },
+  "dispatch--icache": {
+   "from": "dispatch",
+   "to": "icache",
+   "label": "I-cache maintenance",
+   "layer": "control",
+   "secondary": true,
+   "detail": "I-cache maintenance · 1 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dispatch.iflush → top.g_icache.u_icache.iflush"
+   ],
+   "reverseFields": [],
+   "bidirectional": false
+  },
+  "dispatch--dcache": {
+   "from": "dispatch",
+   "to": "dcache",
+   "label": "D-cache maintenance",
+   "layer": "control",
+   "secondary": true,
+   "detail": "D-cache maintenance · 1 RTL port bindings",
+   "signals": [
+    "top.u_core.u_dispatch.iflush → top.g_dcache.u_dcache.iflush"
+   ],
+   "reverseFields": [],
+   "bidirectional": false
+  },
+  "bru--ifu": {
+   "from": "bru",
+   "to": "ifu",
+   "label": "Predictor update",
+   "layer": "feedback",
+   "secondary": true,
+   "detail": "Predictor update · 6 RTL port bindings",
+   "signals": [
+    "top.u_core.u_bru.bru_in_flight → top.u_core.u_ifu.bru_res_valid",
+    "top.u_core.u_bru.redirect_valid → top.u_core.u_ifu.bru_redirect",
+    "top.u_core.u_bru.res_bxx → top.u_core.u_ifu.bru_res_bxx",
+    "top.u_core.u_bru.res_fwd → top.u_core.u_ifu.bru_res_fwd",
+    "top.u_core.u_bru.res_pc → top.u_core.u_ifu.bru_res_pc",
+    "top.u_core.u_bru.res_target → top.u_core.u_ifu.bru_res_target"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "preferPanel": true
+  },
+  "bru--lsu": {
+   "from": "bru",
+   "to": "lsu",
+   "label": "Branch resolution",
+   "layer": "control",
+   "secondary": true,
+   "detail": "Branch resolution · 5 RTL port bindings",
+   "signals": [
+    "top.u_core.u_bru.mis_valid → top.u_core.u_lsu.lsu_kill_cf",
+    "top.u_core.u_bru.redirect_valid → top.u_core.u_lsu.lsu_kill_cf",
+    "top.u_core.u_lsu.lsu_done_nk → top.u_core.u_bru.lsu_wait",
+    "top.u_core.u_lsu.lsu_fault_nk → top.u_core.u_bru.lsu_fault",
+    "top.u_core.u_lsu.lsu_in_flight → top.u_core.u_bru.lsu_wait"
+   ],
+   "reverseFields": [
+    2,
+    3,
+    4
+   ],
+   "bidirectional": true,
+   "preferPanel": true
+  },
+  "mlu--scoreboard": {
+   "from": "mlu",
+   "to": "scoreboard",
+   "label": "MLU early clear",
+   "layer": "feedback",
+   "secondary": true,
+   "detail": "MLU early clear · 2 RTL port bindings",
+   "signals": [
+    "top.u_core.u_mlu.mlu_in_flight → top.u_core.u_scoreboard.score_early_mdu",
+    "top.u_core.u_mlu.mlu_rd1 → top.u_core.u_scoreboard.score_early_mdu"
+   ],
+   "reverseFields": [],
+   "bidirectional": false
+  },
+  "lsu--scoreboard": {
+   "from": "lsu",
+   "to": "scoreboard",
+   "label": "LSU early clear",
+   "layer": "feedback",
+   "secondary": true,
+   "detail": "LSU early clear · 2 RTL port bindings",
+   "signals": [
+    "top.u_core.u_lsu.lsu_fault_rd → top.u_core.u_scoreboard.score_early_lsu",
+    "top.u_core.u_lsu.lsu_load_done → top.u_core.u_scoreboard.score_early_lsu"
+   ],
+   "reverseFields": [],
+   "bidirectional": false
+  },
+  "writeback--fault_ctrl": {
+   "from": "writeback",
+   "to": "fault_ctrl",
+   "label": "Writeback ×6 / Fault Ctrl",
+   "layer": "control",
+   "secondary": true,
+   "detail": "Writeback ×6 / Fault Ctrl · 1 RTL port bindings",
+   "signals": [
+    "top.u_core.wb_valid → top.u_core.u_fault_ctrl.lsu_idle"
+   ],
+   "reverseFields": [],
+   "bidirectional": false
+  }
+ },
+ "pins": {
+  "dcache": [
+   [
+    "dbus_valid",
+    "in",
+    "top.g_dcache.u_dcache.dbus_valid"
+   ],
+   [
+    "dbus_write",
+    "in",
+    "top.g_dcache.u_dcache.dbus_write"
+   ],
+   [
+    "dbus_cbo",
+    "in",
+    "top.g_dcache.u_dcache.dbus_cbo"
+   ],
+   [
+    "dbus_addr",
+    "in",
+    "top.g_dcache.u_dcache.dbus_addr"
+   ],
+   [
+    "dbus_wdata",
+    "in",
+    "top.g_dcache.u_dcache.dbus_wdata"
+   ],
+   [
+    "dbus_wmask",
+    "in",
+    "top.g_dcache.u_dcache.dbus_wmask"
+   ],
+   [
+    "dbus_rdata",
+    "out",
+    "top.g_dcache.u_dcache.dbus_rdata"
+   ],
+   [
+    "dbus_ready",
+    "out",
+    "top.g_dcache.u_dcache.dbus_ready"
+   ],
+   [
+    "dbus_fault",
+    "out",
+    "top.g_dcache.u_dcache.dbus_fault"
+   ],
+   [
+    "iflush",
+    "in",
+    "top.g_dcache.u_dcache.iflush"
+   ],
+   [
+    "flush_busy",
+    "out",
+    "top.g_dcache.u_dcache.flush_busy"
+   ],
+   [
+    "axi_awvalid",
+    "out",
+    "top.g_dcache.u_dcache.axi_awvalid"
+   ],
+   [
+    "axi_awaddr",
+    "out",
+    "top.g_dcache.u_dcache.axi_awaddr"
+   ],
+   [
+    "axi_awlen",
+    "out",
+    "top.g_dcache.u_dcache.axi_awlen"
+   ],
+   [
+    "axi_awsize",
+    "out",
+    "top.g_dcache.u_dcache.axi_awsize"
+   ],
+   [
+    "axi_awburst",
+    "out",
+    "top.g_dcache.u_dcache.axi_awburst"
+   ],
+   [
+    "axi_awprot",
+    "out",
+    "top.g_dcache.u_dcache.axi_awprot"
+   ],
+   [
+    "axi_awready",
+    "in",
+    "top.g_dcache.u_dcache.axi_awready"
+   ],
+   [
+    "axi_wvalid",
+    "out",
+    "top.g_dcache.u_dcache.axi_wvalid"
+   ],
+   [
+    "axi_wdata",
+    "out",
+    "top.g_dcache.u_dcache.axi_wdata"
+   ],
+   [
+    "axi_wstrb",
+    "out",
+    "top.g_dcache.u_dcache.axi_wstrb"
+   ],
+   [
+    "axi_wlast",
+    "out",
+    "top.g_dcache.u_dcache.axi_wlast"
+   ],
+   [
+    "axi_wready",
+    "in",
+    "top.g_dcache.u_dcache.axi_wready"
+   ],
+   [
+    "axi_bvalid",
+    "in",
+    "top.g_dcache.u_dcache.axi_bvalid"
+   ],
+   [
+    "axi_bresp",
+    "in",
+    "top.g_dcache.u_dcache.axi_bresp"
+   ],
+   [
+    "axi_bready",
+    "out",
+    "top.g_dcache.u_dcache.axi_bready"
+   ],
+   [
+    "axi_arvalid",
+    "out",
+    "top.g_dcache.u_dcache.axi_arvalid"
+   ],
+   [
+    "axi_araddr",
+    "out",
+    "top.g_dcache.u_dcache.axi_araddr"
+   ],
+   [
+    "axi_arlen",
+    "out",
+    "top.g_dcache.u_dcache.axi_arlen"
+   ],
+   [
+    "axi_arsize",
+    "out",
+    "top.g_dcache.u_dcache.axi_arsize"
+   ],
+   [
+    "axi_arburst",
+    "out",
+    "top.g_dcache.u_dcache.axi_arburst"
+   ],
+   [
+    "axi_arprot",
+    "out",
+    "top.g_dcache.u_dcache.axi_arprot"
+   ],
+   [
+    "axi_arready",
+    "in",
+    "top.g_dcache.u_dcache.axi_arready"
+   ],
+   [
+    "axi_rvalid",
+    "in",
+    "top.g_dcache.u_dcache.axi_rvalid"
+   ],
+   [
+    "axi_rdata",
+    "in",
+    "top.g_dcache.u_dcache.axi_rdata"
+   ],
+   [
+    "axi_rresp",
+    "in",
+    "top.g_dcache.u_dcache.axi_rresp"
+   ],
+   [
+    "axi_rlast",
+    "in",
+    "top.g_dcache.u_dcache.axi_rlast"
+   ],
+   [
+    "axi_rready",
+    "out",
+    "top.g_dcache.u_dcache.axi_rready"
+   ]
+  ],
+  "icache": [
+   [
+    "ibus_valid",
+    "in",
+    "top.g_icache.u_icache.ibus_valid"
+   ],
+   [
+    "ibus_addr",
+    "in",
+    "top.g_icache.u_icache.ibus_addr"
+   ],
+   [
+    "iflush",
+    "in",
+    "top.g_icache.u_icache.iflush"
+   ],
+   [
+    "hold",
+    "in",
+    "top.g_icache.u_icache.hold"
+   ],
+   [
+    "ibus_quad",
+    "out",
+    "top.g_icache.u_icache.ibus_quad"
+   ],
+   [
+    "ibus_rdata",
+    "out",
+    "top.g_icache.u_icache.ibus_rdata"
+   ],
+   [
+    "ibus_fault",
+    "out",
+    "top.g_icache.u_icache.ibus_fault"
+   ],
+   [
+    "ibus_ready",
+    "out",
+    "top.g_icache.u_icache.ibus_ready"
+   ],
+   [
+    "axi_arvalid",
+    "out",
+    "top.g_icache.u_icache.axi_arvalid"
+   ],
+   [
+    "axi_araddr",
+    "out",
+    "top.g_icache.u_icache.axi_araddr"
+   ],
+   [
+    "axi_arlen",
+    "out",
+    "top.g_icache.u_icache.axi_arlen"
+   ],
+   [
+    "axi_arsize",
+    "out",
+    "top.g_icache.u_icache.axi_arsize"
+   ],
+   [
+    "axi_arburst",
+    "out",
+    "top.g_icache.u_icache.axi_arburst"
+   ],
+   [
+    "axi_arprot",
+    "out",
+    "top.g_icache.u_icache.axi_arprot"
+   ],
+   [
+    "axi_arready",
+    "in",
+    "top.g_icache.u_icache.axi_arready"
+   ],
+   [
+    "axi_rvalid",
+    "in",
+    "top.g_icache.u_icache.axi_rvalid"
+   ],
+   [
+    "axi_rdata",
+    "in",
+    "top.g_icache.u_icache.axi_rdata"
+   ],
+   [
+    "axi_rresp",
+    "in",
+    "top.g_icache.u_icache.axi_rresp"
+   ],
+   [
+    "axi_rlast",
+    "in",
+    "top.g_icache.u_icache.axi_rlast"
+   ],
+   [
+    "axi_rready",
+    "out",
+    "top.g_icache.u_icache.axi_rready"
+   ]
+  ],
+  "arbiter": [
+   [
+    "ibus_arvalid",
+    "in",
+    "top.u_axi_arbiter.ibus_arvalid"
+   ],
+   [
+    "ibus_araddr",
+    "in",
+    "top.u_axi_arbiter.ibus_araddr"
+   ],
+   [
+    "ibus_arlen",
+    "in",
+    "top.u_axi_arbiter.ibus_arlen"
+   ],
+   [
+    "ibus_arsize",
+    "in",
+    "top.u_axi_arbiter.ibus_arsize"
+   ],
+   [
+    "ibus_arburst",
+    "in",
+    "top.u_axi_arbiter.ibus_arburst"
+   ],
+   [
+    "ibus_arprot",
+    "in",
+    "top.u_axi_arbiter.ibus_arprot"
+   ],
+   [
+    "ibus_arready",
+    "out",
+    "top.u_axi_arbiter.ibus_arready"
+   ],
+   [
+    "ibus_rvalid",
+    "out",
+    "top.u_axi_arbiter.ibus_rvalid"
+   ],
+   [
+    "ibus_rdata",
+    "out",
+    "top.u_axi_arbiter.ibus_rdata"
+   ],
+   [
+    "ibus_rresp",
+    "out",
+    "top.u_axi_arbiter.ibus_rresp"
+   ],
+   [
+    "ibus_rlast",
+    "out",
+    "top.u_axi_arbiter.ibus_rlast"
+   ],
+   [
+    "ibus_rready",
+    "in",
+    "top.u_axi_arbiter.ibus_rready"
+   ],
+   [
+    "dbus_arvalid",
+    "in",
+    "top.u_axi_arbiter.dbus_arvalid"
+   ],
+   [
+    "dbus_araddr",
+    "in",
+    "top.u_axi_arbiter.dbus_araddr"
+   ],
+   [
+    "dbus_arlen",
+    "in",
+    "top.u_axi_arbiter.dbus_arlen"
+   ],
+   [
+    "dbus_arsize",
+    "in",
+    "top.u_axi_arbiter.dbus_arsize"
+   ],
+   [
+    "dbus_arburst",
+    "in",
+    "top.u_axi_arbiter.dbus_arburst"
+   ],
+   [
+    "dbus_arprot",
+    "in",
+    "top.u_axi_arbiter.dbus_arprot"
+   ],
+   [
+    "dbus_arready",
+    "out",
+    "top.u_axi_arbiter.dbus_arready"
+   ],
+   [
+    "dbus_rvalid",
+    "out",
+    "top.u_axi_arbiter.dbus_rvalid"
+   ],
+   [
+    "dbus_rdata",
+    "out",
+    "top.u_axi_arbiter.dbus_rdata"
+   ],
+   [
+    "dbus_rresp",
+    "out",
+    "top.u_axi_arbiter.dbus_rresp"
+   ],
+   [
+    "dbus_rlast",
+    "out",
+    "top.u_axi_arbiter.dbus_rlast"
+   ],
+   [
+    "dbus_rready",
+    "in",
+    "top.u_axi_arbiter.dbus_rready"
+   ],
+   [
+    "dbus_awvalid",
+    "in",
+    "top.u_axi_arbiter.dbus_awvalid"
+   ],
+   [
+    "dbus_awaddr",
+    "in",
+    "top.u_axi_arbiter.dbus_awaddr"
+   ],
+   [
+    "dbus_awlen",
+    "in",
+    "top.u_axi_arbiter.dbus_awlen"
+   ],
+   [
+    "dbus_awsize",
+    "in",
+    "top.u_axi_arbiter.dbus_awsize"
+   ],
+   [
+    "dbus_awburst",
+    "in",
+    "top.u_axi_arbiter.dbus_awburst"
+   ],
+   [
+    "dbus_awprot",
+    "in",
+    "top.u_axi_arbiter.dbus_awprot"
+   ],
+   [
+    "dbus_awready",
+    "out",
+    "top.u_axi_arbiter.dbus_awready"
+   ],
+   [
+    "dbus_wvalid",
+    "in",
+    "top.u_axi_arbiter.dbus_wvalid"
+   ],
+   [
+    "dbus_wdata",
+    "in",
+    "top.u_axi_arbiter.dbus_wdata"
+   ],
+   [
+    "dbus_wstrb",
+    "in",
+    "top.u_axi_arbiter.dbus_wstrb"
+   ],
+   [
+    "dbus_wlast",
+    "in",
+    "top.u_axi_arbiter.dbus_wlast"
+   ],
+   [
+    "dbus_wready",
+    "out",
+    "top.u_axi_arbiter.dbus_wready"
+   ],
+   [
+    "dbus_bvalid",
+    "out",
+    "top.u_axi_arbiter.dbus_bvalid"
+   ],
+   [
+    "dbus_bresp",
+    "out",
+    "top.u_axi_arbiter.dbus_bresp"
+   ],
+   [
+    "dbus_bready",
+    "in",
+    "top.u_axi_arbiter.dbus_bready"
+   ],
+   [
+    "axi_arvalid",
+    "out",
+    "top.u_axi_arbiter.axi_arvalid"
+   ],
+   [
+    "axi_araddr",
+    "out",
+    "top.u_axi_arbiter.axi_araddr"
+   ],
+   [
+    "axi_arlen",
+    "out",
+    "top.u_axi_arbiter.axi_arlen"
+   ],
+   [
+    "axi_arsize",
+    "out",
+    "top.u_axi_arbiter.axi_arsize"
+   ],
+   [
+    "axi_arburst",
+    "out",
+    "top.u_axi_arbiter.axi_arburst"
+   ],
+   [
+    "axi_arprot",
+    "out",
+    "top.u_axi_arbiter.axi_arprot"
+   ],
+   [
+    "axi_arid",
+    "out",
+    "top.u_axi_arbiter.axi_arid"
+   ],
+   [
+    "axi_arready",
+    "in",
+    "top.u_axi_arbiter.axi_arready"
+   ],
+   [
+    "axi_rvalid",
+    "in",
+    "top.u_axi_arbiter.axi_rvalid"
+   ],
+   [
+    "axi_rdata",
+    "in",
+    "top.u_axi_arbiter.axi_rdata"
+   ],
+   [
+    "axi_rresp",
+    "in",
+    "top.u_axi_arbiter.axi_rresp"
+   ],
+   [
+    "axi_rlast",
+    "in",
+    "top.u_axi_arbiter.axi_rlast"
+   ],
+   [
+    "axi_rid",
+    "in",
+    "top.u_axi_arbiter.axi_rid"
+   ],
+   [
+    "axi_rready",
+    "out",
+    "top.u_axi_arbiter.axi_rready"
+   ],
+   [
+    "axi_awvalid",
+    "out",
+    "top.u_axi_arbiter.axi_awvalid"
+   ],
+   [
+    "axi_awaddr",
+    "out",
+    "top.u_axi_arbiter.axi_awaddr"
+   ],
+   [
+    "axi_awlen",
+    "out",
+    "top.u_axi_arbiter.axi_awlen"
+   ],
+   [
+    "axi_awsize",
+    "out",
+    "top.u_axi_arbiter.axi_awsize"
+   ],
+   [
+    "axi_awburst",
+    "out",
+    "top.u_axi_arbiter.axi_awburst"
+   ],
+   [
+    "axi_awprot",
+    "out",
+    "top.u_axi_arbiter.axi_awprot"
+   ],
+   [
+    "axi_awid",
+    "out",
+    "top.u_axi_arbiter.axi_awid"
+   ],
+   [
+    "axi_awready",
+    "in",
+    "top.u_axi_arbiter.axi_awready"
+   ],
+   [
+    "axi_wvalid",
+    "out",
+    "top.u_axi_arbiter.axi_wvalid"
+   ],
+   [
+    "axi_wdata",
+    "out",
+    "top.u_axi_arbiter.axi_wdata"
+   ],
+   [
+    "axi_wstrb",
+    "out",
+    "top.u_axi_arbiter.axi_wstrb"
+   ],
+   [
+    "axi_wlast",
+    "out",
+    "top.u_axi_arbiter.axi_wlast"
+   ],
+   [
+    "axi_wready",
+    "in",
+    "top.u_axi_arbiter.axi_wready"
+   ],
+   [
+    "axi_bvalid",
+    "in",
+    "top.u_axi_arbiter.axi_bvalid"
+   ],
+   [
+    "axi_bresp",
+    "in",
+    "top.u_axi_arbiter.axi_bresp"
+   ],
+   [
+    "axi_bid",
+    "in",
+    "top.u_axi_arbiter.axi_bid"
+   ],
+   [
+    "axi_bready",
+    "out",
+    "top.u_axi_arbiter.axi_bready"
+   ]
+  ],
+  "drouter": [
+   [
+    "dbus_valid",
+    "in",
+    "top.u_dbus_router.dbus_valid"
+   ],
+   [
+    "dbus_write",
+    "in",
+    "top.u_dbus_router.dbus_write"
+   ],
+   [
+    "dbus_cbo",
+    "in",
+    "top.u_dbus_router.dbus_cbo"
+   ],
+   [
+    "dbus_addr",
+    "in",
+    "top.u_dbus_router.dbus_addr"
+   ],
+   [
+    "dbus_wdata",
+    "in",
+    "top.u_dbus_router.dbus_wdata"
+   ],
+   [
+    "dbus_wmask",
+    "in",
+    "top.u_dbus_router.dbus_wmask"
+   ],
+   [
+    "dbus_rdata",
+    "out",
+    "top.u_dbus_router.dbus_rdata"
+   ],
+   [
+    "dbus_ready",
+    "out",
+    "top.u_dbus_router.dbus_ready"
+   ],
+   [
+    "dbus_fault",
+    "out",
+    "top.u_dbus_router.dbus_fault"
+   ],
+   [
+    "dtcm_enable",
+    "out",
+    "top.u_dbus_router.dtcm_enable"
+   ],
+   [
+    "dtcm_write",
+    "out",
+    "top.u_dbus_router.dtcm_write"
+   ],
+   [
+    "dtcm_addr",
+    "out",
+    "top.u_dbus_router.dtcm_addr"
+   ],
+   [
+    "dtcm_wdata",
+    "out",
+    "top.u_dbus_router.dtcm_wdata"
+   ],
+   [
+    "dtcm_wmask",
+    "out",
+    "top.u_dbus_router.dtcm_wmask"
+   ],
+   [
+    "dtcm_rdata",
+    "in",
+    "top.u_dbus_router.dtcm_rdata"
+   ],
+   [
+    "ditcm_valid",
+    "out",
+    "top.u_dbus_router.ditcm_valid"
+   ],
+   [
+    "ditcm_write",
+    "out",
+    "top.u_dbus_router.ditcm_write"
+   ],
+   [
+    "ditcm_addr",
+    "out",
+    "top.u_dbus_router.ditcm_addr"
+   ],
+   [
+    "ditcm_wdata",
+    "out",
+    "top.u_dbus_router.ditcm_wdata"
+   ],
+   [
+    "ditcm_wmask",
+    "out",
+    "top.u_dbus_router.ditcm_wmask"
+   ],
+   [
+    "ditcm_rdata",
+    "in",
+    "top.u_dbus_router.ditcm_rdata"
+   ],
+   [
+    "ditcm_ready",
+    "in",
+    "top.u_dbus_router.ditcm_ready"
+   ],
+   [
+    "dext_valid",
+    "out",
+    "top.u_dbus_router.dext_valid"
+   ],
+   [
+    "dext_write",
+    "out",
+    "top.u_dbus_router.dext_write"
+   ],
+   [
+    "dext_cbo",
+    "out",
+    "top.u_dbus_router.dext_cbo"
+   ],
+   [
+    "dext_addr",
+    "out",
+    "top.u_dbus_router.dext_addr"
+   ],
+   [
+    "dext_wdata",
+    "out",
+    "top.u_dbus_router.dext_wdata"
+   ],
+   [
+    "dext_wmask",
+    "out",
+    "top.u_dbus_router.dext_wmask"
+   ],
+   [
+    "dext_rdata",
+    "in",
+    "top.u_dbus_router.dext_rdata"
+   ],
+   [
+    "dext_ready",
+    "in",
+    "top.u_dbus_router.dext_ready"
+   ],
+   [
+    "dext_fault",
+    "in",
+    "top.u_dbus_router.dext_fault"
+   ]
+  ],
+  "irouter": [
+   [
+    "ibus_valid",
+    "in",
+    "top.u_ibus_router.ibus_valid"
+   ],
+   [
+    "ibus_addr",
+    "in",
+    "top.u_ibus_router.ibus_addr"
+   ],
+   [
+    "ibus_quad",
+    "out",
+    "top.u_ibus_router.ibus_quad"
+   ],
+   [
+    "ibus_rdata",
+    "out",
+    "top.u_ibus_router.ibus_rdata"
+   ],
+   [
+    "ibus_fault",
+    "out",
+    "top.u_ibus_router.ibus_fault"
+   ],
+   [
+    "ibus_ready",
+    "out",
+    "top.u_ibus_router.ibus_ready"
+   ],
+   [
+    "itcm_enable",
+    "out",
+    "top.u_ibus_router.itcm_enable"
+   ],
+   [
+    "itcm_addr",
+    "out",
+    "top.u_ibus_router.itcm_addr"
+   ],
+   [
+    "itcm_rdata",
+    "in",
+    "top.u_ibus_router.itcm_rdata"
+   ],
+   [
+    "itcm_ready",
+    "in",
+    "top.u_ibus_router.itcm_ready"
+   ],
+   [
+    "iext_valid",
+    "out",
+    "top.u_ibus_router.iext_valid"
+   ],
+   [
+    "iext_addr",
+    "out",
+    "top.u_ibus_router.iext_addr"
+   ],
+   [
+    "iext_quad",
+    "in",
+    "top.u_ibus_router.iext_quad"
+   ],
+   [
+    "iext_rdata",
+    "in",
+    "top.u_ibus_router.iext_rdata"
+   ],
+   [
+    "iext_fault",
+    "in",
+    "top.u_ibus_router.iext_fault"
+   ],
+   [
+    "iext_ready",
+    "in",
+    "top.u_ibus_router.iext_ready"
+   ]
+  ],
+  "alu0": [
+   [
+    "alu_valid",
+    "in",
+    "top.u_core.g_alu[0].u_alu.alu_valid"
+   ],
+   [
+    "alu_op",
+    "in",
+    "top.u_core.g_alu[0].u_alu.alu_op"
+   ],
+   [
+    "alu_rd",
+    "in",
+    "top.u_core.g_alu[0].u_alu.alu_rd"
+   ],
+   [
+    "rf_rs1_data",
+    "in",
+    "top.u_core.g_alu[0].u_alu.rf_rs1_data"
+   ],
+   [
+    "rf_rs2_data",
+    "in",
+    "top.u_core.g_alu[0].u_alu.rf_rs2_data"
+   ],
+   [
+    "wb_valid",
+    "out",
+    "top.u_core.g_alu[0].u_alu.wb_valid"
+   ],
+   [
+    "wb_addr",
+    "out",
+    "top.u_core.g_alu[0].u_alu.wb_addr"
+   ],
+   [
+    "wb_data",
+    "out",
+    "top.u_core.g_alu[0].u_alu.wb_data"
+   ]
+  ],
+  "alu1": [
+   [
+    "alu_valid",
+    "in",
+    "top.u_core.g_alu[1].u_alu.alu_valid"
+   ],
+   [
+    "alu_op",
+    "in",
+    "top.u_core.g_alu[1].u_alu.alu_op"
+   ],
+   [
+    "alu_rd",
+    "in",
+    "top.u_core.g_alu[1].u_alu.alu_rd"
+   ],
+   [
+    "rf_rs1_data",
+    "in",
+    "top.u_core.g_alu[1].u_alu.rf_rs1_data"
+   ],
+   [
+    "rf_rs2_data",
+    "in",
+    "top.u_core.g_alu[1].u_alu.rf_rs2_data"
+   ],
+   [
+    "wb_valid",
+    "out",
+    "top.u_core.g_alu[1].u_alu.wb_valid"
+   ],
+   [
+    "wb_addr",
+    "out",
+    "top.u_core.g_alu[1].u_alu.wb_addr"
+   ],
+   [
+    "wb_data",
+    "out",
+    "top.u_core.g_alu[1].u_alu.wb_data"
+   ]
+  ],
+  "alu2": [
+   [
+    "alu_valid",
+    "in",
+    "top.u_core.g_alu[2].u_alu.alu_valid"
+   ],
+   [
+    "alu_op",
+    "in",
+    "top.u_core.g_alu[2].u_alu.alu_op"
+   ],
+   [
+    "alu_rd",
+    "in",
+    "top.u_core.g_alu[2].u_alu.alu_rd"
+   ],
+   [
+    "rf_rs1_data",
+    "in",
+    "top.u_core.g_alu[2].u_alu.rf_rs1_data"
+   ],
+   [
+    "rf_rs2_data",
+    "in",
+    "top.u_core.g_alu[2].u_alu.rf_rs2_data"
+   ],
+   [
+    "wb_valid",
+    "out",
+    "top.u_core.g_alu[2].u_alu.wb_valid"
+   ],
+   [
+    "wb_addr",
+    "out",
+    "top.u_core.g_alu[2].u_alu.wb_addr"
+   ],
+   [
+    "wb_data",
+    "out",
+    "top.u_core.g_alu[2].u_alu.wb_data"
+   ]
+  ],
+  "alu3": [
+   [
+    "alu_valid",
+    "in",
+    "top.u_core.g_alu[3].u_alu.alu_valid"
+   ],
+   [
+    "alu_op",
+    "in",
+    "top.u_core.g_alu[3].u_alu.alu_op"
+   ],
+   [
+    "alu_rd",
+    "in",
+    "top.u_core.g_alu[3].u_alu.alu_rd"
+   ],
+   [
+    "rf_rs1_data",
+    "in",
+    "top.u_core.g_alu[3].u_alu.rf_rs1_data"
+   ],
+   [
+    "rf_rs2_data",
+    "in",
+    "top.u_core.g_alu[3].u_alu.rf_rs2_data"
+   ],
+   [
+    "wb_valid",
+    "out",
+    "top.u_core.g_alu[3].u_alu.wb_valid"
+   ],
+   [
+    "wb_addr",
+    "out",
+    "top.u_core.g_alu[3].u_alu.wb_addr"
+   ],
+   [
+    "wb_data",
+    "out",
+    "top.u_core.g_alu[3].u_alu.wb_data"
+   ]
+  ],
+  "bru": [
+   [
+    "bru_valid",
+    "in",
+    "top.u_core.u_bru.bru_valid"
+   ],
+   [
+    "bru_lane",
+    "in",
+    "top.u_core.u_bru.bru_lane"
+   ],
+   [
+    "bru_op",
+    "in",
+    "top.u_core.u_bru.bru_op"
+   ],
+   [
+    "bru_pc",
+    "in",
+    "top.u_core.u_bru.bru_pc"
+   ],
+   [
+    "bru_rd",
+    "in",
+    "top.u_core.u_bru.bru_rd"
+   ],
+   [
+    "bru_target",
+    "in",
+    "top.u_core.u_bru.bru_target"
+   ],
+   [
+    "bru_fwd",
+    "in",
+    "top.u_core.u_bru.bru_fwd"
+   ],
+   [
+    "bru_behind_lsu",
+    "in",
+    "top.u_core.u_bru.bru_behind_lsu"
+   ],
+   [
+    "lsu_wait",
+    "in",
+    "top.u_core.u_bru.lsu_wait"
+   ],
+   [
+    "lsu_fault",
+    "in",
+    "top.u_core.u_bru.lsu_fault"
+   ],
+   [
+    "rf_rs1_data",
+    "in",
+    "top.u_core.u_bru.rf_rs1_data"
+   ],
+   [
+    "rf_rs2_data",
+    "in",
+    "top.u_core.u_bru.rf_rs2_data"
+   ],
+   [
+    "wb_valid",
+    "out",
+    "top.u_core.u_bru.wb_valid"
+   ],
+   [
+    "wb_lane",
+    "out",
+    "top.u_core.u_bru.wb_lane"
+   ],
+   [
+    "wb_addr",
+    "out",
+    "top.u_core.u_bru.wb_addr"
+   ],
+   [
+    "wb_data",
+    "out",
+    "top.u_core.u_bru.wb_data"
+   ],
+   [
+    "redirect_valid",
+    "out",
+    "top.u_core.u_bru.redirect_valid"
+   ],
+   [
+    "redirect_pc",
+    "out",
+    "top.u_core.u_bru.redirect_pc"
+   ],
+   [
+    "mis_valid",
+    "out",
+    "top.u_core.u_bru.mis_valid"
+   ],
+   [
+    "mis_pc",
+    "out",
+    "top.u_core.u_bru.mis_pc"
+   ],
+   [
+    "mis_target",
+    "out",
+    "top.u_core.u_bru.mis_target"
+   ],
+   [
+    "mis_rd",
+    "out",
+    "top.u_core.u_bru.mis_rd"
+   ],
+   [
+    "bru_in_flight",
+    "out",
+    "top.u_core.u_bru.bru_in_flight"
+   ],
+   [
+    "bru_busy",
+    "out",
+    "top.u_core.u_bru.bru_busy"
+   ],
+   [
+    "res_bxx",
+    "out",
+    "top.u_core.u_bru.res_bxx"
+   ],
+   [
+    "res_pc",
+    "out",
+    "top.u_core.u_bru.res_pc"
+   ],
+   [
+    "res_target",
+    "out",
+    "top.u_core.u_bru.res_target"
+   ],
+   [
+    "res_fwd",
+    "out",
+    "top.u_core.u_bru.res_fwd"
+   ],
+   [
+    "drop_valid",
+    "out",
+    "top.u_core.u_bru.drop_valid"
+   ],
+   [
+    "drop_rd",
+    "out",
+    "top.u_core.u_bru.drop_rd"
+   ],
+   [
+    "sys_valid",
+    "out",
+    "top.u_core.u_bru.sys_valid"
+   ],
+   [
+    "sys_op",
+    "out",
+    "top.u_core.u_bru.sys_op"
+   ],
+   [
+    "sys_pc",
+    "out",
+    "top.u_core.u_bru.sys_pc"
+   ]
+  ],
+  "csr": [
+   [
+    "csr_valid",
+    "in",
+    "top.u_core.u_csr.csr_valid"
+   ],
+   [
+    "csr_op",
+    "in",
+    "top.u_core.u_csr.csr_op"
+   ],
+   [
+    "csr_addr",
+    "in",
+    "top.u_core.u_csr.csr_addr"
+   ],
+   [
+    "csr_rd",
+    "in",
+    "top.u_core.u_csr.csr_rd"
+   ],
+   [
+    "csr_wen",
+    "in",
+    "top.u_core.u_csr.csr_wen"
+   ],
+   [
+    "csr_pc",
+    "in",
+    "top.u_core.u_csr.csr_pc"
+   ],
+   [
+    "csr_inst",
+    "in",
+    "top.u_core.u_csr.csr_inst"
+   ],
+   [
+    "rf_rs1_data",
+    "in",
+    "top.u_core.u_csr.rf_rs1_data"
+   ],
+   [
+    "irq_software",
+    "in",
+    "top.u_core.u_csr.irq_software"
+   ],
+   [
+    "irq_timer",
+    "in",
+    "top.u_core.u_csr.irq_timer"
+   ],
+   [
+    "irq_external",
+    "in",
+    "top.u_core.u_csr.irq_external"
+   ],
+   [
+    "retire_cnt",
+    "in",
+    "top.u_core.u_csr.retire_cnt"
+   ],
+   [
+    "wb_valid",
+    "out",
+    "top.u_core.u_csr.wb_valid"
+   ],
+   [
+    "wb_addr",
+    "out",
+    "top.u_core.u_csr.wb_addr"
+   ],
+   [
+    "wb_data",
+    "out",
+    "top.u_core.u_csr.wb_data"
+   ],
+   [
+    "csr_fault_valid",
+    "out",
+    "top.u_core.u_csr.csr_fault_valid"
+   ],
+   [
+    "csr_fault_pc",
+    "out",
+    "top.u_core.u_csr.csr_fault_pc"
+   ],
+   [
+    "csr_fault_inst",
+    "out",
+    "top.u_core.u_csr.csr_fault_inst"
+   ],
+   [
+    "csr_fault_rd",
+    "out",
+    "top.u_core.u_csr.csr_fault_rd"
+   ],
+   [
+    "trap_valid",
+    "in",
+    "top.u_core.u_csr.trap_valid"
+   ],
+   [
+    "trap_mepc",
+    "in",
+    "top.u_core.u_csr.trap_mepc"
+   ],
+   [
+    "trap_mcause",
+    "in",
+    "top.u_core.u_csr.trap_mcause"
+   ],
+   [
+    "trap_mtval",
+    "in",
+    "top.u_core.u_csr.trap_mtval"
+   ],
+   [
+    "sys_valid",
+    "in",
+    "top.u_core.u_csr.sys_valid"
+   ],
+   [
+    "sys_op",
+    "in",
+    "top.u_core.u_csr.sys_op"
+   ],
+   [
+    "ebreak_halt",
+    "in",
+    "top.u_core.u_csr.ebreak_halt"
+   ],
+   [
+    "sim_halt",
+    "in",
+    "top.u_core.u_csr.sim_halt"
+   ],
+   [
+    "csr_redirect_valid",
+    "out",
+    "top.u_core.u_csr.csr_redirect_valid"
+   ],
+   [
+    "csr_redirect_pc",
+    "out",
+    "top.u_core.u_csr.csr_redirect_pc"
+   ],
+   [
+    "halt_valid",
+    "out",
+    "top.u_core.u_csr.halt_valid"
+   ],
+   [
+    "csr_in_flight",
+    "out",
+    "top.u_core.u_csr.csr_in_flight"
+   ],
+   [
+    "int_request",
+    "out",
+    "top.u_core.u_csr.int_request"
+   ],
+   [
+    "int_cause",
+    "out",
+    "top.u_core.u_csr.int_cause"
+   ]
+  ],
+  "dispatch": [
+   [
+    "inst_valid",
+    "in",
+    "top.u_core.u_dispatch.inst_valid"
+   ],
+   [
+    "inst_ready",
+    "out",
+    "top.u_core.u_dispatch.inst_ready"
+   ],
+   [
+    "inst_addr",
+    "in",
+    "top.u_core.u_dispatch.inst_addr"
+   ],
+   [
+    "inst_bits",
+    "in",
+    "top.u_core.u_dispatch.inst_bits"
+   ],
+   [
+    "inst_branch_forward",
+    "in",
+    "top.u_core.u_dispatch.inst_branch_forward"
+   ],
+   [
+    "lsu_block",
+    "in",
+    "top.u_core.u_dispatch.lsu_block"
+   ],
+   [
+    "mdu_in_flight",
+    "in",
+    "top.u_core.u_dispatch.mdu_in_flight"
+   ],
+   [
+    "ex_kill",
+    "in",
+    "top.u_core.u_dispatch.ex_kill"
+   ],
+   [
+    "trap_pending",
+    "in",
+    "top.u_core.u_dispatch.trap_pending"
+   ],
+   [
+    "score_hazard",
+    "in",
+    "top.u_core.u_dispatch.score_hazard"
+   ],
+   [
+    "score_early_use",
+    "out",
+    "top.u_core.u_dispatch.score_early_use"
+   ],
+   [
+    "score_early_use_mdu",
+    "out",
+    "top.u_core.u_dispatch.score_early_use_mdu"
+   ],
+   [
+    "score_uses_rs1",
+    "out",
+    "top.u_core.u_dispatch.score_uses_rs1"
+   ],
+   [
+    "score_rs1",
+    "out",
+    "top.u_core.u_dispatch.score_rs1"
+   ],
+   [
+    "score_uses_rs2",
+    "out",
+    "top.u_core.u_dispatch.score_uses_rs2"
+   ],
+   [
+    "score_rs2",
+    "out",
+    "top.u_core.u_dispatch.score_rs2"
+   ],
+   [
+    "score_writes_rd",
+    "out",
+    "top.u_core.u_dispatch.score_writes_rd"
+   ],
+   [
+    "score_rd",
+    "out",
+    "top.u_core.u_dispatch.score_rd"
+   ],
+   [
+    "score_mark_valid",
+    "out",
+    "top.u_core.u_dispatch.score_mark_valid"
+   ],
+   [
+    "score_mark_addr",
+    "out",
+    "top.u_core.u_dispatch.score_mark_addr"
+   ],
+   [
+    "score_mark_src",
+    "out",
+    "top.u_core.u_dispatch.score_mark_src"
+   ],
+   [
+    "rf_rs1_read_valid",
+    "out",
+    "top.u_core.u_dispatch.rf_rs1_read_valid"
+   ],
+   [
+    "rf_rs1_read_addr",
+    "out",
+    "top.u_core.u_dispatch.rf_rs1_read_addr"
+   ],
+   [
+    "rf_rs2_read_valid",
+    "out",
+    "top.u_core.u_dispatch.rf_rs2_read_valid"
+   ],
+   [
+    "rf_rs2_read_addr",
+    "out",
+    "top.u_core.u_dispatch.rf_rs2_read_addr"
+   ],
+   [
+    "rf_rs1_set_valid",
+    "out",
+    "top.u_core.u_dispatch.rf_rs1_set_valid"
+   ],
+   [
+    "rf_rs1_set_value",
+    "out",
+    "top.u_core.u_dispatch.rf_rs1_set_value"
+   ],
+   [
+    "rf_rs2_set_valid",
+    "out",
+    "top.u_core.u_dispatch.rf_rs2_set_valid"
+   ],
+   [
+    "rf_rs2_set_value",
+    "out",
+    "top.u_core.u_dispatch.rf_rs2_set_value"
+   ],
+   [
+    "alu_valid",
+    "out",
+    "top.u_core.u_dispatch.alu_valid"
+   ],
+   [
+    "alu_op",
+    "out",
+    "top.u_core.u_dispatch.alu_op"
+   ],
+   [
+    "alu_rd",
+    "out",
+    "top.u_core.u_dispatch.alu_rd"
+   ],
+   [
+    "mlu_valid",
+    "out",
+    "top.u_core.u_dispatch.mlu_valid"
+   ],
+   [
+    "mlu_lane",
+    "out",
+    "top.u_core.u_dispatch.mlu_lane"
+   ],
+   [
+    "mlu_op",
+    "out",
+    "top.u_core.u_dispatch.mlu_op"
+   ],
+   [
+    "mlu_rd",
+    "out",
+    "top.u_core.u_dispatch.mlu_rd"
+   ],
+   [
+    "dvu_valid",
+    "out",
+    "top.u_core.u_dispatch.dvu_valid"
+   ],
+   [
+    "dvu_op",
+    "out",
+    "top.u_core.u_dispatch.dvu_op"
+   ],
+   [
+    "dvu_rd",
+    "out",
+    "top.u_core.u_dispatch.dvu_rd"
+   ],
+   [
+    "bru_valid",
+    "out",
+    "top.u_core.u_dispatch.bru_valid"
+   ],
+   [
+    "bru_lane",
+    "out",
+    "top.u_core.u_dispatch.bru_lane"
+   ],
+   [
+    "bru_op",
+    "out",
+    "top.u_core.u_dispatch.bru_op"
+   ],
+   [
+    "bru_pc",
+    "out",
+    "top.u_core.u_dispatch.bru_pc"
+   ],
+   [
+    "bru_rd",
+    "out",
+    "top.u_core.u_dispatch.bru_rd"
+   ],
+   [
+    "bru_target",
+    "out",
+    "top.u_core.u_dispatch.bru_target"
+   ],
+   [
+    "bru_fwd",
+    "out",
+    "top.u_core.u_dispatch.bru_fwd"
+   ],
+   [
+    "lsu_valid",
+    "out",
+    "top.u_core.u_dispatch.lsu_valid"
+   ],
+   [
+    "lsu_lane",
+    "out",
+    "top.u_core.u_dispatch.lsu_lane"
+   ],
+   [
+    "lsu_ready",
+    "in",
+    "top.u_core.u_dispatch.lsu_ready"
+   ],
+   [
+    "lsu_store",
+    "out",
+    "top.u_core.u_dispatch.lsu_store"
+   ],
+   [
+    "lsu_cbo",
+    "out",
+    "top.u_core.u_dispatch.lsu_cbo"
+   ],
+   [
+    "lsu_behind_cf",
+    "out",
+    "top.u_core.u_dispatch.lsu_behind_cf"
+   ],
+   [
+    "bru_behind_lsu",
+    "out",
+    "top.u_core.u_dispatch.bru_behind_lsu"
+   ],
+   [
+    "lsu_op",
+    "out",
+    "top.u_core.u_dispatch.lsu_op"
+   ],
+   [
+    "lsu_rd",
+    "out",
+    "top.u_core.u_dispatch.lsu_rd"
+   ],
+   [
+    "lsu_imm",
+    "out",
+    "top.u_core.u_dispatch.lsu_imm"
+   ],
+   [
+    "lsu_pc",
+    "out",
+    "top.u_core.u_dispatch.lsu_pc"
+   ],
+   [
+    "csr_valid",
+    "out",
+    "top.u_core.u_dispatch.csr_valid"
+   ],
+   [
+    "csr_ready",
+    "in",
+    "top.u_core.u_dispatch.csr_ready"
+   ],
+   [
+    "csr_op",
+    "out",
+    "top.u_core.u_dispatch.csr_op"
+   ],
+   [
+    "csr_addr",
+    "out",
+    "top.u_core.u_dispatch.csr_addr"
+   ],
+   [
+    "csr_rd",
+    "out",
+    "top.u_core.u_dispatch.csr_rd"
+   ],
+   [
+    "csr_wen",
+    "out",
+    "top.u_core.u_dispatch.csr_wen"
+   ],
+   [
+    "csr_pc",
+    "out",
+    "top.u_core.u_dispatch.csr_pc"
+   ],
+   [
+    "csr_inst",
+    "out",
+    "top.u_core.u_dispatch.csr_inst"
+   ],
+   [
+    "behind_lsu",
+    "out",
+    "top.u_core.u_dispatch.behind_lsu"
+   ],
+   [
+    "fault_valid",
+    "out",
+    "top.u_core.u_dispatch.fault_valid"
+   ],
+   [
+    "fault_pc",
+    "out",
+    "top.u_core.u_dispatch.fault_pc"
+   ],
+   [
+    "fault_inst",
+    "out",
+    "top.u_core.u_dispatch.fault_inst"
+   ],
+   [
+    "iflush",
+    "out",
+    "top.u_core.u_dispatch.iflush"
+   ]
+  ],
+  "dvu": [
+   [
+    "dvu_valid",
+    "in",
+    "top.u_core.u_dvu.dvu_valid"
+   ],
+   [
+    "dvu_op",
+    "in",
+    "top.u_core.u_dvu.dvu_op"
+   ],
+   [
+    "dvu_rd",
+    "in",
+    "top.u_core.u_dvu.dvu_rd"
+   ],
+   [
+    "rf_rs1_data",
+    "in",
+    "top.u_core.u_dvu.rf_rs1_data"
+   ],
+   [
+    "rf_rs2_data",
+    "in",
+    "top.u_core.u_dvu.rf_rs2_data"
+   ],
+   [
+    "wb_valid",
+    "out",
+    "top.u_core.u_dvu.wb_valid"
+   ],
+   [
+    "wb_addr",
+    "out",
+    "top.u_core.u_dvu.wb_addr"
+   ],
+   [
+    "wb_data",
+    "out",
+    "top.u_core.u_dvu.wb_data"
+   ],
+   [
+    "dvu_in_flight",
+    "out",
+    "top.u_core.u_dvu.dvu_in_flight"
+   ]
+  ],
+  "fault_ctrl": [
+   [
+    "undef_valid",
+    "in",
+    "top.u_core.u_fault_ctrl.undef_valid"
+   ],
+   [
+    "undef_pc",
+    "in",
+    "top.u_core.u_fault_ctrl.undef_pc"
+   ],
+   [
+    "undef_inst",
+    "in",
+    "top.u_core.u_fault_ctrl.undef_inst"
+   ],
+   [
+    "sys_valid",
+    "in",
+    "top.u_core.u_fault_ctrl.sys_valid"
+   ],
+   [
+    "sys_op",
+    "in",
+    "top.u_core.u_fault_ctrl.sys_op"
+   ],
+   [
+    "sys_pc",
+    "in",
+    "top.u_core.u_fault_ctrl.sys_pc"
+   ],
+   [
+    "lsu_fault_valid",
+    "in",
+    "top.u_core.u_fault_ctrl.lsu_fault_valid"
+   ],
+   [
+    "lsu_fault_misalign",
+    "in",
+    "top.u_core.u_fault_ctrl.lsu_fault_misalign"
+   ],
+   [
+    "lsu_fault_write",
+    "in",
+    "top.u_core.u_fault_ctrl.lsu_fault_write"
+   ],
+   [
+    "lsu_fault_pc",
+    "in",
+    "top.u_core.u_fault_ctrl.lsu_fault_pc"
+   ],
+   [
+    "lsu_fault_addr",
+    "in",
+    "top.u_core.u_fault_ctrl.lsu_fault_addr"
+   ],
+   [
+    "bru_mis_valid",
+    "in",
+    "top.u_core.u_fault_ctrl.bru_mis_valid"
+   ],
+   [
+    "bru_mis_pc",
+    "in",
+    "top.u_core.u_fault_ctrl.bru_mis_pc"
+   ],
+   [
+    "bru_mis_target",
+    "in",
+    "top.u_core.u_fault_ctrl.bru_mis_target"
+   ],
+   [
+    "fetch_fault_valid",
+    "in",
+    "top.u_core.u_fault_ctrl.fetch_fault_valid"
+   ],
+   [
+    "fetch_fault_pc",
+    "in",
+    "top.u_core.u_fault_ctrl.fetch_fault_pc"
+   ],
+   [
+    "csr_fault_valid",
+    "in",
+    "top.u_core.u_fault_ctrl.csr_fault_valid"
+   ],
+   [
+    "csr_fault_pc",
+    "in",
+    "top.u_core.u_fault_ctrl.csr_fault_pc"
+   ],
+   [
+    "csr_fault_inst",
+    "in",
+    "top.u_core.u_fault_ctrl.csr_fault_inst"
+   ],
+   [
+    "int_valid",
+    "in",
+    "top.u_core.u_fault_ctrl.int_valid"
+   ],
+   [
+    "int_pc",
+    "in",
+    "top.u_core.u_fault_ctrl.int_pc"
+   ],
+   [
+    "int_cause",
+    "in",
+    "top.u_core.u_fault_ctrl.int_cause"
+   ],
+   [
+    "score_idle",
+    "in",
+    "top.u_core.u_fault_ctrl.score_idle"
+   ],
+   [
+    "lsu_idle",
+    "in",
+    "top.u_core.u_fault_ctrl.lsu_idle"
+   ],
+   [
+    "bru_idle",
+    "in",
+    "top.u_core.u_fault_ctrl.bru_idle"
+   ],
+   [
+    "mdu_idle",
+    "in",
+    "top.u_core.u_fault_ctrl.mdu_idle"
+   ],
+   [
+    "halted",
+    "in",
+    "top.u_core.u_fault_ctrl.halted"
+   ],
+   [
+    "trap_valid",
+    "out",
+    "top.u_core.u_fault_ctrl.trap_valid"
+   ],
+   [
+    "trap_mepc",
+    "out",
+    "top.u_core.u_fault_ctrl.trap_mepc"
+   ],
+   [
+    "trap_mcause",
+    "out",
+    "top.u_core.u_fault_ctrl.trap_mcause"
+   ],
+   [
+    "trap_mtval",
+    "out",
+    "top.u_core.u_fault_ctrl.trap_mtval"
+   ],
+   [
+    "trap_pending",
+    "out",
+    "top.u_core.u_fault_ctrl.trap_pending"
+   ]
+  ],
+  "ifu": [
+   [
+    "in_reset_vector",
+    "in",
+    "top.u_core.u_ifu.in_reset_vector"
+   ],
+   [
+    "redirect_valid",
+    "in",
+    "top.u_core.u_ifu.redirect_valid"
+   ],
+   [
+    "redirect_pc",
+    "in",
+    "top.u_core.u_ifu.redirect_pc"
+   ],
+   [
+    "bru_res_valid",
+    "in",
+    "top.u_core.u_ifu.bru_res_valid"
+   ],
+   [
+    "bru_res_bxx",
+    "in",
+    "top.u_core.u_ifu.bru_res_bxx"
+   ],
+   [
+    "bru_res_pc",
+    "in",
+    "top.u_core.u_ifu.bru_res_pc"
+   ],
+   [
+    "bru_res_target",
+    "in",
+    "top.u_core.u_ifu.bru_res_target"
+   ],
+   [
+    "bru_res_fwd",
+    "in",
+    "top.u_core.u_ifu.bru_res_fwd"
+   ],
+   [
+    "bru_redirect",
+    "in",
+    "top.u_core.u_ifu.bru_redirect"
+   ],
+   [
+    "ibus_valid",
+    "out",
+    "top.u_core.u_ifu.ibus_valid"
+   ],
+   [
+    "ibus_addr",
+    "out",
+    "top.u_core.u_ifu.ibus_addr"
+   ],
+   [
+    "ibus_quad",
+    "in",
+    "top.u_core.u_ifu.ibus_quad"
+   ],
+   [
+    "ibus_rdata",
+    "in",
+    "top.u_core.u_ifu.ibus_rdata"
+   ],
+   [
+    "ibus_fault",
+    "in",
+    "top.u_core.u_ifu.ibus_fault"
+   ],
+   [
+    "ibus_ready",
+    "in",
+    "top.u_core.u_ifu.ibus_ready"
+   ],
+   [
+    "inst_valid",
+    "out",
+    "top.u_core.u_ifu.inst_valid"
+   ],
+   [
+    "inst_addr",
+    "out",
+    "top.u_core.u_ifu.inst_addr"
+   ],
+   [
+    "inst_bits",
+    "out",
+    "top.u_core.u_ifu.inst_bits"
+   ],
+   [
+    "inst_branch_forward",
+    "out",
+    "top.u_core.u_ifu.inst_branch_forward"
+   ],
+   [
+    "inst_ready",
+    "in",
+    "top.u_core.u_ifu.inst_ready"
+   ],
+   [
+    "fetch_fault_valid",
+    "out",
+    "top.u_core.u_ifu.fetch_fault_valid"
+   ],
+   [
+    "fetch_fault_pc",
+    "out",
+    "top.u_core.u_ifu.fetch_fault_pc"
+   ],
+   [
+    "ifu_next_pc",
+    "out",
+    "top.u_core.u_ifu.ifu_next_pc"
+   ]
+  ],
+  "lsu": [
+   [
+    "lsu_valid",
+    "in",
+    "top.u_core.u_lsu.lsu_valid"
+   ],
+   [
+    "lsu_lane",
+    "in",
+    "top.u_core.u_lsu.lsu_lane"
+   ],
+   [
+    "lsu_behind_cf",
+    "in",
+    "top.u_core.u_lsu.lsu_behind_cf"
+   ],
+   [
+    "lsu_kill_cf",
+    "in",
+    "top.u_core.u_lsu.lsu_kill_cf"
+   ],
+   [
+    "lsu_kill",
+    "out",
+    "top.u_core.u_lsu.lsu_kill"
+   ],
+   [
+    "lsu_done_nk",
+    "out",
+    "top.u_core.u_lsu.lsu_done_nk"
+   ],
+   [
+    "lsu_fault_nk",
+    "out",
+    "top.u_core.u_lsu.lsu_fault_nk"
+   ],
+   [
+    "lsu_ready",
+    "out",
+    "top.u_core.u_lsu.lsu_ready"
+   ],
+   [
+    "lsu_ext_active",
+    "out",
+    "top.u_core.u_lsu.lsu_ext_active"
+   ],
+   [
+    "lsu_store",
+    "in",
+    "top.u_core.u_lsu.lsu_store"
+   ],
+   [
+    "lsu_cbo",
+    "in",
+    "top.u_core.u_lsu.lsu_cbo"
+   ],
+   [
+    "lsu_op",
+    "in",
+    "top.u_core.u_lsu.lsu_op"
+   ],
+   [
+    "lsu_rd",
+    "in",
+    "top.u_core.u_lsu.lsu_rd"
+   ],
+   [
+    "lsu_imm",
+    "in",
+    "top.u_core.u_lsu.lsu_imm"
+   ],
+   [
+    "lsu_pc",
+    "in",
+    "top.u_core.u_lsu.lsu_pc"
+   ],
+   [
+    "rf_rs1_data",
+    "in",
+    "top.u_core.u_lsu.rf_rs1_data"
+   ],
+   [
+    "rf_rs2_data",
+    "in",
+    "top.u_core.u_lsu.rf_rs2_data"
+   ],
+   [
+    "dbus_valid",
+    "out",
+    "top.u_core.u_lsu.dbus_valid"
+   ],
+   [
+    "dbus_write",
+    "out",
+    "top.u_core.u_lsu.dbus_write"
+   ],
+   [
+    "dbus_cbo",
+    "out",
+    "top.u_core.u_lsu.dbus_cbo"
+   ],
+   [
+    "dbus_addr",
+    "out",
+    "top.u_core.u_lsu.dbus_addr"
+   ],
+   [
+    "dbus_wdata",
+    "out",
+    "top.u_core.u_lsu.dbus_wdata"
+   ],
+   [
+    "dbus_wmask",
+    "out",
+    "top.u_core.u_lsu.dbus_wmask"
+   ],
+   [
+    "dbus_rdata",
+    "in",
+    "top.u_core.u_lsu.dbus_rdata"
+   ],
+   [
+    "dbus_ready",
+    "in",
+    "top.u_core.u_lsu.dbus_ready"
+   ],
+   [
+    "dbus_fault",
+    "in",
+    "top.u_core.u_lsu.dbus_fault"
+   ],
+   [
+    "wb_valid",
+    "out",
+    "top.u_core.u_lsu.wb_valid"
+   ],
+   [
+    "wb_addr",
+    "out",
+    "top.u_core.u_lsu.wb_addr"
+   ],
+   [
+    "wb_data",
+    "out",
+    "top.u_core.u_lsu.wb_data"
+   ],
+   [
+    "lsu_in_flight",
+    "out",
+    "top.u_core.u_lsu.lsu_in_flight"
+   ],
+   [
+    "lsu_load_done",
+    "out",
+    "top.u_core.u_lsu.lsu_load_done"
+   ],
+   [
+    "lsu_fault_valid",
+    "out",
+    "top.u_core.u_lsu.lsu_fault_valid"
+   ],
+   [
+    "lsu_fault_misalign",
+    "out",
+    "top.u_core.u_lsu.lsu_fault_misalign"
+   ],
+   [
+    "lsu_fault_write",
+    "out",
+    "top.u_core.u_lsu.lsu_fault_write"
+   ],
+   [
+    "lsu_fault_pc",
+    "out",
+    "top.u_core.u_lsu.lsu_fault_pc"
+   ],
+   [
+    "lsu_fault_addr",
+    "out",
+    "top.u_core.u_lsu.lsu_fault_addr"
+   ],
+   [
+    "lsu_fault_rd",
+    "out",
+    "top.u_core.u_lsu.lsu_fault_rd"
+   ]
+  ],
+  "mlu": [
+   [
+    "mlu_valid",
+    "in",
+    "top.u_core.u_mlu.mlu_valid"
+   ],
+   [
+    "mlu_lane",
+    "in",
+    "top.u_core.u_mlu.mlu_lane"
+   ],
+   [
+    "mlu_op",
+    "in",
+    "top.u_core.u_mlu.mlu_op"
+   ],
+   [
+    "mlu_rd",
+    "in",
+    "top.u_core.u_mlu.mlu_rd"
+   ],
+   [
+    "rf_rs1_data",
+    "in",
+    "top.u_core.u_mlu.rf_rs1_data"
+   ],
+   [
+    "rf_rs2_data",
+    "in",
+    "top.u_core.u_mlu.rf_rs2_data"
+   ],
+   [
+    "wb_valid",
+    "out",
+    "top.u_core.u_mlu.wb_valid"
+   ],
+   [
+    "wb_addr",
+    "out",
+    "top.u_core.u_mlu.wb_addr"
+   ],
+   [
+    "wb_data",
+    "out",
+    "top.u_core.u_mlu.wb_data"
+   ],
+   [
+    "mlu_rd1",
+    "out",
+    "top.u_core.u_mlu.mlu_rd1"
+   ],
+   [
+    "mlu_in_flight",
+    "out",
+    "top.u_core.u_mlu.mlu_in_flight"
+   ]
+  ],
+  "regfile": [
+   [
+    "rf_rs1_read_valid",
+    "in",
+    "top.u_core.u_regfile.rf_rs1_read_valid"
+   ],
+   [
+    "rf_rs1_read_addr",
+    "in",
+    "top.u_core.u_regfile.rf_rs1_read_addr"
+   ],
+   [
+    "rf_rs1_set_valid",
+    "in",
+    "top.u_core.u_regfile.rf_rs1_set_valid"
+   ],
+   [
+    "rf_rs1_set_value",
+    "in",
+    "top.u_core.u_regfile.rf_rs1_set_value"
+   ],
+   [
+    "rf_rs2_read_valid",
+    "in",
+    "top.u_core.u_regfile.rf_rs2_read_valid"
+   ],
+   [
+    "rf_rs2_read_addr",
+    "in",
+    "top.u_core.u_regfile.rf_rs2_read_addr"
+   ],
+   [
+    "rf_rs2_set_valid",
+    "in",
+    "top.u_core.u_regfile.rf_rs2_set_valid"
+   ],
+   [
+    "rf_rs2_set_value",
+    "in",
+    "top.u_core.u_regfile.rf_rs2_set_value"
+   ],
+   [
+    "rf_rs1_fwd",
+    "in",
+    "top.u_core.u_regfile.rf_rs1_fwd"
+   ],
+   [
+    "rf_rs2_fwd",
+    "in",
+    "top.u_core.u_regfile.rf_rs2_fwd"
+   ],
+   [
+    "rf_rs1_fwd_src",
+    "in",
+    "top.u_core.u_regfile.rf_rs1_fwd_src"
+   ],
+   [
+    "rf_rs2_fwd_src",
+    "in",
+    "top.u_core.u_regfile.rf_rs2_fwd_src"
+   ],
+   [
+    "rf_rs1_data",
+    "out",
+    "top.u_core.u_regfile.rf_rs1_data"
+   ],
+   [
+    "rf_rs2_data",
+    "out",
+    "top.u_core.u_regfile.rf_rs2_data"
+   ],
+   [
+    "rf_rs1_data_lsu",
+    "out",
+    "top.u_core.u_regfile.rf_rs1_data_lsu"
+   ],
+   [
+    "rf_rs2_data_lsu",
+    "out",
+    "top.u_core.u_regfile.rf_rs2_data_lsu"
+   ],
+   [
+    "wb_valid",
+    "in",
+    "top.u_core.u_regfile.wb_valid"
+   ],
+   [
+    "wb_addr",
+    "in",
+    "top.u_core.u_regfile.wb_addr"
+   ],
+   [
+    "wb_data",
+    "in",
+    "top.u_core.u_regfile.wb_data"
+   ],
+   [
+    "late_valid",
+    "in",
+    "top.u_core.u_regfile.late_valid"
+   ],
+   [
+    "late_addr",
+    "in",
+    "top.u_core.u_regfile.late_addr"
+   ],
+   [
+    "late_data_in",
+    "in",
+    "top.u_core.u_regfile.late_data_in"
+   ]
+  ],
+  "scoreboard": [
+   [
+    "score_uses_rs1",
+    "in",
+    "top.u_core.u_scoreboard.score_uses_rs1"
+   ],
+   [
+    "score_rs1",
+    "in",
+    "top.u_core.u_scoreboard.score_rs1"
+   ],
+   [
+    "score_uses_rs2",
+    "in",
+    "top.u_core.u_scoreboard.score_uses_rs2"
+   ],
+   [
+    "score_rs2",
+    "in",
+    "top.u_core.u_scoreboard.score_rs2"
+   ],
+   [
+    "score_writes_rd",
+    "in",
+    "top.u_core.u_scoreboard.score_writes_rd"
+   ],
+   [
+    "score_rd",
+    "in",
+    "top.u_core.u_scoreboard.score_rd"
+   ],
+   [
+    "score_hazard",
+    "out",
+    "top.u_core.u_scoreboard.score_hazard"
+   ],
+   [
+    "score_mark_valid",
+    "in",
+    "top.u_core.u_scoreboard.score_mark_valid"
+   ],
+   [
+    "score_mark_addr",
+    "in",
+    "top.u_core.u_scoreboard.score_mark_addr"
+   ],
+   [
+    "score_mark_src",
+    "in",
+    "top.u_core.u_scoreboard.score_mark_src"
+   ],
+   [
+    "score_clear_mask",
+    "in",
+    "top.u_core.u_scoreboard.score_clear_mask"
+   ],
+   [
+    "score_clear_lsu",
+    "in",
+    "top.u_core.u_scoreboard.score_clear_lsu"
+   ],
+   [
+    "score_clear_mdu",
+    "in",
+    "top.u_core.u_scoreboard.score_clear_mdu"
+   ],
+   [
+    "score_early_lsu",
+    "in",
+    "top.u_core.u_scoreboard.score_early_lsu"
+   ],
+   [
+    "score_early_mdu",
+    "in",
+    "top.u_core.u_scoreboard.score_early_mdu"
+   ],
+   [
+    "score_early_use",
+    "in",
+    "top.u_core.u_scoreboard.score_early_use"
+   ],
+   [
+    "score_early_use_mdu",
+    "in",
+    "top.u_core.u_scoreboard.score_early_use_mdu"
+   ],
+   [
+    "score_idle",
+    "out",
+    "top.u_core.u_scoreboard.score_idle"
+   ]
+  ],
+  "axi": [
+   [
+    "axi_arvalid",
+    "in",
+    "top.axi_arvalid"
+   ],
+   [
+    "axi_araddr",
+    "in",
+    "top.axi_araddr"
+   ],
+   [
+    "axi_arlen",
+    "in",
+    "top.axi_arlen"
+   ],
+   [
+    "axi_arsize",
+    "in",
+    "top.axi_arsize"
+   ],
+   [
+    "axi_arburst",
+    "in",
+    "top.axi_arburst"
+   ],
+   [
+    "axi_arprot",
+    "in",
+    "top.axi_arprot"
+   ],
+   [
+    "axi_arid",
+    "in",
+    "top.axi_arid"
+   ],
+   [
+    "axi_arready",
+    "out",
+    "top.axi_arready"
+   ],
+   [
+    "axi_rvalid",
+    "out",
+    "top.axi_rvalid"
+   ],
+   [
+    "axi_rdata",
+    "out",
+    "top.axi_rdata"
+   ],
+   [
+    "axi_rresp",
+    "out",
+    "top.axi_rresp"
+   ],
+   [
+    "axi_rlast",
+    "out",
+    "top.axi_rlast"
+   ],
+   [
+    "axi_rid",
+    "out",
+    "top.axi_rid"
+   ],
+   [
+    "axi_rready",
+    "in",
+    "top.axi_rready"
+   ],
+   [
+    "axi_awvalid",
+    "in",
+    "top.axi_awvalid"
+   ],
+   [
+    "axi_awaddr",
+    "in",
+    "top.axi_awaddr"
+   ],
+   [
+    "axi_awlen",
+    "in",
+    "top.axi_awlen"
+   ],
+   [
+    "axi_awsize",
+    "in",
+    "top.axi_awsize"
+   ],
+   [
+    "axi_awburst",
+    "in",
+    "top.axi_awburst"
+   ],
+   [
+    "axi_awprot",
+    "in",
+    "top.axi_awprot"
+   ],
+   [
+    "axi_awid",
+    "in",
+    "top.axi_awid"
+   ],
+   [
+    "axi_awready",
+    "out",
+    "top.axi_awready"
+   ],
+   [
+    "axi_wvalid",
+    "in",
+    "top.axi_wvalid"
+   ],
+   [
+    "axi_wdata",
+    "in",
+    "top.axi_wdata"
+   ],
+   [
+    "axi_wstrb",
+    "in",
+    "top.axi_wstrb"
+   ],
+   [
+    "axi_wlast",
+    "in",
+    "top.axi_wlast"
+   ],
+   [
+    "axi_wready",
+    "out",
+    "top.axi_wready"
+   ],
+   [
+    "axi_bvalid",
+    "out",
+    "top.axi_bvalid"
+   ],
+   [
+    "axi_bresp",
+    "out",
+    "top.axi_bresp"
+   ],
+   [
+    "axi_bid",
+    "out",
+    "top.axi_bid"
+   ],
+   [
+    "axi_bready",
+    "in",
+    "top.axi_bready"
+   ]
+  ],
+  "system": [
+   [
+    "irq_software",
+    "out",
+    "top.irq_software"
+   ],
+   [
+    "irq_timer",
+    "out",
+    "top.irq_timer"
+   ],
+   [
+    "irq_external",
+    "out",
+    "top.irq_external"
+   ],
+   [
+    "halted",
+    "in",
+    "top.halted"
+   ]
+  ],
+  "redirect": [
+   [
+    "ifu_redirect_pc",
+    "in",
+    "top.u_core.ifu_redirect_pc"
+   ],
+   [
+    "ifu_redirect_valid",
+    "in",
+    "top.u_core.ifu_redirect_valid"
+   ]
+  ],
+  "writeback": [
+   [
+    "wb_valid",
+    "in",
+    "top.u_core.wb_valid"
+   ],
+   [
+    "wb_addr",
+    "in",
+    "top.u_core.wb_addr"
+   ],
+   [
+    "wb_data",
+    "in",
+    "top.u_core.wb_data"
+   ],
+   [
+    "score_clear_mask",
+    "in",
+    "top.u_core.score_clear_mask"
+   ],
+   [
+    "retire_cnt",
+    "in",
+    "top.u_core.retire_cnt"
+   ]
+  ]
+ }
+}
