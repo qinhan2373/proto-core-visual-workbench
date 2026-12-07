@@ -232,7 +232,7 @@ function drawScoreboard(host,trace,k,residents,conflicts) {
 }
 
 function drawChecks(host,data,selection,focus,inspect) {
-  const head=addText(host,"h3","Dispatch Checks");
+  const head=addText(host,"div","");
   button(head,phrase("Dispatch 模块信号 ↗","Dispatch signals ↗"),()=>inspect(DISPATCH),"signals");
   const grid=element(host,"div","dc-checks");
   const selected=dispatchFocusGroups(selection?.focus,data.reasons);
@@ -334,7 +334,10 @@ export function mountDispatchControl(host,session) {
     drawGateFlow(content,p.trace,k,data,selection,focus,conflicts);
     const residents=drawBoard(content,p,k,index,inspect);
     drawScoreboard(content,p.trace,k,residents,conflicts);
-    drawChecks(content,data,selection,focus,inspect);
+    const checks=element(content,"details","dc-check-disclosure");
+    checks.open=card.querySelector(".dc-check-disclosure")?.open ?? false;
+    addText(checks,"summary","Dispatch Checks · A–F");
+    drawChecks(checks,data,selection,focus,inspect);
     drawDistribution(content,p,k,index,jump);
     card.replaceChildren(content);
     if(focused) card.querySelector('[data-control="'+focused+'"]')?.focus({preventScroll:true});

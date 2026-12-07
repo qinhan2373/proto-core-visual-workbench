@@ -55,7 +55,7 @@ function describe(event, t) {
   const channel = "AXI " + phase.toUpperCase(), src = route[0], dst = route.at(-1);
   const via = route.length === 3 ? t(" 经 "+arbiter+" "," via "+arbiter) : "";
   const known = /^[0-9a-f]+$/i.test(value ?? "");
-  const hex = known ? "0x"+parseInt(value,16).toString(16) : value?.toUpperCase() ?? "—";
+  const hex = known ? "0x"+value.replace(/^0+(?=.)/,"").toLowerCase() : value?.toUpperCase() ?? "—";
   let what = payloadNames[phase];
   if (phase === "r" && (state === "R" || state === "RF_R")) what = ["回填数据","refill data"];
   if (phase === "w" && state === "WB") what = ["脏行写回数据","dirty-line writeback data"];

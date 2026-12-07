@@ -7,7 +7,7 @@ const viewLabels = {pipeline:["流水线","Pipeline"], control:["异常控制","
   retirement:["指令提交","Instruction retirement"]};
 const phases = {
   "fetch-wait":["IF","等待取指","Fetch wait"],
-  reset:["RST","复位","Reset"], issue:["ID","派发","Issue"], idle:["—","等待指令","Idle"],
+  reset:["R","复位","Reset"], issue:["ID","派发","Issue"], idle:["—","等待指令","Idle"],
   hazard:["SB","Scoreboard Stall","Scoreboard Stall"], busy:["EX","执行单元占用","EX interlock"],
   memory:["M","访存等待","Memory stall"], held:["S","Dispatch Stall","Dispatch Stall"],
   redirect:["BR","重定向","Redirect"], trap:["T","异常","Trap"],
@@ -93,7 +93,7 @@ export function mountCycleActivity(strip,jump) {
     }
     cells.forEach((b,i)=>{
       const t=k-7+i, key=p.frames[t]?.phase;
-      b.disabled=!key; b.dataset.cycle=key ? t : ""; b.textContent=key ? phases[key][0] : "";
+      b.disabled=!key; b.dataset.cycle=key ? t : ""; b.textContent=key ? (p.config?.wide && p.frames[t].issued ? "×"+p.frames[t].issued : phases[key][0]) : "";
       b.toggleAttribute("data-reset",key==="reset"); b.dataset.tone=tones[key] ?? "run"; b.setAttribute("aria-current",t===k?"step":"false");
       b.title=key ? "T"+t+" · "+phaseName(key) : phrase("无更早采样","Outside the trace");
     });
@@ -106,6 +106,14 @@ export function mountCycleActivity(strip,jump) {
         [phrase("已提交指令","Instructions retired"),retired ?? "—"],
         ["Dispatch Stall",held+" / "+p.frames.length+" · "+(held*100/p.frames.length).toFixed(1)+"%"]]) {
         const row=addText(card,"div","");addText(row,"span",name);addText(row,"strong",String(value));
+      }
+      if(p.config?.wide) {
+        const row=addText(card,"div","");addText(row,"span",phrase("有效 IPC（至 tohost）","Effective IPC through tohost"));
+        addText(row,"strong",p.statistics.ipc.toFixed(3));
+        for(const [width,count] of p.statistics.histogram.entries()) {
+          const r=addText(card,"div","");addText(r,"span",width+phrase(" 发射"," issued"));
+          addText(r,"strong",count+" · "+(count*100/p.frames.length).toFixed(1)+"%");
+        }
       }
       addText(card,"small",phrase("Stall 按有效指令未获派发的采样拍统计。","Stalls count sampled cycles with a valid instruction held at dispatch."));
     }

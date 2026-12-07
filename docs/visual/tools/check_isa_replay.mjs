@@ -19,13 +19,16 @@ const expected = `lui auipc jal jalr beq bne blt bge bltu bgeu lb lh lw lbu lhu 
   mul mulh mulhsu mulhu div divu rem remu csrrw csrrs csrrc csrrwi csrrsi csrrci
   fence fence.i ecall ebreak mret wfi cbo.inval cbo.clean cbo.flush`.split(/\s+/).sort();
 
-for (const id of ["multi-cycle","single-issue"]) {
+const {createWideProgram}=await import("../js/wide-program.js");
+const {pipelineConfig}=await import("../js/pipeline-config.js");
+for (const id of ["multi-cycle","single-issue","dual-issue","quad-issue"]) {
   const topology = await read(id+"/topology"), raw = await read(id+"/isa-replay-trace");
   const model = new Model(await read("structure")), multi = id === "multi-cycle";
-  if (!multi) bindCacheTopology(topology);
+  const config=pipelineConfig(id.split("-")[0]),wide=!multi && config.wide;
+  if (id==="single-issue") bindCacheTopology(topology);
   assert.equal(raw.meta.isa_replay.source_sha256,sourceHash);
   const arch = {id, createProgram:multi ? (raw,rev)=>new MultiProgram(raw,rev,(zh,en)=>language==="zh"?zh:en)
-    : (raw,rev,links)=>createPipelineProgram(raw,model,links),
+    : wide ? (raw,rev,links)=>createWideProgram(raw,config,links,rev) : (raw,rev,links)=>createPipelineProgram(raw,model,links),
     createReplay:multi ? (p,links)=>new MultiReplay(p,links) : p=>p.replay};
   const {program,engine,catalog} = createReplayLibrary(raw,arch,topology.revision,topology.links);
   const entries = catalog.flatMap(group=>group.entries);
@@ -48,10 +51,10 @@ for (const id of ["multi-cycle","single-issue"]) {
       assert.equal(parseInt(wb?.data,16),results[mnemonic],mnemonic+" observed writeback");
     }
     if (!multi && (mnemonic.startsWith("cbo.") || ["sb","sh","sw","lb","lh","lw","lbu","lhu"].includes(mnemonic))) {
-      assert.ok(replay.cycles.some(c=>c.steps.some(s=>s.linkId==="lsu--dbus_router" && s.animatable &&
+      assert.ok(replay.cycles.some(c=>c.steps.some(s=>s.linkId===(wide?"lsu--drouter":"lsu--dbus_router") && s.animatable &&
         program.trace.bit("top.u_core.u_lsu.dbus_fire",c.cycle))),mnemonic+" sampled D-Bus handshake");
     }
-    if (!multi && ["srai","slli","srli"].includes(mnemonic)) assert.equal(replay.fields.imm,5);
+    if (id==="single-issue" && ["srai","slli","srli"].includes(mnemonic)) assert.equal(replay.fields.imm,5);
     if(isTrap) {
       const cause=mnemonic==="ecall" ? 11 : 3;
       assert.ok(replay.cycles.some(({cycle:k})=>program.trace.bit("top.u_core.u_csr.trap_valid",k) &&

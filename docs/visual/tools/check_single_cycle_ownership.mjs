@@ -144,3 +144,67 @@ for(const name of ["datapath","trap"]) {
   console.log(Object.fromEntries(totals.map(([id,cycles])=>[id,cycles.length])));
   console.log(name+": "+frames.length+" cycles, "+clearCycles+" clear cycles verified");
 }
+
+// Cross-check the displayed slot / write-port associations against packed RTL pins.
+const {createWideProgram}=await import("../js/wide-program.js");
+const {pipelineConfig}=await import("../js/pipeline-config.js");
+for (const architecture of ["dual","quad"]) {
+  const config=pipelineConfig(architecture), topology=await read(config.id+"/topology");
+  for (const name of ["datapath","trap","isa-replay"]) {
+    const raw=await read(config.id+"/"+name+"-trace");
+    const program=createWideProgram(raw,config,topology.links,topology.revision);
+    const {trace,frames,statistics}=program;
+    assert.equal(trace.width("top.axi_rdata"),config.axiDataWidth);
+    const histogram=Array(config.lanes+1).fill(0);
+    let writes=0,issues=0;
+    for (const [k,frame] of frames.entries()) {
+      const where=config.id+" "+name+" T"+k;
+      const mask=trace.int("top.u_core.u_dispatch.inst_valid",k) & trace.int("top.u_core.u_dispatch.inst_ready",k);
+      const accepted=frame.slots.filter(slot=>slot.unit);
+      assert.equal(frame.slots.length,config.lanes);
+      assert.equal(accepted.reduce((bits,slot)=>bits|(1<<slot.lane),0),mask,where+" accept mask");
+      assert.equal(frame.issued,accepted.length);
+      histogram[accepted.length]++;
+      for (const slot of accepted) {
+        const row=trace.instructions[slot.inst], parts=frame.byInstruction.get(row.id);
+        assert.equal(row.lane,slot.lane);
+        assert.equal(row.dispatch,k);
+        if(slot.unit==="undef") {
+          assert.equal(parts.links.has("dispatch--fault_ctrl"),trace.bit("top.u_core.u_dispatch.fault_valid",k),where+" fault output");
+        } else {
+          assert.ok(parts.links.has("dispatch--"+slot.unit),where+" destination");
+        }
+        const port="top.u_core.u_dispatch.inst_bits",bits=trace.value(port,k);
+        const payload=program.projectPayload(row,k,{name:"inst_bits",value:bits,width:trace.width(port)});
+        assert.equal(parseInt(payload.value,16),parseInt(row.inst,16),where+" issue word");
+        const usesRF=Object.keys(row.operands).length>0;
+        assert.equal(parts.links.has("regfile--"+slot.unit),usesRF,where+" register inputs");
+        for(const s of program.actionsFor(row.id,k).filter(s=>s.module==="regfile")) {
+          for(const v of s.values) {
+            const pin="top.u_core.u_regfile."+v.name,packed=trace.value(pin,k);
+            if(!/^[0-9a-f]+$/i.test(packed))continue;
+            assert.equal(BigInt("0x"+v.value),(BigInt("0x"+packed)>>BigInt(32*slot.lane))&0xffffffffn,where+" operand slice");
+          }
+        }
+        issues++;
+      }
+      for(const step of frame.actions.filter(s=>s.kind==="wb")) {
+        const {wb}=step.row,port=Number(wb.port.slice(2));
+        assert.ok(port<config.writePorts && (trace.int("top.u_core.wb_valid",k) & (1<<port)),where+" wb_valid");
+        for (const [name,width,value] of [["wb_addr",5,wb.addr],["wb_data",32,parseInt(wb.data,16)]]) {
+          const path="top.u_core."+name;
+          const projected=program.projectPayload(step.row,k,{name,width:trace.width(path),value:trace.value(path,k)});
+          assert.equal(parseInt(projected.value,16),value,where+" "+wb.port+" "+name);
+        }
+        assert.ok(step.linkIds.includes("writeback--regfile"),where+" writeback route");
+        writes++;
+      }
+      for(const t of frame.transfers) {
+        if(t.instruction!=null) assert.ok(frame.byInstruction.get(t.instruction).links.has(t.link),where+" owner");
+        t.fields.forEach(({path})=>assert.ok(trace.has(path),where+" "+path));
+      }
+    }
+    assert.deepEqual(histogram,statistics.histogram);
+    console.log(config.title+" "+name+": "+frames.length+" cycles, "+issues+" issues, "+writes+" port writes, histogram "+histogram.join("/"));
+  }
+}

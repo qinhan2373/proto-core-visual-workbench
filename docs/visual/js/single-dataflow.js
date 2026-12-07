@@ -5,7 +5,7 @@ import { placeSignalLabels } from "./signal-labels.js?v=5e832a8284d1e9ce";
 import { updateSharedInk } from "./single-wire-ink.js?v=si-owners-1";
 
 function corePriority(bus) {
-  if (bus.from === "redirect_select" || bus.to === "redirect_select") return 0;
+  if ([bus.from,bus.to].some(n=>n==="redirect_select" || n==="redirect")) return 0;
   if (bus.layer === "writeback") return 0.2;
   if (bus.layer === "operand") return 1;
   if (bus.id === "ifu--dispatch") return 1.1;
@@ -28,8 +28,10 @@ export class SingleDataflow extends WorkbenchDataflow {
     const target=el=>el?.closest?.(".flow-chip[data-si-instruction], .si-dispatch-control [data-si-instruction]");
     const hover=el=>{
       if(this.hoverSource===el) return;
+      const wasBoard=this.hoverSource?.closest(".wide-control");
       this.hoverSource=el;
-      this.syncInstructionFocus();
+      if(this.program?.config?.wide && (wasBoard || el?.closest(".wide-control"))) this.sync(true);
+      else this.syncInstructionFocus();
     };
     // An SVG path or caption may be replaced while under the pointer. In that
     // case the removed element receives no pointerleave.
@@ -48,15 +50,26 @@ export class SingleDataflow extends WorkbenchDataflow {
 
   gateFocus() {
     const {gating,selected,session}=this.graph;
-    return selected?.kind==="state" && (gating?.open ? gating.focus : session.dispatchCheck?.focus);
+    if(selected?.kind!=="state")return false;
+    const player=session.player;
+    if(player?.program?.config?.wide && !player.program.frames[player.k]?.byInstruction.has(session.dispatchCheck?.instruction))return false;
+    return gating?.open ? gating.focus : session.dispatchCheck?.focus;
+  }
+
+  trackedInstruction() {
+    const {session}=this.graph, player=session.player;
+    const hovering=this.hoverSource?.isConnected ? Number(this.hoverSource.dataset.siInstruction) : null;
+    if(!player?.program?.config?.wide) return this.gateFocus() ? null : hovering;
+    const locked=this.gateFocus() ? session.dispatchCheck?.instruction : null;
+    const id=locked ?? hovering ?? this.graph.stepReading?.trackedId ?? (!this.graph.selected && !session.app.classList.contains("timeline-collapsed") ? player.detail?.selected : null);
+    return player.program.frames[player.k]?.byInstruction.has(id) ? id : null;
   }
 
   syncInstructionFocus() {
     const {svg,session,model,linkEls,nodeEls,captionOwners,captions,pairWires}=this.graph;
-    const el=this.hoverSource, player=session.player;
-    const id=el?.isConnected ? Number(el.dataset.siInstruction) : null;
+    const player=session.player, id=this.trackedInstruction();
     const frame=player?.program?.frames[player.k];
-    const parts=!session.app.matches(".mc-timing,.single-mode") && !this.gateFocus() && frame?.byInstruction.get(id);
+    const parts=!session.app.matches(".mc-timing,.single-mode") && frame?.byInstruction.get(id);
     if(!parts && !svg.classList.contains("si-instruction-focus")) return;
     const marked=new Set();
     if(parts) {
@@ -240,7 +253,7 @@ export class SingleDataflow extends WorkbenchDataflow {
     for (const item of items) {
       item.inspected=item.focused && ["bundle","link","pair"].includes(selected?.kind);
       const {bus,row}=item;
-      const side=bus.layer==="memory" && [bus.from,bus.to].find(id=>/u_[id]bus_router$/.test(id));
+      const side=bus.layer==="memory" && [bus.from,bus.to].find(id=>/(u_[id]bus_router|[id]router)$/.test(id));
       if((bus.layer!=="memory" || side) && Number.isInteger(item.instruction))
         item.captionPrefix="I"+item.instruction+" · ";
       else if ([bus.from,bus.to].includes("redirect_select") && this.program.frames[this.k].phase==="trap" &&
@@ -249,7 +262,7 @@ export class SingleDataflow extends WorkbenchDataflow {
       item.priority=item.inspected ? -2 : corePriority(bus);
       if(bus.layer!=="memory" || !row.payload.length) continue;
       const axi=axiPhase(row.validPort);
-      const channel=axi ? "AXI "+axi.toUpperCase() : side?.includes("ibus") ? "I-Bus" : side ? "D-Bus" : null;
+      const channel=axi ? "AXI "+axi.toUpperCase() : (side?.includes("ibus") || side==="irouter") ? "I-Bus" : side ? "D-Bus" : null;
       if (!channel) continue;
       const principal=row.payload.find(p=>/(?:addr|[rw]data|bresp)$/.test(p.name)) ?? row.payload[0];
       const stalled=item.view.state==="stalled";
@@ -261,7 +274,7 @@ export class SingleDataflow extends WorkbenchDataflow {
       if (!item.inspected) {
         const priority=stalled ? 0.4 : axi ? -1.5 : channel==="D-Bus" ? 0.5 : 2;
         // Paint the core-facing copy first when both hops represent the same transfer.
-        const outerHop=bus.to==="proto_core_nic400" || bus.from===side;
+        const outerHop=["axi","proto_core_nic400"].includes(bus.to) || bus.from===side;
         item.priority=priority+(outerHop ? 0.01 : 0);
       }
     }
@@ -280,6 +293,31 @@ export class SingleDataflow extends WorkbenchDataflow {
         const matches=peers(hop);
         if (matches.length!==1 || peers(matches[0]).length!==1) hop.labelKey+="/"+hop.bus.id;
       }
+    }
+    if(this.program.config?.wide) {
+      const p=this.program, tracked=this.trackedInstruction();
+      for(const item of items) {
+        if(item.instruction==null)continue;
+        const row=p.trace.instructions[item.instruction];
+        const slot=p.frames[this.k].slots.find(s=>s.inst===row.id)?.lane ?? row.lane;
+        item.captionPrefix=(slot!=null?"S"+slot+" · ":"")+"I"+row.id+" · ";
+        if(item.bus.layer!=="memory")item.labelKey=item.bus.id+"/"+row.id;
+        if(row.id===tracked)item.priority=-3;
+        for(const payload of item.row.payload) {
+          const value=p.projectPayload(row,this.k,payload);
+          Object.assign(payload,value);
+        }
+      }
+      // One overview caption per owner before extra fields, while all wires stay lit.
+      if(p.config.lanes===4 && tracked==null && !this.replayStepData) {
+        const seen=new Set();
+        for(const item of items.toSorted((a,b)=>a.priority-b.priority)) {
+          if(item.instruction==null)continue;
+          if(seen.has(item.instruction))item.priority+=3;
+          seen.add(item.instruction);
+        }
+      }
+      this.labelLimit=p.config.lanes===4 && tracked==null ? 8 : 16;
     }
     const ranked=items.sort((a,b)=>a.priority-b.priority);
     const visible=this.replayStepData ? ranked : ranked.slice(0,30);
@@ -300,6 +338,28 @@ export class SingleDataflow extends WorkbenchDataflow {
   replayPlan(step) {
     const trace=this.program?.trace;
     if (!trace || !step.evidence) return [];
+    if(this.program.config?.wide) {
+      const items=[];
+      for(const id of step.linkIds) {
+        const bus=this.graph.linkEls.get(id)?.e;
+        if(!bus)continue;
+        const isFetch=["fetch","fetch-return"].includes(step.kind);
+        const samples=this.program.frames[this.k].transfers.filter(e=>(e.instruction===step.inst || isFetch && e.instruction==null) && e.link===id);
+        const fields=samples.flatMap(e=>e.fields).filter(({path})=>!isFetch || path.endsWith(step.kind==="fetch"?".ibus_addr":".ibus_rdata"));
+        const values=fields.map(({path})=>{
+          const raw={name:path.split(".").at(-1),path,value:trace.value(path,this.k),width:trace.width(path)};
+          return {...raw,...this.program.projectPayload(step.row,this.k,raw)};
+        });
+        for(const item of super.replayPlan({...step,module:bus.from,linkId:id,values})) {
+          if(step.kind==="fetch-return") {
+            item.dir=-item.dir;
+            [item.row.from,item.row.to]=[item.row.to,item.row.from];
+          }
+          item.instruction=step.inst;items.push(item);
+        }
+      }
+      return items;
+    }
     return (step.links ?? []).flatMap(id=>{
       const edge=this.graph.linkEls.get(id)?.e;
       if (!edge) return [];

@@ -79,7 +79,7 @@ export class ProgramControls {
     $("replayBtn").onclick = () => this.replay.isOpen() ? this.replay.close() : this.openTopReplay();
     $("execModeBtn").onclick = () => { this.replayRequest++; if (this.replay.isOpen()) this.replay.close(); };
     const centeredTimeline = architecture.id === "multi-cycle" || architecture.compactReader;
-    const followSelectedInstruction = architecture.id === "single-issue";
+    const followSelectedInstruction = architecture.compactReader && architecture.id !== "multi-cycle";
     const selectRow = id => {
       if (followSelectedInstruction) this.detail.clearPicked();
       this.list.setSelected(id);
@@ -278,7 +278,7 @@ export class ProgramControls {
       }
       const {program,engine,catalog} = this.library;
       const entries = catalog.flatMap(group => group.entries);
-      const target = entries.find(item => item.id === id) ?? entries[0];
+      const target = entries.find(item => item.id === id || item.mnemonic === id) ?? entries[0];
       this.returnToProgram = {program:this.program,engine:this.replay.engine,k:this.k,view:this.getReplayView()};
       this.bindReplaySource(program,engine,catalog);
       const opened = this.replay.open(target.id);

@@ -1,74 +1,9 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Cache-Control" content="no-cache">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Single-Issue Core · Proto-Core RTL Workbench</title>
-<link rel="icon" href="data:,">
-<link id="architectureStyles" rel="stylesheet" href="css/architecture-workbench.css?v=sta-visual-1">
-<link rel="stylesheet" href="css/single-issue.css?v=dispatch-flow-1">
-<script type="importmap">{
-  "imports": {
-    "./js/single-dispatch-control.js": "./js/single-dispatch-control.js?v=dispatch-flow-1",
-    "./js/single-dispatch-control.js?v=si-canvas-2": "./js/single-dispatch-control.js?v=dispatch-flow-1",
-    "./js/single-issue-dispatch.js": "./js/single-issue-dispatch.js?v=dispatch-flow-1",
-    "./js/single-issue-dispatch.js?v=si-canvas-2": "./js/single-issue-dispatch.js?v=dispatch-flow-1",
-    "./js/replay-panel.js?v=5e832a8284d1e9ce": "./js/replay-panel.js?v=isa-replay-1",
-    "./js/workbench-graph.js?v=si-canvas-2": "./js/workbench-graph.js?v=stall-step-camera-1",
-    "./js/atlas.js?v=5e832a8284d1e9ce": "./js/atlas.js?v=reader-b2",
-    "./js/instlist.js?v=5e832a8284d1e9ce": "./js/instlist.js?v=reader-b2",
-    "./js/module-state.js?v=5e832a8284d1e9ce": "./js/module-state.js?v=reader-b2",
-    "./js/multi-analysis.js?v=5e832a8284d1e9ce": "./js/multi-analysis.js?v=reader-b2",
-    "./js/multi-analysis.js?v=si-hier-1": "./js/multi-analysis.js?v=reader-b2",
-    "./js/signal-watch.js?v=5e832a8284d1e9ce": "./js/signal-watch.js?v=reader-b2",
-    "./js/single-cycle-activity.js?v=si-canvas-2": "./js/single-cycle-activity.js?v=stall-step-camera-1",
-    "./js/single-panel-text.js?v=si-gate-copy-1": "./js/single-panel-text.js?v=isa-replay-1",
-    "./js/workbench-inspector.js?v=dispatch-control-1": "./js/workbench-inspector.js?v=reader-b2",
-    "./js/workbench-state.js?v=5e832a8284d1e9ce": "./js/workbench-state.js?v=cycle-story-1",
-    "./js/architecture-workbench.js": "./js/architecture-workbench.js?v=isa-replay-1",
-    "./js/architecture-workbench.js?v=pd-visible-row-1": "./js/architecture-workbench.js?v=isa-replay-1",
-    "./js/architecture-workbench.js?v=reader-b2": "./js/architecture-workbench.js?v=isa-replay-1",
-    "./js/multi-panel-text.js": "./js/multi-panel-text.js?v=step-reader-1",
-    "./js/multi-panel-text.js?v=5e832a8284d1e9ce": "./js/multi-panel-text.js?v=step-reader-1",
-    "./js/program-detail.js": "./js/program-detail.js?v=isa-replay-1",
-    "./js/program-detail.js?v=pd-visible-row-1": "./js/program-detail.js?v=isa-replay-1",
-    "./js/replay-panel.js": "./js/replay-panel.js?v=isa-replay-1",
-    "./js/single-cycle-activity.js": "./js/single-cycle-activity.js?v=stall-step-camera-1",
-    "./js/single-cycle-activity.js?v=si-replay-review": "./js/single-cycle-activity.js?v=stall-step-camera-1",
-    "./js/single-cycle-story.js": "./js/single-cycle-story.js?v=isa-replay-1",
-    "./js/single-cycle-story.js?v=cycle-story-1": "./js/single-cycle-story.js?v=isa-replay-1",
-    "./js/single-dataflow.js": "./js/single-dataflow.js?v=cycle-story-1",
-    "./js/single-dataflow.js?v=si-replay-review": "./js/single-dataflow.js?v=cycle-story-1",
-    "./js/single-detail.js": "./js/single-detail.js?v=stall-step-camera-1",
-    "./js/single-detail.js?v=split-cache-1": "./js/single-detail.js?v=stall-step-camera-1",
-    "./js/single-issue-program.js": "./js/single-issue-program.js?v=isa-replay-1",
-    "./js/single-issue-program.js?v=si-replay-review": "./js/single-issue-program.js?v=isa-replay-1",
-    "./js/workbench-state.js": "./js/workbench-state.js?v=cycle-story-1",
-    "./js/dataflow.js": "./js/dataflow.js?v=cycle-story-1",
-    "./js/dataflow.js?v=5e832a8284d1e9ce": "./js/dataflow.js?v=cycle-story-1",
-    "./js/dataflow.js?v=si-owners-1": "./js/dataflow.js?v=cycle-story-1",
-    "./js/workbench-dataflow.js": "./js/workbench-dataflow.js?v=step-reader-1",
-    "./js/workbench-dataflow.js?v=5e832a8284d1e9ce": "./js/workbench-dataflow.js?v=step-reader-1",
-    "./js/workbench-dataflow.js?v=si-canvas-2": "./js/workbench-dataflow.js?v=step-reader-1",
-    "./js/workbench-graph.js": "./js/workbench-graph.js?v=stall-step-camera-1",
-    "./js/workbench-program.js": "./js/workbench-program.js?v=isa-replay-1",
-    "./js/workbench-program.js?v=pd-visible-row-1": "./js/workbench-program.js?v=isa-replay-1",
-    "./js/multi-cycle-activity.js": "./js/multi-cycle-activity.js?v=axi-cache-story-1",
-    "./js/multi-cycle-activity.js?v=5e832a8284d1e9ce": "./js/multi-cycle-activity.js?v=axi-cache-story-1",
-    "./js/multi-wire-reader.js": "./js/multi-wire-reader.js?v=step-reader-1",
-    "./js/multi-wire-reader.js?v=5e832a8284d1e9ce": "./js/multi-wire-reader.js?v=step-reader-1",
-    "./js/cache-bus-story.js": "./js/cache-bus-story.js?v=axi-cache-story-1",
-    "./js/single-panel-text.js": "./js/single-panel-text.js?v=isa-replay-1",
-    "./js/single-panel-text.js?v=si-replay-review": "./js/single-panel-text.js?v=isa-replay-1",
-    "./js/isa-replay-library.js": "./js/isa-replay-library.js?v=isa-replay-1",
-    "./js/timeline.js": "./js/timeline.js?v=isa-replay-1",
-    "./js/timeline.js?v=5e832a8284d1e9ce": "./js/timeline.js?v=isa-replay-1",
-    "./js/replay.js": "./js/replay.js?v=isa-replay-1",
-    "./js/replay.js?v=si-canvas-2": "./js/replay.js?v=isa-replay-1"
-  }
-}</script>
-</head>
-<body class="single-issue"><p id="boot" role="status">正在加载单发射工作台…</p>
-<script type="module" src="js/single-issue.js?v=isa-replay-1"></script>
-</body></html>
+<html lang="en"><meta charset="utf-8"><title>Proto-Core · Single-Issue</title>
+<script>
+const target = new URL(location.href);
+target.pathname = target.pathname.replace(/single-issue\.html$/, "pipeline.html");
+target.searchParams.set("arch", "single");
+location.replace(target);
+</script>
+<a href="pipeline.html?arch=single">Single-Issue workbench</a></html>

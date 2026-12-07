@@ -31,7 +31,7 @@ export function createReplayLibrary(raw, architecture, revision, links) {
         const execute = row.steps.find(s => program.frames[s.cycle].name === "Execute");
         return execute && program.trace.int("top.u_core.ir",execute.cycle) === parseInt(word,16);
       }
-      return row.inst === word && (row.retired || ["ECALL","EBREAK"].includes(row.sys));
+      return row.inst === word && (row.retired || ["ECALL","EBREAK"].includes(row.sys) || (row.fault?.cycle===row.complete && ["ecall","ebreak"].includes(mnemonic)));
     });
     if (matches.length !== 1 || items.has(mnemonic) || asm.split(" ")[0] !== mnemonic)
       throw Error("ISA replay: ambiguous or missing " + mnemonic + " at " + pc);

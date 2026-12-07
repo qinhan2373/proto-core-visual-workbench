@@ -47,10 +47,15 @@ function conditions(report,scene) {
   return lines.join("\n");
 }
 
-export const singleTiming = {
-  schema:"single-issue-timing/v3", url:"data/single-issue/timing.json?v=27bf96a5b853",
+export function pipelineTiming(config) {
+  const laneQueries=Object.fromEntries(Array.from({length:config.lanes},(_,i)=>["alu"+i,"ALU "+i]));
+  let instances=new Map();
+  return {
+  bind(topology){instances=new Map(Object.entries(topology.nodes).map(([id,n])=>[n.rtlPath?.replace(/^top\.u_core\./,""),id]));},
+  schema:config.schema, url:config.directory+"timing.json?v=wide-sta-1",
   filename:"timing.json", lazy:true, defaultScenario:"synth-ss-setup",
-  design:"Single-Issue", scope:"core", sourceFirst:true, corners:{ss:"SS",tt:"TT",ff:"FF"},
-  queries, timingDecision, hideZeroUnattributed:true, timingNode:instance=>"top.u_core."+instance, selectOnWire:true,
+  design:config.title, scope:"core", sourceFirst:true, corners:{ss:"SS",tt:"TT",ff:"FF"},
+  queries:{...queries,...(config.wide?laneQueries:{})}, timingDecision, hideZeroUnattributed:true, timingNode:instance=>instances.get(instance) ?? (config.wide ? undefined : "top.u_core."+instance), selectOnWire:true,
   statusBand, conditions
-};
+  };
+}

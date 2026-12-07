@@ -665,9 +665,9 @@ class ArchitectureWorkbench {
     }
     const action = /^(\d+):(\d+)$/.exec(bookmark.get("a") ?? "");
     if (action && player.program?.actionsFor(+action[1], +action[2]).length) player.pickAction(+action[1], +action[2]);
-    if (/^\d+$/.test(bookmark.get("r"))) {
+    if (bookmark.has("op") || /^\d+$/.test(bookmark.get("r"))) {
       const id = Number(bookmark.get("r"));
-      if (bookmark.get("lib") === "1") await player.openTopReplay(id);
+      if (bookmark.get("lib") === "1") await player.openTopReplay(bookmark.get("op") ?? id);
       else player.openReplay(id);
       if (token !== this.restoreToken) return;
     }

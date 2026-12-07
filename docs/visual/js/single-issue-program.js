@@ -1,3 +1,4 @@
+import {dividerSample} from "./pipeline-config.js";
 import {cacheBusStory} from "./cache-bus-story.js";
 import {phrase} from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { Trace, formatValue } from "./data.js?v=5e832a8284d1e9ce";
@@ -105,14 +106,7 @@ export function createPipelineProgram(raw, model, links) {
   const projectCache=cacheProjector(links);
   for (const [k,frame] of frames.entries()) {
     projectCache(frame,trace,k);
-    if (trace.bit("top.u_core.u_dvu.busy",k)) {
-      const count=trace.int("top.u_core.u_dvu.cnt",k);
-      frame.division={
-        rounds:count!==null && count<=32 ? 32-count : null,
-        quotient:trace.int("top.u_core.u_dvu.quot",k),
-        writeback:trace.int("top.u_core.u_dvu.wb_valid",k)
-      };
-    }
+    frame.division=dividerSample(trace,k);
     frame.phase=phaseOf(trace,frame.gate,k);
     if (trace.bit("top.u_core.ifu_redirect_valid",k)) {
       const pc=trace.int("top.u_core.ifu_redirect_pc",k);

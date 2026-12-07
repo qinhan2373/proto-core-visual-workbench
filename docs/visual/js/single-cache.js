@@ -43,8 +43,8 @@ export function waitingForBus(trace,k,side) {
   return trace.int(path+"valid",k)===1 && trace.int(path+"ready",k)===0;
 }
 
-export function cacheProjector(links) {
-  const buses = memoryLinks.map(id=>{
+export function cacheProjector(links, ids=memoryLinks) {
+  const buses = ids.map(id=>{
     const bus = {id,...links[id]};
     const lane = i=>({index:i,path:bus.signals[i].split(" → ")[0],lane:bus.signals.length>1 ? id+"#"+i : undefined});
     return {bus,lane,...physicalChannels(bus,lane)};

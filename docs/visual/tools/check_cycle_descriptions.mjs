@@ -154,16 +154,17 @@ function verifyCacheCycles(program, name, replay, requireWrites=false) {
       assert.equal(owners.length,1,name+" owner T"+k);
       const side = owners[0], cache = side.toUpperCase()+"-Cache", path = `top.g_${side}cache.u_${side}cache`;
       const value = trace.int(external+field,k);
-      assert.equal(value,trace.int(path+".axi_"+phase+field,k));
+      assert.equal(trace.value(external+field,k),trace.value(path+".axi_"+phase+field,k));
       const clause = text.split(/(?<=[。.)])\s*/u).find(s=>s.includes("(AXI "+phase.toUpperCase()) || s.includes("（AXI "+phase.toUpperCase()));
       assert.ok(clause && clause.includes("AXI Arbiter") && clause.includes("External AXI") && clause.includes(cache),
         name+" T"+k+": "+text);
       const inbound = phase==="r" || phase==="b";
       assert.equal(clause.indexOf("External AXI") < clause.indexOf(cache),inbound,name+" direction T"+k);
-      if (value!=null) assert.ok(clause.match(/0x[0-9a-f]+/ig)?.includes("0x"+value.toString(16)),name+" sampled payload T"+k);
+      if (value!=null) assert.ok(clause.match(/0x[0-9a-f]+/ig)?.includes("0x"+BigInt("0x"+trace.value(external+field,k)).toString(16)),name+" sampled payload T"+k);
       if (phase==="r" && trace.int(path+".state",k)===(side==="i"?2:5)) {
         const pos=trace.int(path+(side==="i"?".rf_beat":".beat"),k)+1;
         const total=trace.int(path+".burst_len",k)+1;
+        if (program.config?.wide) assert.equal(total,256/program.config.axiDataWidth,name+" beats per 32-byte line");
         assert.ok(clause.includes(pos+"/"+total),name+" refill T"+k);
       }
       if (replay) {
@@ -211,4 +212,20 @@ if (process.argv.length>2) {
   assert.equal(process.argv.length,4,"Expected multi-cycle and single-issue capture paths");
   const [mc,si]=await Promise.all(process.argv.slice(2).map(async path=>JSON.parse(await readFile(path))));
   await checkCapturePair("dirty eviction",mc,si,true);
+}
+
+const {createWideProgram}=await import("../js/wide-program.js");
+const {pipelineConfig}=await import("../js/pipeline-config.js");
+for(const key of ["dual","quad"]) {
+  const config=pipelineConfig(key),topology=await read(config.id+"/topology");
+  for(const trace of ["datapath","trap","isa-replay"]) {
+    const raw=await read(config.id+"/"+trace+"-trace");
+    const program=createWideProgram(raw,config,topology.links,topology.revision);
+    const counts=verifyCacheCycles(program,config.id+"/"+trace,null,trace==="isa-replay");
+    for(const [k,frame] of program.frames.entries()) {
+      checkText(program.transitionReason(k));
+      for(const step of frame.actions)checkText(program.describeStep(step,k));
+    }
+    console.log(config.id,trace,raw.cycles,"cycles",counts);
+  }
 }

@@ -504,3 +504,5 @@ body:has(#home-view:not(.hidden)) main {
   .home-entry-catalog .home-module-symbols { grid-column: 2; }
   .home-entry-catalog .home-entry-action { grid-column: 3; }
 }
+
+.pipeline-preview {display:block;width:min(100%,360px);height:47px;margin-inline:auto;color:#8094a0}

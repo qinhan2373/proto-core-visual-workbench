@@ -1,0 +1,52 @@
+/* Shared reader chrome; keep the mobile two-row toolbar. */
+@media (min-width: 761px) {
+  body:is(.mc,.single-issue) .app {--topbar-h:44px}
+  body.mc header.topbar {height:var(--topbar-h)}
+}
+body:is(.mc,.single-issue) .toolband #playBtn {background:#31485a;color:#fff;border-color:#31485a}
+[data-theme=dark] body:is(.mc,.single-issue) .toolband #playBtn {background:#405969;color:#f4f8fa;border-color:#718591}
+body:is(.mc,.single-issue) {--reader-muted-node:.38}
+[data-theme=dark] body:is(.mc,.single-issue) {--reader-muted-node:.25}
+.single-issue .app:not(.mc-timing,.single-mode) #graph:is(.si-gate-focus,.si-instruction-focus) .node.muted:not(.selected,.touches,.si-instruction-member),
+.single-issue .app:not(.mc-timing,.single-mode) #graph.si-instruction-focus .node:not(.si-instruction-member),
+.single-issue .app:not(.mc-timing,.atlas-spotlight) #graph.mc-cycle-focus:not(.mc-replay-footprint,.si-instruction-focus,.si-gate-focus) .node:not(.cycle-active,.cycle-wait,.selected,.hover-focus),
+.mc .app:not(.mc-timing,.atlas-spotlight) #graph.mc-cycle-focus:not(.mc-replay-footprint) .node:not(.cycle-active,.cycle-wait,.selected,.touches,.hover-focus,.mc-inspected) {opacity:var(--reader-muted-node)!important}
+.single-issue .issue-switch {display:inline-flex;flex:none;align-items:center;padding:2px;gap:1px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2)}
+.single-issue .issue-switch a {font:600 11px/24px var(--sans);text-decoration:none;padding:0 7px;border-radius:4px;color:var(--muted);white-space:nowrap}
+.single-issue .issue-switch a:hover {color:var(--text);background:var(--surface)}
+.single-issue .issue-switch a[aria-current] {color:var(--text);background:var(--surface);box-shadow:0 1px 3px #23374424}
+.single-issue .si-cycle-band > strong {border:1px solid var(--line);border-radius:5px;padding:2px 7px}
+.single-issue .pipeline-guide {order:0;margin-right:auto;pointer-events:auto;font-size:11px;border:1px solid var(--line);background:var(--surface);color:var(--text);min-height:27px}
+.single-issue .mc-canvas-nav .pipeline-guide {order:0}
+.single-issue .mc-canvas-nav .canvas-tools {order:1}
+.single-issue .app:is(.mc-timing,.single-mode) .pipeline-guide,.single-issue .pipeline-guide[hidden] {display:none}
+.single-issue .dc-check-disclosure {margin-block:12px;border-block:1px solid var(--line);padding:7px 0}
+.single-issue .dc-check-disclosure summary {cursor:pointer;font:650 12px var(--sans)}
+.single-issue .wide-control {font-variant-numeric:tabular-nums}
+.single-issue .wide-control h2 {font:650 19px var(--sans);margin:2px 0 3px}
+.single-issue .wide-control h3 {font:650 12px var(--sans);margin:14px 0 6px}
+.single-issue .slot-matrix,.single-issue .integer-lanes {display:grid;gap:4px}
+.single-issue .slot-matrix {margin-top:9px}
+.single-issue .slot-matrix button {display:grid;grid-template-columns:23px minmax(0,1fr) auto;gap:3px 5px;align-items:baseline;padding:6px;text-align:left;height:auto;color:var(--text);background:var(--surface-2);border:1px solid var(--line);border-radius:5px}
+.single-issue .slot-matrix b,.single-issue .slot-matrix strong {font:650 10px var(--mono)}
+.single-issue .slot-matrix span,.single-issue .lane-signals,.single-issue .wb-board span {font:11px/1.4 var(--mono);overflow-wrap:anywhere}
+.single-issue .slot-matrix small {grid-column:2/-1;color:var(--stall);font-size:10px}
+.single-issue .slot-matrix button[data-state=issue] strong {color:var(--active)}
+.single-issue .slot-matrix button[data-state=hold] strong {color:var(--stall)}
+.single-issue .slot-matrix button[aria-pressed=true] {outline:2px solid var(--accent);outline-offset:-2px}
+.single-issue .wide-control .unit-board,.single-issue .wide-control .wb-board {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.single-issue .integer-lanes {grid-column:1/-1;padding:4px;background:var(--surface-2);border:1px solid var(--line);border-radius:6px}
+.single-issue .unit-board button,.single-issue .wb-board>div {display:flex;min-width:0;align-items:baseline;justify-content:space-between;gap:4px;padding:4px 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--text);text-align:left;height:auto}
+.single-issue .unit-board b,.single-issue .wb-board b {font:650 10px var(--mono)}
+.single-issue .unit-board span,.single-issue .wb-board span {font:10px/1.4 var(--mono);color:var(--muted)}
+.single-issue .unit-board [data-si-instruction] span {color:var(--active)}
+.single-issue .wb-board>div {display:grid}
+.single-issue .lane-signals {margin:7px 0;color:var(--muted)}
+@media (max-width:1100px) {
+  .single-issue .issue-switch a {font-size:10px;padding-inline:4px}
+  body.single-issue header.topbar .mode-switch {position:static;transform:none;margin-inline:auto}
+}
+@media (max-width:760px) {
+  .single-issue .issue-switch a {font-size:9px;padding-inline:3px}
+  .single-issue .mc-canvas-nav .pipeline-guide {display:none}
+}

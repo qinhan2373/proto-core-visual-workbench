@@ -4,12 +4,11 @@ import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=si-replay-review";
 import { arrangeSingleShell, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=si-replay-review";
 import { mountDispatchControl } from "./single-dispatch-control.js?v=si-canvas-2";
-import { singleTiming, timingText } from "./single-timing.js?v=si-replay-review";
+import { pipelineTiming, timingText } from "./single-timing.js?v=si-replay-review";
 import { SingleDataflow } from "./single-dataflow.js?v=si-replay-review";
 import { portDiagram } from "./single-internals.js";
 import { Model } from "./model.js";
 import { loadJson } from "./data.js?v=5e832a8284d1e9ce";
-import { DISPATCH } from "./dispatch-gating.js";
 import { stateFocus, updateNodeDecorations as updateDispatch } from "./single-issue-dispatch.js?v=si-canvas-2";
 import { createPipelineProgram } from "./single-issue-program.js?v=si-replay-review";
 import { resultLogicGeometry } from "./writeback.js?v=5e832a8284d1e9ce";
@@ -18,8 +17,13 @@ import { bindMachine, busMachines, faultPending, singleDivider, lsuMachine, syst
 import { bindCacheTopology } from "./single-cache.js?v=split-cache-1";
 import { cacheMachines, cacheActivity, cacheConfiguration } from "./multi-cache.js?v=5e832a8284d1e9ce";
 
-const directory="data/single-issue/";
-const core=id=>id.startsWith("top.u_core.") || Object.hasOwn(operators,id) && id!=="i_request_gate";
+import {pipelineConfig} from "./pipeline-config.js";
+import {createWideProgram} from "./wide-program.js";
+import {mountWideDispatch,wideFocus,mountArchitectureSwitch} from "./pipeline-controls.js";
+
+const config=pipelineConfig(new URLSearchParams(location.search).get("arch"));
+const directory=config.directory, timing=pipelineTiming(config);
+const core=id=>config.wide ? !["irouter","drouter","icache","dcache","arbiter","axi","system"].includes(id) : id.startsWith("top.u_core.") || Object.hasOwn(operators,id) && id!=="i_request_gate";
 const operators={
   redirect_select:["select","MUX"],wb0_select:["select","MUX"],score_clear:["mask","MASK"],
   ex_interlocks:["qualify","EN"],trap_hold:["reduce","OR"],retire_count:["sum","Σ"],i_request_gate:["qualify","EN"]
@@ -99,6 +103,17 @@ function bindNode(n, design, topology) {
       title:"regs[32] · ABI 名称与采样值",get note(){return phrase("x0 的读端口固定返回零。","Both read ports return zero for x0.");}};
   }
 }
+function bindWideNode(n,design,topology) {
+  n.tracePath=n.rtlPath;
+  n.fitFace=true;
+  n.writePorts=config.writePorts;
+  n.kindLabel=n.id==="axi" ? "Simulation boundary" : n.kind==="local" ? "Combinational logic" : "RTL instance";
+  n.module=n.symbol;
+  if(n.id==="axi") n.sub=config.axiDataWidth+"-bit AXI · "+(256/config.axiDataWidth)+" beats / 32 B";
+  n.source={href:"https://github.com/openecos-projects/proto-core/blob/"+topology.revision+"/"+n.file+"#L"+n.sourceLine};
+  if(n.id==="regfile") n.registerBank={path:n.rtlPath,hardwiredZero:true,name:"regs",array:32,width:32,title:"GPR"};
+  if(cacheMachines[n.symbol]) n.stateMachine=bindMachine(cacheMachines[n.symbol],n.rtlPath,topology.revision);
+}
 function decorate(entry,graph) {
   const {g,node}=entry;
   if (node.geometry?.specimen) {
@@ -146,13 +161,13 @@ function decorate(entry,graph) {
   }
 }
 function updateNodeDecorations(session) {
-  updateDispatch(session);
+  if(!config.wide) updateDispatch(session);
   session.graph.dataflow?.syncWireCaptions?.();
   const toggle=document.getElementById("cycleFocusToggle"), player=session.player;
   const active=!session.timing?.active && !player?.replay.isOpen() && player?.program?.frames[player.k]?.active;
   for(const {terminals} of session.graph.nodeEls.values())
     for(const {badge,port} of terminals ?? []) badge.toggleAttribute("data-cycle-driven",Boolean(active && port.links.some(link=>active.has(link))));
-  const dvu=session.graph.nodeEls.get("top.u_core.u_dvu");
+  const dvu=session.graph.nodeEls.get(config.node("dvu"));
   if (dvu?.divider) {
     const {strip,fill,label,width}=dvu.divider;
     const division=player?.program?.frames[player.k]?.division;
@@ -209,19 +224,28 @@ function isRetireRoute(key) {
   return /(?:^|:)retire_count--|--retire_count(?:$|[:#])/.test(key);
 }
 async function start() {
-  const model=new Model(await loadJson("data/structure.json"));
+  const model=config.wide ? null : new Model(await loadJson("data/structure.json"));
+  const url=new URL(location.href), hash=new URLSearchParams(url.hash.slice(1));
+  if(url.searchParams.has("trace") && !hash.has("t")) hash.set("t",url.searchParams.get("trace"));
+  if(url.searchParams.get("mode")==="timing" && !hash.has("timing")) hash.set("timing","global");
+  if(url.searchParams.get("mode")==="replay" && !hash.has("r") && !hash.has("op")) {hash.set("lib","1");hash.set("op","addi");}
+  if(hash.size) {
+    url.hash=hash;url.searchParams.delete("mode");url.searchParams.delete("trace");
+    history.replaceState(null,"",url);
+  }
+  document.title="Proto-Core · "+config.title;
   const session=await startArchitectureWorkbench({
-    id:"single-issue",maxZoom:14,compactReader:true,showStateWindow:true,arrangeShell:arrangeSingleShell,
-    timing:singleTiming,translate:timingText,
+    id:config.id,config,maxZoom:14,compactReader:true,showStateWindow:true,arrangeShell:arrangeSingleShell,
+    timing,translate:timingText,
     mountCycleActivity,mountReader,phrase,caption:singleCaption,inspectorText:singleText,diagramText:singleText,panelText:singleText,bindPanelLanguage:bindSinglePanels,
     createDataflow:(graph,pins)=>new SingleDataflow(graph,pins),
-    bindTopology:bindCacheTopology,initialCycles:{datapath:0,trap:0},overviewInsets:[44,16],compactOverviewInsets:[34,10],label:"Single-Issue · RISC-V",sourceLabel:"single-issue",topology:directory+"topology.json",
+    bindTopology(topology){if(!config.wide)bindCacheTopology(topology);timing.bind(topology);},initialCycles:{datapath:0,trap:0},overviewInsets:[44,16],compactOverviewInsets:[34,10],label:config.title+" · RISC-V",sourceLabel:config.id,topology:directory+"topology.json",
     layoutFormat:"proto-core-single-issue-workbench-layout",
     views:[{id:"pipeline",label:"Pipeline",url:directory+"pipeline.json?v=split-cache-1",trace:"datapath",
       layoutFormat:"proto-core-single-issue-horizontal-layout",layoutReference:"horizontal-column"},
       {id:"control",label:"Exception Control",url:directory+"control.json",trace:"datapath"},
       {id:"retirement",label:"Instruction retirement",url:directory+"retirement.json",trace:"datapath",
-        detail:{owner:"top.u_core.u_csr",field:"minstret",sample:"top.u_core.u_csr.minstret_r",
+        detail:{owner:config.node("csr"),field:"minstret",sample:"top.u_core.u_csr.minstret_r",
           get action(){return phrase("查看提交计数来源","Inspect retirement sources");},get back(){return phrase("返回 CSR","Back to CSR");}}}],
     scopes:[{id:"all",label:"Whole system"},{id:"core",label:"Core",node:n=>core(n.id),region:r=>r.group!=="memory"}],
     stages:[["IF","Fetch","--tl-fetch"],["ID","Decode / issue","--tl-head"],["EX","Execute","--tl-alu"],
@@ -232,12 +256,12 @@ async function start() {
     cameraIds(kind,ids) {
       if (kind==="core") return ids.filter(core);
       if (kind==="memory") return ids.filter(id=>!core(id));
-      if (kind==="fault") return ids.filter(id=>["top.u_core.u_fault_ctrl","top.u_core.u_csr","trap_hold"].includes(id));
+      if (kind==="fault") return ids.filter(id=>[config.node("fault_ctrl"),config.node("csr"),"trap_hold"].includes(id));
       return ids;
     },
-    stateId:DISPATCH,stateLabel:"Dispatch Control",mountStatePanel:mountDispatchControl,
+    stateId:config.node("dispatch"),stateLabel:"Dispatch Control",mountStatePanel:config.wide ? mountWideDispatch : mountDispatchControl,
     get stateHint(){return phrase("派发结果、阻塞条件与 RTL 采样","Dispatch decision, blockers and RTL samples");},
-    decorateNode:decorate,updateNodeDecorations,stateFocus,wirePins,explorerSections,logicGroups,
+    decorateNode:decorate,updateNodeDecorations,stateFocus:config.wide ? wideFocus : stateFocus,wirePins,explorerSections,logicGroups,
     topologyLabel:(n,e,nodes)=>{
       const folded=nodes.filter(node=>node.representedBy).length;
       return phrase("RTL 拓扑 · "+(n-folded)+" 个模块"+(folded ? " + "+folded+" 个折叠节点" : "")+" · "+e+" 条连接",
@@ -251,8 +275,8 @@ async function start() {
       if (view==="pipeline" && (bookmark.get("n")==="retire_count" || bookmark.get("logic")==="retire_count" ||
           ["e","b"].some(key=>isRetireRoute(bookmark.get(key) ?? "")))) graph.session.showView("retirement");
     },
-    model:{node:bindNode,link:(_,e)=>({routeChannel:e.from===DISPATCH && e.layer==="instruction" ? "issue" : null,
-      sinkChannel:["wb0_select","score_clear"].includes(e.to) && e.from.startsWith("top.u_core.u_") ? "EX results / clear" : null})},
+    model:{node:config.wide ? bindWideNode : bindNode,link:(_,e)=>({routeChannel:e.from===config.node("dispatch") && e.layer==="instruction" ? "issue" : null,
+      sinkChannel:(config.wide ? e.to===config.node("writeback") : ["wb0_select","score_clear"].includes(e.to) && e.from.startsWith("top.u_core.u_")) ? "EX results / clear" : null})},
     describeTrace:trace=>trace.meta.memory_config==="split-cache-4k" ?
       phrase("4 KiB I/D-Cache · 32 B/行","4 KiB I/D-Cache · 32 B/line")+" · "+
       (trace.meta.stop_reason==="tohost-pass" ? phrase("tohost 通过","tohost passed") : trace.meta.stop_reason ?? "—") :
@@ -261,8 +285,9 @@ async function start() {
     replayLibrary:directory+"isa-replay-trace.json",
     traces:[{id:"datapath",label:"Datapath",url:directory+"datapath-trace.json"},
       {id:"trap",label:"Trap handler",url:directory+"trap-trace.json"}],
-    createProgram:(raw,revision,links)=>createPipelineProgram(raw,model,links),createReplay:program=>program.replay
+    createProgram:(raw,revision,links)=>config.wide ? createWideProgram(raw,config,links,revision) : createPipelineProgram(raw,model,links),createReplay:program=>program.replay
   });
+  mountArchitectureSwitch(session,config);
   if(session.player.program) session.app.dataset.ready="true";
 }
 start().catch(error=>{

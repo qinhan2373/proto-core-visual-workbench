@@ -380,6 +380,14 @@ export class GatingPanel {
       const preferred = this.dockSide();
       if (preferred === "above-end") options.unshift({side:preferred,x:right-w,y:y-h-3});
       const obstacles = [...others,rect];
+      // Protect the actual scoreboard conductor, including its vertical entry into Dispatch.
+      const wire=this.graph.linkEls?.get("dispatch--scoreboard");
+      const points=wire?.points ?? [];
+      for(let i=1;i<points.length;i++) {
+        const a=points[i-1], b=points[i];
+        obstacles.push(project({x:Math.min(a.x,b.x)-3,y:Math.min(a.y,b.y)-3,
+          w:Math.abs(a.x-b.x)+6,h:Math.abs(a.y-b.y)+6}));
+      }
       let best = Infinity;
       for (const option of options) {
         const cx = Math.max(pad, Math.min(wrap.width-w-pad, option.x));
