@@ -16,7 +16,9 @@
 .single-issue .mc-timing .pipeline-terminal.sta-terminal:is(.sta-terminal-current,:hover,:focus-visible) text {fill:var(--surface)}
 .single-issue #graph.compact-symbols .symbol-node:not(.selected) .memory-caption {visibility:hidden}
 .single-issue #graph.compact-symbols .symbol-node:is([data-symbol="ibus_router"],[data-symbol="dbus_router"]):not(.selected) .overview-module-name {font-size:16px}
-.single-issue .gating-strip[data-place="above-end"]::before {left:calc(75% - 4px)}
+/* The port count distinguishes the wide-core writeback MUX even at Fit. */
+.single-issue #graph.compact-symbols .node[data-node="writeback"]:not(.selected) > .sub {visibility:visible}
+.single-issue .gating-strip:is([data-place="above-left"],[data-place="below-left"])::before {left:auto;right:7px}
 .single-issue .gating-strip[data-place="above"]::before,.single-issue .gating-strip[data-place="below"]::before {left:calc(50% - 4px)}
 .single-issue .gating-panel-head > div:first-child {min-width:0;flex:1}
 .single-issue .gating-panel-head p {max-width:100%}

@@ -3537,7 +3537,7 @@
    }
   },
   "writeback": {
-   "label": "Writeback ×6",
+   "label": "Writeback",
    "kind": "local",
    "rtlPath": "top.u_core",
    "pins": [
@@ -3575,7 +3575,8 @@
      "file": "rtl/core/core.v",
      "sourceLine": 935
     }
-   }
+   },
+   "sub": "6 write ports"
   }
  },
  "links": {
@@ -4904,10 +4905,10 @@
   "writeback--fault_ctrl": {
    "from": "writeback",
    "to": "fault_ctrl",
-   "label": "Writeback ×6 / Fault Ctrl",
+   "label": "Writeback / Fault Ctrl",
    "layer": "control",
    "secondary": true,
-   "detail": "Writeback ×6 / Fault Ctrl · 1 RTL port bindings",
+   "detail": "Writeback / Fault Ctrl · 1 RTL port bindings",
    "signals": [
     "top.u_core.wb_valid → top.u_core.u_fault_ctrl.lsu_idle"
    ],

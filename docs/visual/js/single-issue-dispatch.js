@@ -134,7 +134,7 @@ export function updateNodeDecorations(session) {
   graph.cycle = player.k;
   if (!graph.gating) {
     graph.gating = new GatingPanel(graph,{
-      dockSide:()=>session.mode==="pipeline" ? "above-end" : "above",
+      dockSide:()=>session.mode==="pipeline" ? "above-left" : "above",
       read:(trace,k)=>gateCardData(trace,k,session.player.program.frames[k].gate),
       onInspect:()=>{
         graph.select("node",DISPATCH);

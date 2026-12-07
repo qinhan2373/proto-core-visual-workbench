@@ -3,10 +3,11 @@
   body:is(.mc,.single-issue) .app {--topbar-h:44px}
   body.mc header.topbar {height:var(--topbar-h)}
 }
-body:is(.mc,.single-issue) .toolband #playBtn {background:#31485a;color:#fff;border-color:#31485a}
-[data-theme=dark] body:is(.mc,.single-issue) .toolband #playBtn {background:#405969;color:#f4f8fa;border-color:#718591}
-body:is(.mc,.single-issue) {--reader-muted-node:.38}
-[data-theme=dark] body:is(.mc,.single-issue) {--reader-muted-node:.25}
+body:is(.mc,.single-issue) {--reader-action:#31485a;--reader-action-text:#fff;--reader-action-border:#31485a;--reader-muted-node:.38}
+[data-theme=dark] body:is(.mc,.single-issue) {--reader-action:#405969;--reader-action-text:#f4f8fa;--reader-action-border:#718591;--reader-muted-node:.25}
+body:is(.mc,.single-issue) .app :is(.toolband #playBtn,.mode-switch #execModeBtn.on,.mode-switch #replayBtn.on,#replayPanel #rpPlay) {
+  background:var(--reader-action);color:var(--reader-action-text);border-color:var(--reader-action-border)
+}
 .single-issue .app:not(.mc-timing,.single-mode) #graph:is(.si-gate-focus,.si-instruction-focus) .node.muted:not(.selected,.touches,.si-instruction-member),
 .single-issue .app:not(.mc-timing,.single-mode) #graph.si-instruction-focus .node:not(.si-instruction-member),
 .single-issue .app:not(.mc-timing,.atlas-spotlight) #graph.mc-cycle-focus:not(.mc-replay-footprint,.si-instruction-focus,.si-gate-focus) .node:not(.cycle-active,.cycle-wait,.selected,.hover-focus),

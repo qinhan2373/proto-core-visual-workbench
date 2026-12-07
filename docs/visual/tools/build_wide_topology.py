@@ -186,7 +186,7 @@ def build(modules, lanes):
                         bindings[unit, target].add((origin, sink))
             else:
                 todo.extend(deps.get(i, ()))
-    nodes["writeback"]["label"] = f"Writeback ×{lanes+2}"
+    nodes["writeback"]["sub"] = f"{lanes+2} write ports"
     nodes["regfile"]["sub"] = f"{lanes*2}R / {lanes+2}W"
     layout, links = floorplan(lanes, nodes, bindings)
     topology = dict(

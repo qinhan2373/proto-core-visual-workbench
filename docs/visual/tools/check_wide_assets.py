@@ -54,6 +54,18 @@ def geometry(directory, topology):
             for name in ("irouter", "drouter", "icache", "dcache", "arbiter", "axi"):
                 l, t, r, d = boxes[name]
                 assert cache[0] <= l < r <= cache[2] and cache[1] <= t < d <= cache[3]
+            nodes = layout["nodes"]
+            lanes = topology["lanes"]
+            assert nodes["redirect"]["outputSide"] == "bottom" and nodes["writeback"]["outputSide"] == "right"
+            assert topology["nodes"]["writeback"]["sub"] == f"{lanes+2} write ports"
+            for unit in ["bru", "csr", "mlu", "dvu", "lsu", *(f"alu{i}" for i in range(lanes))]:
+                assert 140 <= nodes[unit]["w"] <= 150 and 58 <= nodes[unit]["h"] <= 62, unit
+            top_row = [boxes[n] for n in ("irouter", "icache", "dcache", "drouter")]
+            lower_row = [boxes[n] for n in ("arbiter", "axi")]
+            for row in (top_row, lower_row):
+                assert len({t + d for _, t, _, d in row}) == 1
+                assert row == sorted(row)
+            assert max(d for _, _, _, d in top_row) < min(t for _, t, _, _ in lower_row)
             regions = list(map(rect, layout["regions"]))
             width = (max(b[2] for b in regions) - min(b[0] for b in regions)) / 100
             height = (max(b[3] for b in regions) - min(b[1] for b in regions)) / 100

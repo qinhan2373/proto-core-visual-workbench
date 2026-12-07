@@ -364,9 +364,6 @@ export class GatingPanel {
     const linkBox = this.protectedLink();
     const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
       Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-    // The small gate card is deliberately pinned in the free slot just
-    // outside Dispatch's right port bank (the red-box position): fixed screen
-    // size, but its anchor follows the module when the canvas zooms.
     let left = right + 6, top = y + rect.h * .2, side = "right";
     if (this.dockSide) {
       const options = [
@@ -378,15 +375,21 @@ export class GatingPanel {
         {side:"left", x:x-w-7, y:y+(rect.h-h)/2}
       ];
       const preferred = this.dockSide();
-      if (preferred === "above-end") options.unshift({side:preferred,x:right-w,y:y-h-3});
+      if (preferred === "above-left") {
+        options.unshift({side:preferred, x:x-w+8, y:y-h-gap},
+          {side:"below-left", x:x-w+8, y:bottom+gap});
+      }
       const obstacles = [...others,rect];
-      // Protect the actual scoreboard conductor, including its vertical entry into Dispatch.
-      const wire=this.graph.linkEls?.get("dispatch--scoreboard");
-      const points=wire?.points ?? [];
-      for(let i=1;i<points.length;i++) {
-        const a=points[i-1], b=points[i];
-        obstacles.push(project({x:Math.min(a.x,b.x)-3,y:Math.min(a.y,b.y)-3,
-          w:Math.abs(a.x-b.x)+6,h:Math.abs(a.y-b.y)+6}));
+      for (const link of this.graph.model.links) {
+        if (link.from !== DISPATCH_ID && link.to !== DISPATCH_ID) continue;
+        const entry = this.graph.linkEls.get(link.id);
+        if (!entry || entry.g.style.display === "none") continue;
+        const points = entry.points ?? [];
+        for (let i=1; i<points.length; i++) {
+          const a=points[i-1], b=points[i];
+          obstacles.push(project({x:Math.min(a.x,b.x)-3, y:Math.min(a.y,b.y)-3,
+            w:Math.abs(a.x-b.x)+6, h:Math.abs(a.y-b.y)+6}));
+        }
       }
       let best = Infinity;
       for (const option of options) {

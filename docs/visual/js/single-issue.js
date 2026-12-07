@@ -23,11 +23,20 @@ import {mountWideDispatch,wideFocus,mountArchitectureSwitch} from "./pipeline-co
 
 const config=pipelineConfig(new URLSearchParams(location.search).get("arch"));
 const directory=config.directory, timing=pipelineTiming(config);
+const layoutUrl = name => directory + name + ".json" +
+  (config.wide ? "?v=pipeline-layout-2" : name === "pipeline" ? "?v=split-cache-1" : "");
 const core=id=>config.wide ? !["irouter","drouter","icache","dcache","arbiter","axi","system"].includes(id) : id.startsWith("top.u_core.") || Object.hasOwn(operators,id) && id!=="i_request_gate";
 const operators={
   redirect_select:["select","MUX"],wb0_select:["select","MUX"],score_clear:["mask","MASK"],
   ex_interlocks:["qualify","EN"],trap_hold:["reduce","OR"],retire_count:["sum","Σ"],i_request_gate:["qualify","EN"]
 };
+
+function bindOperator(n,operator) {
+  [n.operation,n.badge]=operator;
+  n.kindLabel="Combinational logic";
+  n.geometry=resultLogicGeometry(n.w,n.h,n.operation==="select",Math.round(n.w*.1),n.outputSide);
+  n.subtitle=n.sub;
+}
 
 function bindNode(n, design, topology) {
   if (n.terminals?.length)
@@ -84,10 +93,7 @@ function bindNode(n, design, topology) {
   n.source={href:sourceBase+n.file+(n.sourceLine ? "#L"+n.sourceLine : "")};
   if (n.children) n.children=n.children.map(c=>({...c,source:{href:sourceBase+c.file,label:c.label+" RTL ↗"}}));
   if (operators[n.id]) {
-    [n.operation,n.badge]=operators[n.id];
-    n.kindLabel="Combinational logic";
-    n.geometry=resultLogicGeometry(n.w,n.h,n.operation==="select",Math.round(n.w*.1),n.outputSide);
-    n.subtitle=n.sub;
+    bindOperator(n,operators[n.id]);
     if(n.id==="wb0_select") {
       n.internalType="wb0";
       n.internalModel=(t,k)=>portDiagram("wb0",t,k);
@@ -109,6 +115,7 @@ function bindWideNode(n,design,topology) {
   n.writePorts=config.writePorts;
   n.kindLabel=n.id==="axi" ? "Simulation boundary" : n.kind==="local" ? "Combinational logic" : "RTL instance";
   n.module=n.symbol;
+  if(n.id==="redirect" || n.id==="writeback") bindOperator(n,["select","MUX"]);
   if(n.id==="axi") n.sub=config.axiDataWidth+"-bit AXI · "+(256/config.axiDataWidth)+" beats / 32 B";
   n.source={href:"https://github.com/openecos-projects/proto-core/blob/"+topology.revision+"/"+n.file+"#L"+n.sourceLine};
   if(n.id==="regfile") n.registerBank={path:n.rtlPath,hardwiredZero:true,name:"regs",array:32,width:32,title:"GPR"};
@@ -239,12 +246,12 @@ async function start() {
     timing,translate:timingText,
     mountCycleActivity,mountReader,phrase,caption:singleCaption,inspectorText:singleText,diagramText:singleText,panelText:singleText,bindPanelLanguage:bindSinglePanels,
     createDataflow:(graph,pins)=>new SingleDataflow(graph,pins),
-    bindTopology(topology){if(!config.wide)bindCacheTopology(topology);timing.bind(topology);},initialCycles:{datapath:0,trap:0},overviewInsets:[44,16],compactOverviewInsets:[34,10],label:config.title+" · RISC-V",sourceLabel:config.id,topology:directory+"topology.json",
+    bindTopology(topology){if(!config.wide)bindCacheTopology(topology);timing.bind(topology);},initialCycles:{datapath:0,trap:0},overviewInsets:[44,16],compactOverviewInsets:[34,10],label:config.title+" · RISC-V",sourceLabel:config.id,topology:layoutUrl("topology"),
     layoutFormat:"proto-core-single-issue-workbench-layout",
-    views:[{id:"pipeline",label:"Pipeline",url:directory+"pipeline.json?v=split-cache-1",trace:"datapath",
+    views:[{id:"pipeline",label:"Pipeline",url:layoutUrl("pipeline"),trace:"datapath",
       layoutFormat:"proto-core-single-issue-horizontal-layout",layoutReference:"horizontal-column"},
-      {id:"control",label:"Exception Control",url:directory+"control.json",trace:"datapath"},
-      {id:"retirement",label:"Instruction retirement",url:directory+"retirement.json",trace:"datapath",
+      {id:"control",label:"Exception Control",url:layoutUrl("control"),trace:"datapath"},
+      {id:"retirement",label:"Instruction retirement",url:layoutUrl("retirement"),trace:"datapath",
         detail:{owner:config.node("csr"),field:"minstret",sample:"top.u_core.u_csr.minstret_r",
           get action(){return phrase("查看提交计数来源","Inspect retirement sources");},get back(){return phrase("返回 CSR","Back to CSR");}}}],
     scopes:[{id:"all",label:"Whole system"},{id:"core",label:"Core",node:n=>core(n.id),region:r=>r.group!=="memory"}],

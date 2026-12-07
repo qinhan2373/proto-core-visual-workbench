@@ -16,15 +16,15 @@ def floorplan(lanes, nodes, bindings):
     y = 124
     for unit in units:
         if unit == alus[0]:
-            y += 32
+            y += 42
         if unit == "mlu":
             y += 12
         pos[unit] = y
-        box(unit, 820, y, 150, 56)
-        y += 78
-    center = pos[alus[lanes // 2 - 1]] + 26
+        box(unit, 820, y, 150, 60)
+        y += 84
+    center = pos[alus[lanes // 2 - 1]] + 30
     rf = center + 146
-    last = pos["lsu"] + 56
+    last = pos["lsu"] + 60
     mem = last + 126
 
     region("fetch", "IF  /  Fetch", 24, 18, 272, last - 212, "#edf3f7")
@@ -32,32 +32,29 @@ def floorplan(lanes, nodes, bindings):
     region("execute", "EX  /  Execute & writeback", 652, 18, 632, last + 58, "#edf3f0")
     region(
         "lanes",
-        f"Integer lanes   ×{lanes}",
+        f"Integer lanes ×{lanes}",
         796,
-        pos[alus[0]] - 32,
+        pos[alus[0]] - 36,
         198,
-        pos[alus[-1]] - pos[alus[0]] + 100,
+        pos[alus[-1]] - pos[alus[0]] + 104,
         "#e1ebe6",
     )
     region("fault", "Exceptions", 24, last - 178, 272, 254, "#f3f0f4", titleX=145)
-    region("memory", "Memory system  /  Cache & AXI", 24, mem - 22, 1260, 192, "#eef2f5", titleX=75)
-    box("ifu", 87, center - 45, 164, 90)
-    box("redirect", 83, 146, 170, 65, outputSide="bottom")
-    box("scoreboard", 374, 128, 200, 72)
-    box("dispatch", 364, center - 50, 214, 100)
-    box("regfile", 374, rf, 200, 90)
+    region("memory", "Cache subsystem", 24, mem - 22, 1260, 246, "#eef2f5", titleX=75)
+    box("ifu", 87, center - 47, 164, 94)
+    box("redirect", 87, 146, 164, 78, outputSide="bottom")
+    box("scoreboard", 402, 128, 152, 82)
+    box("dispatch", 364, center - 50, 208, 100)
+    box("regfile", 374, rf, 208, 96)
     box("fault_ctrl", 86, last - 108, 168, 74, orientation=0)
     box("system", 1080, 196, 148, 56, auxiliaryOnly=True)
-    box("writeback", 1088, center - 34, 166, 68, outputSide="right")
-    for key, x, w in [
-        ("irouter", 68, 154),
-        ("icache", 264, 144),
-        ("arbiter", 470, 162),
-        ("dcache", 695, 144),
-        ("drouter", 867, 154),
-    ]:
-        box(key, x, mem + 32, w, 60)
-    box("axi", 480, mem + 118, 142, 42)
+    box("writeback", 1088, center - 52, 180, 104, outputSide="right")
+    box("irouter", 85, mem + 52, 140, 48)
+    box("icache", 330, mem + 44, 158, 64)
+    box("dcache", 672, mem + 44, 158, 64)
+    box("drouter", 854, mem + 52, 140, 48)
+    box("arbiter", 858, mem + 150, 154, 54)
+    box("axi", 1082, mem + 152, 160, 50)
     assert nodes.keys() == boxes.keys(), nodes.keys() ^ boxes.keys()
 
     def cable(a, b, label, layer, path, *, secondary=False, **meta):
@@ -95,7 +92,7 @@ def floorplan(lanes, nodes, bindings):
         "instruction",
         [(251, center), (364, center)],
     )
-    cable("redirect", "ifu", "Redirect PC", "feedback", [(169, 211), (169, center - 45)])
+    cable("redirect", "ifu", "Redirect PC", "feedback", [(169, 224), (169, center - 47)])
     for unit, tx, col, row in [("bru", 195, 950, 96), ("csr", 141, 1008, 76)]:
         sy = pos[unit]
         path = [(col, sy)] if unit == "bru" else [(970, sy + 14), (col, sy + 14)]
@@ -115,7 +112,7 @@ def floorplan(lanes, nodes, bindings):
         secondary=True,
     )
     cable(
-        "dispatch", "scoreboard", "Check / mark / hazard", "control", [(445, center - 50), (445, 200)]
+        "dispatch", "scoreboard", "Check / mark / hazard", "control", [(445, center - 50), (445, 210)]
     )
     cable("dispatch", "regfile", "Register addresses", "operand", [(451, center + 50), (451, rf)])
     cable(
@@ -123,7 +120,7 @@ def floorplan(lanes, nodes, bindings):
         "scoreboard",
         "Clear busy mask",
         "feedback",
-        [(1236, center - 34), (1236, 58), (522, 58), (522, 128)],
+        [(1236, center - 52), (1236, 58), (522, 58), (522, 128)],
         secondary=True,
     )
     cable(
@@ -131,7 +128,7 @@ def floorplan(lanes, nodes, bindings):
         "regfile",
         f"Register write ×{lanes+2}",
         "writeback",
-        [(1254, center), (1268, center), (1268, last + 60), (518, last + 60), (518, rf + 90)],
+        [(1268, center), (1280, center), (1280, last + 60), (518, last + 60), (518, rf + 96)],
     )
     for u in units:
         y = pos[u]
@@ -141,7 +138,7 @@ def floorplan(lanes, nodes, bindings):
             u,
             u.upper() + " issue",
             "instruction",
-            [(578, center - 10), (680, center - 10), (680, y + 16), (820, y + 16)],
+            [(572, center - 10), (680, center - 10), (680, y + 16), (820, y + 16)],
             **packed,
         )
         name = "Operands / late bypass" if lanes == 4 and u in ("mlu", "lsu") else "Operands"
@@ -150,7 +147,7 @@ def floorplan(lanes, nodes, bindings):
             u,
             u.upper() + " " + name.lower(),
             "operand",
-            [(574, rf + 44), (742, rf + 44), (742, y + 40), (820, y + 40)],
+            [(582, rf + 44), (742, rf + 44), (742, y + 40), (820, y + 40)],
             routeChannel="Operand lanes",
             branchSignals=[],
         )
@@ -176,7 +173,7 @@ def floorplan(lanes, nodes, bindings):
             sinkChannel="Exception events",
             secondary=u != "csr",
         )
-    cable("ifu", "fault_ctrl", "Fetch fault / PC", "control", [(119, center + 45), (119, last - 108)])
+    cable("ifu", "fault_ctrl", "Fetch fault / PC", "control", [(119, center + 47), (119, last - 108)])
     cable(
         "dispatch",
         "fault_ctrl",
@@ -190,7 +187,7 @@ def floorplan(lanes, nodes, bindings):
         "fault_ctrl",
         "Drain status",
         "control",
-        [(374, 162), (303, 162), (303, fy + 18), (254, fy + 18)],
+        [(402, 162), (303, 162), (303, fy + 18), (254, fy + 18)],
         secondary=True,
     )
     cable(
@@ -198,7 +195,7 @@ def floorplan(lanes, nodes, bindings):
         "csr",
         "System instruction",
         "control",
-        [(875, pos["bru"] + 56), (875, pos["csr"])],
+        [(875, pos["bru"] + 60), (875, pos["csr"])],
         secondary=True,
     )
     cable(
@@ -207,13 +204,13 @@ def floorplan(lanes, nodes, bindings):
         "Retire accounting",
         "control",
         [
-            (578, center - 32),
+            (572, center - 32),
             (608, center - 32),
             (608, 106),
             (1068, 106),
-            (1068, center - 60),
-            (1118, center - 60),
-            (1118, center - 34),
+            (1068, center - 70),
+            (1118, center - 70),
+            (1118, center - 52),
         ],
         secondary=True,
     )
@@ -222,20 +219,20 @@ def floorplan(lanes, nodes, bindings):
         "irouter",
         "Instruction bus",
         "memory",
-        [(87, center + 16), (48, center + 16), (48, mem + 63), (68, mem + 63)],
+        [(87, center + 16), (48, center + 16), (48, mem + 76), (85, mem + 76)],
     )
-    cable("lsu", "drouter", "Data bus", "memory", [(924, last), (924, mem + 32)])
-    cable("irouter", "icache", "Fetch / refill", "memory", [(222, mem + 61), (264, mem + 61)])
-    cable("drouter", "dcache", "Data / response", "memory", [(867, mem + 61), (839, mem + 61)])
-    cable("icache", "arbiter", "I-cache AXI", "memory", [(408, mem + 61), (470, mem + 61)])
-    cable("dcache", "arbiter", "D-cache AXI", "memory", [(695, mem + 61), (632, mem + 61)])
-    cable("arbiter", "axi", "AXI master", "memory", [(551, mem + 92), (551, mem + 118)])
+    cable("lsu", "drouter", "Data bus", "memory", [(924, last), (924, mem + 52)])
+    cable("irouter", "icache", "Fetch / refill", "memory", [(225, mem + 76), (330, mem + 76)])
+    cable("drouter", "dcache", "Data / response", "memory", [(854, mem + 76), (830, mem + 76)])
+    cable("icache", "arbiter", "I-cache AXI", "memory", [(410, mem + 108), (410, mem + 188), (858, mem + 188)])
+    cable("dcache", "arbiter", "D-cache AXI", "memory", [(751, mem + 108), (751, mem + 162), (858, mem + 162)])
+    cable("arbiter", "axi", "AXI master", "memory", [(1012, mem + 177), (1082, mem + 177)])
     cable(
         "dcache",
         "icache",
         "Cache maintenance",
         "control",
-        [(756, mem + 92), (756, mem + 105), (339, mem + 105), (339, mem + 92)],
+        [(672, mem + 76), (488, mem + 76)],
         secondary=True,
     )
     cable(
@@ -243,7 +240,7 @@ def floorplan(lanes, nodes, bindings):
         "writeback",
         "Load return qualification",
         "control",
-        [(1000, mem + 32), (1000, last + 92), (1208, last + 92), (1208, center + 34)],
+        [(978, mem + 52), (978, last + 92), (1208, last + 92), (1208, center + 52)],
         secondary=True,
     )
     for key, col, pin, row in [("icache", 392, 402, 7), ("dcache", 778, 420, 18)]:
@@ -258,7 +255,7 @@ def floorplan(lanes, nodes, bindings):
                 (340 - row, rf - 30 - row),
                 (340 - row, mem + row),
                 (col, mem + row),
-                (col, mem + 32),
+                (col, mem + 44),
             ],
             secondary=True,
         )
@@ -321,18 +318,6 @@ def floorplan(lanes, nodes, bindings):
                     assert max(min(y, yy), top) >= min(max(y, yy), bottom), (key, owner)
                 if y == yy and top < y < bottom:
                     assert max(min(x, xx), left) >= min(max(x, xx), right), (key, owner)
-    # Scale world geometry together so anchors stay on the same face at Fit.
-    for item in [*boxes.values(), *regions]:
-        for name in ("x", "w", "titleX"):
-            if name in item:
-                item[name] = round(item[name] * 1.25, 2)
-        for name in ("y", "h", "titleY"):
-            if name in item:
-                item[name] = round(item[name] * 0.82, 2)
-    routes = {
-        key: [[round(x * 1.25, 2), round(y * 0.82, 2)] for x, y in route]
-        for key, route in routes.items()
-    }
     return dict(nodes=boxes, regions=regions, routes=routes), links
 
 
