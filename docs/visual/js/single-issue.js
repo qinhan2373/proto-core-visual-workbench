@@ -24,7 +24,7 @@ import {mountWideDispatch,wideFocus,mountArchitectureSwitch} from "./pipeline-co
 const config=pipelineConfig(new URLSearchParams(location.search).get("arch"));
 const directory=config.directory, timing=pipelineTiming(config);
 const layoutUrl = name => directory + name + ".json" +
-  (config.wide ? "?v=lane-banks-1" : name === "pipeline" ? "?v=split-cache-1" : "");
+  (config.wide ? "?v=ex-ports-1" : name === "pipeline" ? "?v=split-cache-1" : "");
 const core=id=>config.wide ? !["irouter","drouter","icache","dcache","arbiter","axi","system"].includes(id) : id.startsWith("top.u_core.") || Object.hasOwn(operators,id) && id!=="i_request_gate";
 const operators={
   redirect_select:["select","MUX"],wb0_select:["select","MUX"],score_clear:["mask","MASK"],
@@ -296,8 +296,11 @@ async function start() {
       if (view==="pipeline" && (bookmark.get("n")==="retire_count" || bookmark.get("logic")==="retire_count" ||
           ["e","b"].some(key=>isRetireRoute(bookmark.get(key) ?? "")))) graph.session.showView("retirement");
     },
-    model:{node:config.wide ? bindWideNode : bindNode,link:(_,e)=>({routeChannel:e.from===config.node("dispatch") && e.layer==="instruction" ? "issue" : null,
-      sinkChannel:(config.wide ? e.to===config.node("writeback") : ["wb0_select","score_clear"].includes(e.to) && e.from.startsWith("top.u_core.u_")) ? "EX results / clear" : null})},
+    model:{node:config.wide ? bindWideNode : bindNode,link:(_,e)=>({
+      routeChannel:e.routeChannel ?? (e.from===config.node("dispatch") && e.layer==="instruction" ? "issue" : null),
+      sinkChannel:e.sinkChannel ?? ((config.wide ? e.to===config.node("writeback") :
+        ["wb0_select","score_clear"].includes(e.to) && e.from.startsWith("top.u_core.u_")) ? "EX results / clear" : null)
+    })},
     describeTrace:trace=>trace.meta.memory_config==="split-cache-4k" ?
       phrase("4 KiB I/D-Cache · 32 B/行","4 KiB I/D-Cache · 32 B/line")+" · "+
       (trace.meta.stop_reason==="tohost-pass" ? phrase("tohost 通过","tohost passed") : trace.meta.stop_reason ?? "—") :

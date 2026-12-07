@@ -59,10 +59,21 @@ def geometry(directory, topology):
             assert nodes["redirect"]["outputSide"] == "bottom" and nodes["writeback"]["outputSide"] == "right"
             assert topology["nodes"]["writeback"]["sub"] == f"{lanes+2} write ports"
             alus = [nodes[f"alu{i}"] for i in range(lanes)]
-            height, gap = (50, 10) if lanes == 2 else (44, 8)
-            for unit in ["bru", "csr", "mlu", "dvu", "lsu"]:
-                assert nodes[unit]["h"] == 54, unit
-            assert all(b["h"] == height and b["w"] == 150 for b in alus)
+            width, height, gap = (114, 52, 10) if lanes == 2 else (104, 46, 8)
+            bank = next(r for r in layout["regions"] if r["group"] == "lanes")
+            assert (bank["x"], bank["w"]) == (820, 150)
+            assert all((b["w"], b["h"]) == (width, height) and 2*b["x"] + width == 1790 for b in alus)
+            shared = ["bru", "csr", "mlu", "dvu", "lsu"]
+            for unit in shared:
+                b = nodes[unit]
+                assert (b["x"], b["w"], b["h"]) == (820, 150, 54), unit
+            for unit in [*shared, *(f"alu{i}" for i in range(lanes))]:
+                b = nodes[unit]
+                x, y, w, h = (b[key] for key in ("x", "y", "w", "h"))
+                offset = round(.26 * h)
+                assert layout["routes"]["dispatch--"+unit][-1] == [x, y+offset]
+                assert layout["routes"]["regfile--"+unit][-1] == [x, y+h-offset]
+                assert layout["routes"][unit+"--writeback"][0] == [x+w, y+h//2]
             assert all(b["y"] - a["y"] == height + gap for a, b in zip(alus, alus[1:]))
             assert 2*nodes["dispatch"]["y"] + nodes["dispatch"]["h"] == alus[0]["y"] + alus[-1]["y"] + height
             for owner, codes in {"dispatch": "IL TH", "fault_ctrl": "TR TH", "bru": "IL TR", "csr": "IL TH TR",

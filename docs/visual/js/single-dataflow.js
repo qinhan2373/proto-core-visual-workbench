@@ -153,7 +153,7 @@ export class SingleDataflow extends WorkbenchDataflow {
     const reference = 10.5;
     const labels = wires.map(w=>{
       let points=w.points;
-      if (w.e.routeChannel==="issue" || w.e.layer==="operand" && w.e.from.endsWith(".u_regfile"))
+      if (w.e.routeChannel || w.e.layer==="operand" && w.e.from.endsWith(".u_regfile"))
         points=points.slice(-2);
       else if (w.e.sinkChannel) points=points.slice(0,2);
       return {...w,points,width:w.label.length*reference*.61+7,height:reference+2};

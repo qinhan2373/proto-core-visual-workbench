@@ -12,7 +12,8 @@ def floorplan(lanes, nodes, bindings):
 
     alus = [f"alu{i}" for i in range(lanes)]
     units = ["bru", "csr", *alus, "mlu", "dvu", "lsu"]
-    lane_height, lane_gap = (50, 10) if lanes == 2 else (44, 8)
+    ex_left, ex_width = 820, 150
+    lane_width, lane_height, lane_gap = (114, 52, 10) if lanes == 2 else (104, 46, 8)
     lane_top = 294
     lane_bottom = lane_top + lanes * lane_height + (lanes - 1) * lane_gap
     pos = {"bru": 124, "csr": 194}
@@ -20,7 +21,8 @@ def floorplan(lanes, nodes, bindings):
     # Reserve a header and footer inside the integer bank, then a 20-unit gap to the next group.
     pos.update({u: lane_bottom + 28 + i * 70 for i, u in enumerate(("mlu", "dvu", "lsu"))})
     for unit in units:
-        box(unit, 820, pos[unit], 150, lane_height if unit in alus else 54)
+        w, h = (lane_width, lane_height) if unit in alus else (ex_width, 54)
+        box(unit, ex_left + (ex_width - w) // 2, pos[unit], w, h)
     center = (lane_top + lane_bottom) // 2
     rf = pos["dvu"] - 21
     last = pos["lsu"] + 54
@@ -32,9 +34,9 @@ def floorplan(lanes, nodes, bindings):
     region(
         "lanes",
         f"Integer lanes ×{lanes}",
-        796,
+        ex_left,
         lane_top - 26,
-        198,
+        ex_width,
         lane_bottom - lane_top + 34,
         "#e1ebe6", titleOffsetY=18,
     )
@@ -55,6 +57,9 @@ def floorplan(lanes, nodes, bindings):
     box("arbiter", 858, mem + 150, 154, 54)
     box("axi", 1082, mem + 152, 160, 50)
     assert nodes.keys() == boxes.keys(), nodes.keys() ^ boxes.keys()
+
+    def right(key):
+        return boxes[key]["x"] + boxes[key]["w"]
 
     def cable(a, b, label, layer, path, *, secondary=False, **meta):
         forward = sorted(bindings.get((a, b), ()))
@@ -94,7 +99,7 @@ def floorplan(lanes, nodes, bindings):
     cable("redirect", "ifu", "Redirect PC", "feedback", [(169, 224), (169, center - 47)])
     for unit, tx, col, row in [("bru", 195, 950, 96), ("csr", 141, 1008, 76)]:
         sy = pos[unit]
-        path = [(col, sy)] if unit == "bru" else [(970, sy + 14), (col, sy + 14)]
+        path = [(col, sy)] if unit == "bru" else [(right(unit), sy + 14), (col, sy + 14)]
         cable(
             unit,
             "redirect",
@@ -107,7 +112,7 @@ def floorplan(lanes, nodes, bindings):
         "csr",
         "Interrupt inputs / halted",
         "control",
-        [(1080, 224), (970, 224)],
+        [(1080, 224), (right("csr"), 224)],
         secondary=True,
     )
     cable(
@@ -130,14 +135,18 @@ def floorplan(lanes, nodes, bindings):
         [(1268, center), (1280, center), (1280, last + 60), (518, last + 60), (518, rf + 96)],
     )
     for u in units:
-        y = pos[u]
+        b = boxes[u]
+        top_pin = round(b["h"] * .26)
+        command_y = b["y"] + top_pin
+        operand_y = b["y"] + b["h"] - top_pin
+        result_y = b["y"] + b["h"] // 2
         packed = dict(routeChannel="Issue commands", branchSignals=[])
         cable(
             "dispatch",
             u,
             u.upper() + " issue",
             "instruction",
-            [(572, center - 10), (680, center - 10), (680, y + 16), (820, y + 16)],
+            [(572, center - 10), (680, center - 10), (680, command_y), (b["x"], command_y)],
             **packed,
         )
         name = "Operands / late bypass" if lanes == 4 and u in ("mlu", "lsu") else "Operands"
@@ -146,7 +155,7 @@ def floorplan(lanes, nodes, bindings):
             u,
             u.upper() + " " + name.lower(),
             "operand",
-            [(582, rf + 44), (742, rf + 44), (742, y + 40), (820, y + 40)],
+            [(582, rf + 44), (742, rf + 44), (742, operand_y), (b["x"], operand_y)],
             routeChannel="Operand lanes",
             branchSignals=[],
         )
@@ -155,7 +164,7 @@ def floorplan(lanes, nodes, bindings):
             "writeback",
             u.upper() + " result",
             "writeback",
-            [(970, y + 32), (1040, y + 32), (1040, center), (1088, center)],
+            [(right(u), result_y), (1040, result_y), (1040, center), (1088, center)],
             sinkChannel="Execution results",
         )
     # The fault collector occupies its own lower-left region. All exception
@@ -168,7 +177,7 @@ def floorplan(lanes, nodes, bindings):
             "fault_ctrl",
             u.upper() + " event / trap" if u == "csr" else u.upper() + " fault status",
             "control",
-            [(970, y), (1018, y), (1018, last + 30), (273, last + 30), (273, fy), (254, fy)],
+            [(right(u), y), (1018, y), (1018, last + 30), (273, last + 30), (273, fy), (254, fy)],
             sinkChannel="Exception events",
             secondary=u != "csr",
         )
@@ -273,10 +282,10 @@ def floorplan(lanes, nodes, bindings):
             "Branch resolution",
             "control",
             [
-                (970, pos["bru"] + 8),
+                (right("bru"), pos["bru"] + 8),
                 (1063, pos["bru"] + 8),
                 (1063, pos["lsu"] + 9),
-                (970, pos["lsu"] + 9),
+                (right("lsu"), pos["lsu"] + 9),
             ],
             secondary=True,
         )
@@ -288,7 +297,7 @@ def floorplan(lanes, nodes, bindings):
                 "scoreboard",
                 u.upper() + " early clear",
                 "feedback",
-                [(820, y), (rail, y), (rail, row), (tx, row), (tx, 128)],
+                [(boxes[u]["x"], y), (rail, y), (rail, row), (tx, row), (tx, 128)],
                 secondary=True,
             )
     audited = {frozenset(pair) for pair, fields in bindings.items() if fields}
