@@ -312,11 +312,12 @@ export function mountDispatchControl(host,session) {
   const {graph}=session;
   let program,index,lastCycle,lastSelection,lastLang;
   const jump=t=>{session.player.stop(); session.player.seek(t);};
-  const inspect=id=>{
+  const inspect=async id=>{
     if (!graph.model.nodeById.has(id)) {
       const scope=document.getElementById("scopeSelect");
       scope.value=session.architecture.scopes[0].id;
-      session.showView("pipeline",true);
+      await session.showView("pipeline",true);
+      if (!graph.model.nodeById.has(id)) return;
     }
     graph.select("node",id);
   };

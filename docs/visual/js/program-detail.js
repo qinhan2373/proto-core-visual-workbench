@@ -91,10 +91,9 @@ export class ProgramDetail {
     this.follow = true;
     this.active = null;
     this.picked = null;
+    this.pickedStep = null;
     this.root.style.setProperty("--pd-cycle-slots", String(this.model.maxSteps || 1));
     this.render();
-    this.setZoom(this.zoom);
-    this.setCycle(this.cycle);
   }
 
   setZoom(zoom) {
@@ -115,7 +114,7 @@ export class ProgramDetail {
   setCycle(k, reveal = true) {
     const next = Math.max(0, Math.min((this.trace?.cycles || 1) - 1, k));
     if (next !== this.cycle) {
-      if (this.picked && Number(this.picked.dataset.cycle) !== next) this.clearPicked();
+      if (this.pickedStep && this.pickedStep.cycle !== next) this.clearPicked();
       this.markCycle(this.cycle, false);
     }
     this.cycle = next;
@@ -151,6 +150,7 @@ export class ProgramDetail {
    */
   setPicked(inst, cycle, step) {
     this.clearPicked();
+    this.pickedStep = {inst,cycle,step};
     this.picked = this.root.querySelector(`.pd-step[data-inst="${inst}"][data-cycle="${cycle}"][data-step="${step}"]`);
     this.picked?.classList.add("is-picked");
     if (this.trace?.meta?.architecture === "multi-cycle" || this.cb.instructionAt) this.markCycle(this.cycle, true);
@@ -159,6 +159,7 @@ export class ProgramDetail {
   clearPicked() {
     this.picked?.classList.remove("is-picked");
     this.picked = null;
+    this.pickedStep = null;
   }
 
   setActive(inst, cycle, step) {
@@ -252,8 +253,20 @@ export class ProgramDetail {
     }
   }
 
+  ensureRendered() {
+    if (this.pendingRender) this.render();
+  }
+
   render() {
     const model = this.model;
+    this.pendingRender = !!model && this.cb.isVisible?.() === false;
+    if (this.pendingRender) {
+      this.root.replaceChildren();
+      this.scroll = this.picked = null;
+      this.headerEls = [];
+      this.cycleEls.clear();
+      return;
+    }
     if (!model) { this.root.innerHTML = ""; return; }
     const counts = model.counts;
     const header = `<div class="pd-head">
@@ -285,8 +298,9 @@ export class ProgramDetail {
       this.cycleEls.get(k).push(cell);
     }
     this.setSelected(this.selected);
-    if (this.picked) {
-      const { inst, cycle, step } = this.picked.dataset;
+    this.setZoom(this.zoom);
+    if (this.pickedStep) {
+      const { inst, cycle, step } = this.pickedStep;
       this.setPicked(inst, cycle, step);
     }
     this.setCycle(this.cycle);

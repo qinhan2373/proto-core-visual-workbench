@@ -75,6 +75,7 @@ export class ProgramControls {
     this.replay.root.querySelector(".rp-foot").textContent = "T is the RTL cycle. Actions in the same cycle share one clock edge. The last sample shows the observed writeback or trap state when available.";
     if (replayView.flow) replayView.flow.onProgress = p => { if (this.replayStep?.animatable) this.replay.showProgress(p); };
     this.getReplayView = replayView.getView;
+    this.loadReplayDesign = replayView.loadDesign;
     this.replayLinks = replayView.links;
     $("replayBtn").onclick = () => this.replay.isOpen() ? this.replay.close() : this.openTopReplay();
     $("execModeBtn").onclick = () => { this.replayRequest++; if (this.replay.isOpen()) this.replay.close(); };
@@ -125,7 +126,7 @@ export class ProgramControls {
     };
     this.matrix = new Timeline($("timeline"), cb);
     this.detail = new ProgramDetail($("programDetail"), {
-      ...cb, followSelectedInstruction, onZoom: f => this.zoom(f),
+      ...cb, followSelectedInstruction, isVisible: () => this.detailVisible(), onZoom: f => this.zoom(f),
       onAction: (id, k, step) => pick(id, k, step, {followTimeline: false})
     });
     $("timeline").addEventListener("wheel", () => this.syncZoom(), { passive: true });
@@ -181,7 +182,10 @@ export class ProgramControls {
       $("programViewToggle").textContent = architecture.panelText?.(label) ?? label;
       $("programViewToggle").setAttribute("aria-pressed", on);
       this.matrix.resize();
-      if (on && this.program && this.detail.follow) this.detail.revealCycle(this.k);
+      if (on && this.detailVisible()) {
+        this.detail.ensureRendered();
+        if (this.detail.follow) this.detail.revealCycle(this.k);
+      }
       if (!on) this.matrix.setCycle(this.k);
     };
     if (centeredTimeline) $("programViewToggle").click();
@@ -197,7 +201,10 @@ export class ProgramControls {
       else {
         $("timelineToggle").textContent = closed ? "⌃" : "⌄";
         $("cycleViewBtn").setAttribute("aria-pressed", String(!closed));
-        if (!closed && this.detail.follow && this.detailVisible()) this.detail.revealCycle(this.k);
+        if (!closed && this.detailVisible()) {
+          this.detail.ensureRendered();
+          if (this.detail.follow) this.detail.revealCycle(this.k);
+        }
         if (!closed && !this.detailVisible()) this.matrix.setCycle(this.k);
       }
       this.matrix.resize();
@@ -276,6 +283,8 @@ export class ProgramControls {
         if (request !== this.replayRequest) return;
         this.library = createReplayLibrary(raw,this.architecture,this.revision,this.replayLinks);
       }
+      await this.loadReplayDesign?.(this.architecture.replayLibraryView);
+      if (request !== this.replayRequest) return;
       const {program,engine,catalog} = this.library;
       const entries = catalog.flatMap(group => group.entries);
       const target = entries.find(item => item.id === id || item.mnemonic === id) ?? entries[0];
@@ -324,7 +333,7 @@ export class ProgramControls {
     $("sessionMenu").querySelector(".popover-note").textContent=result
       ? trace.cycles+phrase(" 拍 · "," cycles · ")+phrase(...result) : this.architecture.traceNote;
   }
-  async load(name, file) {
+  async load(name, file, prefetched) {
     this.replayRequest++;
     const request = ++this.ticket;
     this.stop();
@@ -332,6 +341,7 @@ export class ProgramControls {
     try {
       let json;
       if (file) json = JSON.parse(await file.text());
+      else if (prefetched) json = await prefetched;
       else {
         const response = await fetch(this.architecture.traces.find(trace => trace.id === name).url);
         if (!response.ok) throw Error("HTTP " + response.status);
@@ -363,6 +373,7 @@ export class ProgramControls {
       if (request === this.ticket) {
         $("traceSelect").value = this.source ?? "";
         this.notice("轨迹加载失败 · " + e.message);
+        if (prefetched) throw e;
       }
     }
   }
@@ -389,7 +400,7 @@ export class ProgramControls {
     this.syncZoom();
   }
   detailVisible() {
-    return !this.app.classList.contains("timeline-collapsed") &&
+    return !this.replay.isOpen() && !this.app.classList.contains("timeline-collapsed") &&
       $("programViewToggle").getAttribute("aria-pressed") === "true";
   }
   seek(k, fromReplay = false, {followTimeline = true} = {}) {

@@ -19,6 +19,11 @@ async function readJson(url) {
   return response.json();
 }
 
+function traceFor(architecture, view, source) {
+  return architecture.traces?.find(trace => trace.id === source)
+    ?? architecture.traces?.find(trace => trace.id === view.trace) ?? architecture.traces?.[0];
+}
+
 class DiagramCamera extends Workbench {
   setCamera(kind = "all") {
     if (kind === "all") {
@@ -71,6 +76,14 @@ class ArchitectureWorkbench {
   }
 
   showView(name, force = false) {
+    this.requestedView = name;
+    if (!this.designs[name]) {
+      return this.loadDesign(name).then(() => {
+        if (this.requestedView === name) this.showView(name, force);
+      }, error => {
+        if (this.requestedView === name) $("status").value = error.message;
+      });
+    }
     const { architecture, topology, designs, layout, inspector, app } = this;
     const editor = layout.editor;
     if (name === this.mode && !force) return;
@@ -92,9 +105,11 @@ class ArchitectureWorkbench {
       back.hidden = !detail;
       if (detail) {
         back.textContent = "← " + detail.back;
-        back.onclick = () => {
+        back.onclick = async () => {
           const origin = this.detailOrigin;
-          this.showView(origin?.mode ?? architecture.views[0].id);
+          const target = origin?.mode ?? architecture.views[0].id;
+          await this.showView(target);
+          if (this.mode !== target) return;
           this.graph.select("node",detail.owner);
           if (origin) {
             this.workbench.restoreCamera(origin.cameraKind ?? "all");
@@ -138,6 +153,7 @@ class ArchitectureWorkbench {
     graph.hiddenWires = this.hiddenWiresByView.get(name);
     graph.hideTip();
     graph.buildStages();
+    graph.installingView = true;
     graph.buildLinks();
     if (architecture.traces?.length) graph.dataflow ??= architecture.createDataflow?.(graph, this.pins)
       ?? new WorkbenchDataflow(graph, this.pins);
@@ -184,6 +200,8 @@ class ArchitectureWorkbench {
     const { timing } = this;
     if (timing?.active && timing.path) { timing.refresh(); timing.fit(); }
     else graph.fit();
+    graph.installingView = false;
+    graph.labelWires();
     this.showTopologyStatus();
   }
 
@@ -423,7 +441,7 @@ class ArchitectureWorkbench {
         this.syncLocation();
       },
       message => { $("status").value = message; },
-      {links:this.topology.links, flow:graph.dataflow, getView:()=>this.mode, showView:name=>this.showView(name), setMode(single) {
+      {links:this.topology.links, flow:graph.dataflow, getView:()=>this.mode, loadDesign:this.loadDesign, showView:name=>this.showView(name), setMode(single) {
         workbench.setMode(single ? "single" : "program");
         if (!showActivity && graph.isFitView()) graph.fit();
         if (single) {
@@ -480,7 +498,10 @@ class ArchitectureWorkbench {
     let loading, intent = 0;
     this.cancelTimingOpen = () => { intent++; };
     const loadEvidence = () => architecture.timing.load?.(readJson, topology) ?? readJson(architecture.timing.url);
-    const ensureEvidence = () => loading ??= loadEvidence().then(data => {
+    // Path-to-view matching and terminal navigation need the complete layout index.
+    const ensureEvidence = () => loading ??= Promise.all([
+      loadEvidence(), ...architecture.views.map(view => this.loadDesign(view.id))
+    ]).then(([data]) => {
       timing.setEvidence(data, topology.revision);
       timing.updateReplay();
       timingButton.disabled = !timing.available;
@@ -606,7 +627,7 @@ class ArchitectureWorkbench {
     return file.size+"-"+(hash>>>0).toString(16);
   }
 
-  async restoreBookmark(bookmark, imported=false) {
+  async restoreBookmark(bookmark, imported=false, prefetched) {
     const { graph, architecture, player, timing } = this;
     const source = bookmark.get("t");
     this.cancelImportBookmark?.();
@@ -638,13 +659,14 @@ class ArchitectureWorkbench {
     }
     if (player) {
       const view = architecture.views.find(view => view.id === this.mode);
-      if(!imported) await player.load(architecture.traces.some(trace => trace.id === source) ? source : view.trace ?? architecture.traces[0].id);
+      const sample = traceFor(architecture, view, source).id;
+      if (!imported) await player.load(sample, null, prefetched);
       if(token!==this.restoreToken) return;
-      const sample = architecture.traces.some(trace => trace.id === source) ? source : view.trace ?? architecture.traces[0].id;
       const cycle = bookmark.has("c") ? Number(bookmark.get("c")) : (architecture.initialCycles?.[sample] ?? 0);
-      if (Number.isSafeInteger(cycle) && cycle >= 0) player.seek(cycle);
+      if (Number.isSafeInteger(cycle) && cycle >= 0 && cycle !== player.k) player.seek(cycle);
     }
-    architecture.migrateBookmark?.(bookmark, this.mode, graph);
+    await architecture.migrateBookmark?.(bookmark, this.mode, graph);
+    if (token !== this.restoreToken) return;
     const node = bookmark.get("n"),
       link = graph.linkEls.get(bookmark.get("e"))?.e,
       bundle = graph.linkEls.get(bookmark.get("b"))?.e;
@@ -689,7 +711,7 @@ class ArchitectureWorkbench {
     }
   }
 
-  async start() {
+  async start(view, bookmark, prefetched) {
     const { architecture, topology } = this;
     $("wireLegend").replaceChildren();
     for (const [layer, label] of Object.entries(architecture.layers))
@@ -710,12 +732,9 @@ class ArchitectureWorkbench {
     }
     $("sourceLabel").textContent = architecture.sourceLabel + " · " + topology.revision.slice(0, 7);
     const initial = new URLSearchParams(location.search);
-    const bookmark = new URLSearchParams(location.hash.slice(1));
     const scope = architecture.scopes.find(scope => scope.id === initial.get("scope"));
     if (scope) $("scopeSelect").value = scope.id;
     $("edit").checked = initial.get("edit") === "1";
-    const savedView = bookmark.get("lib") === "1" ? bookmark.get("pv") : null;
-    const view = architecture.views.find(view => view.id === (savedView ?? initial.get("view"))) ?? architecture.views[0];
     this.showView(view.id);
     this.layout.bindEditing();
     this.bindBrowsing();
@@ -761,19 +780,40 @@ class ArchitectureWorkbench {
         if (snapshot) this.renderActionSnapshot(snapshot.action,this.player.rowsById.get(Number(snapshot.dataset.inst)),this.player.k);
       }
     });
-    await this.restoreBookmark(bookmark);
+    await this.restoreBookmark(bookmark, false, prefetched);
     this.reader = architecture.mountReader?.(this,bookmark);
 
   }
 }
 
 export async function startArchitectureWorkbench(architecture) {
-  const [app, topology, ...views] = await Promise.all([
-    mountWorkbench(architecture), readJson(architecture.topology), ...architecture.views.map(view => readJson(view.url))
+  const query = new URLSearchParams(location.search);
+  const bookmark = new URLSearchParams(location.hash.slice(1));
+  if (!bookmark.has("t") && query.has("trace")) bookmark.set("t",query.get("trace"));
+  const savedView = bookmark.get("lib") === "1" ? bookmark.get("pv") : null;
+  const view = architecture.views.find(v => v.id === (savedView ?? query.get("view"))) ?? architecture.views[0];
+  const designs = Object.fromEntries(architecture.views.map(v => [v.id, null]));
+  const requests = new Map();
+  const loadDesign = id => {
+    if (!requests.has(id)) {
+      const url = architecture.views.find(v => v.id === id).url;
+      requests.set(id, readJson(url).then(design => designs[id] = design)
+        .catch(error => { requests.delete(id); throw error; }));
+    }
+    return requests.get(id);
+  };
+  const source = bookmark.get("t");
+  const trace = source === "file" && architecture.mountReader ? null : traceFor(architecture,view,source);
+  const prefetched = trace && readJson(trace.url);
+  // load() owns the visible error; observe early rejection while the shell is mounting.
+  prefetched?.catch(() => {});
+  const [app, topology] = await Promise.all([
+    mountWorkbench(architecture), readJson(architecture.topology), architecture.prepareProgram?.(),
+    ...(architecture.lazyViews ? [view] : architecture.views).map(v => loadDesign(v.id))
   ]);
-  const designs = Object.fromEntries(architecture.views.map((view, i) => [view.id, views[i]]));
   architecture.bindTopology?.(topology);
   const session = new ArchitectureWorkbench(architecture, app, topology, designs);
-  await session.start();
+  session.loadDesign = loadDesign;
+  await session.start(view, bookmark, prefetched);
   return session;
 }

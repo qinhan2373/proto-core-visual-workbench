@@ -5,14 +5,20 @@ export async function loadWorkbenchShell() {
   // Keep the cascade and cache versions identical and wait for text metrics
   // before the canvas positions its labels and hit targets.
   const extraStyles = document.getElementById("architectureStyles");
-  await Promise.all(Array.from(source.querySelectorAll('head link[rel="stylesheet"]'), original =>
+  const pageStyles = Array.from(document.querySelectorAll("link[data-workbench-style]"), sheet =>
+    new Promise((resolve, reject) => {
+      sheet.onload = resolve;
+      sheet.onerror = () => reject(Error("Stylesheet · " + sheet.getAttribute("href")));
+      sheet.rel = "stylesheet";
+    }));
+  await Promise.all([...pageStyles, ...Array.from(source.querySelectorAll('head link[rel="stylesheet"]'), original =>
     new Promise((resolve,reject)=>{
       const sheet=document.importNode(original,true);
       sheet.onload=resolve;
       sheet.onerror=()=>reject(Error("工作台样式加载失败 · "+sheet.getAttribute("href")));
       document.head.insertBefore(sheet, extraStyles);
     })
-  ));
+  )]);
   const template = source.querySelector("#workbench").content;
   return {
     app: document.importNode(template.querySelector(".app"), true),
@@ -190,7 +196,8 @@ export async function mountWorkbench(architecture) {
     arrangeWorkbench(app);
   }
   architecture.arrangeShell?.(app);
-  const boot = architecture.id === "multi-cycle" && document.getElementById("boot");
+  const boot = document.getElementById("boot");
+  if (boot && document.body.classList.contains("single-issue")) app.inert = true;
   document.body.replaceChildren(...(boot ? [boot] : []), app, tip);
   return app;
 }

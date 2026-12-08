@@ -163,8 +163,9 @@ export function mountReader(session) {
       const k=p.frames.findIndex((f,i)=>test(p,f,i));
       if(k<0) continue;
       const button=addText(list,"button",phrase(zh,en)+" · T"+k);button.className="menu-action";
-      button.onclick=()=>{menu.open=false;session.cancelTimingOpen?.();session.timing?.close();player.stop();if(player.replay.isOpen()) player.replay.close();
-        session.showView(view);player.seek(k);};
+      button.onclick=async()=>{menu.open=false;session.cancelTimingOpen?.();session.timing?.close();player.stop();if(player.replay.isOpen()) player.replay.close();
+        await session.showView(view);
+        if(session.mode===view && player.program===p) player.seek(k);};
     }
   }
   app.querySelector("#skipWaitBtn").onclick=()=>{

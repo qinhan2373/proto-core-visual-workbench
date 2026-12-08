@@ -298,6 +298,8 @@ export class WorkbenchGraph extends Graph {
       g.addEventListener("click", activate);
       g.addEventListener("keydown", (ev) => keyboardActivate(ev, () => activate(ev)));
       const auxiliaryOnly = this.auxiliaryNodes.has(e.from) || this.auxiliaryNodes.has(e.to);
+      if (e.bundle || e.internal || ((e.secondary || auxiliaryOnly) && !$("viaToggle").checked) ||
+          (e.system && !$("systemWiresToggle").checked)) g.style.display = "none";
       if (this.roundedWires && (e.secondary || auxiliaryOnly || e.system)) g.classList.add("mc-service-wire");
       this.linkEls.set(e.id, { e, g, line, hit, halo, auxiliaryOnly });
     }
@@ -761,7 +763,8 @@ export class WorkbenchGraph extends Graph {
       blocked: this.linkEls.get(r.key.slice(r.key.indexOf(":") + 1))?.g.classList.contains("blocked")
     }));
     this.wireEditor?.render();
-    this.drawFanouts();
+    // When installing a view, update() first resolves folded and hidden conductors.
+    if (!this.installingView) this.drawFanouts();
     if (this.session.timing?.active && this.session.timing.path) this.session.timing.project();
     this.captionKey = null;
     this.labelWires();
@@ -1058,6 +1061,7 @@ export class WorkbenchGraph extends Graph {
   }
 
   labelWires() {
+    if (this.installingView) return;
     clearTimeout(this.captionTimer);
     const zoom = this.captionZoom = this.view.k;
     const level = this.captionDetail = this.captionLevel(zoom);

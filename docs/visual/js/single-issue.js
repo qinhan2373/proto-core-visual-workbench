@@ -21,7 +21,7 @@ import {pipelineConfig} from "./pipeline-config.js";
 import {createWideProgram} from "./wide-program.js";
 import {mountWideDispatch,wideFocus,mountArchitectureSwitch} from "./pipeline-controls.js";
 
-const config=pipelineConfig(new URLSearchParams(location.search).get("arch"));
+const config=pipelineConfig(document.documentElement.dataset.arch);
 const directory=config.directory, timing=pipelineTiming(config);
 const layoutUrl = name => directory + name + ".json" +
   (config.wide ? "?v=ex-ports-1" : name === "pipeline" ? "?v=split-cache-1" : "");
@@ -249,7 +249,7 @@ function isRetireRoute(key) {
   return /(?:^|:)retire_count--|--retire_count(?:$|[:#])/.test(key);
 }
 async function start() {
-  const model=config.wide ? null : new Model(await loadJson("data/structure.json"));
+  let model;
   const url=new URL(location.href), hash=new URLSearchParams(url.hash.slice(1));
   if(url.searchParams.has("trace") && !hash.has("t")) hash.set("t",url.searchParams.get("trace"));
   if(url.searchParams.get("mode")==="timing" && !hash.has("timing")) hash.set("timing","global");
@@ -260,7 +260,8 @@ async function start() {
   }
   document.title="Proto-Core · "+config.title;
   const session=await startArchitectureWorkbench({
-    id:config.id,config,maxZoom:14,compactReader:true,showStateWindow:true,arrangeShell:arrangeSingleShell,
+    id:config.id,config,lazyViews:true,maxZoom:14,compactReader:true,showStateWindow:true,arrangeShell:arrangeSingleShell,
+    prepareProgram:config.wide ? undefined : async () => {model=new Model(await loadJson("data/structure.json"));},
     timing,translate:timingText,
     mountCycleActivity,mountReader,phrase,caption:singleCaption,inspectorText:singleText,diagramText:singleText,panelText:singleText,bindPanelLanguage:bindSinglePanels,
     createDataflow:(graph,pins)=>new SingleDataflow(graph,pins),
@@ -298,7 +299,7 @@ async function start() {
     },
     migrateBookmark(bookmark,view,graph) {
       if (view==="pipeline" && (bookmark.get("n")==="retire_count" || bookmark.get("logic")==="retire_count" ||
-          ["e","b"].some(key=>isRetireRoute(bookmark.get(key) ?? "")))) graph.session.showView("retirement");
+          ["e","b"].some(key=>isRetireRoute(bookmark.get(key) ?? "")))) return graph.session.showView("retirement");
     },
     model:{node:config.wide ? bindWideNode : bindNode,link:(_,e)=>({
       routeChannel:e.routeChannel ?? (e.from===config.node("dispatch") && e.layer==="instruction" ? "issue" : null),
@@ -316,10 +317,16 @@ async function start() {
     createProgram:(raw,revision,links)=>config.wide ? createWideProgram(raw,config,links,revision) : createPipelineProgram(raw,model,links),createReplay:program=>program.replay
   });
   mountArchitectureSwitch(session,config);
-  if(session.player.program) session.app.dataset.ready="true";
+  session.app.inert = false;
+  session.app.dataset.ready = "true";
+  const boot = document.getElementById("boot");
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) boot.remove();
+  else {
+    boot.style.pointerEvents = "none";
+    boot.animate([{opacity:1},{opacity:0}], {duration:150,easing:"ease-out"}).finished.then(() => boot.remove());
+  }
 }
 start().catch(error=>{
-  const target=document.getElementById("status") ?? document.getElementById("boot");
-  target.textContent=phrase("架构加载失败","Unable to load architecture")+" · "+error.message;
+  window.showPipelineBootError(error.message);
   console.error(error);
 });
