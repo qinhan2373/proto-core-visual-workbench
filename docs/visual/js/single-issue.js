@@ -24,7 +24,7 @@ import {mountWideDispatch,wideFocus,mountArchitectureSwitch} from "./pipeline-co
 const config=pipelineConfig(document.documentElement.dataset.arch);
 const directory=config.directory, timing=pipelineTiming(config);
 const layoutUrl = name => directory + name + ".json" +
-  (config.wide ? "?v=wide-wire-corridors-1" : name === "pipeline" ? "?v=split-cache-1" : "");
+  (config.wide ? "?v=wide-fault-inputs-1" : name === "pipeline" ? "?v=split-cache-1" : "");
 const core=id=>config.wide ? !["irouter","drouter","icache","dcache","arbiter","axi","system"].includes(id) : id.startsWith("top.u_core.") || Object.hasOwn(operators,id) && id!=="i_request_gate";
 const operators={
   redirect_select:["select","MUX"],wb0_select:["select","MUX"],score_clear:["mask","MASK"],

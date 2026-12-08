@@ -167,7 +167,8 @@ def floorplan(lanes, nodes, bindings):
     # producers use the same return corridor; detailed event fields stay inspectable.
     fy = last - 73
     fault_rail = last + 30
-    fault_return = [(273, fault_rail), (273, fy), (254, fy)]
+    # East-face pins, top to bottom: scoreboard, dispatch, shared exception return.
+    fault_return = [(273, fault_rail), (273, fy + 18), (254, fy + 18)]
     for u in ("bru", "csr", "mlu", "dvu", "lsu"):
         y = pos[u] + 47
         cable(
@@ -190,7 +191,7 @@ def floorplan(lanes, nodes, bindings):
         "fault_ctrl",
         "Issue exception / hold",
         "control",
-        [(364, center + 28), (286, center + 28), (286, fy - 20), (254, fy - 20)],
+        [(364, center + 28), (303, center + 28), (303, fy), (254, fy)],
         secondary=True,
     )
     cable(
@@ -198,7 +199,7 @@ def floorplan(lanes, nodes, bindings):
         "fault_ctrl",
         "Drain status",
         "control",
-        [(402, 162), (303, 162), (303, fy + 18), (254, fy + 18)],
+        [(402, 162), (286, 162), (286, fy - 20), (254, fy - 20)],
         secondary=True,
     )
     cable(
