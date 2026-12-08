@@ -4482,6 +4482,21 @@
    "sinkChannel": "Exception events",
    "preferPanel": true
   },
+  "writeback--fault_ctrl": {
+   "from": "writeback",
+   "to": "fault_ctrl",
+   "label": "Writeback idle",
+   "layer": "control",
+   "secondary": true,
+   "detail": "Writeback idle · 1 RTL port bindings",
+   "signals": [
+    "top.u_core.wb_valid → top.u_core.u_fault_ctrl.lsu_idle"
+   ],
+   "reverseFields": [],
+   "bidirectional": false,
+   "sinkChannel": "Exception events",
+   "preferPanel": true
+  },
   "ifu--fault_ctrl": {
    "from": "ifu",
    "to": "fault_ctrl",
@@ -4896,7 +4911,9 @@
     "top.u_core.u_mlu.mlu_rd1 → top.u_core.u_scoreboard.score_early_mdu"
    ],
    "reverseFields": [],
-   "bidirectional": false
+   "bidirectional": false,
+   "sinkChannel": "Early clear",
+   "preferPanel": true
   },
   "lsu--scoreboard": {
    "from": "lsu",
@@ -4910,20 +4927,9 @@
     "top.u_core.u_lsu.lsu_load_done → top.u_core.u_scoreboard.score_early_lsu"
    ],
    "reverseFields": [],
-   "bidirectional": false
-  },
-  "writeback--fault_ctrl": {
-   "from": "writeback",
-   "to": "fault_ctrl",
-   "label": "Writeback / Fault Ctrl",
-   "layer": "control",
-   "secondary": true,
-   "detail": "Writeback / Fault Ctrl · 1 RTL port bindings",
-   "signals": [
-    "top.u_core.wb_valid → top.u_core.u_fault_ctrl.lsu_idle"
-   ],
-   "reverseFields": [],
-   "bidirectional": false
+   "bidirectional": false,
+   "sinkChannel": "Early clear",
+   "preferPanel": true
   }
  },
  "pins": {

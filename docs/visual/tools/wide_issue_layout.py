@@ -28,9 +28,9 @@ def floorplan(lanes, nodes, bindings):
     last = pos["lsu"] + 54
     mem = last + 126
 
-    region("fetch", "IF  /  Fetch", 24, 18, 272, last - 212, "#edf3f7")
-    region("decode", "ID  /  Decode & issue", 312, 18, 324, last + 58, "#f6f3eb")
-    region("execute", "EX  /  Execute & writeback", 652, 18, 632, last + 58, "#edf3f0")
+    region("fetch", "IF  /  Fetch", 24, 18, 272, last - 212, "#edf3f7", titleOffsetY=16)
+    region("decode", "ID  /  Decode & issue", 312, 18, 324, last + 58, "#f6f3eb", titleOffsetY=16)
+    region("execute", "EX  /  Execute & writeback", 652, 18, 632, last + 58, "#edf3f0", titleOffsetY=16)
     region(
         "lanes",
         f"Integer lanes ×{lanes}",
@@ -48,7 +48,8 @@ def floorplan(lanes, nodes, bindings):
     box("dispatch", 364, center - 50, 208, 100)
     box("regfile", 374, rf, 208, 96)
     box("fault_ctrl", 86, last - 108, 168, 74, orientation=0)
-    box("system", 1080, 196, 148, 56, auxiliaryOnly=True)
+    irq_y = pos["csr"] + 12
+    box("system", 1080, irq_y - 28, 148, 56, auxiliaryOnly=True)
     box("writeback", 1088, center - 52, 180, 104, outputSide="right")
     box("irouter", 85, mem + 52, 140, 48)
     box("icache", 330, mem + 44, 158, 64)
@@ -97,22 +98,17 @@ def floorplan(lanes, nodes, bindings):
         [(251, center), (364, center)],
     )
     cable("redirect", "ifu", "Redirect PC", "feedback", [(169, 224), (169, center - 47)])
-    for unit, tx, col, row in [("bru", 195, 950, 96), ("csr", 141, 1008, 76)]:
-        sy = pos[unit]
-        path = [(col, sy)] if unit == "bru" else [(right(unit), sy + 14), (col, sy + 14)]
-        cable(
-            unit,
-            "redirect",
-            unit.upper() + " redirect",
-            "feedback",
-            path + [(col, row), (tx, row), (tx, 146)],
-        )
+    cable("bru", "redirect", "BRU redirect", "feedback",
+          [(950, pos["bru"]), (950, 78), (195, 78), (195, 146)])
+    # Exit above CSR to leave its right face clear for IRQ inputs and writeback.
+    cable("csr", "redirect", "CSR redirect", "feedback",
+          [(940, pos["csr"]), (940, 186), (1008, 186), (1008, 62), (141, 62), (141, 146)])
     cable(
         "system",
         "csr",
         "Interrupt inputs / halted",
         "control",
-        [(1080, 224), (right("csr"), 224)],
+        [(1080, irq_y), (right("csr"), irq_y)],
         secondary=True,
     )
     cable(
@@ -124,7 +120,7 @@ def floorplan(lanes, nodes, bindings):
         "scoreboard",
         "Clear busy mask",
         "feedback",
-        [(1236, center - 52), (1236, 58), (522, 58), (522, 128)],
+        [(1252, center - 52), (1252, 44), (522, 44), (522, 128)],
         secondary=True,
     )
     cable(
@@ -170,6 +166,8 @@ def floorplan(lanes, nodes, bindings):
     # The fault collector occupies its own lower-left region. All exception
     # producers use the same return corridor; detailed event fields stay inspectable.
     fy = last - 73
+    fault_rail = last + 30
+    fault_return = [(273, fault_rail), (273, fy), (254, fy)]
     for u in ("bru", "csr", "mlu", "dvu", "lsu"):
         y = pos[u] + 47
         cable(
@@ -177,10 +175,15 @@ def floorplan(lanes, nodes, bindings):
             "fault_ctrl",
             u.upper() + " event / trap" if u == "csr" else u.upper() + " fault status",
             "control",
-            [(right(u), y), (1018, y), (1018, last + 30), (273, last + 30), (273, fy), (254, fy)],
+            [(right(u), y), (1020, y), (1020, fault_rail), *fault_return],
             sinkChannel="Exception events",
             secondary=u != "csr",
         )
+    cable(
+        "writeback", "fault_ctrl", "Writeback idle", "control",
+        [(1148, center + 52), (1148, fault_rail), *fault_return],
+        secondary=True, sinkChannel="Exception events",
+    )
     cable("ifu", "fault_ctrl", "Fetch fault / PC", "control", [(119, center + 47), (119, last - 108)])
     cable(
         "dispatch",
@@ -214,8 +217,8 @@ def floorplan(lanes, nodes, bindings):
         [
             (572, center - 32),
             (608, center - 32),
-            (608, 106),
-            (1068, 106),
+            (608, 110),
+            (1068, 110),
             (1068, center - 70),
             (1118, center - 70),
             (1118, center - 52),
@@ -251,20 +254,16 @@ def floorplan(lanes, nodes, bindings):
         [(978, mem + 52), (978, last + 92), (1208, last + 92), (1208, center + 52)],
         secondary=True,
     )
-    for key, col, pin, row in [("icache", 392, 402, 7), ("dcache", 778, 420, 18)]:
+    # Both maintenance inputs bind to the same iflush output. The common
+    # geometry and audited driver let the renderer draw a real junction.
+    flush_stem = [(552, center + 50), (552, center + 66), (596, center + 66), (596, mem + 16)]
+    for key, col in [("icache", 392), ("dcache", 778)]:
         cable(
             "dispatch",
             key,
             ("I" if key == "icache" else "D") + "-cache maintenance",
             "control",
-            [
-                (pin, center + 50),
-                (pin, rf - 30 - row),
-                (340 - row, rf - 30 - row),
-                (340 - row, mem + row),
-                (col, mem + row),
-                (col, mem + 44),
-            ],
+            [*flush_stem, (col, mem + 16), (col, mem + 44)],
             secondary=True,
         )
     if lanes == 4:
@@ -273,7 +272,10 @@ def floorplan(lanes, nodes, bindings):
             "ifu",
             "Predictor update",
             "feedback",
-            [(855, pos["bru"]), (855, 88), (56, 88), (56, center - 18), (87, center - 18)],
+            # Descend outside the MUX before crossing to the IFU's left
+            # corridor, clear of both redirect inputs on the MUX's top face.
+            [(855, pos["bru"]), (855, 94), (270, 94), (270, 244),
+             (52, 244), (52, center - 18), (87, center - 18)],
             secondary=True,
         )
         cable(
@@ -283,31 +285,27 @@ def floorplan(lanes, nodes, bindings):
             "control",
             [
                 (right("bru"), pos["bru"] + 8),
-                (1063, pos["bru"] + 8),
-                (1063, pos["lsu"] + 9),
+                (1002, pos["bru"] + 8),
+                (1002, pos["lsu"] + 9),
                 (right("lsu"), pos["lsu"] + 9),
             ],
             secondary=True,
         )
-        for u, row, tx in [("mlu", 68, 494), ("lsu", 48, 480)]:
-            y = pos[u] + 9
-            rail = 655 if u == "mlu" else 642
+        sb = boxes["scoreboard"]
+        sb_y = sb["y"] + sb["h"] // 2
+        for u in ("mlu", "lsu"):
+            y = pos[u] + boxes[u]["h"] // 2
             cable(
                 u,
                 "scoreboard",
                 u.upper() + " early clear",
                 "feedback",
-                [(boxes[u]["x"], y), (rail, y), (rail, row), (tx, row), (tx, 128)],
-                secondary=True,
+                [(boxes[u]["x"], y), (644, y), (644, sb_y), (right("scoreboard"), sb_y)],
+                secondary=True, sinkChannel="Early clear",
             )
     audited = {frozenset(pair) for pair, fields in bindings.items() if fields}
     authored = {frozenset((e["from"], e["to"])) for e in links.values()}
-    for pair in sorted(audited - authored, key=lambda p: sorted(p)):
-        a, b = sorted(pair)
-        if not bindings.get((a, b)):
-            a, b = b, a
-        path = orthogonal(boxes, a, b)
-        cable(a, b, nodes[a]["label"] + " / " + nodes[b]["label"], "control", path, secondary=True)
+    assert audited == authored, f"Unrouted RTL connections: {audited - authored}; extra routes: {authored - audited}"
     for key, route in routes.items():
         edge = links[key]
         for pin, owner in [(route[0], edge["from"]), (route[-1], edge["to"])]:
@@ -363,63 +361,6 @@ def add_terminals(boxes, links):
                 node["terminals"].append(dict(code=code, links=list(bindings), bindings=bindings,
                                               x=node["w"]-33, y=y, w=24, h=height))
                 y += pitch
-
-
-def orthogonal(boxes, a, b):
-    """Find a short orthogonal corridor between body faces, minimizing elbows."""
-    import heapq
-    from itertools import count
-
-    bodies = [(n["x"], n["y"], n["x"] + n["w"], n["y"] + n["h"]) for n in boxes.values()]
-
-    def ports(n):
-        x, y, w, h = (n[k] for k in ("x", "y", "w", "h"))
-        return [(x, y + h // 2), (x + w, y + h // 2), (x + w // 2, y), (x + w // 2, y + h)]
-
-    starts, ends = ports(boxes[a]), set(ports(boxes[b]))
-    xs = sorted(
-        {p[0] for p in [*starts, *ends]} | {v for x, _, r, _ in bodies for v in (x - 10, r + 10)}
-    )
-    ys = sorted(
-        {p[1] for p in [*starts, *ends]} | {v for _, y, _, s in bodies for v in (y - 10, s + 10)}
-    )
-    heap = []
-    seq = count()
-    for p in starts:
-        heapq.heappush(heap, (0, next(seq), p, None, [p]))
-    seen = set()
-    while heap:
-        cost, _, p, axis, path = heapq.heappop(heap)
-        if p in ends:
-            return path
-        if (p, axis) in seen:
-            continue
-        seen.add((p, axis))
-        x, y = p
-        for d, coords, idx in [(0, xs, xs.index(x)), (1, ys, ys.index(y))]:
-            for j in (idx - 1, idx + 1):
-                if not 0 <= j < len(coords):
-                    continue
-                q = (coords[j], y) if d == 0 else (x, coords[j])
-                xx, yy = q
-                if any(
-                    (d == 0 and t < y < s and max(min(x, xx), l) < min(max(x, xx), r))
-                    or (d == 1 and l < x < r and max(min(y, yy), t) < min(max(y, yy), s))
-                    for l, t, r, s in bodies
-                ):
-                    continue
-                line = path[:-1] if axis == d else path
-                heapq.heappush(
-                    heap,
-                    (
-                        cost + abs(x - xx) + abs(y - yy) + (12 if d != axis else 0),
-                        next(seq),
-                        q,
-                        d,
-                        [*line, q],
-                    ),
-                )
-    raise ValueError(f"No free route between {a} and {b}")
 
 
 def focused_layout(view, pipeline, links):

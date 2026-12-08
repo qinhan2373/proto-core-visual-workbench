@@ -65,16 +65,16 @@
  "routes": {
   "writeback--scoreboard": [
    [
-    1236,
+    1252,
     299
    ],
    [
-    1236,
-    58
+    1252,
+    44
    ],
    [
     522,
-    58
+    44
    ],
    [
     522,
@@ -371,9 +371,9 @@
    "group": "retirement",
    "label": "Instruction retirement",
    "x": 354,
-   "y": 22,
+   "y": 8,
    "w": 946,
-   "h": 688,
+   "h": 702,
    "fill": "#edf3f7"
   }
  ]
