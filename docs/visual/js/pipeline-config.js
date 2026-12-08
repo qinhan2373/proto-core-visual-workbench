@@ -5,7 +5,7 @@ export function pipelineConfig(key) {
   const lanes=widths[key], id=key+"-issue", wide=lanes>1;
   const names={dispatch:"top.u_core.u_dispatch",csr:"top.u_core.u_csr",dvu:"top.u_core.u_dvu",
     fault_ctrl:"top.u_core.u_fault_ctrl",writeback:"wb0_select",redirect:"redirect_select"};
-  return {key,id,lanes,wide,writePorts:wide ? lanes+2 : 2,axiDataWidth:32*lanes,
+  return {key,id,lanes,wide,readPorts:2*lanes,writePorts:wide ? lanes+2 : 2,axiDataWidth:32*lanes,
     title:key[0].toUpperCase()+key.slice(1)+"-Issue",directory:"data/"+id+"/",schema:id+"-timing/v3",
     node:name=>wide ? name : names[name] ?? "top.u_core.u_"+name};
 }

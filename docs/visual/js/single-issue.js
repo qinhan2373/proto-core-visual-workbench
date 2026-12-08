@@ -116,7 +116,11 @@ function bindWideNode(n,design,topology) {
   reserveTerminals(n);
   n.tracePath=n.rtlPath;
   n.fitFace=true;
+  n.architecture=config.id;
+  n.lanes=config.lanes;
+  n.readPorts=config.readPorts;
   n.writePorts=config.writePorts;
+  n.symbolOptions={issueWidth:config.lanes};
   n.kindLabel=n.id==="axi" ? "Simulation boundary" : n.kind==="local" ? "Combinational logic" : "RTL instance";
   n.module=n.symbol;
   if(n.id==="redirect" || n.id==="writeback") bindOperator(n,["select","MUX"]);

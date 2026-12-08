@@ -46,17 +46,77 @@ const bitRow = (label, value, previous, y) => {
   );
 };
 
+function dispatchLanes(model) {
+  const {slots, blocked, issued} = model.data;
+  const lanes = slots.length;
+  let body = box(8, 2, 196, 46, "Dispatch", (issued ?? "—") + "/" + lanes + " ISSUED", {active:issued > 0})
+    + box(216, 2, 196, 46, "Common gate", blocked === 1 ? "Blocked" : blocked === 0 ? "Pass" : "—", {active:blocked === 0});
+  const columns = [27, 112, 209, 267, 326, 385];
+  body += ["Slot","inst_bits","Valid","Hazard","Ready","Fire"].map((name,i) =>
+    centered(columns[i], 69, name, 13, 'class="state-label"')).join("");
+  const pitch = Math.min(39, 108 / lanes);
+  slots.forEach((slot,i) => {
+    const y = 74 + i*pitch;
+    const fields = ["S"+i,formatWord(slot.word),slot.valid,slot.hazard,slot.ready,slot.fire];
+    body += `<g class="state-block${slot.fire === 1 ? " is-active" : ""}"><rect x="8" y="${y}" width="404" height="${pitch-3}" rx="4"/>`
+      + fields.map((val,j) => centered(columns[j], y+pitch/2+4, val, 14)).join("") + "</g>";
+  });
+  // Keep the integer lanes and the five shared execution ports on separate rows.
+  for (const [i,group] of [model.outlets.slice(0,lanes),model.outlets.slice(lanes)].entries()) {
+    const pitchX = 404 / group.length;
+    group.forEach((port,j) => {
+      body += flag(18+j*pitchX, 204+i*29, port.unit, port.valid);
+    });
+  }
+  return body;
+}
+
+function fetchQueue(model) {
+  const d = model.data;
+  const mask = d.valid === null ? "—" : "0b"+d.valid.toString(2).padStart(model.lanes,"0");
+  let body = box(8, 4, 194, 55, "fetch_pc", formatWord(d.pc))
+    + box(214, 4, 198, 55, "redirect_pc", d.redirectValid === 0 ? "inactive" : formatWord(d.redirectPc), {active:d.redirectValid===1})
+    + flag(226, 79, "redirect_valid", d.redirectValid)
+    + box(8, 91, 194, 58, "pend_addr", d.pendingValid === 0 ? "empty" : formatWord(d.pendingPc), {active:d.pendingValid===1})
+    + flag(20, 79, "pend_valid", d.pendingValid)
+    + box(214, 91, 198, 58, "FIFO · count / DEPTH", (d.count ?? "—")+" / "+(d.depth ?? "—"), {active:d.count>0})
+    + box(8, 165, 194, 55, "head / tail", (d.head ?? "—")+" / "+(d.tail ?? "—"))
+    + box(214, 165, 198, 55, "inst_valid", mask, {active:d.valid>0});
+  if (d.depth > 0 && d.depth <= 32 && d.count != null && d.head != null) {
+    const width = 404 / d.depth;
+    for (let i=0; i<d.depth; i++) {
+      const occupied = (i-d.head+d.depth) % d.depth < d.count;
+      body += `<rect class="state-bit${occupied ? " is-one" : ""}" x="${8+i*width}" y="154" width="${width-2}" height="7" rx="1"><title>FIFO[${i}] · ${occupied ? "occupied" : "empty"}</title></rect>`;
+    }
+  }
+  if ("altValid" in d) body += flag(26,244,"alt_valid",d.altValid) + flag(232,244,"alt_hit",d.altHit);
+  return body;
+}
+
+function pipelinedLsu(d) {
+  return box(8, 4, 404, 52, "LSU pipeline", d.stateName, {active:d.execute===1 || d.writeback===1})
+    + flag(19, 83, "e_valid", d.execute) + flag(155, 83, "ext_q", d.external) + flag(289, 83, "w_valid", d.writeback)
+    + box(8, 101, 194, 81, "addr", formatWord(d.address), {active:d.execute===1})
+    + box(214, 101, 198, 81, "load_data", formatWord(d.loadData), {active:d.writeback===1})
+    + flag(19, 217, "dbus_valid", d.dbusValid) + flag(155, 217, "dbus_ready", d.dbusReady)
+    + flag(289, 217, "wb_valid", d.wbValid);
+}
+
 export function internalGraphic(model) {
   const label = model.diagramText ?? (value => value);
   const { id, data: d0, frame: f0, before: b0 } = model,
     d = d0 || {},
     f = f0 || {},
     b = b0 || {};
+  if (model.lanes && id === "dispatch") return dispatchLanes(model);
+  if (model.lanes && id === "ifu") return fetchQueue(model);
+  if (model.lanes && id === "lsu" && "execute" in d) return pipelinedLsu(d);
   if (id === "regfile" || id === "scoreboard") {
-    return model.cells
+    const wideBank = id === "regfile" && model.reads;
+    const grid = model.cells
       .map((cell, i) => {
         const x = 8 + (i % 4) * 103,
-          y = 5 + Math.floor(i / 4) * 30;
+          y = 5 + Math.floor(i / 4) * (wideBank ? 25 : 30);
         const read = cell.read1 || cell.read2 || cell.request1 || cell.request2;
         const cl = `state-mini-cell${read ? " is-read" : ""}${cell.writes.length || cell.mark ? " is-pending" : ""}${cell.clear ? " is-clear" : ""}${cell.changed ? " is-changed" : ""}${cell.locked ? " is-locked" : ""}${id === "scoreboard" && cell.value === 1 ? " is-busy" : ""}`;
         const value =
@@ -70,10 +130,20 @@ export function internalGraphic(model) {
         const number = `x${cell.index ?? i}`;
         const alias = id === "regfile" ? cell.alias : null;
         const label = alias ? alias.split("/")[0] : number;
-        const description = alias ? `${alias} (${number})` : number;
-        return `<g class="${cl}" aria-label="${s(description)} · ${s(value)}"><title>${s(description)} · ${s(value)}</title><rect x="${x}" y="${y}" width="98" height="26" rx="3"/>${text(x + 5, y + 17, label, 10)}${text(x + 93, y + 17, value, id === "regfile" ? 9.5 : 12, 'text-anchor="end"')}</g>`;
+        const name = alias ? `${alias} (${number})` : number;
+        const description = wideBank && cell.writes.length ? name+" · "+cell.writes.map(p => "wb"+p.port+" → "+formatWord(p.value)).join(", ") : name;
+        // A cell can be read, receive a pending write and reflect the last edge at once.
+        const markers = wideBank ? [[read,"--bus"],[cell.writes.length,"--wire-data"],[cell.changed,"--wire-writeback"]]
+          .filter(([on]) => on).map(([,color],j) =>
+            `<path d="M ${x+3+j*15} ${y+2} h12" stroke="var(${color})" stroke-width="2.5"/>`).join("") : "";
+        return `<g class="${cl}" aria-label="${s(description)} · ${s(value)}"><title>${s(description)} · ${s(value)}</title><rect x="${x}" y="${y}" width="98" height="${wideBank ? 22 : 26}" rx="3"/>${markers}${text(x + 5, y + 17, label, 10)}${text(x + 93, y + 17, value, id === "regfile" ? 9.5 : 12, 'text-anchor="end"')}</g>`;
       })
       .join("");
+    if (!wideBank) return grid;
+    const portText = p => p.valid === 1 && p.addr != null ? "x"+p.addr : p.valid === 0 ? "off" : "?";
+    const footer = [0,1].map(source => text(9, 218+source*23, "rs"+(source+1), 13, 'class="state-label"') +
+      wideBank.map((pair,i) => centered(97+i*78,218+source*23,"S"+i+" "+portText(pair[source]),13)).join("")).join("");
+    return grid + footer;
   }
   if (id === "ifu")
     return (
@@ -218,7 +288,7 @@ export function internalGraphic(model) {
       box(12, 105, 127, 60, multi ? "alu_b" : "rs2", formatWord(f.rs2Data), {
         active: d.validQ === 1,
       }) +
-      `<g class="state-operator${d.validQ ? " is-active" : ""}"><path d="M 177 35 H 230 L 267 92 L 230 150 H 177 L 197 92 Z"/>${centered(223, 101, multi ? d.operation : d.validQ ? d.operation ?? "+" : "ALU", multi || d.operation ? 18 : 32)}</g>` +
+      `<g class="state-operator${d.validQ ? " is-active" : ""}"><path d="M 177 35 H 230 L 267 92 L 230 150 H 177 L 197 92 Z"/>${centered(223, 101, multi || model.lanes ? d.operation : d.validQ ? d.operation ?? "+" : "ALU", multi || d.operation ? 18 : 32)}</g>` +
       arrow(
         [
           [139, 50],
@@ -323,6 +393,13 @@ export function internalGraphic(model) {
       + box(222, 112, 188, 58, "prod[31:0]", formatWord(d.low), { active: d.op === 0 })
       + box(96, 188, 228, 58, "mul_result", formatWord(d.result));
   }
+  if (id === "mlu" && model.lanes && d.output === "result") {
+    return box(12,18,176,64,"M1 · valid_q",d.validQ,{active:d.validQ===1})
+      + arrow([[190,51],[225,51]],d.validQ===1)
+      + box(232,18,175,64,"M2 · valid2_q",d.valid2Q,{active:d.valid2Q===1})
+      + box(80,107,260,75,"result",formatWord(d.resultQ),{active:d.wbValid===1,changed:wasChanged(d.resultQ,b.resultQ)})
+      + flag(32,221,"in_flight",d.inFlight) + flag(225,221,"wb_valid",d.wbValid);
+  }
   if (id === "mlu")
     return (
       box(12, 18, 175, 70, "M1 · valid_q", d.validQ, {
@@ -343,7 +420,7 @@ export function internalGraphic(model) {
         115,
         175,
         76,
-        "Product [31:0]",
+        model.lanes ? "result" : "Product [31:0]",
         d.validQ ? formatWord(d.result) : "—",
         { active: d.validQ === 1 },
       ) +

@@ -12,7 +12,8 @@
 // posedge k. A write port active in cycle k is therefore shown as a pending
 // (orange) cell in cycle k and as a changed (green) cell in cycle k+1.
 
-import { renderCompactInternals } from "../../../interactive/proto-core-visual-lab/module-state-views.js?v=5e832a8284d1e9ce";
+import { widePipelineState } from "./wide-pipeline-state.js";
+import { renderCompactInternals } from "../../../interactive/proto-core-visual-lab/module-state-views.js?v=wide-internals-1";
 import { internalTitles, formatWord, registerAliases } from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
 
 import { decodeRiscvWord } from "./riscv-decode.js?v=5e832a8284d1e9ce";
@@ -54,6 +55,7 @@ export function buildInternalModel(model, trace, moduleId, cycle) {
     return summary ? {title:node.label,cycle,summary,w:node.w,h:node.h} : null;
   }
   const type = internalType(node);
+  const wide = node?.lanes > 1;
   const multi = node?.architecture === "multi-cycle";
   if (!type) return null;
   let hasSampleColumn = false;
@@ -80,10 +82,16 @@ export function buildInternalModel(model, trace, moduleId, cycle) {
   const frame = { cycle, modules: {} };
   const before = {};
   const base = {
-    id: type, title: multi ? node.label : internalTitles[type] || type, cycle, observed: false,
+    id: type, title: multi || wide ? node.label : internalTitles[type] || type, cycle, observed: false,
     architecture: node.architecture,
     data: {}, frame, before, cells: null,
   };
+  if (wide) {
+    base.lanes = node.lanes;
+    if (["dispatch", "ifu", "regfile"].includes(type) || (type === "lsu" && !trace.has(node.tracePath + ".state"))) {
+      return widePipelineState(base, node, trace, cycle);
+    }
+  }
   let sampled = 0;
   const mark = value => { if (value !== null) sampled += 1; return value; };
 
@@ -183,17 +191,18 @@ export function buildInternalModel(model, trace, moduleId, cycle) {
   } else if (type === "bru") {
     base.data = {
       validQ: mark(bit("valid_q")), taken: mark(bit("taken")),
-      target: mark(num("target_q")), pc: mark(num("pc_q")), predicted: null,
+      target: mark(num(wide ? "taken_target" : "target_q")), pc: mark(num("pc_q")), predicted: wide ? mark(bit("fwd_q")) : null,
     };
     base.frame = { ...frame, rs1Data: mark(num("rs1")), rs2Data: mark(num("rs2")),
       redirectValid: mark(bit("redirect_valid")), redirectPc: mark(num("redirect_pc")) };
   } else if (type === "mlu") {
+    const output = wide && !trace.has(node.tracePath + ".result_q") ? "result" : "result_q";
     base.data = {
       validQ: mark(bit("valid_q")), valid2Q: mark(bit("valid2_q")),
-      result: mark(num("result")), resultQ: mark(num("result_q")),
+      result: mark(num("result")), resultQ: mark(num(output)), output,
       inFlight: mark(bit("mlu_in_flight")), wbValid: mark(bit("wb_valid")),
     };
-    base.before = { resultQ: previous === null ? null : numAt("result_q", previous) };
+    base.before = { resultQ: previous === null ? null : numAt(output, previous) };
   } else if (type === "dvu") {
     base.data = {
       validQ: mark(bit(multi ? "done" : "valid_q")), busy: mark(bit("busy")),
@@ -271,12 +280,14 @@ export function buildInternalModel(model, trace, moduleId, cycle) {
     };
   }
 
-  if (node.architecture==="single-issue" && (type==="alu" || type==="bru")) {
+  if ((wide || node.architecture==="single-issue") && (type==="alu" || type==="bru")) {
     const op=num("op_q");
-    base.data.operation=op==null ? "—" : trace.enums?.[type.toUpperCase()+"_OP"]?.[op] ?? String(op);
+    // Both wide RTL revisions define these encodings in rtl/core/ops.vh.
+    const fallback = wide ? (type === "alu" ? multiAluOperations : wideBranchOperations) : [];
+    base.data.operation=op==null ? "—" : trace.enums?.[type.toUpperCase()+"_OP"]?.[op] ?? fallback[op] ?? String(op);
   }
   // These diagrams can show their wiring before the first known operand arrives.
-  base.observed = sampled > 0 || (node.architecture==="single-issue" && hasSampleColumn) || (multi && hasSampleColumn && ["decode", "alu", "mlu", "dvu"].includes(type));
+  base.observed = sampled > 0 || ((wide || node.architecture==="single-issue") && hasSampleColumn) || (multi && hasSampleColumn && ["decode", "alu", "mlu", "dvu"].includes(type));
   return base.observed ? base : null;
 }
 
@@ -331,7 +342,7 @@ export class ModuleState {
     }
     const diagramText = this.graph.session?.architecture.diagramText;
     holder.innerHTML = renderCompactInternals(diagramText ? {...model,diagramText} : model, { orientation, standalone: holder.hasAttribute("data-reader-diagram") });
-    if (model.id === "regfile") this.appendReadPorts(holder, model);
+    if (model.id === "regfile" && !model.lanes) this.appendReadPorts(holder, model);
   }
 
   /**
@@ -434,4 +445,5 @@ export class ModuleState {
   }
 }
 
+const wideBranchOperations = ["JAL","JALR","BEQ","BNE","BLT","BGE","BLTU","BGEU","ECALL","EBREAK","MRET","WFI"];
 export const multiAluOperations = ["ADD","SUB","SLT","SLTU","XOR","OR","AND","SLL","SRL","SRA","LUI"];

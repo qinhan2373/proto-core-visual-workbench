@@ -1,3 +1,4 @@
+import {portValue} from "./packed-port.js";
 import {dividerSample} from "./pipeline-config.js";
 import {Trace,formatValue} from "./data.js?v=5e832a8284d1e9ce";
 import {phrase} from "./workbench-i18n.js?v=5e832a8284d1e9ce";
@@ -16,21 +17,6 @@ export function reasonsText(reasons,t=phrase) {
     score_raw_rs2:"Scoreboard RAW rs2",score_waw_rd:"Scoreboard WAW rd",mdu_in_flight:"MDU 在途",target_not_ready:"目标单元未就绪",
     trap_pending:"正在处理异常",mlu_before:"前槽占用乘法单元",lsu_block:"LSU 忙",lsu_before:"前槽访存",cf_before:"前槽控制流",jumped:"重定向",ex_kill:"执行级冲刷"};
   return reasons.map(key=>t(labels[key] ?? key,key==="upper_slot_undefined" ? "unsupported in this slot" : key.replaceAll("_"," "))).join(" · ");
-}
-// Extract one packed port without converting wide buses to imprecise JS Numbers.
-function portValue(raw, width, index, totalWidth) {
-  if (raw==null || index==null || index<0 || (index+1)*width>totalWidth) return null;
-  if (/^[a-f0-9]+$/i.test(raw)) {
-    const bits=(BigInt("0x"+raw)>>BigInt(width*index)) & ((1n<<BigInt(width))-1n);
-    return bits.toString(16).padStart(Math.ceil(width/4),"0");
-  }
-  // An inactive sibling port may be unknown even though this word is valid.
-  if (width%4===0) {
-    const hex=raw.padStart(Math.ceil(totalWidth/4),/^[xz]/i.test(raw)?raw[0]:"0");
-    const end=hex.length-index*width/4;
-    return hex.slice(end-width/4,end);
-  }
-  return "x";
 }
 export function writePortSample(trace,k,port) {
   const valid=trace.int("top.u_core.wb_valid",k);
