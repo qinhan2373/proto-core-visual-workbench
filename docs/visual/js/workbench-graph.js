@@ -1275,6 +1275,10 @@ export class WorkbenchGraph extends Graph {
     const visibility = $("wireVisibility").value;
     const logic = !this.session.timing?.active && this.logic;
     const showAux = $("viaToggle").checked, showSystem = $("systemWiresToggle").checked;
+    // Cache maintenance can be a real STA hop even with auxiliary wires folded.
+    const timing = this.session.timing;
+    const pathWires = timing?.active && timing.profile.showPathWires && timing.path
+      ? new Set(timing.path.steps.flatMap(step => timing.edges(step))) : null;
     if (this.roundedWires) this.svg.toggleAttribute("data-service-wires",showAux || showSystem);
     const activeOnly = $("quietToggle").checked;
     const frame = !this.session.timing?.active && this.session.player?.program?.frames[this.session.player.k];
@@ -1311,7 +1315,7 @@ export class WorkbenchGraph extends Graph {
         this.wireHidden(e.id) ||
         (system && !showSystem) ||
         (e.bundle && !this.expanded.has(e.bundle) && !logic?.routes?.includes(e.id)) ||
-        (e.secondary && !showAux && !localRoute && (!selected || sel?.kind === "pair") &&
+        (e.secondary && !showAux && !pathWires?.has(e.id) && !localRoute && (!selected || sel?.kind === "pair") &&
           !(inspectedNet && e.classNet === inspectedNet) && !(visibility === "selection" && touchesSelection));
       const hidden = filtered || (activeOnly && !!frame && !firing);
       entry.pairEligible = !filtered && !this.expanded.has(e.id);

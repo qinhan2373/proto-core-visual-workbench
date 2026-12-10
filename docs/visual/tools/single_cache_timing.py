@@ -1,22 +1,43 @@
-"""Physical and STA inputs for the 4 KiB split-cache single-issue top."""
+"""Physical and STA inputs for the 4 KiB split-cache pipeline tops."""
 
 from collections import Counter
 import json
 import re
 import subprocess
 
-from build_single_timing import QUERIES, run, sha
+from build_single_timing import run, sha
 from single_cache_macros import MACROS, CORNERS, SHIM, verify
 
 PARAMETERS = dict(ICACHE_KB=4, DCACHE_KB=4, ICACHE_WAYS=2, DCACHE_WAYS=2,
                   ICACHE_LINE_BYTES=32, DCACHE_LINE_BYTES=32, ITCM_ADDR_WIDTH=4,
                   DTCM_ADDR_WIDTH=4, ITCM_BASE_ADDR=0x04000000, DTCM_BASE_ADDR=0x04010000)
 
-TOP_QUERIES = {key: "u_core/" + port if port else None for key, port in QUERIES.items()}
-TOP_QUERIES.update(icache="g_icache.u_icache/*", dcache="g_dcache.u_dcache/*",
-                   irouter="u_ibus_router/iext*", drouter="u_dbus_router/dext*",
-                   arbiter="u_axi_arbiter/*arvalid")
+
+def top_queries(queries):
+    return dict({key: "u_core/" + port if port else None for key, port in queries.items()},
+                icache="g_icache.u_icache/*", dcache="g_dcache.u_dcache/*",
+                irouter="u_ibus_router/iext*", drouter="u_dbus_router/dext*",
+                arbiter="u_axi_arbiter/*arvalid")
+
+
 INPUTS = ("A", "D", "WEB", "CEB", "GWEB")
+
+
+def macro_names(args):
+    if hasattr(args, "lanes"):
+        from wide_cache_macros import macro
+        return [macro(args.lanes)]
+    return MACROS
+
+
+def parameters(args):
+    if not hasattr(args, "lanes"):
+        return PARAMETERS
+    params = dict(PARAMETERS, ITCM_ADDR_WIDTH=2 if args.lanes == 2 else 3,
+                  DTCM_ADDR_WIDTH=2, AXI_DATA_WIDTH=32 * args.lanes, SIM_HALT=1, EBREAK_HALT=0)
+    if args.lanes == 2:
+        params["TCM_ADDR_WIDTH"] = 2
+    return params
 
 
 def macro_files(root, name):
@@ -26,67 +47,104 @@ def macro_files(root, name):
 
 
 def synth(args, files, ss):
-    verify(args.rtl, args.macros, args.build / "equivalence", args.iverilog, args.vvp)
+    if hasattr(args, "lanes"):
+        from wide_cache_macros import verified_inputs, defines, BANK
+        verified_inputs(args)
+        flags, adapter = " ".join(defines(args.lanes)), BANK
+        files = [args.build / "overlay" / p.name if p.parent == args.rtl / "rtl/cache"
+                 and p.name in ("icache.v", "dcache.v") else p for p in files]
+    else:
+        verify(args.rtl, args.macros, args.build / "equivalence", args.iverilog, args.vvp)
+        flags, adapter = "-DPROTOSOC_SRAM_ICS55", SHIM
     commands = [f'read_liberty -lib -ignore_miss_func "{ss}"']
-    for name in MACROS:
+    for name in macro_names(args):
         stub, _, libs = macro_files(args.macros, name)
         commands += [f'read_verilog -lib "{stub}"', f'read_liberty -lib -overwrite "{libs["ss"]}"']
     sources = " ".join(f'"{p}"' for p in files if p.suffix == ".v")
-    commands += [f'read_verilog -defer -sv -DPROTOSOC_SRAM_ICS55 -I{args.rtl}/rtl/core {sources} "{SHIM}"',
-                 "hierarchy -check -top top " + " ".join(f"-chparam {k} {v}" for k,v in PARAMETERS.items()),
+    commands += [f'read_verilog -defer -sv {flags} -I{args.rtl}/rtl/core {sources} "{adapter}"',
+                 "hierarchy -check -top top " + " ".join(f"-chparam {k} {v}" for k,v in parameters(args).items()),
                  "synth -top top", f'dfflibmap -liberty "{ss}"', f'abc -liberty "{ss}" -D 5000',
                  "clean", "hilomap -hicell TIEHIH7L Z -locell TIELOH7L Z", "rename -enumerate",
                  "write_verilog -noattr -noexpr -nohex -nodec top.v", "write_json top.json"]
     (args.build / "map.ys").write_text("\n".join(commands) + "\n")
     run([args.yosys, "-Q", "-q", "-l", "yosys.log", "map.ys"], args.build, "synthesis.log")
-    print(json.dumps(inventory(args.build, ss), indent=2))
+    print(json.dumps(inventory(args, ss), indent=2))
 
 
-def inventory(build, ss):
+def inventory(args, ss):
+    build = args.build
     modules = json.loads((build / "top.json").read_bytes())["modules"]
     params = modules["top"]["parameter_default_values"]
-    if any(int(params[k], 2) != v for k, v in PARAMETERS.items()):
+    if any(int(params[k], 2) != v for k, v in parameters(args).items()):
         raise ValueError("Wrong cache or TCM parameters")
     counts, macros = Counter(), {}
+    names = macro_names(args)
+    cells = re.split(r'\bcell\s*\(\s*"?([\w]+)"?\s*\)\s*\{', ss.read_text())
+    lib = dict(zip(cells[1::2], cells[2::2]))
+    ff_types = {k for k in lib if re.search(r"\bff\s*\(", lib[k])}
+    ff_by_module = Counter()
+    tag_bits = {}
 
     def walk(module, prefix):
+        outputs = set()
         for name, cell in module["cells"].items():
             path, kind = prefix + name, cell["type"]
             child = modules.get(kind)
-            if kind in MACROS:
+            if kind in names:
                 macros[path] = kind
             elif child and not int(str(child["attributes"].get("blackbox", "0")), 2):
                 walk(child, path + "/")
             else:
                 counts[kind] += 1
+                if kind in ff_types:
+                    ff_by_module[prefix.split("/")[0]] += 1
+                    outputs.update(cell["connections"].get("Q", []))
+        if hasattr(args, "lanes") and prefix in ("g_icache.u_icache/", "g_dcache.u_dcache/"):
+            bits = {bit for net, data in module["netnames"].items() if re.fullmatch(r"tag\[\d+\]", net)
+                    for bit in data["bits"]}
+            tag_bits[prefix.split(".")[0][2:]] = len(bits & outputs)
 
     walk(modules["top"], "")
     expected = {
         "g_icache.u_icache/u_data": MACROS[0], "g_icache.u_icache/u_tag": MACROS[1],
         "g_dcache.u_dcache/g_bank[0].u_data": MACROS[0], "g_dcache.u_dcache/u_tag": MACROS[1],
     }
+    if hasattr(args, "lanes"):
+        expected = {}
+        for i in range(args.lanes):
+            bank = f"g_bank[{i}].u_data"
+            expected["g_icache.u_icache/" + (f"bank{i}" if args.lanes == 2 else bank)] = names[0]
+            expected["g_dcache.u_dcache/" + bank] = names[0]
     found = {"/".join(path.split("/")[:2]): macro for path, macro in macros.items()}
-    if len(macros) != 4 or found != expected:
+    if len(macros) != len(expected) or found != expected:
         raise ValueError(f"Incorrect SRAM instances: {macros}")
-    cells = re.split(r"\bcell\s*\(\s*\"?([\w]+)\"?\s*\)\s*\{", ss.read_text())
-    lib = dict(zip(cells[1::2], cells[2::2]))
     if counts.keys() - lib.keys():
         raise ValueError(f"Unmapped leaf cells: {counts.keys() - lib.keys()}")
-    ff = sum(n for k,n in counts.items() if re.search(r"\bff\s*\(", lib[k]))
+    ff = sum(ff_by_module.values())
     if not 0 < ff < 65536:
         raise ValueError(f"Unexpected scalar FF count: {ff}")
-    return dict(standard_cells=sum(counts.values()), flip_flops=ff, instances=macros)
+    result = dict(standard_cells=sum(counts.values()), flip_flops=ff, instances=macros)
+    if hasattr(args, "lanes"):
+        result.update(core_ff=ff_by_module["u_core"], tag_ff=tag_bits)
+        if tag_bits != {"icache": 2688, "dcache": 2688}:
+            raise ValueError(f"Expected 128 × 21 FF tag bits per cache: {tag_bits}")
+    return result
 
 
 def route_inputs(args, stats):
     print(json.dumps(stats, indent=2), flush=True)
-    files = [macro_files(args.macros, name) for name in MACROS]
-    return dict(sram_lefs=" ".join(str(lef) for _, lef, _ in files),
+    files = [macro_files(args.macros, name) for name in macro_names(args)]
+    return dict(lanes=getattr(args, "lanes", 1), sram_lefs=" ".join(str(lef) for _, lef, _ in files),
                 sram_libs=" ".join(str(libs["ss"]) for _, _, libs in files))
 
 
 def macro_key(instance):
-    return instance.split(".")[0][2:] + ("-tag" if "/u_tag/" in instance else "-data")
+    cache = instance.split(".")[0][2:]
+    if instance.count("/") == 2:
+        bank = re.search(r"bank\[?(\d+)", instance)
+        if bank:
+            return cache + "-bank" + bank[1]
+    return cache + ("-tag" if "/u_tag/" in instance else "-data")
 
 
 def audit_commands(stats):
@@ -110,9 +168,9 @@ def audit_commands(stats):
     ]
     for inst, name in stats["instances"].items():
         key = macro_key(inst)
-        width = 64 if name == MACROS[0] else 42
+        depth, width = map(int, re.search(r"_(\d+)x(\d+)_", name).groups())
         lines.append(f"set inst {{{inst}}}")
-        for port, size in dict(CLK=1, A=9 if width == 64 else 6, D=width, WEB=width, CEB=1, GWEB=1).items():
+        for port, size in dict(CLK=1, A=depth.bit_length() - 1, D=width, WEB=width, CEB=1, GWEB=1).items():
             lines += [f"set sram({key},{port}) $checked($inst,{port})",
                       f'if {{[llength $sram({key},{port})] != {size}}} {{error "Missing {key} {port} checks"}}',
                       f'foreach p $sram({key},{port}) {{puts $audit [get_full_name $p]}}']
@@ -134,12 +192,19 @@ def macro_checks(stats, delay):
 
 def evidence(args, stats):
     libraries = {}
-    for name in MACROS:
+    for name in macro_names(args):
         stub, lef, libs = macro_files(args.macros, name)
         libraries[name] = dict(
             stub_sha256=sha(stub), lef_sha256=sha(lef), model_sha256=sha(stub.with_name(name + ".v")),
             liberty={k: dict(file=p.name, sha256=sha(p)) for k, p in libs.items()},
         )
+    if hasattr(args, "lanes"):
+        from wide_cache_macros import verified_inputs
+        evidence = verified_inputs(args)
+        return dict(**stats, parameters=parameters(args), libraries=libraries, tag_storage="FF",
+                    overlay_sha256=evidence["overlay"], defines=evidence["defines"],
+                    equivalence=evidence["tests"], testbenches=evidence["testbenches"],
+                    iverilog=evidence["iverilog"])
     tests = {}
     for case in ("512x8x8", "512x2x32", "64x2x21"):
         log = args.build / "equivalence" / f"sram-{case}.log"
@@ -176,17 +241,19 @@ def audit_scene(proj, stats, folder, scenario, paths):
             name = key + "-" + port
             entry = groups[name] = dict(report_sha256=sha(folder / (name + ".rpt")))
             checks = list(native_checks(folder, name))
-            if name == "icache-data-D" and not checks:
+            if cache == "icache" and role != "tag" and port == "D" and not checks:
                 # No input delay in core.sdc. Verify both copies are directly
                 # wired to the top-level bus before recording the exclusion.
                 bus = netlist.scopes[""]["ports"]["axi_rdata"]["bits"]
+                offset = int(role[4:]) * 32 if role.startswith("bank") else 0
+                bus = bus[offset:offset + 32]
                 data = cell["connections"]["D"]
                 if len(bus) != 32 or len(data) != 64 or any(
                     netlist.root((scope, bit)) != netlist.root(("", ext))
                     for bit, ext in zip(data, bus + bus)
                 ):
                     raise ValueError("Unexplained missing SRAM data path")
-                entry["external_input"] = "axi_rdata[31:0]"
+                entry["external_input"] = f"axi_rdata[{offset+31}:{offset}]"
                 continue
             (check, timing), = checks
             check_connectivity(check, netlist)

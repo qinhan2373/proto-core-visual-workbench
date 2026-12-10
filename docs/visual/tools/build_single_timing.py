@@ -6,6 +6,7 @@ directory throughout. Without --macros the core-only flow is unchanged.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -74,8 +75,8 @@ def native(args, queries=QUERIES):
         import single_cache_timing as cache
         if args.stage == "synth":
             return cache.synth(args, files, libs["ss"])
-        queries = cache.TOP_QUERIES
-        stats = cache.inventory(b, libs["ss"])
+        queries = cache.top_queries(queries)
+        stats = cache.inventory(args, libs["ss"])
     if args.stage == "synth":
         sources = " ".join(f'"{p}"' for p in files if p.suffix == ".v")
         script = (
@@ -116,12 +117,13 @@ def native(args, queries=QUERIES):
             return
     if args.stage in ("synth", "route", "analyze-synth", "analyze-route"):
         stage = "routed" if args.stage.endswith("route") else "synth"
+        jobs = []
         for corner, lib in libs.items():
             work = b / f"{stage}-{corner}"
             work.mkdir(exist_ok=True)
             lines = [f"read_liberty {{{lib}}}"]
             if top == "top":
-                for name in cache.MACROS:
+                for name in cache.macro_names(args):
                     macro_lib = cache.macro_files(args.macros, name)[2][corner]
                     lines.append(f"read_liberty {{{macro_lib}}}")
             lines += [
@@ -157,7 +159,13 @@ def native(args, queries=QUERIES):
                 if top == "top":
                     lines.extend(cache.macro_checks(stats, delay))
             (work / "checks.tcl").write_text("\n".join(lines) + "\n")
-            run([args.sta, "-no_init", "-exit", "checks.tcl"], work, "sta.log")
+            jobs.append(work)
+        # Each PVT corner owns a separate report directory and STA process.
+        with ThreadPoolExecutor(max_workers=getattr(args, "sta_jobs", 1)) as pool:
+            results = [pool.submit(run, [args.sta, "-no_init", "-exit", "checks.tcl"], work, "sta.log")
+                       for work in jobs]
+            for result in results:
+                result.result()
     else:
         from single_timing_report import export
 

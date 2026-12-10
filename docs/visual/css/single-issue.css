@@ -291,6 +291,12 @@ body.single-issue {
   & .sta-metric {display:grid;align-content:start;gap:4px;min-width:0;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2)}
   & .sta-metric :is(span,small) {color:var(--muted);font:550 10px/1.25 var(--sans)}
   & .mc-timing .mc-decision-kpis .sta-metric strong {font:650 13px/1.35 var(--mono);white-space:nowrap}
+  /* Leave room for four-digit negative slack on routed wide-core paths. */
+  html:is([data-arch=dual],[data-arch=quad]) & .mc-decision-kpis {
+    grid-template-columns:minmax(0,21fr) minmax(0,45fr) minmax(0,34fr);
+    & .sta-metric {padding-inline:4px}
+    & .sta-metric[data-metric=slack] strong {font-size:12px}
+  }
   & .sta-metric .good {color:var(--active-ink);background:var(--accent-soft)}
   & .sta-metric .bad {color:var(--bad);background:var(--danger-soft,var(--surface-2))}
   & .sta-metric :is(.good,.bad) {justify-self:start;padding-inline:3px;border-radius:3px}

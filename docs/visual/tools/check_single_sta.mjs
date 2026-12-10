@@ -12,42 +12,78 @@ const [evidence,topology,...views] = await Promise.all(
   ["timing","topology","pipeline","control","retirement"].map(load));
 const {scenarios,paths,rtl_source:rtl,physical} = evidence;
 assert.equal(evidence.schema,`${architecture}-timing/v3`);
-const topLevel = architecture === "single-issue";
+const wide = architecture !== "single-issue";
+const lanes = wide ? topology.lanes : 1;
 const {sram,top} = evidence;
 const digest = /^[0-9a-f]{64}$/;
 const suffixes = {ss:"ss1p08v125ccmax",tt:"tt1p2v25cctyp",ff:"ff1p32vm40ccmin"};
 const cachePorts = new Map();
-assert.equal(top,topLevel ? "top" : "core");
-if (topLevel) {
+assert.equal(top,"top");
+assert.equal(evidence.period_ns,5);
+assert.ok(sram.standard_cells>sram.flip_flops && sram.flip_flops>0 && sram.flip_flops<65536);
+const geometry = {ICACHE_KB:4,DCACHE_KB:4,ICACHE_WAYS:2,DCACHE_WAYS:2,
+  ICACHE_LINE_BYTES:32,DCACHE_LINE_BYTES:32,ITCM_BASE_ADDR:0x04000000,DTCM_BASE_ADDR:0x04010000};
+const sha = data => createHash("sha256").update(data).digest("hex");
+async function sourceHash(name) {
+  const source=await readFile(new URL(name,import.meta.url),"utf8");
+  return sha(source.replaceAll("\r\n","\n"));
+}
+if (wide) {
+  assert.equal(lanes,architecture==="dual-issue" ? 2 : 4);
+  assert.deepEqual(sram.parameters,{...geometry,ITCM_ADDR_WIDTH:lanes===2?2:3,DTCM_ADDR_WIDTH:2,
+    AXI_DATA_WIDTH:32*lanes,SIM_HALT:1,EBREAK_HALT:0,...(lanes===2?{TCM_ADDR_WIDTH:2}:{})});
+  assert.equal(sram.tag_storage,"FF");
+  assert.deepEqual(sram.tag_ff,{icache:2688,dcache:2688});
+  assert.ok(sram.core_ff>0 && sram.flip_flops>sram.core_ff+5376);
+  assert.equal(sram.overlay_sha256["wide_cache_bank.v"],await sourceHash("wide_cache_bank.v"));
+  for(const file of ["icache.v","dcache.v"]) assert.match(sram.overlay_sha256[file],digest);
+  assert.deepEqual(sram.defines,["-DCACHE_DATA_MACRO=ics55_ecos_sram_"+512/lanes+"x64_m4",
+    "-DCACHE_ROW_BITS="+(lanes===2?8:7)]);
+  const cases=["icache_tb-1k","icache_tb-4k","dcache_tb-1k","dcache_tb-4k","dcache_wberr_tb-1k"];
+  assert.deepEqual(Object.keys(sram.equivalence).sort(),cases.sort());
+  for(const key of cases){
+    const test=sram.equivalence[key];
+    assert.ok(test.compared>0);
+    assert.match(test.samples_sha256,digest);
+    for(const target of ["rtl","macro"]) assert.match(test.logs[target],digest);
+    assert.ok(test.signals.includes("axi_arvalid") && test.signals.includes("axi_rready"));
+    assert.ok(test.signals.includes(key.startsWith("i")?"ibus_rdata":"dbus_rdata"));
+  }
+  for(const hash of Object.values(sram.testbenches)) assert.match(hash,digest);
+} else {
   assert.equal(evidence.revision,"6347db3f710ded93924461f94d4d3d599018920a");
   assert.equal(evidence.clock,"clk");
-  assert.equal(evidence.period_ns,5);
-  assert.deepEqual(sram.parameters,{ICACHE_KB:4,DCACHE_KB:4,ICACHE_WAYS:2,DCACHE_WAYS:2,
-    ICACHE_LINE_BYTES:32,DCACHE_LINE_BYTES:32,ITCM_ADDR_WIDTH:4,DTCM_ADDR_WIDTH:4,
-    ITCM_BASE_ADDR:0x04000000,DTCM_BASE_ADDR:0x04010000});
-  assert.ok(sram.standard_cells>sram.flip_flops && sram.flip_flops>0 && sram.flip_flops<65536);
-  const shim = await readFile(new URL("single_cache_sram_shim.v",import.meta.url),"utf8");
-  assert.equal(createHash("sha256").update(shim.replaceAll("\r\n","\n")).digest("hex"),sram.shim_sha256);
+  assert.deepEqual(sram.parameters,{...geometry,ITCM_ADDR_WIDTH:4,DTCM_ADDR_WIDTH:4});
+  assert.equal(await sourceHash("single_cache_sram_shim.v"),sram.shim_sha256);
   assert.match(sram.testbench_sha256,digest);
   for(const key of ["512x8x8","512x2x32","64x2x21"]){
     assert.ok(sram.equivalence[key].compared>0);
     assert.match(sram.equivalence[key].log_sha256,digest);
   }
-  assert.equal(Object.keys(sram.instances).length,4);
-  for(const cache of ["icache","dcache"]) for(const role of ["data","tag"]){
-    const prefix = "g_"+cache+".u_"+cache+"/"+(cache==="dcache" && role==="data" ? "g_bank[0]." : "")+"u_"+role+"/";
-    const instance = Object.keys(sram.instances).find(name=>name.startsWith(prefix) && name.endsWith("/u_sram"));
-    assert.ok(instance,prefix);
-    const name = role==="data" ? "ics55_ecos_sram_512x64_m4" : "ics55_ecos_sram_64x42_m4";
-    assert.equal(sram.instances[instance],name);
-    const lib = sram.libraries[name];
-    for(const hash of [lib.lef_sha256,lib.stub_sha256,lib.model_sha256]) assert.match(hash,digest);
-    for(const [corner,suffix] of Object.entries(suffixes)){
-      assert.equal(lib.liberty[corner].file,name+"_"+suffix+".lib");
-      assert.match(lib.liberty[corner].sha256,digest);
-    }
-    for(const port of ["Q","A","D","WEB","CEB","GWEB"]) cachePorts.set([cache,role,port].join("-"),{instance,port});
+}
+
+const roles=wide ? Array.from({length:lanes},(_,i)=>"bank"+i) : ["data","tag"];
+assert.equal(Object.keys(sram.instances).length,2*roles.length);
+let expectedCapturePins=0;
+for(const cache of ["icache","dcache"]) for(const [bank,role] of roles.entries()){
+  const local=wide ? (cache==="icache" && lanes===2 ? role : "g_bank["+bank+"].u_data")
+    : (cache==="dcache" && role==="data" ? "g_bank[0]." : "")+"u_"+role;
+  const prefix="g_"+cache+".u_"+cache+"/"+local+"/";
+  const instance=Object.keys(sram.instances).find(id=>id.startsWith(prefix) && id.endsWith("/u_sram"));
+  assert.ok(instance,prefix);
+  const depth=role==="tag" ? 64 : 512/lanes;
+  const width=role==="tag" ? 42 : 64;
+  const name="ics55_ecos_sram_"+depth+"x"+width+"_m4";
+  assert.equal(sram.instances[instance],name);
+  expectedCapturePins+=Math.log2(depth)+width*2+2;
+  const lib=sram.libraries[name];
+  for(const hash of [lib.lef_sha256,lib.stub_sha256,lib.model_sha256]) assert.match(hash,digest);
+  for(const [corner,suffix] of Object.entries(suffixes)){
+    assert.equal(lib.liberty[corner].file,name+"_"+suffix+".lib");
+    assert.match(lib.liberty[corner].sha256,digest);
   }
+  for(const port of ["Q","A","D","WEB","CEB","GWEB"])
+    cachePorts.set([cache,role,port].join("-"),{instance,port,bank});
 }
 const revisions = {"dual-issue":"fb56a68751a16e2af8a2f24165120b0257da7829",
   "quad-issue":"efecd37c746a698bfa522220cff95633c44b7fda"};
@@ -70,7 +106,7 @@ const scenes=new Set(scenarios.map(s=>s.id));
 assert.equal(scenes.size,12);
 assert.equal(scenarios.length,12);
 const names = ["global","multiply","divide","branch","lsu","scoreboard","writeback","trap",
-  ...(topLevel ? ["alu","icache","dcache","irouter","drouter","arbiter"] :
+  "icache","dcache","irouter","drouter","arbiter",...(!wide ? ["alu"] :
     Array.from({length:topology.lanes},(_,lane)=>"alu"+lane))].sort();
 assert.deepEqual(Object.keys(evidence.queries).sort(),names);
 for(const hash of Object.values(evidence.inputs)) assert.match(hash,digest);
@@ -93,42 +129,40 @@ for(const stage of ["synth","routed"]) for(const corner of ["ss","tt","ff"]) for
     assert.ok(group.length,id+"/"+name);
     assert.equal(group[0].timing.slack_ns,Math.min(...group.map(p=>p.timing.slack_ns)),id+"/"+name);
   }
-  if(topLevel){
-    const audit = scene.sram;
-    assert.equal(audit.clock_pins,4);
-    // A, D, WEB, CEB and GWEB. MAR/MARE are the 20 spare-row control pins.
-    assert.equal(audit.capture_pins,2*(9+64+64+2)+2*(6+42+42+2));
-    assert.match(audit.pin_report_sha256,digest);
-    assert.equal(Object.keys(audit.checks).length,cachePorts.size);
-    for(const [key,{instance,port}] of cachePorts){
-      const check=audit.checks[key];
-      assert.match(check.report_sha256,digest);
-      if(key==="icache-data-D"){
-        assert.equal(check.external_input,"axi_rdata[31:0]");
-        assert.equal(check.slack_ns,undefined);
-        continue;
-      }
-      assert.ok(Number.isFinite(check.slack_ns),id+"/"+key);
-      const pin = port==="Q" ? check.startpoint : check.endpoint;
-      assert.equal(pin.replace(/\[\d+\]$/,""),instance+"/"+port);
+  const audit = scene.sram;
+  assert.equal(audit.clock_pins,2*roles.length);
+  // A, D, WEB, CEB and GWEB. Exclude MAR/MARE spare-row controls.
+  assert.equal(audit.capture_pins,expectedCapturePins);
+  assert.match(audit.pin_report_sha256,digest);
+  assert.equal(Object.keys(audit.checks).length,cachePorts.size);
+  for(const [key,{instance,port,bank}] of cachePorts){
+    const check=audit.checks[key];
+    assert.match(check.report_sha256,digest);
+    if(/^icache-(?:data|bank\d+)-D$/.test(key)){
+      assert.equal(check.external_input,"axi_rdata["+(32*bank+31)+":"+32*bank+"]");
+      assert.equal(check.slack_ns,undefined);
+      continue;
     }
-    const selected=scenePaths.filter(p=>["icache","dcache"].includes(p.query));
-    for(const instance of Object.keys(sram.instances)){
-      for(const endpoint of ["startpoint","endpoint"])
-        assert.ok(selected.some(p=>p.report[endpoint].startsWith(instance+"/")),id+"/"+instance+"/"+endpoint);
-    }
-    for(const [query,unit] of Object.entries({icache:"g_icache.u_icache",dcache:"g_dcache.u_dcache",
-      irouter:"u_ibus_router",drouter:"u_dbus_router",arbiter:"u_axi_arbiter"})){
-      for(const path of scenePaths.filter(p=>p.query===query)){
-        assert.ok(path.report.source_path.some(pin=>pin.instance.startsWith(unit+"/") ||
-          pin.hier_pins?.some(name=>name.startsWith(unit+"/"))),path.id);
-      }
+    assert.ok(Number.isFinite(check.slack_ns),id+"/"+key);
+    const pin = port==="Q" ? check.startpoint : check.endpoint;
+    assert.equal(pin.replace(/\[\d+\]$/,""),instance+"/"+port);
+  }
+  const selected=scenePaths.filter(p=>["icache","dcache"].includes(p.query));
+  for(const instance of Object.keys(sram.instances)){
+    for(const endpoint of ["startpoint","endpoint"])
+      assert.ok(selected.some(p=>p.report[endpoint].startsWith(instance+"/")),id+"/"+instance+"/"+endpoint);
+  }
+  for(const [query,unit] of Object.entries({icache:"g_icache.u_icache",dcache:"g_dcache.u_dcache",
+    irouter:"u_ibus_router",drouter:"u_dbus_router",arbiter:"u_axi_arbiter"})){
+    for(const path of scenePaths.filter(p=>p.query===query)){
+      assert.ok(path.report.source_path.some(pin=>pin.instance.startsWith(unit+"/") ||
+        pin.hier_pins?.some(name=>name.startsWith(unit+"/"))),path.id);
     }
   }
   if(stage==="routed"){
-    const audit=physical.annotation[corner];
-    assert.equal(audit.unannotated_loaded_drivers,0);
-    assert.equal(audit.partial_drivers,0);
+    const coverage=physical.annotation[corner];
+    assert.equal(coverage.unannotated_loaded_drivers,0);
+    assert.equal(coverage.partial_drivers,0);
   }
 }
 const edges=new Set(),ids=new Set();
@@ -145,7 +179,8 @@ for(const p of paths){
   assert.equal(timing.point_ns.length,pins.length);
   assert.equal(timing.point_ns.at(-1),timing.arrival_ns);
   const margin=timing.required_ns-timing.arrival_ns;
-  const magnitude = Math.max(Math.abs(timing.arrival_ns),Math.abs(timing.slack_ns),Math.abs(timing.required_ns));
+  // Match the independent float32-to-ns conversions in native_checks().
+  const magnitude = Math.abs(timing.arrival_ns)+Math.abs(timing.slack_ns)+Math.abs(timing.required_ns);
   const tolerance = Math.max(0.00001, magnitude * 2**-23 + 0.000002);
   assert.ok(Math.abs(timing.slack_ns-(report.path_type==="max" ? margin : -margin)) <= tolerance);
   for(const {rtl:refs} of [...pins,...steps]){
@@ -159,13 +194,14 @@ for(const p of paths){
     if(i) assert.ok(step.point>steps[i-1].point);
     if(step.node) assert.ok(topology.nodes[step.node],step.node);
     if(step.series){
-      assert.ok(topLevel && step.series.length===2);
+      assert.ok(step.series.length===2);
       let source=steps[i-1].node;
       for(const hop of step.series){
         const link=topology.links[hop.edge];
         const index=link.signals.indexOf(hop.binding);
-        assert.ok(index>=0 && link.bidirectional);
-        assert.equal(hop.reverse,link.reverseFields.includes(index));
+        assert.ok(index>=0);
+        assert.equal(hop.reverse,link.reverseFields?.includes(index) ?? false);
+        if(hop.reverse) assert.ok(link.bidirectional);
         assert.equal(source,hop.reverse ? link.to : link.from);
         source=hop.reverse ? link.from : link.to;
         edges.add(hop.edge);
@@ -182,7 +218,7 @@ for(const p of paths){
     const binding = link.signals.indexOf(step.binding);
     assert.ok(binding >= 0);
     const reverse=link.reverseFields?.includes(binding) ?? false;
-    if(reverse) assert.ok(topLevel && link.bidirectional);
+    if(reverse) assert.ok(link.bidirectional);
     assert.equal(!!step.reverse,reverse);
     assert.deepEqual([steps[i-1].node,step.node],reverse ? [link.to,link.from] : [link.from,link.to]);
     for(const [index,view] of ["pipeline","control","retirement"].entries()){
@@ -202,7 +238,8 @@ for(const p of paths){
   }
 }
 assert.ok(edges.size>0);
-if(topLevel) for(const id of ["ifu--ibus_router","lsu--dbus_router","irouter--icache","drouter--dcache","icache--axi","dcache--axi"])
+for(const id of wide ? ["ifu--irouter","lsu--drouter","irouter--icache","drouter--dcache","icache--arbiter","dcache--arbiter"] :
+  ["ifu--ibus_router","lsu--dbus_router","irouter--icache","drouter--dcache","icache--axi","dcache--axi"])
   assert.ok(edges.has(id),id);
 if(architecture in revisions) {
   assert.ok(directTerminalSteps>0);
@@ -218,25 +255,36 @@ if (build) {
   await verifyFile(join(build,top+".json"),evidence.yosys_json_sha256);
   await verifyFile(join(build,top+".spef"),physical.spef_sha256);
   assert.equal((await readFile(join(build,top+".drc"),"utf8")).trim(),"");
-  if(topLevel){
+  if(wide){
+    for(const [name,hash] of Object.entries(sram.testbenches)) await verifyFile(join(rtlDir,name),hash);
+    for(const name of ["icache.v","dcache.v"]) await verifyFile(join(build,"overlay",name),sram.overlay_sha256[name]);
+    for(const [key,test] of Object.entries(sram.equivalence)){
+      for(const [target,hash] of Object.entries(test.logs)){
+        const log=await readFile(join(build,"equivalence",key+"-"+target+".log"),"utf8");
+        assert.equal(sha(log),hash);
+        assert.match(log,/: ALL PASS /);
+        const samples=log.split("\n").filter(line=>line.startsWith("SAMPLE "));
+        assert.equal(samples.length,test.compared);
+        assert.equal(sha(samples.join("\n")),test.samples_sha256);
+      }
+    }
+  } else {
     await verifyFile(join(rtlDir,"tb/unit/sram_sp_macro_tb.v"),sram.testbench_sha256);
     for(const [key,result] of Object.entries(sram.equivalence))
       await verifyFile(join(build,"equivalence","sram-"+key+".log"),result.log_sha256);
-    for(const [name,lib] of Object.entries(sram.libraries)){
-      const base=join(macros,name);
-      await verifyFile(join(base,"lef",name+".lef"),lib.lef_sha256);
-      await verifyFile(join(base,"verilog",name+"_stub.v"),lib.stub_sha256);
-      await verifyFile(join(base,"verilog",name+".v"),lib.model_sha256);
-      for(const entry of Object.values(lib.liberty)) await verifyFile(join(base,"lib",entry.file),entry.sha256);
-    }
+  }
+  for(const [name,lib] of Object.entries(sram.libraries)){
+    const base=join(macros,name);
+    await verifyFile(join(base,"lef",name+".lef"),lib.lef_sha256);
+    await verifyFile(join(base,"verilog",name+"_stub.v"),lib.stub_sha256);
+    await verifyFile(join(base,"verilog",name+".v"),lib.model_sha256);
+    for(const entry of Object.values(lib.liberty)) await verifyFile(join(base,"lib",entry.file),entry.sha256);
   }
   for (const scene of scenarios) {
     const dir = join(build,scene.stage+"-"+scene.corner);
-    if(topLevel){
-      await verifyFile(join(dir,"sram-pins.txt"),scene.sram.pin_report_sha256);
-      for(const [name,group] of Object.entries(scene.sram.checks))
-        await verifyFile(join(dir,scene.mode,name+".rpt"),group.report_sha256);
-    }
+    await verifyFile(join(dir,"sram-pins.txt"),scene.sram.pin_report_sha256);
+    for(const [name,group] of Object.entries(scene.sram.checks))
+      await verifyFile(join(dir,scene.mode,name+".rpt"),group.report_sha256);
     for (const [query,hash] of Object.entries(scene.report_sha256)) {
       await verifyFile(join(dir,scene.mode,query+".rpt"),hash);
     }

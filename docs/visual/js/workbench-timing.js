@@ -11,6 +11,8 @@ function leaf(p) {
   const name = endpoint(p).split("/").at(-1);
   if (p.signal.startsWith("u_itcm/") || p.signal.startsWith("u_dtcm/")) return endpoint(p);
   if (p.signal.includes(".u_macro/")) return (p.signal.includes("/u_tag/") ? "Tag." : "Data.") + name;
+  const bank = p.signal.match(/^g_[id]cache\.u_[id]cache\/(?:bank(\d+)|g_bank\[(\d+)\]\.u_data)\//);
+  if (bank) return "Data"+(bank[1] ?? bank[2])+"."+name;
   return name;
 }
 
@@ -252,7 +254,8 @@ export class WorkbenchTiming {
       this.moduleId = id;
       const paths = this.candidates;
       const preferred = paths.find(p=>p.query===this.profile.preferredQuery?.[id]);
-      this.select(paths.includes(this.path) ? this.path.id : preferred?.id, false);
+      const keep = paths.includes(this.path) && (!this.profile.selectPreferred || !preferred || this.path.query === preferred.query);
+      this.select(keep ? this.path.id : preferred?.id, false);
       const index = this.path?.steps.findIndex(s=>this.nodesAt(s).some(node=>node === id || this.graph.model.canvasId(node) === id)) ?? -1;
       if (index >= 0) this.focus(index, false);
       return;

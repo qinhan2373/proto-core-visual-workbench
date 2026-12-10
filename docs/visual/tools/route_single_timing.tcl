@@ -12,7 +12,10 @@ read_verilog $design.v
 link_design $design
 read_sdc $sdc
 if {$design eq "top"} {
-    initialize_floorplan -die_area {0 0 720 600} -core_area {10 10 710 590} -site core7
+    set width [dict get {1 720 2 910 4 1460} $lanes]
+    set height [dict get {1 600 2 802 4 870} $lanes]
+    initialize_floorplan -die_area [list 0 0 $width $height] \
+        -core_area [list 10 10 [expr {$width-10}] [expr {$height-10}]] -site core7
 } else {
     initialize_floorplan -utilization 30 -aspect_ratio 1 -core_space 6 -site core7
 }
@@ -28,6 +31,11 @@ if {$design eq "top"} {
         set data [string match "*512x64*" [$master getName]]
         set x [expr {$data ? 70 : 440}]
         set y [expr {$upper ? 555 - ($data ? 91 : 35) : 45}]
+        if {$lanes > 1} {
+            if {![regexp {bank[^0-9]*([0-9]+)} $name -> bank]} { error "Unidentified data bank $name" }
+            set x [expr {($width / $lanes) * ($bank + 0.5) - [ord::dbu_to_microns [$master getWidth]] / 2.0}]
+            set y [expr {$upper ? $height - 45 - [ord::dbu_to_microns [$master getHeight]] : 45}]
+        }
         set orient [expr {$upper ? "R0" : "MX"}]
         place_macro -macro_name $name -location [list $x $y] -orientation $orient
         set box [$inst getBBox]
@@ -38,7 +46,7 @@ if {$design eq "top"} {
         create_blockage -region $region
         incr count
     }
-    if {$count != 4} { error "Expected four placed SRAMs" }
+    if {$count != max(4, 2 * $lanes)} { error "Wrong number of placed SRAMs: $count" }
 }
 place_pins -hor_layers MET3 -ver_layers MET2
 global_placement -density 0.48

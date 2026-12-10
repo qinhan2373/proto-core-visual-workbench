@@ -92,6 +92,8 @@ class Netlist:
         signal = signal.replace("proto_core_nic400.u_top.", "top.")
         scope, _, name = signal.removeprefix("top." if self.top == "top" else CORE).rpartition(".")
         # Generated instances such as g_alu[0].u_alu remain one Yosys cell name.
+        if self.top == "top" and scope.startswith("u_core."):
+            scope = scope.replace("u_core.", "u_core/", 1)
         if scope:
             scope = (scope if scope + "/" in self.scopes else scope.replace(".", "/")) + "/"
         net = self.scopes.get(scope, {}).get("netnames", {}).get(name)
@@ -139,11 +141,12 @@ def native_checks(folder, query):
     for check in checks:
         timing = precise.pop(tuple(p["pin"] for p in check["source_path"]))
         margin = timing["required_ns"] - timing["arrival_ns"]
-        # OpenSTA computes in single precision before printing six decimals.
-        magnitude = max(abs(timing[k]) for k in ("arrival_ns","required_ns","slack_ns"))
+        # Each of the three float32 times is independently converted to ns
+        # and rounded to six decimal places in the native text report.
+        magnitude = sum(abs(timing[k]) for k in ("arrival_ns", "required_ns", "slack_ns"))
         tolerance = max(0.00001, magnitude * 2**-23 + 0.000002)
         if abs((margin if check["path_type"] == "max" else -margin) - timing["slack_ns"]) > tolerance:
-            raise ValueError("Inconsistent native slack")
+            raise ValueError(f"Inconsistent native slack: {folder}/{query}.rpt")
         yield check, timing
     if precise:
         raise ValueError("Unmatched precise report")
@@ -204,13 +207,20 @@ class Projection:
                     upstream_url=f"https://github.com/openecos-projects/proto-core/blob/{revision}/{name}",
                 )
 
+    def upstream(self, filename):
+        path = Path(filename)
+        if path.parent.name == "overlay" and path.name in ("icache.v", "dcache.v"):
+            # The overlays replace only the banks, preserving all line numbers.
+            return "rtl/cache/" + path.name
+        return path.relative_to(self.rtl).as_posix()
+
     def location(self, source, signal, kind):
         # Keep module fallback explicitly labelled as hierarchy context.
         for span in source.split("|"):
             m = re.fullmatch(r"(.+\.v):(\d+)\.\d+-(\d+)\.\d+", span)
             if not m:
                 continue
-            file = Path(m[1]).relative_to(self.rtl).as_posix()
+            file = self.upstream(m[1])
             line, end = int(m[2]), int(m[3])
             if not 1 <= line <= end <= len(self.source["files"][file]["lines"]):
                 raise ValueError(f"Invalid source span: {span}")
@@ -229,6 +239,21 @@ class Projection:
         scope, bit = self.netlist.leaf(point)
         inst = point["instance"]
         cell = self.netlist.leaves[inst][1]
+        if "wide_cache_bank" in self.netlist.scopes[scope]["attributes"].get("hdlname", ""):
+            # The physical port belongs to the overlay. The upstream source
+            # link identifies the actual read/write site, not a fictitious macro.
+            parent, _, adapter = scope.rstrip("/").rpartition("/")
+            instance = self.netlist.scopes[parent + "/"]["cells"][adapter]
+            pin = point["pin"].rsplit("/", 1)[1]
+            ref = self.location(instance["attributes"]["src"], adapter, "Data bank mapping")
+            if cell["type"].startswith("ics55_ecos_sram_"):
+                port, index = re.fullmatch(r"(\w+)(?:\[(\d+)\])?", pin).groups()
+                return dict(signal=scope + port, bit=int(index) if index else None), [ref]
+            if capture:
+                (bit,) = cell["connections"]["Q"]
+            aliases = self.netlist.names[scope, bit]
+            name, index = aliases[0][:2] if aliases else (point["pin"], None)
+            return dict(signal=scope + name if aliases else name, bit=index), [ref]
         if cell["type"].startswith("ics55_ecos_sram_"):
             # Use the precise adapter port, but link to the instantiation in
             # sram_sp.v. The physical macro has no upstream Verilog body.
@@ -242,6 +267,19 @@ class Projection:
             (bit,) = cell["connections"]["Q"]
         aliases = self.netlist.names[scope, bit]
         mod = self.netlist.scopes[scope]
+        # A register may also drive a packed bus or a generated wire (e.g.
+        # head_oh and g_lane[0].sel). Prefer the declared storage on that bit.
+        if aliases and (capture or point["pin"].endswith("/Q")):
+            file = mod["attributes"]["src"].split(".v:")[0] + ".v"
+            lines = self.source["files"][self.upstream(file)]["lines"]
+            for name, index, _ in aliases:
+                base = re.sub(r"\[\d+\]$", "", name)
+                decl = re.compile(r"^\s*reg\s+(?:\[[^\]]+\]\s+)?" + re.escape(base) + r"\s*(?:\[[^\]]+\])?\s*;")
+                matches = [i for i, line in enumerate(lines, 1) if decl.match(line)]
+                if len(matches) == 1:
+                    line = matches[0]
+                    ref = self.location(f"{file}:{line}.1-{line}.1", base, "Declaration")
+                    return dict(signal=scope + name, bit=index), [ref]
         sourced = [alias for alias in aliases if alias[2]]
         if sourced:
             name, index, src = min(sourced, key=lambda a: (a[0] in mod["ports"], a[0]))
@@ -254,7 +292,7 @@ class Projection:
             if not word:
                 continue
             filename = mod["attributes"]["src"].split(".v:")[0] + ".v"
-            lines = self.source["files"][Path(filename).relative_to(self.rtl).as_posix()]["lines"]
+            lines = self.source["files"][self.upstream(filename)]["lines"]
             decl = re.compile(
                 r"^\s*reg\s+(?:\[[^\]]+\]\s+)?"
                 + re.escape(word[1])
@@ -281,14 +319,25 @@ class Projection:
             )
         return signal, [ref]
 
-    def transparent_route(self, left, right, net):
+    def transparent_route(self, left, right, net, sink):
         # Pure wire assignments disappear from OpenSTA's cell sequence.
         # Both hops must bind to the very same mapped bit, in order.
-        for via in ("top.u_ibus_router", "top.u_dbus_router"):
+        # A packed LSU writeback lane can also be a direct assignment
+        # through the local Writeback node with no intervening cell.
+        for via in (self.node_ids.get("top.u_ibus_router"), self.node_ids.get("top.u_dbus_router"),
+                    self.virtual.get("wb_data")):
+            if via is None:
+                continue
             hops = []
             for pair in ((left, via), (via, right)):
                 matches = [(edge, signal) for edge, signal, a, b in self.bindings[pair]
                            if net in a and net in b]
+                if len(matches) > 1 and pair[1] == right:
+                    # Quad forwards LSU data to both wb_data and late_data_in.
+                    # Only the traversed hierarchy pin identifies the sink.
+                    inputs = {"top." + re.sub(r"\[\d+\]$", "", pin).replace("/", ".")
+                              for pin in sink.get("hier_pins", [])}
+                    matches = [(key, sig) for key, sig in matches if sig.split(" → ")[1] in inputs]
                 if len(matches) != 1:
                     break
                 edge, binding = matches[0]
@@ -340,7 +389,7 @@ class Projection:
             elif steps and steps[-1]["node"] != node:
                 hops = None
                 if self.netlist.top == "top" and nets[i-1] == nets[i]:
-                    hops = self.transparent_route(steps[-1]["node"], node, nets[i])
+                    hops = self.transparent_route(steps[-1]["node"], node, nets[i], points[i])
                 if hops:
                     step["series"] = hops
                     step["wirePoints"] = {h["edge"]: i for h in hops}

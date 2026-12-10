@@ -3,6 +3,7 @@ import { addText } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { timingDecision } from "./multi-analysis.js?v=si-hier-1";
 
 const labels = {
+  "Data bank mapping":"数据存储体映射",
   "Module input":"模块输入", "Module output":"模块输出", "Core logic":"核内逻辑",
   "Module declaration":"模块声明", "Mapped cell source":"映射单元源码", "Declaration":"信号声明",
   "Shown as terminal badges":"本视图通过端子表示",
@@ -24,6 +25,13 @@ const cacheQueries = {icache:"I-Cache",dcache:"D-Cache",irouter:"I-Bus Router",d
 const cacheNodes = {"top.g_icache.u_icache":"icache","top.g_dcache.u_dcache":"dcache",
   "top.u_ibus_router":"irouter","top.u_dbus_router":"drouter","top.u_axi_arbiter":"arbiter"};
 
+function memorySummary(sram) {
+  const {ITCM_ADDR_WIDTH:i,DTCM_ADDR_WIDTH:d}=sram.parameters;
+  const count=Object.keys(sram.instances).length;
+  const role=sram.tag_storage==="FF" ? "Data SRAM · Tag FF" : "SRAM (Tag + Data)";
+  return count+" "+role+" · ITCM "+(4*2**i)+" B · DTCM "+(4*2**d)+" B";
+}
+
 function statusBand(view) {
   const {scenario,evidence}=view, band=view.app.querySelector(".si-sta-band");
   band.replaceChildren();
@@ -33,7 +41,7 @@ function statusBand(view) {
   addText(band,"small",evidence.top+" · OpenSTA "+evidence.tools.opensta+" · "+evidence.period_ns+" ns");
   if (evidence.sram) {
     const {ICACHE_KB,DCACHE_KB}=evidence.sram.parameters;
-    addText(band,"small",`I ${ICACHE_KB} KiB · D ${DCACHE_KB} KiB · ${Object.keys(evidence.sram.instances).length} SRAM`);
+    addText(band,"small",`I ${ICACHE_KB} KiB · D ${DCACHE_KB} KiB · ${memorySummary(evidence.sram)}`);
   }
 }
 
@@ -56,9 +64,21 @@ function conditions(report,scene) {
       `SRAM · ${scene.sram.clock_pins} CLK → Q · ${scene.sram.capture_pins} A/D/WEB/CEB/GWEB`,
       phrase("I-Cache 数据宏 D 直接连接外部 axi_rdata。SDC 未指定输入延迟，该端口无寄存器发射路径。",
         "I-Cache data D connects directly to external axi_rdata. No input delay is specified and no register launches this path."),
-      phrase("ITCM、DTCM 各保留 64 B。全局 STA 包含这些寄存器，分离缓存画布省略了 TCM。",
-        "ITCM and DTCM are parked at 64 B each. Global STA includes their registers outside the split-cache schematic."),
-      "Shim SHA256 "+sram.shim_sha256);
+      memorySummary(sram),
+      phrase("停放区 TCM 参与全局 STA，画布仅展示分离缓存。",
+        "Global STA includes the parked TCMs outside the split-cache schematic."));
+    if (sram.shim_sha256) lines.push("Shim SHA256 "+sram.shim_sha256);
+    if (sram.tag_storage==="FF") {
+      const cycles=Object.values(sram.equivalence).reduce((n,test)=>n+test.compared,0);
+      lines.push(phrase("Tag 保留组合读，使用触发器实现。","Combinational-read tags use flip-flops."),
+        "Core "+sram.core_ff+" FF · I-Cache Tag "+sram.tag_ff.icache+" FF · D-Cache Tag "+sram.tag_ff.dcache+" FF",
+        phrase("缓存单测中，原 RTL 与宏模型逐拍比对一致，共 "+cycles+" 拍。",
+          "Cache tests matched the original RTL over "+cycles+" sampled cycles."),
+        phrase("理想时钟，未做驱动尺寸优化或时钟树综合。高扇出网络可能产生很大的延迟。",
+          "Ideal clock, without gate resizing or clock tree synthesis. High fanout can cause large delays."));
+      for (const [file,hash] of Object.entries(sram.overlay_sha256))
+        lines.push("Overlay "+file+" SHA256 "+hash);
+    }
     for (const [name,macro] of Object.entries(sram.libraries)) {
       const lib=macro.liberty[scene.corner];
       lines.push(name, lib.file, "Liberty SHA256 "+lib.sha256, "LEF SHA256 "+macro.lef_sha256);
@@ -81,13 +101,14 @@ export function pipelineTiming(config) {
   return {
   bind(topology){
     instances=new Map(Object.entries(topology.nodes).filter(([,n])=>n.rtlPath && n.kind!=="local")
-      .map(([id,n])=>[n.rtlPath.replace(config.wide ? /^top\.u_core\./ : /^top\./,""),id]));
+      .map(([id,n])=>[n.rtlPath.replace(/^top\./,""),id]));
   },
-  schema:config.schema, url:config.directory+"timing.json?v="+(config.wide?"wide-sta-1":"cache-top-1"),
+  schema:config.schema, url:config.directory+"timing.json?v=cache-top-2",
   filename:"timing.json", lazy:true, defaultScenario:"synth-ss-setup",
-  design:config.title, scope:config.wide?"core":"all", sourceFirst:true, corners:{ss:"SS",tt:"TT",ff:"FF"},
-  queries:{...queries,...(config.wide?laneQueries:cacheQueries)}, timingDecision, hideZeroUnattributed:true,
-  preferredQuery:config.wide ? undefined : cacheNodes,
+  design:config.title, scope:"all", showPathWires:config.wide, sourceFirst:true, corners:{ss:"SS",tt:"TT",ff:"FF"},
+  queries:{...queries,...(config.wide?laneQueries:{}),...cacheQueries}, timingDecision, hideZeroUnattributed:true,
+  selectPreferred:config.wide,
+  preferredQuery:config.wide ? Object.fromEntries(Object.keys(cacheQueries).map(id=>[id,id])) : cacheNodes,
   timingNode(instance,hierarchy) {
     if(instance==="u_core") return hierarchy.length>2 ? instances.get("u_core."+hierarchy[1]) : null;
     return instances.get(instance) ?? instance;
