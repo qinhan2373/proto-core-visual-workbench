@@ -7,7 +7,12 @@ const modeNames = {setup:"Setup", hold:"Hold"};
 const nsFine = value => value.toFixed(6);
 const ns = value => value.toFixed(3);
 const endpoint = p => p.bit == null ? p.signal : p.signal + "[" + p.bit + "]";
-const leaf = p => endpoint(p).split("/").at(-1);
+function leaf(p) {
+  const name = endpoint(p).split("/").at(-1);
+  if (p.signal.startsWith("u_itcm/") || p.signal.startsWith("u_dtcm/")) return endpoint(p);
+  if (p.signal.includes(".u_macro/")) return (p.signal.includes("/u_tag/") ? "Tag." : "Data.") + name;
+  return name;
+}
 
 function element(parent, tag, text, cls) {
   const el = document.createElement(tag);
@@ -39,7 +44,7 @@ export class WorkbenchTiming {
     this.overlay = svg(this.graph.root, "g", {class:"mc-timing-overlay", "pointer-events":"none"});
     this.graph.root.insertBefore(this.overlay, this.graph.gNodes);
     const arrow = svg(this.graph.svg.querySelector("defs"), "marker", {id:"mc-sta-tip",viewBox:"0 0 10 10",
-      refX:9,refY:5,markerWidth:10,markerHeight:10,markerUnits:"userSpaceOnUse",orient:"auto"});
+      refX:9,refY:5,markerWidth:10,markerHeight:10,markerUnits:"userSpaceOnUse",orient:"auto-start-reverse"});
     svg(arrow,"path",{d:"M1 1 L9 5 L1 9",fill:"none",stroke:"var(--timing)","stroke-width":2});
     this.badges = svg(this.graph.root, "g", {class:"mc-timing-badges","pointer-events":"none"});
     if (!this.player) return;
@@ -104,6 +109,9 @@ export class WorkbenchTiming {
         camera:this.workbench.camera, expanded:[...this.graph.expanded], field:this.graph.focusedField?.id, inst:this.app.classList.contains("inst-collapsed"),
         timeline:this.app.classList.contains("timeline-collapsed")};
       if (this.previous.collapsed) $("inspectorRail").click();
+      if (this.profile.scope === "all" && this.previous.scope !== "all") {
+        this.changeView(this.previous.variant,"all");
+      }
       this.active = true;
       this.graph.selected = null;
       if (this.profile.timingDecision) this.graph.logic = null;
@@ -177,6 +185,7 @@ export class WorkbenchTiming {
 
   nodesAt(step) {
     // Only a serial route implies intermediate nodes. Separate bindings can fan out.
+    if (step.series) return [step.node,...step.series.slice(1).map(h=>this.links[h.edge][h.reverse?"to":"from"])];
     const intermediate = step.routes ? this.edges(step).slice(1).map(id=>this.links[id].from) : [];
     return [step.node, ...intermediate];
   }
@@ -234,6 +243,7 @@ export class WorkbenchTiming {
     const target = this.path.steps[index].node;
     const node = target && this.graph.model.canvasId(target);
     if (center && this.path.steps[index].terminals?.[this.variant()]) this.fit();
+    else if (center && node && this.profile.scope==="all") this.graph.reveal(node);
     else if (center && this.graph.nodeEls.has(node)) this.graph.centerOn(node, Math.max(.7,this.graph.view.k), true);
   }
 
@@ -326,19 +336,22 @@ export class WorkbenchTiming {
           const attrs={class:"mc-sta-wire"+(i===this.index?" current":""),d:path.getAttribute("d"),"data-edge":edge};
           if(s.candidateEdges?.includes(edge)) attrs.class += " sta-candidate-wire";
           if(path.hasAttribute("clip-path")) attrs["clip-path"]=path.getAttribute("clip-path");
-          if(paths.length===1 && path.hasAttribute("marker-end")) attrs["marker-end"]="url(#mc-sta-tip)";
+          const reverse=s.reverse || s.series?.find(h=>h.edge===edge)?.reverse;
+          if(paths.length===1 && (reverse || path.hasAttribute("marker-end")))
+            attrs[reverse?"marker-start":"marker-end"]="url(#mc-sta-tip)";
           svg(this.overlay,"path",attrs);
         }
       }
     });
     if (!steps.length) return;
-    for (const [s, label] of [[steps[0],"Q"],[steps.at(-1),"D"]]) {
+    for (const [s, label] of [[steps[0],"Q"],[steps.at(-1),this.path.capture.port ?? "D"]]) {
       if (!this.graph.nodeEls.has(s.node)) continue;
       const b = this.graph.body(s.node), outside=this.profile.timingDecision ? 17 : 0;
-      const x=label==="Q" ? b.x-outside : b.x+b.w+outside, y=outside ? b.y+Math.min(b.h/2,18) : b.y;
+      const width=Math.max(22,10+label.length*8);
+      const x=label==="Q" ? b.x-outside : b.x+b.w+outside+(width-22)/2, y=outside ? b.y+Math.min(b.h/2,18) : b.y;
       const g = svg(this.badges,"g",{transform:`translate(${x} ${y})`});
       if (label === "Q") svg(g,"circle",{r:11});
-      else svg(g,"rect",{x:-11,y:-11,width:22,height:22,rx:2});
+      else svg(g,"rect",{x:-width/2,y:-11,width,height:22,rx:2});
       svg(g,"text",{"text-anchor":"middle",dy:4}).textContent=label;
     }
   }
@@ -367,7 +380,8 @@ export class WorkbenchTiming {
       },"sta-back-link");
       b.disabled = n<0 || n>=p.steps.length;
     }
-    element(section,"strong",this.rawIndex==null ? t(step.label) : t("Reported pin")+" "+(anchor+1));
+    const label = this.profile.landmark?.(step,pin) ?? t(step.label);
+    element(section,"strong",this.rawIndex==null ? label : t("Reported pin")+" "+(anchor+1));
     if (pin) element(section,"code",[pin.pin,pin.cell,pin.net].filter((v,i,a)=>v && v!=="—" && a.indexOf(v)===i).join(" · "),"mc-rtl-pin");
     const context = this.rtl;
     if (!context) { element(section,"p",t("RTL source for this report revision is unavailable.")); return; }
@@ -416,7 +430,7 @@ export class WorkbenchTiming {
       if (picker) picker.onchange = ()=>render(locations[picker.selectedIndex]);
     }
     if (this.rawIndex!=null || !pin || !points[0] || !points.at(-1)) return;
-    if (index===p.steps.length-1 && points[0].instance===points.at(-1).instance)
+    if (index===p.steps.length-1 && !p.capture.port && points[0].instance===points.at(-1).instance)
       element(section,"p",t("Q feeds the D input of the same mapped register. The RTL lists its write sites."));
 
     if (!step.gap || !points[p.steps[index-1]?.point]) return;
@@ -510,13 +524,14 @@ export class WorkbenchTiming {
     const groups = new Map();
     for (const entry of this.candidates) {
       // Collapse endpoint bits sharing the same architectural route, retaining each raw check.
-      const group = entry.optionLabel ? entry.id : [entry.query,entry.launch.signal,entry.capture.signal,...entry.steps.map(s=>s.edge)].join("|");
+      const group = entry.optionLabel || entry.sramPort ? entry.id : [entry.query,entry.launch.signal,entry.capture.signal,...entry.steps.map(s=>s.edge)].join("|");
       if (!groups.has(group)) groups.set(group,[]);
       groups.get(group).push(entry);
     }
     for (const entries of groups.values()) {
       const first = entries[0];
       const opt = new Option(first.optionLabel ?? ((first.query==="global" ? t("Ranked")+" "+modeNames[scene.mode]+" · #"+first.rank : t("Targeted")+" · "+t(this.profile.queries?.[first.query] ?? first.query)) +
+        (first.sramPort ? " · "+first.sramPort : "") +
         (entries.length>1 ? " · "+entries.length+" "+t("paths") : "")), first.id);
       opt.selected = entries.includes(p);
       select.add(opt);
@@ -576,9 +591,9 @@ export class WorkbenchTiming {
       row.dataset.step = i;
       row.title = point ? point.pin + " · " + point.cell : s.label;
       row.setAttribute("aria-pressed",String(this.index===i));
-      element(row,"b",i===0?"Q":i===p.steps.length-1?"D":String(i));
+      element(row,"b",i===0?"Q":i===p.steps.length-1 ? (p.capture.port ? "IN" : "D") : String(i));
       const where = element(row,"span");
-      element(where,"strong",t(s.label));
+      element(where,"strong",this.profile.landmark?.(s,point) ?? t(s.label));
       const name = i===0?endpoint(p.launch):i===p.steps.length-1?endpoint(p.capture):s.signal ?? point?.net ?? "—";
       element(where,"small",name);
       if (s.gap) element(where,"small",t("Synthesized interval · inspect pins"));

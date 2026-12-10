@@ -1,4 +1,9 @@
-"""Build hierarchy-preserving single-issue timing evidence in a separate work directory."""
+"""Build hierarchy-preserving single-issue timing evidence in a separate work directory.
+
+For the split-cache top, pass --macros <ECOS root> for each of: synth,
+route, analyze-synth, analyze-route, export --routed. Use one fresh --build
+directory throughout. Without --macros the core-only flow is unchanged.
+"""
 
 import argparse
 import hashlib
@@ -49,7 +54,8 @@ def inputs(args):
     if revision != json.loads((args.data / "topology.json").read_text())["revision"]:
         raise ValueError("RTL and topology revisions differ")
     sdc = rtl / "synth/core.sdc"
-    files = sorted((rtl / "rtl/core").rglob("*.v")) + sorted((rtl / "rtl/core").rglob("*.vh")) + [sdc]
+    root = rtl / ("rtl" if getattr(args, "macros", None) else "rtl/core")
+    files = sorted(root.rglob("*.v")) + sorted(root.rglob("*.vh")) + [sdc]
     for path in files:
         if path.read_bytes() != subprocess.check_output(
             ["git", "-C", rtl, "show", f"HEAD:{path.relative_to(rtl)}"]
@@ -63,6 +69,13 @@ def native(args, queries=QUERIES):
     b = args.build
     cell_dir = args.pdk / "IP/STD_cell/ics55_LLSC_H7C_V1p10C100/ics55_LLSC_H7CL"
     libs = {k: cell_dir / f"liberty/ics55_LLSC_H7CL_{v}_nldm.lib" for k, v in CORNERS.items()}
+    top = "top" if getattr(args, "macros", None) else "core"
+    if top == "top":
+        import single_cache_timing as cache
+        if args.stage == "synth":
+            return cache.synth(args, files, libs["ss"])
+        queries = cache.TOP_QUERIES
+        stats = cache.inventory(b, libs["ss"])
     if args.stage == "synth":
         sources = " ".join(f'"{p}"' for p in files if p.suffix == ".v")
         script = (
@@ -76,10 +89,13 @@ def native(args, queries=QUERIES):
     if args.stage == "route":
         tech = args.pdk / "prtech/techLEF/N551P6M_ecos.lef"
         cell = cell_dir / "lef/ics55_LLSC_H7CL_ecos.lef"
+        routing = dict(tech_lef=tech, cell_lef=cell, liberty=libs["ss"], sdc=sdc, design=top)
+        if top == "top":
+            routing.update(cache.route_inputs(args, stats))
         (b / "route-inputs.tcl").write_text(
             "".join(
                 f"set {k} {{{v}}}\n"
-                for k, v in dict(tech_lef=tech, cell_lef=cell, liberty=libs["ss"], sdc=sdc).items()
+                for k, v in routing.items()
             )
         )
         run(
@@ -94,31 +110,41 @@ def native(args, queries=QUERIES):
             b,
             "route.log",
         )
-        if (b / "core.drc").read_text().strip():
+        if (b / f"{top}.drc").read_text().strip():
             raise ValueError("Nonzero DRC")
+        if top == "top":
+            return
     if args.stage in ("synth", "route", "analyze-synth", "analyze-route"):
         stage = "routed" if args.stage.endswith("route") else "synth"
         for corner, lib in libs.items():
             work = b / f"{stage}-{corner}"
             work.mkdir(exist_ok=True)
-            lines = [
-                f"read_liberty {{{lib}}}",
-                f"read_verilog {{{b}/core.v}}",
-                "link_design core",
+            lines = [f"read_liberty {{{lib}}}"]
+            if top == "top":
+                for name in cache.MACROS:
+                    macro_lib = cache.macro_files(args.macros, name)[2][corner]
+                    lines.append(f"read_liberty {{{macro_lib}}}")
+            lines += [
+                f"read_verilog {{{b}/{top}.v}}",
+                f"link_design {top}",
                 f"read_sdc {{{sdc}}}",
             ]
             if stage == "routed":
                 lines += [
-                    f"read_spef {{{b}/core.spef}}",
+                    f"read_spef {{{b}/{top}.spef}}",
                     "report_parasitic_annotation -report_unannotated > annotation.txt",
                 ]
+            if top == "top":
+                lines.extend(cache.audit_commands(stats))
             for mode, delay in (("setup", "max"), ("hold", "min")):
                 sub = work / mode
                 sub.mkdir(exist_ok=True)
                 lines.append(f"cd {{{sub}}}")
                 for query, port in queries.items():
                     if port:
-                        lines.append(f"set pins [get_pins {{{port}}}]")
+                        # Cache rankings include internal and boundary paths.
+                        selected = f"$cache({query})" if query in ("icache", "dcache") else f"[get_pins {{{port}}}]"
+                        lines.append(f"set pins {selected}")
                         lines.append(f'if {{![llength $pins]}} {{error "Missing through pins: {query}"}}')
                     select = "-through $pins" if port else "-group_path_count 8"
                     check = f"report_checks -from [all_registers -clock_pins] -to [all_registers -data_pins] {select} -path_delay {delay} -sort_by_slack"
@@ -128,17 +154,20 @@ def native(args, queries=QUERIES):
                             f"{check} -format full -digits 6 -fields input_pin > {query}.rpt",
                         ]
                     )
+                if top == "top":
+                    lines.extend(cache.macro_checks(stats, delay))
             (work / "checks.tcl").write_text("\n".join(lines) + "\n")
             run([args.sta, "-no_init", "-exit", "checks.tcl"], work, "sta.log")
     else:
         from single_timing_report import export
 
-        export(args, revision, files, libs, queries)
+        export(args, revision, files, libs, queries, stats if top == "top" else None)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=["synth", "route", "export"])
+    parser.add_argument("stage", choices=["synth", "route", "analyze-synth", "analyze-route", "export"])
+    parser.add_argument("--macros", type=lambda s: Path(s).resolve(), help="ICS55 ECOS macro root for top-level STA")
     for key in ("rtl", "pdk", "build"):
         parser.add_argument("--" + key, type=lambda s: Path(s).resolve(), required=True)
     parser.add_argument("--data", type=Path, default=DATA)
@@ -148,7 +177,7 @@ if __name__ == "__main__":
         action="store_true",
         help="Include routed reports after checking DRC and SPEF coverage",
     )
-    for name in ("yosys", "sta", "openroad"):
+    for name in ("yosys", "sta", "openroad", "iverilog", "vvp"):
         parser.add_argument("--" + name, default=name)
     args = parser.parse_args()
     args.build.mkdir(exist_ok=True, parents=True)

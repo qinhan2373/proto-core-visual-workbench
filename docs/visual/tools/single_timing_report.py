@@ -18,7 +18,8 @@ def sta_name(name):
 
 
 class Netlist:
-    def __init__(self, modules):
+    def __init__(self, modules, top="core"):
+        self.top = top
         self.scopes = {}
         self.leaves = {}
         self.parent = {}
@@ -29,7 +30,7 @@ class Netlist:
             for name, cell in mod["cells"].items():
                 path = scope + name
                 child = modules.get(cell["type"])
-                if child is None:
+                if child is None or int(str(child["attributes"].get("blackbox", "0")), 2):
                     self.leaves[path] = scope, cell
                     continue
                 for port, outer in cell["connections"].items():
@@ -53,7 +54,7 @@ class Netlist:
                         )
                     )
 
-        walk("", modules["core"])
+        walk("", modules[top])
 
     def root(self, bit):
         while bit in self.parent:
@@ -65,7 +66,12 @@ class Netlist:
         scope, cell = self.leaves[inst]
         if inst != point["instance"] or cell["type"] != point["cell"]:
             raise ValueError("Netlist instance mismatch: " + point["pin"])
-        (bit,) = cell["connections"][pin]
+        port, index = re.fullmatch(r"(\w+)(?:\[(\d+)\])?", pin).groups()
+        bits = cell["connections"][port]
+        if index is None:
+            (bit,) = bits
+        else:
+            bit = bits[int(index)]
         return scope, bit
 
     def unloaded_pins(self):
@@ -73,8 +79,9 @@ class Netlist:
         pins = defaultdict(list)
         for inst, (scope, cell) in self.leaves.items():
             for pin, bits in cell["connections"].items():
-                for bit in bits:
-                    pins[self.root((scope, bit))].append(inst + "/" + pin)
+                for i, bit in enumerate(bits):
+                    suffix = f"[{i}]" if len(bits) > 1 else ""
+                    pins[self.root((scope, bit))].append(inst + "/" + pin + suffix)
         for name, port in self.scopes[""]["ports"].items():
             for i, bit in enumerate(port["bits"], start=port.get("offset", 0)):
                 pin = f"{name}[{i}]" if len(port["bits"]) > 1 else name
@@ -82,7 +89,8 @@ class Netlist:
         return {net[0] for net in pins.values() if len(net) == 1}
 
     def signal_bits(self, signal):
-        scope, _, name = signal.removeprefix(CORE).rpartition(".")
+        signal = signal.replace("proto_core_nic400.u_top.", "top.")
+        scope, _, name = signal.removeprefix("top." if self.top == "top" else CORE).rpartition(".")
         # Generated instances such as g_alu[0].u_alu remain one Yosys cell name.
         if scope:
             scope = (scope if scope + "/" in self.scopes else scope.replace(".", "/")) + "/"
@@ -150,7 +158,8 @@ class Projection:
             v: json.loads((data / (v + ".json")).read_text())
             for v in ("pipeline", "control", "retirement")
         }
-        self.node_ids = {v.get("rtlPath", key): key for key, v in self.topology["nodes"].items()
+        self.node_ids = {v.get("rtlPath", key).replace("proto_core_nic400.u_top.", "top."): key
+                         for key, v in self.topology["nodes"].items()
                          if v.get("kind") != "local"}
         self.bindings = defaultdict(list)
         self.terminals = {}
@@ -166,10 +175,12 @@ class Projection:
             self.terminals[view] = folded
         for key, edge in self.topology["links"].items():
             for index, signal in enumerate(edge.get("signals", [])):
-                if index in edge.get("reverseFields", []):
-                    continue  # A reverse feedback pin cannot prove a forward timing arc.
+                reverse = index in edge.get("reverseFields", [])
+                if reverse and (netlist.top != "top" or not edge.get("bidirectional")):
+                    continue
                 src, dst = signal.split(" → ")
-                self.bindings[edge["from"], edge["to"]].append(
+                pair = edge["from"], edge["to"]
+                self.bindings[pair[::-1] if reverse else pair].append(
                     (key, signal, netlist.signal_bits(src), netlist.signal_bits(dst))
                 )
         self.virtual = {
@@ -218,6 +229,15 @@ class Projection:
         scope, bit = self.netlist.leaf(point)
         inst = point["instance"]
         cell = self.netlist.leaves[inst][1]
+        if cell["type"].startswith("ics55_ecos_sram_"):
+            # Use the precise adapter port, but link to the instantiation in
+            # sram_sp.v. The physical macro has no upstream Verilog body.
+            parent, _, adapter = scope.rstrip("/").rpartition("/")
+            instance = self.netlist.scopes[parent + "/"]["cells"][adapter]
+            pin = point["pin"].rsplit("/", 1)[1]
+            port, index = re.fullmatch(r"(\w+)(?:\[(\d+)\])?", pin).groups()
+            ref = self.location(instance["attributes"]["src"], pin, "Mapped cell source")
+            return dict(signal=scope + port, bit=int(index) if index else None), [ref]
         if capture:
             (bit,) = cell["connections"]["Q"]
         aliases = self.netlist.names[scope, bit]
@@ -257,9 +277,26 @@ class Projection:
             ref = self.location(src, inst, "Mapped cell source")
         else:
             ref = self.location(
-                mod["attributes"]["src"], scope.rstrip("/") or "core", "Module declaration"
+                mod["attributes"]["src"], scope.rstrip("/") or self.netlist.top, "Module declaration"
             )
         return signal, [ref]
+
+    def transparent_route(self, left, right, net):
+        # Pure wire assignments disappear from OpenSTA's cell sequence.
+        # Both hops must bind to the very same mapped bit, in order.
+        for via in ("top.u_ibus_router", "top.u_dbus_router"):
+            hops = []
+            for pair in ((left, via), (via, right)):
+                matches = [(edge, signal) for edge, signal, a, b in self.bindings[pair]
+                           if net in a and net in b]
+                if len(matches) != 1:
+                    break
+                edge, binding = matches[0]
+                hops.append(dict(edge=edge, binding=binding,
+                                 reverse=self.topology["links"][edge]["to"] != pair[1]))
+            if len(hops) == 2:
+                return hops
+        return None
 
     def annotate(self, check, timing, query, rank, scenario):
         points = check["source_path"]
@@ -267,6 +304,10 @@ class Projection:
 
         def module(i):
             inst = points[i]["instance"]
+            if self.netlist.top == "top":
+                parts = inst.split("/")[:-1]
+                depth = 2 if parts[:1] == ["u_core"] else 1
+                return self.node_ids.get("top." + ".".join(parts[:depth]))
             name = CORE + inst.split("/")[0] if "/" in inst else None
             return self.node_ids.get(name, name)
 
@@ -277,7 +318,11 @@ class Projection:
             step = dict(point=i, node=node, label=label, edge=edge, rtl=refs)
             if edge:
                 link = self.topology["links"][edge]
-                if (steps[-1]["node"], node) != (link["from"], link["to"]):
+                pair = link["from"], link["to"]
+                if link["signals"].index(binding) in link.get("reverseFields", []):
+                    step["reverse"] = True
+                    pair = pair[::-1]
+                if (steps[-1]["node"], node) != pair:
                     raise ValueError("Canvas endpoints differ: " + edge)
                 step["binding"] = binding
                 step["wirePoints"] = {edge: i}
@@ -293,7 +338,16 @@ class Projection:
                 if folded:
                     step["terminals"] = folded
             elif steps and steps[-1]["node"] != node:
-                step["gap"] = "No verified canvas wire for this interval."
+                hops = None
+                if self.netlist.top == "top" and nets[i-1] == nets[i]:
+                    hops = self.transparent_route(steps[-1]["node"], node, nets[i])
+                if hops:
+                    step["series"] = hops
+                    step["wirePoints"] = {h["edge"]: i for h in hops}
+                    step["routes"] = {k: [h["edge"] for h in hops if h["edge"] in v["routes"]]
+                                      for k, v in self.views.items()}
+                else:
+                    step["gap"] = "No verified canvas wire for this interval."
             steps.append(step)
 
         last = None
@@ -302,7 +356,9 @@ class Projection:
             first, end = seq[0], seq[-1]
             anchor = first
             if node is None:
-                node = self.virtual.get(re.sub(r"\[\d+\]$", "", points[end].get("net", "")))
+                net = points[end].get("net", "")
+                if self.netlist.top == "core" or net.startswith("u_core/"):
+                    node = self.virtual.get(re.sub(r"\[\d+\]$", "", net.removeprefix("u_core/")))
                 anchor = end if node else first
             if first == 0:
                 add(0, module(0), "Launch · Q")
@@ -324,8 +380,12 @@ class Projection:
             steps[-1]["label"] = "Capture · D"
         else:
             add(len(points) - 1, module(len(points) - 1), "Capture · D")
+        if points[-1]["cell"].startswith("ics55_ecos_sram_"):
+            steps[-1]["label"] = "Capture · " + points[-1]["pin"].rsplit("/", 1)[1]
         launch, _ = self.references(points[0])
         capture, _ = self.references(points[-1], capture=True)
+        if points[-1]["cell"].startswith("ics55_ecos_sram_"):
+            capture["port"] = points[-1]["pin"].rsplit("/", 1)[1].split("[")[0]
         launch["node"], capture["node"] = steps[0]["node"], steps[-1]["node"]
         for point in points:
             _, refs = self.references(point)
@@ -343,35 +403,39 @@ class Projection:
         )
 
 
-def export(args, revision, files, libs, queries=QUERIES):
+def export(args, revision, files, libs, queries=QUERIES, stats=None):
     b = args.build
-    modules = json.loads((b / "core.json").read_text())["modules"]
-    proj = Projection(Netlist(modules), args.rtl, files, args.data, revision)
+    top = "top" if stats else "core"
+    modules = json.loads((b / f"{top}.json").read_text())["modules"]
+    proj = Projection(Netlist(modules, top), args.rtl, files, args.data, revision)
+    core = proj.netlist.scopes["u_core/" if stats else ""]
+    if stats:
+        import single_cache_timing as cache
     # Verify all expected unit types even if the drawing omits a node.
     expected = {"u_"+u:u for u in ("ifu","dispatch","scoreboard","regfile","bru","mlu","dvu","csr","lsu","fault_ctrl")}
     lanes = proj.topology.get("lanes", 1)
     alus = [f"g_alu[{i}].u_alu" for i in range(4)] if lanes == 4 else ["u_alu","u_alu1"][:lanes]
     expected.update(dict.fromkeys(alus, "alu"))
     for inst, unit in expected.items():
-        cell = modules["core"]["cells"][inst]
+        cell = core["cells"][inst]
         if modules[cell["type"]]["attributes"].get("hdlname", cell["type"]) != unit:
             raise ValueError(f"Wrong module type for {inst}")
     for node in proj.topology["nodes"].values():
         path = node.get("rtlPath", "")
         if path.startswith(CORE) and node["kind"] == "unit":
             inst = path[len(CORE):]
-            if inst not in modules["core"]["cells"]:
+            if inst not in core["cells"]:
                 raise ValueError("Missing instance: " + inst)
     scenarios, paths = [], []
     physical = None
     periods, clocks = set(), set()
     if args.routed:
         unloaded = proj.netlist.unloaded_pins()
-        if (b / "core.drc").read_text().strip():
+        if (b / f"{top}.drc").read_text().strip():
             raise ValueError("Routing DRC violations")
         physical = dict(
             drc_violations=0,
-            spef_sha256=sha(b / "core.spef"),
+            spef_sha256=sha(b / f"{top}.spef"),
             method="Detailed route · nominal LEF RC",
             openroad=subprocess.check_output([args.openroad, "-version"], text=True).strip(),
             tech_lef_sha256=sha(args.pdk / "prtech/techLEF/N551P6M_ecos.lef"),
@@ -438,6 +502,8 @@ def export(args, revision, files, libs, queries=QUERIES):
                         ):
                             raise ValueError("Missing SPEF on reported path")
                         paths.append(proj.annotate(check, timing, query, rank, scenario))
+                if stats:
+                    scenarios[-1]["sram"] = cache.audit_scene(proj, stats, work / mode, scenario, paths)
     if len(clocks) != 1 or len(periods) != 1 or min(periods) <= 0:
         raise ValueError(f"Inconsistent clock periods: {periods}")
     architecture = {1: "single-issue", 2: "dual-issue", 4: "quad-issue"}[lanes]
@@ -445,7 +511,7 @@ def export(args, revision, files, libs, queries=QUERIES):
         schema=f"{architecture}-timing/v3",
         revision=revision,
         queries=queries,
-        top="core",
+        top=top,
         clock=clocks.pop(),
         period_ns=periods.pop(),
         physical=physical,
@@ -456,9 +522,11 @@ def export(args, revision, files, libs, queries=QUERIES):
             k: subprocess.check_output([tool, flag], text=True).strip()
             for k, tool, flag in [("yosys", args.yosys, "-V"), ("opensta", args.sta, "-version")]
         },
-        netlist_sha256=sha(b / "core.v"),
-        yosys_json_sha256=sha(b / "core.json"),
+        netlist_sha256=sha(b / f"{top}.v"),
+        yosys_json_sha256=sha(b / f"{top}.json"),
         libraries={k: {"file": lib.name, "sha256": sha(lib)} for k, lib in libs.items()},
         inputs={p.relative_to(args.rtl).as_posix(): sha(p) for p in files},
     )
+    if stats:
+        report["sram"] = cache.evidence(args, stats)
     args.output.write_text(json.dumps(report, separators=(",", ":"), ensure_ascii=False) + "\n")

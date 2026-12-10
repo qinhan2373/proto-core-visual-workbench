@@ -61,11 +61,14 @@ export function timingDecision(view,host) {
     let previousOwner=null;
     pins.forEach((pin,i)=>{
       const hierarchy=pin.instance.split("/");
-      const owner=hierarchy.length>1 ? (view.profile.timingNode?.(hierarchy[0]) ?? hierarchy[0]) : null;
+      const owner=hierarchy.length>1
+        ? (view.profile.timingNode ? view.profile.timingNode(hierarchy[0],hierarchy) ?? null : hierarchy[0])
+        : null;
       const groupId=i===0 || previousOwner===owner ? owner : null;
       previousOwner=owner;
       const delta=points[i]-(i ? points[i-1] : 0);
-      const label=groupId ? view.nodes[groupId]?.label ?? groupId : phrase("核内逻辑 / 未归属","Core / unattributed");
+      const label=groupId ? view.nodes[groupId]?.label ?? groupId : evidence.top==="top"
+        ? phrase("跨模块 / 未归属","Cross-module / unattributed") : phrase("核内逻辑 / 未归属","Core / unattributed");
       const group=groups.get(groupId) ?? {label,value:0,peak:-Infinity};
       group.value+=delta;
       if(delta>group.peak) { group.peak=delta; group.point=i; }
