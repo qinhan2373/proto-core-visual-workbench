@@ -154,7 +154,7 @@ def native_checks(folder, query):
 
 class Projection:
     def __init__(self, netlist, rtl, files, data, revision):
-        self.netlist = netlist
+        self.netlist = self.active = netlist
         self.rtl = rtl
         self.topology = json.loads((data / "topology.json").read_text())
         self.views = {
@@ -235,8 +235,14 @@ class Projection:
             return self.refs[key]
         raise ValueError("Missing source span: " + source)
 
+    def original_pin(self, point):
+        # Stage-specific connectivity has already checked the actual master.
+        # Source names belong to the unresized instance in the synthesis JSON.
+        cell = self.netlist.leaves[point["instance"]][1]
+        return dict(point, cell=cell["type"])
+
     def references(self, point, capture=False):
-        scope, bit = self.netlist.leaf(point)
+        scope, bit = self.netlist.leaf(self.original_pin(point))
         inst = point["instance"]
         cell = self.netlist.leaves[inst][1]
         if "wide_cache_bank" in self.netlist.scopes[scope]["attributes"].get("hdlname", ""):
@@ -349,7 +355,21 @@ class Projection:
 
     def annotate(self, check, timing, query, rank, scenario):
         points = check["source_path"]
-        nets = check_connectivity(check, self.netlist)
+        # Verify ALL actual pins, including both sides of every inserted cell.
+        nets = check_connectivity(check, self.active)
+        logical = []
+        for i, point in enumerate(points):
+            if point["instance"] in self.netlist.leaves:
+                logical.append(i)
+                if self.active is not self.netlist:
+                    nets[i] = self.netlist.root(self.netlist.leaf(self.original_pin(point)))
+            else:
+                # compare_cells permits only new non-inverting buffers/delays.
+                # Keep their real points/delays, and inherit the driving RTL
+                # context only for the logical projection onto the schematic.
+                point["physical"] = "OpenROAD buffer"
+                point["context_point"] = logical[-1]
+                nets[i] = nets[logical[-1]]
 
         def module(i):
             inst = points[i]["instance"]
@@ -400,7 +420,7 @@ class Projection:
             steps.append(step)
 
         last = None
-        for node, indices in groupby(range(len(points)), module):
+        for node, indices in groupby(logical, module):
             seq = list(indices)
             first, end = seq[0], seq[-1]
             anchor = first
@@ -437,8 +457,10 @@ class Projection:
             capture["port"] = points[-1]["pin"].rsplit("/", 1)[1].split("[")[0]
         launch["node"], capture["node"] = steps[0]["node"], steps[-1]["node"]
         for point in points:
-            _, refs = self.references(point)
-            point["rtl"] = refs
+            if "context_point" in point:
+                point["rtl"] = points[point["context_point"]]["rtl"]
+            else:
+                _, point["rtl"] = self.references(point)
         return dict(
             id=f"{scenario}-{query}-{rank}",
             scenario=scenario,
@@ -478,8 +500,14 @@ def export(args, revision, files, libs, queries=QUERIES, stats=None):
     scenarios, paths = [], []
     physical = None
     periods, clocks = set(), set()
+    routed = None
+    if stats:
+        import timing_optimization as opt
+        if args.routed:
+            routed = opt.mapped(b / "top_routed.json")
+        optimization = opt.optimization(b, proj.netlist, routed)
     if args.routed:
-        unloaded = proj.netlist.unloaded_pins()
+        unloaded = (routed or proj.netlist).unloaded_pins()
         if (b / f"{top}.drc").read_text().strip():
             raise ValueError("Routing DRC violations")
         physical = dict(
@@ -492,9 +520,38 @@ def export(args, revision, files, libs, queries=QUERIES, stats=None):
                 next(args.pdk.glob("IP/STD_cell/*/ics55_LLSC_H7CL/lef/ics55_LLSC_H7CL_ecos.lef"))
             ),
         )
+        if routed:
+            aliases = opt.electrical_aliases(routed, b / "native.tsv")
+            if (b / "top_routed.v").read_text() != opt.escape_ports((b / "openroad.v").read_text()):
+                raise ValueError("Routed netlist differs from the OpenROAD export")
+            if aliases != json.loads((b / "aliases.json").read_text()):
+                raise ValueError("SPEF alias audit differs from physical pins")
+            if (b / "top.spef").read_text() != opt.align_spef((b / "extracted.spef").read_text(), aliases):
+                raise ValueError("SPEF is not the routed extraction with verified aliases")
+            physical.update(routed_netlist_sha256=sha(b / "top_routed.v"),
+                            routed_yosys_json_sha256=sha(b / "top_routed.json"),
+                            openroad_verilog_sha256=sha(b / "openroad.v"),
+                            extracted_spef_sha256=sha(b / "extracted.spef"),
+                            routed_pins_sha256=sha(b / "native.tsv"),
+                            aliases_sha256=sha(b / "aliases.json"),
+                            routed_db_sha256=sha(b / "routed.odb"),
+                            route_log_sha256=sha(b / "route.log"))
+            # Extraction can be repeated from the saved, fully routed database.
+            # Preserve both logs when it is a separate OpenROAD invocation.
+            if (b / "finish.tcl").exists():
+                physical["reextraction"] = dict(script_sha256=sha(b / "finish.tcl"),
+                                                log_sha256=sha(b / "finish.log"))
     for stage in ["synth", "routed"] if args.routed else ["synth"]:
+        proj.active = routed if routed and stage == "routed" else proj.netlist
         for corner, lib in libs.items():
             work = b / f"{stage}-{corner}"
+            if routed:
+                script = (work / "checks.tcl").read_text().splitlines()
+                verilog = b / ("top_routed.v" if stage == "routed" else "top.v")
+                spefs = [f"read_spef {{{b / 'top.spef'}}}"] if stage == "routed" else []
+                if ([s for s in script if s.startswith("read_verilog ")] != [f"read_verilog {{{verilog}}}"]
+                        or [s for s in script if s.startswith("read_spef ")] != spefs):
+                    raise ValueError(f"Wrong STA inputs in {work}")
             if stage == "routed":
                 annotation = (work / "annotation.txt").read_text()
                 if not re.search(r"Found 0 partially unannotated drivers", annotation):
@@ -552,6 +609,7 @@ def export(args, revision, files, libs, queries=QUERIES, stats=None):
                             raise ValueError("Missing SPEF on reported path")
                         paths.append(proj.annotate(check, timing, query, rank, scenario))
                 if stats:
+                    scenarios[-1]["script_sha256"] = sha(work / "checks.tcl")
                     scenarios[-1]["sram"] = cache.audit_scene(proj, stats, work / mode, scenario, paths)
     if len(clocks) != 1 or len(periods) != 1 or min(periods) <= 0:
         raise ValueError(f"Inconsistent clock periods: {periods}")
@@ -578,4 +636,5 @@ def export(args, revision, files, libs, queries=QUERIES, stats=None):
     )
     if stats:
         report["sram"] = cache.evidence(args, stats)
+        report["optimization"] = optimization
     args.output.write_text(json.dumps(report, separators=(",", ":"), ensure_ascii=False) + "\n")

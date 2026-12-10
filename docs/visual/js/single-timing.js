@@ -45,13 +45,37 @@ function statusBand(view) {
   }
 }
 
+function optimizationSummary(opt) {
+  const lines=[
+    phrase("ABC 扇出缓冲与驱动尺寸优化 · BUFX4H7L 输入驱动 · 10 fF 负载",
+      "ABC buffering and gate sizing · BUFX4H7L input driver · 10 fF load"),
+    phrase("OpenROAD 布线前修复 · repair_design · repair_timing（Setup / Hold）",
+      "OpenROAD pre-route repair · repair_design · repair_timing (Setup / Hold)"),
+    phrase("理想时钟，未做时钟树综合。最大扇出不含时钟。",
+      "Ideal clock without CTS. Maximum fanout excludes the clock.")
+  ];
+  for (const [key,label] of [["baseline",phrase("优化前","Baseline")],
+    ["synth",timingText("Post-synthesis")],["routed",timingText("Post-route")]]) {
+    if (!opt[key]) continue;
+    const {standard_cells:n,buffers,max_fanout:f}=opt[key];
+    const share=(buffers*100/n).toFixed(1)+"%";
+    lines.push(label+" · "+phrase(`${n} 单元 · ${buffers} 缓冲器 (${share}) · 最大扇出 ${f}`,
+      `${n} cells · ${buffers} buffers (${share}) · max fanout ${f}`));
+  }
+  return lines;
+}
+
 function conditions(report,scene) {
-  const {physical,tools,top,sram}=report;
+  const {physical,tools,top,sram,optimization:opt}=report;
+  const cells=opt?.[scene.stage] ?? sram;
   const lines=[
     top+" · "+report.clock+" · "+report.period_ns+" ns · RTL "+report.revision,
     tools.yosys+" · OpenSTA "+tools.opensta,
+    ...(opt ? optimizationSummary(opt) : []),
     top+".v SHA256 "+report.netlist_sha256,
     top+".json SHA256 "+report.yosys_json_sha256,
+    ...(physical?.routed_netlist_sha256 ? ["top_routed.v SHA256 "+physical.routed_netlist_sha256,
+      "top_routed.json SHA256 "+physical.routed_yosys_json_sha256] : []),
     "Liberty SHA256 "+report.libraries[scene.corner].sha256,
     "SDC SHA256 "+report.inputs["synth/core.sdc"],
     "OpenSTA (global) SHA256 "+scene.report_sha256.global
@@ -59,8 +83,8 @@ function conditions(report,scene) {
   if (sram) {
     const count=Object.keys(sram.instances).length;
     lines.push(
-      phrase(`顶层 top · ${sram.standard_cells} 个标准单元 · ${sram.flip_flops} 个触发器 · ${count} 个 SRAM 宏`,
-        `Design top · ${sram.standard_cells} standard cells · ${sram.flip_flops} FFs · ${count} SRAM macros`),
+      phrase(`顶层 top · ${cells.standard_cells} 个标准单元 · ${sram.flip_flops} 个触发器 · ${count} 个 SRAM 宏`,
+        `Design top · ${cells.standard_cells} standard cells · ${sram.flip_flops} FFs · ${count} SRAM macros`),
       `SRAM · ${scene.sram.clock_pins} CLK → Q · ${scene.sram.capture_pins} A/D/WEB/CEB/GWEB`,
       phrase("I-Cache 数据宏 D 直接连接外部 axi_rdata。SDC 未指定输入延迟，该端口无寄存器发射路径。",
         "I-Cache data D connects directly to external axi_rdata. No input delay is specified and no register launches this path."),
@@ -73,9 +97,7 @@ function conditions(report,scene) {
       lines.push(phrase("Tag 保留组合读，使用触发器实现。","Combinational-read tags use flip-flops."),
         "Core "+sram.core_ff+" FF · I-Cache Tag "+sram.tag_ff.icache+" FF · D-Cache Tag "+sram.tag_ff.dcache+" FF",
         phrase("缓存单测中，原 RTL 与宏模型逐拍比对一致，共 "+cycles+" 拍。",
-          "Cache tests matched the original RTL over "+cycles+" sampled cycles."),
-        phrase("理想时钟，未做驱动尺寸优化或时钟树综合。高扇出网络可能产生很大的延迟。",
-          "Ideal clock, without gate resizing or clock tree synthesis. High fanout can cause large delays."));
+          "Cache tests matched the original RTL over "+cycles+" sampled cycles."));
       for (const [file,hash] of Object.entries(sram.overlay_sha256))
         lines.push("Overlay "+file+" SHA256 "+hash);
     }
@@ -103,7 +125,7 @@ export function pipelineTiming(config) {
     instances=new Map(Object.entries(topology.nodes).filter(([,n])=>n.rtlPath && n.kind!=="local")
       .map(([id,n])=>[n.rtlPath.replace(/^top\./,""),id]));
   },
-  schema:config.schema, url:config.directory+"timing.json?v=cache-top-2",
+  schema:config.schema, url:config.directory+"timing.json?v=sta-optimized-1",
   filename:"timing.json", lazy:true, defaultScenario:"synth-ss-setup",
   design:config.title, scope:"all", showPathWires:config.wide, sourceFirst:true, corners:{ss:"SS",tt:"TT",ff:"FF"},
   queries:{...queries,...(config.wide?laneQueries:{}),...cacheQueries}, timingDecision, hideZeroUnattributed:true,

@@ -7,7 +7,7 @@ Audit the output with check_single_sta.mjs <arch>-issue <build> <rtl> <pdk> <mac
 
 Only synchronous data banks use hard macros. The native Tag reads remain
 combinational. As in the single-issue flow, all PVT corners use the same
-nominal LEF RC extraction and ideal clock, without resizing or CTS.
+nominal LEF RC extraction and ideal clock. OpenROAD repairs timing before routing, without CTS.
 """
 
 import argparse

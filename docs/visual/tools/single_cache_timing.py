@@ -56,19 +56,47 @@ def synth(args, files, ss):
     else:
         verify(args.rtl, args.macros, args.build / "equivalence", args.iverilog, args.vvp)
         flags, adapter = "-DPROTOSOC_SRAM_ICS55", SHIM
+    # ABC's -constr flow adds buffer, upsize and dnsize after mapping.
+    # The ICS55 Liberty uses pF, but ABC set_load is specified in fF.
+    (args.build / "abc.constr").write_text("set_driving_cell BUFX4H7L\nset_load 10.0\n")
+    commands = library_commands(args, ss)
+    sources = " ".join(f'"{p}"' for p in files if p.suffix == ".v")
+    commands += [f'read_verilog -defer -sv {flags} -I{args.rtl}/rtl/core {sources} "{adapter}"',
+                 "hierarchy -check -top top " + " ".join(f"-chparam {k} {v}" for k,v in parameters(args).items()),
+                 "synth -top top", f'dfflibmap -liberty "{ss}"', f'abc -liberty "{ss}" -constr abc.constr -D 5000',
+                 "clean", "hilomap -hicell TIEHIH7L Z -locell TIELOH7L Z", "rename -enumerate",
+                 "write_verilog -noattr -noexpr -nohex -nodec top.v", "write_json top.json"]
+    script = "\n".join(commands) + "\n"
+    # Control build: identical inputs, hierarchy, clock and mapping, except ABC sizing.
+    baseline = args.build / "baseline"
+    baseline.mkdir(exist_ok=True)
+    for folder, text in [(baseline, script.replace(" -constr abc.constr", "")), (args.build, script)]:
+        (folder / "map.ys").write_text(text)
+        run([args.yosys, "-Q", "-q", "-l", "yosys.log", "map.ys"], folder, "synthesis.log")
+    print(json.dumps(inventory(args, ss), indent=2))
+
+
+def library_commands(args, ss):
     commands = [f'read_liberty -lib -ignore_miss_func "{ss}"']
     for name in macro_names(args):
         stub, _, libs = macro_files(args.macros, name)
         commands += [f'read_verilog -lib "{stub}"', f'read_liberty -lib -overwrite "{libs["ss"]}"']
-    sources = " ".join(f'"{p}"' for p in files if p.suffix == ".v")
-    commands += [f'read_verilog -defer -sv {flags} -I{args.rtl}/rtl/core {sources} "{adapter}"',
-                 "hierarchy -check -top top " + " ".join(f"-chparam {k} {v}" for k,v in parameters(args).items()),
-                 "synth -top top", f'dfflibmap -liberty "{ss}"', f'abc -liberty "{ss}" -D 5000',
-                 "clean", "hilomap -hicell TIEHIH7L Z -locell TIELOH7L Z", "rename -enumerate",
-                 "write_verilog -noattr -noexpr -nohex -nodec top.v", "write_json top.json"]
-    (args.build / "map.ys").write_text("\n".join(commands) + "\n")
-    run([args.yosys, "-Q", "-q", "-l", "yosys.log", "map.ys"], args.build, "synthesis.log")
-    print(json.dumps(inventory(args, ss), indent=2))
+    return commands
+
+
+def read_routed(args, ss):
+    from timing_optimization import escape_ports, align
+
+    b = args.build
+    (b / "top_routed.v").write_text(escape_ports((b / "openroad.v").read_text()))
+    # Elaborate only. Do not map or rename physical cells.
+    commands = library_commands(args, ss) + [
+        "read_verilog -sv top_routed.v", "hierarchy -check -top top", "write_json top_routed.json"]
+    (args.build / "routed.ys").write_text("\n".join(commands) + "\n")
+    run([args.yosys, "-Q", "-q", "-l", "routed-yosys.log", "routed.ys"], args.build, "read-routed.log")
+    if re.search("implicitly declared|out of bounds", (b / "routed-yosys.log").read_text()):
+        raise ValueError("Unresolved hierarchical Verilog references")
+    align(b)
 
 
 def inventory(args, ss):
@@ -225,7 +253,7 @@ def audit_scene(proj, stats, folder, scenario, paths):
     pin_file = folder.parent / "sram-pins.txt"
     pins = [sta_name(p) for p in pin_file.read_text().splitlines()]
     expected, groups = set(), {}
-    netlist = proj.netlist
+    netlist = proj.active
     for inst, macro in stats["instances"].items():
         scope, cell = netlist.leaves[inst]
         key = macro_key(inst)

@@ -1,4 +1,4 @@
-# Route the same mapped core without resizing or changing its register names.
+# Preserve hierarchical pin names through physical repair for top-level STA.
 # Run in the timing build directory with the generated route-inputs.tcl.
 source route-inputs.tcl
 read_lef $tech_lef
@@ -9,7 +9,7 @@ if {$design eq "top"} {
     foreach lib $sram_libs { read_liberty $lib }
 }
 read_verilog $design.v
-link_design $design
+if {$design eq "top"} { link_design -hier $design } else { link_design $design }
 read_sdc $sdc
 if {$design eq "top"} {
     set width [dict get {1 720 2 910 4 1460} $lanes]
@@ -49,7 +49,21 @@ if {$design eq "top"} {
     if {$count != max(4, 2 * $lanes)} { error "Wrong number of placed SRAMs: $count" }
 }
 place_pins -hor_layers MET3 -ver_layers MET2
-global_placement -density 0.48
+if {$design eq "top"} {
+    set_wire_rc -signal -layer MET3
+    set_wire_rc -clock -layer MET4
+    set_max_fanout 32 [current_design]
+    # Leave whitespace for the Quad tag muxes and high-fanout repair trees.
+    global_placement -density [expr {$lanes == 4 ? 0.31 : 0.43}]
+    estimate_parasitics -placement
+    repair_design -slew_margin 10 -cap_margin 10
+    estimate_parasitics -placement
+    # Preserve named logic pins used by RTL attribution; allow resizing and buffering.
+    repair_timing -setup -skip_pin_swap -skip_gate_cloning -max_iterations 40 -max_passes 10 -repair_tns 10
+    repair_timing -hold -hold_margin 0.20 -allow_setup_violations
+} else {
+    global_placement -density 0.48
+}
 detailed_placement
 check_placement
 set_routing_layers -signal MET1-MET5 -clock MET1-MET5
@@ -59,10 +73,35 @@ foreach net [[ord::get_db_block] getNets] {
     if {[$net getSigType] in {GROUND POWER} && ![llength [$net getITerms]] &&
         ![llength [$net getBTerms]]} { $net setSpecial }
 }
+if {$design eq "top" && $lanes == 4} { set_global_routing_layer_adjustment MET1-MET5 0.20 }
 global_route -guide_file $design.guide
+if {$design eq "top"} {
+    estimate_parasitics -global_routing
+    report_worst_slack -max
+    report_worst_slack -min
+}
 write_db guided.odb
 detailed_route -output_drc $design.drc
 if {![design_is_routed]} { error "Core has unrouted signal nets" }
 write_db routed.odb
+if {$design eq "top"} { write_verilog openroad.v }
 extract_parasitics -lef_rc -version 2.0
-write_spef $design.spef
+if {$design eq "top"} {
+    write_spef extracted.spef
+    # Audit every routed terminal independently of the Verilog writer.
+    set block [ord::get_db_block]
+    set out [open native.tsv w]
+    foreach inst [$block getInsts] {
+        foreach pin [$inst getITerms] {
+            set net [$pin getNet]
+            if {$net ne "NULL"} { puts $out "[$inst getName] [[$pin getMTerm] getName] [$net getName]" }
+        }
+    }
+    foreach pin [$block getBTerms] {
+        set net [$pin getNet]
+        if {$net ne "NULL"} { puts $out "- [$pin getName] [$net getName]" }
+    }
+    close $out
+} else {
+    write_spef $design.spef
+}

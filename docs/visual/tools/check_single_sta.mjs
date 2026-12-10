@@ -95,6 +95,42 @@ assert.equal(evidence.revision,topology.revision);
 assert.equal(rtl.revision,evidence.revision);
 assert.ok(evidence.period_ns>0);
 assert.equal(physical.drc_violations,0);
+const {optimization:opt} = evidence;
+assert.deepEqual(opt.abc_passes,["buffer","upsize","dnsize"]);
+assert.deepEqual(opt.abc_constraints,["set_driving_cell BUFX4H7L","set_load 10.0"]);
+assert.deepEqual(opt.physical_passes,["repair_design","repair_timing -setup","repair_timing -hold"]);
+assert.equal(sha(opt.abc_constraints.join("\n")+"\n"),opt.abc_constraints_sha256);
+const optimizationFiles = {
+  "baseline/top.v":opt.baseline.netlist_sha256, "baseline/top.json":opt.baseline.yosys_json_sha256,
+  "top_routed.v":physical.routed_netlist_sha256, "top_routed.json":physical.routed_yosys_json_sha256,
+  "openroad.v":physical.openroad_verilog_sha256, "extracted.spef":physical.extracted_spef_sha256,
+  "aliases.json":physical.aliases_sha256, "native.tsv":physical.routed_pins_sha256,
+  "routed.odb":physical.routed_db_sha256,
+  "abc.constr":opt.abc_constraints_sha256, "yosys.log":opt.yosys_log_sha256, "route.log":physical.route_log_sha256
+};
+if (physical.reextraction) {
+  optimizationFiles["finish.tcl"]=physical.reextraction.script_sha256;
+  optimizationFiles["finish.log"]=physical.reextraction.log_sha256;
+}
+for (const hash of Object.values(optimizationFiles)) assert.match(hash,digest);
+for (const scene of scenarios) assert.match(scene.script_sha256,digest);
+assert.equal(new Set([opt.baseline.netlist_sha256,evidence.netlist_sha256,physical.routed_netlist_sha256]).size,3);
+for (const state of [opt.baseline,opt.synth,opt.routed]) {
+  for (const field of ["standard_cells","buffers","delay_cells","clock_loads","max_fanout","over_32"])
+    assert.ok(Number.isInteger(state[field]) && state[field]>=0,field);
+  assert.ok(state.standard_cells>state.buffers+state.delay_cells+sram.flip_flops);
+  assert.equal(state.clock_loads,sram.flip_flops+Object.keys(sram.instances).length);
+  assert.ok(state.driver_pin && state.driver_cell && state.max_fanout>0);
+  assert.ok(Object.values(state.drive_strengths).every(n=>Number.isInteger(n) && n>0));
+  assert.ok(Object.values(state.drive_strengths).reduce((a,b)=>a+b,0)<=state.standard_cells);
+}
+assert.equal(opt.synth.standard_cells,sram.standard_cells);
+assert.ok(opt.synth.buffers>opt.baseline.buffers && opt.synth.max_fanout<opt.baseline.max_fanout);
+assert.ok(Object.keys(opt.synth.drive_strengths).length>2 && opt.repair.resized>0 && opt.repair.inserted>0);
+assert.ok(opt.repair.verified_loads>opt.synth.standard_cells);
+assert.equal(opt.synth.standard_cells+opt.repair.inserted-opt.repair.removed,opt.routed.standard_cells);
+assert.ok(opt.routed.max_fanout<=32);
+assert.equal(opt.routed.over_32,0);
 for(const digest of [evidence.netlist_sha256,evidence.yosys_json_sha256,physical.spef_sha256,
   physical.cell_lef_sha256,physical.tech_lef_sha256]) assert.match(digest,/^[0-9a-f]{64}$/);
 for(const [name,file] of Object.entries(rtl.files)){
@@ -183,6 +219,13 @@ for(const p of paths){
   const magnitude = Math.abs(timing.arrival_ns)+Math.abs(timing.slack_ns)+Math.abs(timing.required_ns);
   const tolerance = Math.max(0.00001, magnitude * 2**-23 + 0.000002);
   assert.ok(Math.abs(timing.slack_ns-(report.path_type==="max" ? margin : -margin)) <= tolerance);
+  for (const [index,pin] of pins.entries()) {
+    if (!pin.physical) continue;
+    assert.equal(pin.physical,"OpenROAD buffer");
+    assert.match(pin.cell,/^(?:CLK)?BUF|^DLY/);
+    assert.ok(p.scenario.startsWith("routed-") && pin.context_point>=0 && pin.context_point<index);
+    assert.deepEqual(pin.rtl,pins[pin.context_point].rtl);
+  }
   for(const {rtl:refs} of [...pins,...steps]){
     assert.ok(refs.length);
     for(const id of refs){
@@ -251,6 +294,22 @@ if (build) {
   async function verifyFile(file, expected) {
     assert.equal(createHash("sha256").update(await readFile(file)).digest("hex"),expected,file);
   }
+  for (const [file,hash] of Object.entries(optimizationFiles)) await verifyFile(join(build,file),hash);
+  const routeLog=await readFile(join(build,"route.log"),"utf8");
+  assert.match(routeLog,/Number of violations = 0\./);
+  let extractLog=routeLog;
+  if (physical.reextraction) {
+    const script=await readFile(join(build,"finish.tcl"),"utf8");
+    assert.match(script,/^read_db routed\.odb$/m);
+    assert.match(script,/^extract_parasitics -lef_rc/m);
+    extractLog=await readFile(join(build,"finish.log"),"utf8");
+  }
+  assert.doesNotMatch(extractLog,/^Error:/m);
+  assert.match(extractLog,/RCX-0443.*nets finished/);
+  const spefBody = async file => (await readFile(join(build,file),"utf8")).split("\n*PORTS")[1];
+  const raw = await spefBody("extracted.spef");
+  assert.ok(raw?.includes("*D_NET"));
+  assert.ok(raw===await spefBody("top.spef"),"SPEF topology or RC values changed");
   await verifyFile(join(build,top+".v"),evidence.netlist_sha256);
   await verifyFile(join(build,top+".json"),evidence.yosys_json_sha256);
   await verifyFile(join(build,top+".spef"),physical.spef_sha256);
@@ -282,6 +341,7 @@ if (build) {
   }
   for (const scene of scenarios) {
     const dir = join(build,scene.stage+"-"+scene.corner);
+    await verifyFile(join(dir,"checks.tcl"),scene.script_sha256);
     await verifyFile(join(dir,"sram-pins.txt"),scene.sram.pin_report_sha256);
     for(const [name,group] of Object.entries(scene.sram.checks))
       await verifyFile(join(dir,scene.mode,name+".rpt"),group.report_sha256);

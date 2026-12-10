@@ -2,7 +2,10 @@
 
 For the split-cache top, pass --macros <ECOS root> for each of: synth,
 route, analyze-synth, analyze-route, export --routed. Use one fresh --build
-directory throughout. Without --macros the core-only flow is unchanged.
+directory throughout. The synth step also builds a no-sizing control under
+baseline/. The route step keeps OpenROAD's raw openroad.v / extracted.spef
+and exports top_routed.v / top_routed.json / top.spef after pin matching.
+Without --macros the core-only flow is unchanged.
 """
 
 import argparse
@@ -99,24 +102,19 @@ def native(args, queries=QUERIES):
                 for k, v in routing.items()
             )
         )
-        run(
-            [
-                args.openroad,
-                "-threads",
-                "6",
-                "-no_init",
-                "-exit",
-                str(HERE / "route_single_timing.tcl"),
-            ],
-            b,
-            "route.log",
-        )
+        # Tcl reads the script incrementally during long routing runs.
+        # Freeze a build-local copy before launching the router.
+        (b / "route.tcl").write_bytes((HERE / "route_single_timing.tcl").read_bytes())
+        threads = 12 if routing.get("lanes") == 4 else 6
+        run([args.openroad, "-threads", str(threads), "-no_init", "-exit", "route.tcl"], b, "route.log")
         if (b / f"{top}.drc").read_text().strip():
             raise ValueError("Nonzero DRC")
         if top == "top":
+            cache.read_routed(args, libs["ss"])
             return
     if args.stage in ("synth", "route", "analyze-synth", "analyze-route"):
         stage = "routed" if args.stage.endswith("route") else "synth"
+        netlist = "top_routed" if top == "top" and stage == "routed" else top
         jobs = []
         for corner, lib in libs.items():
             work = b / f"{stage}-{corner}"
@@ -127,7 +125,7 @@ def native(args, queries=QUERIES):
                     macro_lib = cache.macro_files(args.macros, name)[2][corner]
                     lines.append(f"read_liberty {{{macro_lib}}}")
             lines += [
-                f"read_verilog {{{b}/{top}.v}}",
+                f"read_verilog {{{b}/{netlist}.v}}",
                 f"link_design {top}",
                 f"read_sdc {{{sdc}}}",
             ]
@@ -175,6 +173,7 @@ def native(args, queries=QUERIES):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=["synth", "route", "analyze-synth", "analyze-route", "export"])
+    parser.add_argument("--sta-jobs", type=int, choices=[1, 2, 3], default=1)
     parser.add_argument("--macros", type=lambda s: Path(s).resolve(), help="ICS55 ECOS macro root for top-level STA")
     for key in ("rtl", "pdk", "build"):
         parser.add_argument("--" + key, type=lambda s: Path(s).resolve(), required=True)
