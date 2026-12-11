@@ -11,6 +11,18 @@ const delays=new Map(table.trim().split(/\r?\n/).map(line=>{
   const [hash,...spans]=line.split("\t");
   return [hash,spans];
 }));
+const [shell,css,atlas,entry]=await Promise.all(["soc.html","css/soc.css","js/soc-atlas.js","js/soc.js"].map(file=>
+  readFile(new URL("../"+file,import.meta.url),"utf8")));
+for(const part of ["atlas-rail","atlas-rail-head","atlas-search","atlas-modules","atlas-map-wrap","atlasMap","socTransport"])
+  assert(shell.includes('"'+part+'"'),"Missing "+part);
+assert(!shell.includes("socModules"));
+assert.match(shell,/css\/atlas\.css/);
+assert.match(css,/#socGraph\s*\{[^}]*position:absolute;inset:0;width:100%;height:100%;margin:0;/);
+assert.doesNotMatch(css,/#socGraph\s*\{[^}]*calc\(/);
+assert.match(css,/\.mc-canvas-nav,\s*& #socFoot\s*\{[^}]*background:transparent;pointer-events:none/);
+assert.match(atlas,/map-viewport/);
+assert.match(entry,/atlas\.viewport\(percent,box\)/);
+assert.match(entry,/replay:L\("系统回放","Replay"\)/);
 const boxes=Object.values(nodes);
 assert.equal(regions.length,3);
 for(const n of boxes){

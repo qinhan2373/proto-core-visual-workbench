@@ -7,10 +7,11 @@ body.soc {
   color:var(--text);
   font-family:var(--sans);
   & #app {
-    --reserve:376px;position:relative;display:grid;grid-template-rows:44px 38px minmax(0,1fr);
+    --reserve:388px;--atlas-rail:208px;--transport:0px;position:relative;display:grid;grid-template-rows:44px 38px minmax(0,1fr);
     grid-template-columns:minmax(0,1fr);
     height:100dvh; width:100%; background:var(--surface);
   }
+  & #app.atlas-collapsed {--atlas-rail:0px}
   & #app.shut {--reserve:0px}
   & #app[data-mode=sta] {--focus-ink:var(--soc-sta)}
   & #app[data-mode=sdc] {--focus-ink:var(--active-ink)}
@@ -40,14 +41,24 @@ body.soc {
     position:relative;grid-area:3/1;min-height:0;overflow:hidden;
     background:radial-gradient(circle,var(--dots) .8px,transparent 1px) center/20px 20px,var(--sheet);
   }
-  & #socSheet .mc-canvas-nav {right:calc(var(--reserve) + 14px)}
+  & #socSheet .atlas-rail {position:absolute;inset:0 auto 0 0;width:var(--atlas-rail);padding-bottom:10px}
+  & #socSheet .atlas-rail-head {padding:18px 16px 14px}
+  & #socSheet .atlas-module {box-shadow:none;white-space:nowrap}
+  & #socSheet .atlas-module i {flex:none}
+  & #socSheet .atlas-module strong {font-size:11.5px}
+  & #socSheet .mc-canvas-nav, & #socFoot {
+    left:calc(var(--atlas-rail) + 14px);right:calc(var(--reserve) + 14px);
+    transition:left .16s ease;background:transparent;pointer-events:none;
+  }
+  & #socSheet .mc-canvas-nav :is(.mc-drawer-tools,.canvas-tools) {pointer-events:none}
+  & #socSheet .mc-canvas-nav button {pointer-events:auto}
   & #socLens .camera-switch {display:flex;gap:2px;border-right:1px solid var(--line);padding-right:7px}
   & #socLens button {font:600 11px var(--sans);color:var(--muted)}
   & #socLens button:is(.on,:hover) {background:var(--reader-action);color:var(--reader-action-text)}
   & #socLens span {font:600 11px var(--mono);min-width:39px;text-align:center;color:var(--muted)}
   & #socExpand {position:absolute;right:0;top:62px;height:42px;font-size:20px}
   & #socGraph {
-    display:block;margin-top:43px;width:calc(100% - var(--reserve) - 12px);height:calc(100% - 87px);
+    display:block;position:absolute;inset:0;width:100%;height:100%;margin:0;
     cursor:grab;touch-action:none;user-select:none;outline:none;
   }
   & #socGraph:active {cursor:grabbing}
@@ -84,18 +95,17 @@ body.soc {
   & #socGraph .device:is(:hover,:focus-visible,.primary,.lit) .outline {
     stroke:var(--focus-ink);stroke-width:2.6;
   }
+  & #socGraph .device.preview {opacity:1!important}
+  & #socGraph .device.preview .outline {stroke:var(--focus-ink);stroke-width:3}
   & #socGraph .metric {fill:var(--surface);stroke:var(--soc-sta)}
   & #socGraph .number {fill:var(--soc-sta);font:650 11px var(--mono)}
-  & #socFoot {position:absolute;left:12px;right:calc(var(--reserve) + 14px);bottom:10px;gap:6px;padding:0;pointer-events:none}
+  & #socFoot {position:absolute;bottom:calc(var(--transport) + 10px);gap:6px;padding:0;pointer-events:none}
   & #socFoot>span {margin-right:auto;font:11px var(--sans);color:var(--muted);border-radius:15px;background:var(--surface);padding:5px 10px}
   & #socFoot>span::before {content:"";display:inline-block;margin:0 6px 1px 0;width:6px;height:6px;border-radius:50%;background:var(--active)}
   & #socFoot button {pointer-events:auto;height:29px;font:600 12px var(--sans)}
-  & :is(#socModules,#socLegendCard) {position:absolute;z-index:8;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:9px;box-shadow:0 5px 18px var(--panel-shadow);font-size:12px}
-  & #socModules {left:10px;top:43px;max-height:calc(100% - 94px);overflow:auto;width:232px}
-  & :is(#socModules,#socLegendCard) h3 {font:650 12px var(--sans);margin:4px 0 8px;color:var(--muted)}
-  & #socModules button {width:100%;display:block;text-align:left;padding:4px 8px;font:12px var(--sans);height:26px;background:none;box-shadow:none;border:none}
-  & #socModules button:hover {background:var(--surface-2)}
-  & #socLegendCard {right:calc(var(--reserve) + 14px);bottom:46px;width:260px}
+  & #socLegendCard {position:absolute;z-index:8;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:9px;box-shadow:0 5px 18px var(--panel-shadow);font-size:12px}
+  & #socLegendCard h3 {font:650 12px var(--sans);margin:4px 0 8px;color:var(--muted)}
+  & #socLegendCard {right:calc(var(--reserve) + 14px);bottom:calc(var(--transport) + 46px);width:260px}
   & .soc-key {display:grid;gap:5px;grid-template-columns:1fr 1fr;margin:10px 0}
   & .soc-key button {color:var(--text);padding:3px 6px;box-shadow:none;font-size:11px;text-align:left}
   & .soc-key button[aria-pressed=false] {opacity:.55;text-decoration:line-through}
@@ -204,6 +214,5 @@ body.soc {
   body.soc #socFoot>span,body.soc #socBand span {display:none}
   body.soc #socFoot {justify-content:end}
   body.soc #socLens button {padding-inline:4px}
-  body.soc #socSheet #socGraph {margin-top:72px;height:calc(100% - 115px)}
   body.soc #socDrawer {top:182px}
 }

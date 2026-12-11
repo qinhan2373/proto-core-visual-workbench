@@ -64,8 +64,8 @@ function tracePath(w,wires,active) {
   return path;
 }
 
-export function drawing({ids,edges,metric,hidden,L,sta,allWires}) {
-  const active=new Set(edges.map(e=>e.id)),focused=ids.length>0;
+export function drawing({ids,edges,metric,captions,reverse:returns,hidden,L,sta,allWires}) {
+  const active=new Set(edges.map(e=>e.id)),focused=!!captions||ids.length>0;
   const groups=regions.map(([kind,x,y,w,h,zh,en])=>
     `<g style="--tone:${inks[kind]}">${rect(x,y,w,h,"zone",9)}${text(x+(kind==="axi"?15:25),y+24,L(zh,en),"region")}</g>`).join("");
   const shown=links.filter(w=>active.has(w.id)||(!hidden.has(w.kind)&&(allWires||!w.folded)));
@@ -77,7 +77,7 @@ export function drawing({ids,edges,metric,hidden,L,sta,allWires}) {
     const kind=faint?"faint":hot&&sta?"sta":w.kind;
     const ink=kind==="sta"?"var(--soc-sta)":inks[w.kind];
     const marker=w.kind!=="pin"?`marker-end="url(#arrow-${kind})"`:"";
-    const reverse=sta&&hot&&ids.indexOf(w.b)<ids.indexOf(w.a);
+    const reverse=sta&&hot&&ids.indexOf(w.b)<ids.indexOf(w.a)||returns?.has(w.id);
     const path=tracePath(reverse?{...w,points:w.points.toReversed()}:w,shown,active);
     // Align the six IRQ dashes at the PLIC end of the shared spine.
     const phase=w.kind==="irq"&&w.b==="plic"?
@@ -98,27 +98,48 @@ export function drawing({ids,edges,metric,hidden,L,sta,allWires}) {
     const hot=active.has(w.id);
     return text(fromMaster?312:532,w.points[0][1]-5,label,"wire-note "+(hot&&sta?"sta":focused&&!hot?"dimmed":"axi"));
   }).join("");
+  // Dedicated open lanes on this fixed sheet, away from the terminals and pins.
+  const chips=(captions??[]).map(({x,y,kind,label})=>{
+    const width=label.length*8.5+17;
+    return `<g class="soc-packet" style="--ink:${inks[kind]}" transform="translate(${x} ${y})">
+      ${rect(-width/2,-12,width,24,"packet-face",6)}${text(0,4.5,label.replaceAll("&","&amp;").replaceAll("<","&lt;"),"packet-text")}</g>`;
+  }).join("");
   return `<defs>${defs}</defs>${groups}${wires}${dots}${notes}
     ${text(243,524,"0x1000_0000 · 16 × 4 KiB","island-label")}
-    ${Object.values(nodes).map(n=>symbol(n,metric(n),L,active)).join("")}`;
+    ${Object.values(nodes).map(n=>symbol(n,metric(n),L,active)).join("")}${chips}`;
 }
 
 const frames={all:[0,0,1246,825],axi:[0,0,1246,489],apb:[0,491,1118,199],pins:[0,575,1246,250]};
 export function mountCamera(svg,scene,onZoom) {
   let x=0,y=0,k=1,preset="all",drag;
+  const app=svg.closest("#app");
+  function space(){
+    const css=getComputedStyle(app);
+    const left=parseFloat(css.getPropertyValue("--atlas-rail"))+12;
+    const right=parseFloat(css.getPropertyValue("--reserve"))+12;
+    const bottom=parseFloat(css.getPropertyValue("--transport"))+48;
+    // Narrow screens use overlay drawers. Never fit into a negative rectangle.
+    const overlay=svg.clientWidth-left-right<220;
+    return {l:overlay?8:left,t:48,w:svg.clientWidth-(overlay?16:left+right),h:Math.max(100,svg.clientHeight-48-bottom)};
+  }
   const paint=()=>{
     scene.setAttribute("transform",`translate(${x} ${y}) scale(${k})`);
-    onZoom(Math.round(100*k));
+    const {l,t,w,h}=space();
+    onZoom(Math.round(100*k),{x:(l-x)/k,y:(t-y)/k,width:w/k,height:h/k});
   };
+  function center(cx,cy){
+    const {l,t,w,h}=space();
+    x=l+w/2-cx*k;y=t+h/2-cy*k;paint();
+  }
   function fit(name=preset) {
     preset=name;
-    const [l,t,w,h]=frames[name];
-    k=Math.min((svg.clientWidth-20)/w,(svg.clientHeight-12)/h);
-    x=(svg.clientWidth-k*w)/2-k*l;
-    y=(svg.clientHeight-k*h)/2-k*t;
-    paint();
+    const [l,t,w,h]=frames[name],area=space();
+    k=Math.min(area.w/w,area.h/h);
+    center(l+w/2,t+h/2);
   }
-  function zoom(factor,left=svg.clientWidth/2,top=svg.clientHeight/2) {
+  function zoom(factor,left,top) {
+    const {l,t,w,h}=space();
+    left??=l+w/2;top??=t+h/2;
     const next=Math.min(5,Math.max(.15,k*factor));
     x=left+(x-left)*next/k;y=top+(y-top)*next/k;k=next;paint();
   }
@@ -138,5 +159,5 @@ export function mountCamera(svg,scene,onZoom) {
   });
   svg.addEventListener("lostpointercapture",()=>{drag=null;});
   new ResizeObserver(()=>fit()).observe(svg);
-  return {fit,zoom};
+  return {fit,zoom,center};
 }

@@ -1,0 +1,64 @@
+import {nodes,regions} from "./soc-map.js?v=soc-b1";
+
+const entries={
+  core:["CPU","处理器 核心"],dma:["DMA","直接存储器访问 搬运"],reset:["RST","复位同步"],
+  xbar:["XBR","交叉开关 总线"],bridge:["APB","协议桥"],down:["DW","降宽器"],
+  clint:["CLN","本地中断 定时器 软件"],plic:["PLC","平台外部中断控制器"],
+  sram:["SRM","片上静态存储器"],nor:["NOR","闪存控制器"],sdram:["SDR","内存控制器"],
+  tcm:["TCM","紧耦合存储器"],rom:["ROM","启动只读存储器"],
+  uart:["URT","串口"],norctl:["FLS","闪存寄存器"],gpio:["GIO","通用输入输出"],
+  spi:["SPI","串行外设接口"],i2c:["I2C","两线总线"],dmactl:["DMC","搬运控制"],sys:["SYS","系统控制"],
+  clock:["CLK","时钟复位"],straps:["BTV","启动向量"],serial:["TXD","串口引脚"],flash:["XIP","片外闪存"],
+  pads:["LED","通用引脚 数码管"],sd:["SD","存储卡"],twi:["SDA","两线引脚"],mem:["RAM","外部内存"],dramio:["DQ","内存引脚"]
+};
+const norm=s=>s.toLowerCase().replace(/[ _-]/g,"");
+
+export function mountAtlas(app,camera,L){
+  const $=s=>app.querySelector(s), map=$("#atlasMap"),list=$(".atlas-modules"),search=$("#atlasSearch");
+  const boxes=Object.values(nodes);
+  const rect=(x,y,w,h,cls)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" class="${cls}"/>`;
+  map.innerHTML=regions.map(([,x,y,w,h])=>rect(x,y,w,h,"map-region")).join("")+
+    boxes.map(n=>rect(n.x,n.y,n.w,n.h,n.group==="memory"?"map-memory":"map-core")).join("")+
+    '<rect class="map-viewport" vector-effect="non-scaling-stroke"/>';
+  map.addEventListener("click",e=>{
+    const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse());
+    camera.center(p.x,p.y);
+  });
+  const preview=id=>app.querySelectorAll(".device").forEach(el=>el.classList.toggle("preview",el.dataset.node===id));
+  list.addEventListener("pointerover",e=>preview(e.target.closest("button")?.dataset.module));
+  list.addEventListener("pointerleave",()=>preview(null));
+  let selected;
+  function render(id=selected){
+    selected=id;
+    $(".atlas-rail h2").innerHTML=L("模块","Modules")+`<span>${boxes.length} ${L("个模块与引脚组","blocks & I/O groups")}</span>`;
+    search.placeholder=L("模块、地址、实例…","Name, address, RTL…");
+    search.setAttribute("aria-label",search.placeholder);
+    $(".atlas-map-wrap span").textContent=L("全图导航","OVERVIEW");
+    const groups={master:L("主控与复位","Masters & reset"),fabric:L("互连","Interconnect"),
+      memory:L("中断与存储","Interrupts & memory"),island:"APB4",pins:L("片外引脚","Pins")};
+    const q=norm(search.value);
+    list.innerHTML=Object.entries(groups).map(([key,title])=>{
+      const items=boxes.filter(n=>n.group===key&&norm([n.id,n.sub,n.title,n.ip,n.instance,n.base&&"0x"+n.base,
+        ...entries[n.id]].join(" ")).includes(q));
+      if(!items.length)return "";
+      return `<section><h3>${title}</h3>${items.map(n=>`<button class="atlas-module${n.id===id?" selected":""}"
+        data-module="${n.id}" title="${n.instance??n.sub}"><i>${entries[n.id][0]}</i><span><strong>${n.title}</strong>
+        <small>${n.base?"0x"+n.base:n.sub}</small></span></button>`).join("")}</section>`;
+    }).join("")||`<p id="atlasEmpty">${L("没有匹配的模块。","No matching modules.")}</p>`;
+  }
+  search.addEventListener("input",()=>render());
+  function viewport(pct,box){
+    $(".atlas-map-wrap small").textContent=pct+"%";
+    const r=map.querySelector(".map-viewport");
+    for(const [k,v] of Object.entries(box))r.setAttribute(k,v);
+    // Fit may include whitespace outside the chip bounds.
+    map.setAttribute("viewBox",[-8+Math.min(0,box.x),-8+Math.min(0,box.y),
+      Math.max(1246,box.x+box.width)-Math.min(0,box.x)+16,
+      Math.max(825,box.y+box.height)-Math.min(0,box.y)+16].join(" "));
+  }
+  return {render,viewport,toggle(){
+    const closed=app.classList.toggle("atlas-collapsed");
+    $("#atlasToggle").setAttribute("aria-expanded",!closed);
+    preview(null);camera.fit();
+  }};
+}

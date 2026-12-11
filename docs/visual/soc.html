@@ -47,7 +47,8 @@
 <link rel="stylesheet" href="css/architecture-workbench.css?v=sta-visual-1">
 <link rel="stylesheet" href="css/single-issue.css?v=cache-top-2">
 <link rel="stylesheet" href="css/pipeline-chrome.css?v=lane-banks-1">
-<link rel="stylesheet" href="css/soc.css?v=soc-b1">
+<link rel="stylesheet" href="css/soc.css?v=soc-stage-b2">
+<link rel="stylesheet" href="css/soc-replay.css?v=soc-stage-b2">
 </head>
 <body class="single-issue rtl-workbench soc">
 <main id="boot" role="status">
@@ -66,7 +67,7 @@
   }
 </script>
 
-<div id="app" class="app inst-collapsed timeline-collapsed">
+<div id="app" class="app inst-collapsed timeline-collapsed atlas-collapsed">
   <header class="topbar">
     <a class="back-link" href="../../interactive/proto-core-visual-lab/#home">←</a>
     <div class="brand"><div class="brand-copy"><h1>Proto-Core</h1></div></div>
@@ -90,9 +91,17 @@
       <div class="mc-drawer-tools"><button id="atlasToggle" aria-expanded="false"></button></div>
       <div id="socLens" class="canvas-tools"></div>
     </nav>
-    <aside id="socModules" hidden></aside>
+    <aside class="atlas-rail">
+      <div class="atlas-rail-head"><div class="atlas-eyebrow">PROTO-SOC</div><h2></h2></div>
+      <label class="atlas-search"><span>⌕</span><input id="atlasSearch" type="search"></label>
+      <div class="atlas-modules"></div>
+      <div class="atlas-map-wrap"><div><span></span><small></small></div>
+        <svg id="atlasMap" viewBox="-8 -8 1262 841"></svg>
+      </div>
+    </aside>
     <svg id="socGraph" role="group" aria-label="Proto-SoC" tabindex="0"><g id="socScene"></g></svg>
     <button id="socExpand" hidden>‹</button>
+    <div id="socTransport" hidden></div>
     <footer id="socFoot"></footer>
     <aside id="socLegendCard" hidden></aside>
   </main>
@@ -102,6 +111,6 @@
   </aside>
 </div>
 <dialog id="socModal"></dialog>
-<script type="module" src="js/soc.js?v=soc-b1" onerror="showSocBootError()"></script>
+<script type="module" src="js/soc.js?v=soc-stage-b2" onerror="showSocBootError()"></script>
 </body>
 </html>
