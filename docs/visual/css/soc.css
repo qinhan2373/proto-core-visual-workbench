@@ -1,0 +1,177 @@
+/* Keep the shared workbench cascade. Only the SoC sheet and its readers live here. */
+body.soc {
+  --soc-sta:#8c2466;
+  --sheet:#f4f7f9;
+  --dots:#d9e2e8;
+  --focus-ink:var(--bus);
+  color:var(--text);
+  font-family:var(--sans);
+  & #app {
+    display:grid; grid-template-rows:44px 38px minmax(0,1fr) 38px;
+    grid-template-columns:minmax(0,1fr) 376px;
+    height:100dvh; width:100%; background:var(--surface);
+  }
+  & #app.shut {grid-template-columns:minmax(0,1fr)}
+  & #app[data-mode=sta] {--focus-ink:var(--soc-sta)}
+  & #app[data-mode=sdc] {--focus-ink:var(--active-ink)}
+  & #app [hidden] {display:none!important}
+  & #app header.topbar {grid-area:1/1/2/-1}
+  & #app .mode-button.on {background:var(--reader-action);color:var(--reader-action-text)}
+  & #app [data-mode=sta].on {background:var(--soc-sta);color:var(--surface)}
+  & .soc-actions {display:flex; align-items:center; margin-left:auto; gap:5px}
+  & .soc-actions button {display:inline-grid;place-items:center;font-size:16px;width:29px;height:28px;padding:0;box-shadow:none}
+  & #socLang {display:inline-block;width:auto;padding:0 9px;font:500 12px var(--sans);color:var(--muted)}
+  & #socLang b {color:var(--text)}
+  & :is(#socBand,#socFoot) {
+    display:flex; align-items:center; gap:12px; grid-column:1/-1; font-size:12px;
+    padding:0 14px; min-width:0; white-space:nowrap; font-variant-numeric:tabular-nums;
+  }
+  & #socBand {grid-row:2;border-bottom:1px solid var(--line);color:var(--muted);background:var(--surface)}
+  & #socBand strong, & #socFoot>span {
+    border:1px solid var(--line); border-radius:5px; font:650 12px var(--mono); padding:4px 8px;
+    color:var(--focus-ink); background:color-mix(in srgb,var(--focus-ink) 6%,var(--surface));
+  }
+  & #socBand b {font-weight:600;color:var(--text)}
+  & #socBand .tail {margin-left:auto;font:12px var(--mono)}
+  & :is(#socBand,#socDrawer,#socModal) a {color:var(--focus-ink);font-weight:600;text-decoration:none}
+  & :is(#socBand,#socDrawer,#socModal) a:hover {text-decoration:underline}
+  & #socSheet {
+    position:relative; grid-area:3/1; min-height:0; overflow:hidden;
+    background:radial-gradient(circle,var(--dots) .8px,transparent 1px) center / 20px 20px,var(--sheet);
+  }
+  & #socLens {
+    position:absolute; right:12px; top:10px; display:flex; align-items:center; padding:2px;
+    background:var(--surface); border:1px solid var(--line); border-radius:6px; box-shadow:0 2px 6px var(--box-shadow);
+  }
+  & #socLens :is(button,select) {height:25px;min-height:0;border:0;background:none;padding:0 9px;box-shadow:none}
+  & #socLens button:hover {background:var(--surface-2)}
+  & #socLens span {font:600 11px var(--mono);min-width:39px;text-align:center}
+  & #socLens select {border-right:1px solid var(--line);border-radius:0}
+  & #socExpand {position:absolute;right:0;top:62px;height:42px;font-size:20px}
+  & #socGraph {
+    display:block;margin-top:43px;width:100%;height:calc(100% - 43px);cursor:grab;touch-action:none;user-select:none;
+  }
+  & #socGraph:active {cursor:grabbing}
+  & #socGraph text {font:600 13px var(--sans);fill:var(--text);text-anchor:middle}
+  & #socGraph .zone {fill:color-mix(in srgb,var(--tone) 4%,var(--surface));fill-opacity:.76;stroke:color-mix(in srgb,var(--tone) 22%,var(--line))}
+  & #socGraph .terminal-zone {fill:var(--surface-2);stroke:var(--line);fill-opacity:.65}
+  & #socGraph .region {font:650 13px var(--mono);letter-spacing:.8px;fill:var(--tone)}
+  & #socGraph .trace {pointer-events:none;fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round}
+  & #socGraph .trace.irq {stroke-dasharray:5 4}
+  & #socGraph .trace.control {stroke-dasharray:3 3}
+  & #socGraph .trace.pin {stroke-width:1.25}
+  & #socGraph .trace.hot {stroke-width:3;stroke-dasharray:none}
+  & #socGraph .trace.faint {opacity:.2}
+  & #socGraph .trace.faint:is(.irq,.apb) {opacity:.1}
+  & #socGraph .wire-note.dimmed {fill:var(--muted);opacity:.75}
+  & #socGraph .wire-note {
+    font:600 12px var(--mono);fill:var(--bus);paint-order:stroke;stroke:var(--sheet);stroke-width:5px;stroke-linejoin:round;
+  }
+  & #socGraph .wire-note.sta {fill:var(--soc-sta)}
+  & #socGraph .wire-note.irq {fill:var(--bad)}
+  & #socGraph .wire-note.apb {fill:var(--wire-writeback)}
+  & #socGraph .wire-note.tcm {fill:var(--active-ink)}
+  & #socGraph .device {cursor:pointer;outline:none}
+  & #socGraph .outline {stroke:color-mix(in srgb,var(--tone) 58%,var(--line));stroke-width:1.5;fill:var(--surface)}
+  & #socGraph .unit {fill:color-mix(in srgb,var(--tone) 6%,var(--surface));stroke:var(--line)}
+  & #socGraph [data-node=down] .outline, & #socGraph [data-node=mem] .outline {stroke-dasharray:5 4}
+  & #socGraph .title {font:650 16px var(--sans)}
+  & #socGraph .detail {font:500 13px var(--mono);fill:var(--muted)}
+  & #socGraph .pins .title {font-size:13px}
+  & #socGraph .pins .detail {font-size:12px}
+  & #socGraph .jump {fill:var(--bus);font-weight:650;text-decoration:underline}
+  & #socGraph .device.muted-out:not(:hover,:focus-visible) {opacity:.42}
+  & #socGraph .device:is(:hover,:focus-visible,.primary,.lit) .outline {
+    stroke:var(--focus-ink);stroke-width:2.6;fill:color-mix(in srgb,var(--focus-ink) 7%,var(--surface));
+  }
+  & #socGraph .metric {fill:var(--surface);stroke:var(--soc-sta)}
+  & #socGraph .number {fill:var(--soc-sta);font:650 12px var(--mono)}
+  & #socFoot {grid-row:4;border-top:1px solid var(--line);background:var(--surface);color:var(--muted)}
+  & #socFoot>span {font:11px var(--sans);color:var(--muted);border-radius:16px}
+  & .soc-key {display:flex;gap:3px;margin-left:auto}
+  & #socFoot .soc-key button {background:none;color:var(--text);border:0;padding:3px 6px;box-shadow:none;font-size:11px}
+  & #socFoot .soc-key button[aria-pressed=false] {opacity:.45;text-decoration:line-through}
+  & .soc-key i {display:inline-block;width:20px;border-top:2px solid var(--ink);vertical-align:middle;margin-right:6px}
+  & .soc-key :is([data-layer=irq],[data-layer=control]) i {border-top-style:dashed}
+  & :is(#socBand,#socLens,#socDrawer) select {
+    min-width:0;max-width:100%;color:var(--text);background-color:var(--surface);font:600 12px var(--sans);
+  }
+  & #socDrawer {
+    grid-area:3/2;display:grid;grid-template-rows:42px minmax(0,1fr);min-height:0;min-width:0;
+    border-left:1px solid var(--line);box-shadow:-3px 0 9px var(--box-shadow);z-index:2;background:var(--surface);font-size:12px;
+  }
+  & #socTabs {display:flex;align-items:center;gap:3px;padding:0 10px;border-bottom:1px solid var(--line)}
+  & #socTabs button {font-size:12px;padding:0 9px;height:27px;box-shadow:none;border:0;color:var(--muted);background:none}
+  & #socTabs button[aria-pressed=true] {color:var(--focus-ink);background:color-mix(in srgb,var(--focus-ink) 10%,var(--surface));font-weight:650}
+  & #socTabs #collapse {font-size:21px;margin-left:auto}
+  & #socContent {padding:14px 15px 22px;min-width:0;overflow:auto;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  & #socContent > select {width:100%;height:30px}
+  & :is(#socContent,#socModal) {
+    & .drawer-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 9px}
+    & h2 {font:650 17px/1.3 var(--sans);margin:0;letter-spacing:0}
+    & h3 {font:650 12px var(--sans);color:var(--text);margin:0 0 8px;letter-spacing:0;text-transform:none}
+    & p {font:12px/1.65 var(--sans);color:var(--muted);margin:8px 0 11px}
+    & b {font-weight:650}
+    & section {margin:14px 0;padding-top:12px;border-top:1px solid var(--line)}
+    & code, & pre {font:11.5px/1.45 var(--mono);color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere}
+    & pre,.decode,.callout {padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2);margin:9px 0}
+    & mark {background:color-mix(in srgb,var(--soc-sta) 11%,transparent);color:var(--text)}
+    & .overline {font:600 12px var(--mono);color:var(--muted)}
+    & .kv {display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:6px 0;color:var(--muted)}
+    & .kv strong {color:var(--text);font:600 12px var(--mono)}
+    & .tiles {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:9px 0}
+    & .tiles.timing {grid-template-columns:repeat(3,minmax(0,1fr))}
+    & .tiles div {background:var(--surface-2);padding:8px;border-radius:6px;display:grid;gap:4px}
+    & .tiles strong {font:650 14px var(--mono)}
+    & small {font-size:11px;color:var(--muted)}
+    & .cta {display:block;width:100%;height:auto;min-height:28px;text-align:center;margin-top:8px;font-weight:600;padding:6px}
+    & .connections,.chips {display:flex;gap:5px;flex-wrap:wrap}
+    & .chips code {background:var(--surface-2);padding:3px 5px;border-radius:4px}
+    & .connections button {font-size:11px;padding:4px 7px}
+    & .chain {font:650 12px/1.6 var(--sans);color:var(--focus-ink);margin:10px 0}
+    & table {width:100%;border-collapse:collapse;table-layout:auto;font:11.5px var(--mono);border-spacing:0}
+    & th,& td {text-align:right;border-bottom:1px solid var(--line);padding:6px 3px;line-height:1.35}
+    & th {font:600 11px var(--sans);color:var(--muted)}
+    & tr>:first-child {text-align:left}
+    & .regs :is(td,th) {text-align:left}
+    & .regs td:nth-child(2) {font-weight:600}
+    & table.ip-list {font-size:11px}
+    & .ip-list :is(td,th) {padding-inline:2px;white-space:nowrap}
+    & .ip-list button {background:none;padding:0;border:0;box-shadow:none;height:auto;font:inherit;color:var(--focus-ink)}
+    & .ip-list td:first-child {white-space:nowrap}
+    & .ip-list tr[data-ip] {cursor:pointer}
+    & .ip-list tr[data-ip]:hover, & .chosen {background:var(--surface-2)}
+    & .list-row, & .boot-step {
+      display:flex;align-items:center;justify-content:space-between;gap:5px;width:100%;height:auto;min-height:29px;padding:5px 7px;
+      font:12px var(--sans);box-shadow:none;background:none;border:1px solid transparent;color:var(--text);
+    }
+    & .boot-step {display:grid;grid-template-columns:1fr auto;text-align:left;padding:12px 8px;margin-bottom:8px;border-color:var(--line);white-space:normal}
+    & .boot-step span {grid-column:1/-1;line-height:1.55}
+    & :is(.list-row,.boot-step):is(:hover,[aria-pressed=true]) {border-color:var(--line);background:var(--surface-2);color:var(--text)}
+    & .stepper, & .rule-nav {display:flex;justify-content:space-between;gap:6px;margin-bottom:12px}
+    & .rule-nav select {flex:1}
+    & .rule-nav button {font-size:18px}
+    & .pass {color:var(--active-ink)}
+    & .fail {color:var(--bad)}
+    & .endpoint {margin-top:12px}
+    & .endpoint div {display:flex;justify-content:space-between;margin-bottom:5px}
+    & details {padding:9px 0;border-block:1px solid var(--line)}
+    & details+details {border-top:none}
+    & details code {display:block;margin:6px 0}
+    & summary {cursor:pointer;font-weight:600}
+  }
+  & #socModal {width:min(640px,90vw);max-height:80vh;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:18px;box-shadow:0 8px 30px var(--panel-shadow)}
+  & #socModal::backdrop {background:#0c1f3255}
+}
+[data-theme=dark] body.soc {--soc-sta:#d97eb4;--sheet:#131e26;--dots:#283640}
+@media(max-width:1150px) {
+  body.soc #app header.topbar .mode-switch {position:static;transform:none}
+  body.soc #app .brand,body.soc #socFoot small {display:none}
+}
+@media(max-width:940px) {
+  body.soc #app {grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr) auto}
+  body.soc #socDrawer {grid-area:3/1;justify-self:end;width:min(376px,92vw)}
+  body.soc #app header.topbar,body.soc #socBand,body.soc #socFoot {height:auto;min-height:42px;flex-wrap:wrap;gap:5px;padding:4px 6px}
+  body.soc #socFoot .soc-key {flex-wrap:wrap}
+  body.soc #socBand .tail {display:none}
+}

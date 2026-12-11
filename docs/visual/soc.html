@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proto-Core · Proto-SoC</title>
+<script>
+(() => {
+  const root = document.documentElement, query = new URLSearchParams(location.search);
+  function preference(name, key, choices) {
+    const value = query.get(name), saved = localStorage.getItem(key);
+    return [value, saved].find(option => choices.includes(option)) ?? choices[0];
+  }
+  root.dataset.theme = preference("theme", "proto-core-rtl-symbol-theme-v1", ["light", "dark"]);
+  root.lang = preference("lang", "vis-flow:multi-cycle:lang", ["zh", "en"]) === "en" ? "en" : "zh-CN";
+})();
+</script>
+<style>
+  html { --boot-bg: #f4f7f9; --boot-grid: #d9e2e8; --boot-panel: #ffffff; --boot-line: #d1dde4; --boot-ink: #233847; --boot-muted: #526879; --boot-accent: #397582; background: var(--boot-bg); }
+  html[data-theme="dark"] { --boot-bg: #131e26; --boot-grid: #283640; --boot-panel: #1c2933; --boot-line: #364953; --boot-ink: #edf3f5; --boot-muted: #adbec8; --boot-accent: #87cbd0; }
+  #boot { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; margin: 0;
+    background: radial-gradient(circle, var(--boot-grid) .8px, transparent 1px) center / 20px 20px, var(--boot-bg);
+    color: var(--boot-ink); font-family: "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #boot .boot-card { display: flex; align-items: center; gap: 18px; max-width: calc(100vw - 64px); padding: 23px 28px;
+    border: 1px solid var(--boot-line); border-radius: 12px; background: var(--boot-panel); box-shadow: 0 6px 22px #1024320b; }
+  #boot strong { font-size: 18px; font-weight: 600; }
+  #boot p { margin: 5px 0 0; color: var(--boot-muted); font-size: 13px; overflow-wrap: anywhere; }
+  .boot-ring { flex: none; width: 24px; height: 24px; border: 2px solid var(--boot-line); border-top-color: var(--boot-accent);
+    border-radius: 50%; animation: boot-turn .85s linear infinite; }
+  #boot[role="alert"] .boot-ring { animation: none; border-color: #bd6f56; }
+  @keyframes boot-turn { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) { .boot-ring { animation: none; } }
+</style>
+<link rel="icon" href="data:,">
+
+<link rel="stylesheet" href="css/app.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/symbols.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/critical.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/workbench.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/dataflow.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/execution.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/program-detail.css?v=pd-focus-1">
+<link rel="stylesheet" href="css/replay.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/module-state.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/atlas.css?v=5e832a8284d1e9ce">
+<link rel="stylesheet" href="css/architecture-workbench.css?v=sta-visual-1">
+<link rel="stylesheet" href="css/single-issue.css?v=cache-top-2">
+<link rel="stylesheet" href="css/pipeline-chrome.css?v=lane-banks-1">
+<link rel="stylesheet" href="css/soc.css?v=soc-a1">
+</head>
+<body class="single-issue rtl-workbench soc">
+<main id="boot" role="status">
+  <div class="boot-card"><span class="boot-ring" aria-hidden="true"></span>
+    <div><strong id="bootTitle"></strong><p id="bootStatus"></p></div>
+  </div>
+</main>
+<script>
+  document.getElementById("bootTitle").textContent = document.title;
+  document.getElementById("bootStatus").textContent = document.documentElement.lang === "en"
+    ? "Loading SoC and timing reports…" : "正在加载SoC 架构与时序报告…";
+  function showSocBootError(message) {
+    document.getElementById("boot").setAttribute("role", "alert");
+    document.getElementById("bootStatus").textContent =
+      (document.documentElement.lang === "en" ? "Workbench failed to load" : "工作台加载失败") + (message ? " · " + message : "");
+  }
+</script>
+
+<div id="app" class="app inst-collapsed timeline-collapsed">
+  <header class="topbar">
+    <a class="back-link" href="../../interactive/proto-core-visual-lab/#home">←</a>
+    <div class="brand"><div class="brand-copy"><h1>Proto-Core</h1></div></div>
+    <nav class="issue-switch" aria-label="Architecture">
+      <a href="pipeline.html?arch=single">Single-Issue</a>
+      <a href="pipeline.html?arch=dual">Dual-Issue</a>
+      <a href="pipeline.html?arch=quad">Quad-Issue</a>
+      <a href="soc.html" aria-current="page">Proto-SoC</a>
+    </nav>
+    <nav class="mode-switch"></nav>
+    <div class="soc-actions">
+      <button id="socLang">中 / EN</button>
+      <button id="socTheme"></button>
+      <button id="socFull"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m6 0h4v-4"/></svg></button>
+      <button id="socHelp">?</button>
+    </div>
+  </header>
+  <section id="socBand"></section>
+  <main id="socSheet">
+    <div id="socLens"></div>
+    <svg id="socGraph" role="group" aria-label="Proto-SoC" tabindex="0"><g id="socScene"></g></svg>
+    <button id="socExpand" hidden>‹</button>
+  </main>
+  <aside id="socDrawer">
+    <div id="socTabs"></div>
+    <div id="socContent"></div>
+  </aside>
+  <footer id="socFoot"></footer>
+</div>
+<dialog id="socModal"></dialog>
+<script type="module" src="js/soc.js?v=soc-a1" onerror="showSocBootError()"></script>
+</body>
+</html>

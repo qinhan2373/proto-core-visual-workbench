@@ -68,8 +68,28 @@ export function singleText(text) {
       "Regfile 写入采样：$1 的有效位、地址和数据均相符");
 }
 
+export function linkToSoc(link,core=false) {
+  const update=()=>{
+    const url=new URL("soc.html",location.href);
+    if(core)url.searchParams.set("node","core");
+    url.searchParams.set("lang",phrase("zh","en"));
+    url.searchParams.set("theme",document.documentElement.dataset.theme);
+    link.href=url.href;
+  };
+  update();
+  link.addEventListener("click",update);
+  link.addEventListener("contextmenu",update);
+}
+
 export function singleCaption(node,key,suffix="") {
   if (!terms[key]) return caption(node,key,suffix);
+  if (key==="Simulation boundary" && node.tagName==="CODE") {
+    const link=document.createElement("a");
+    linkToSoc(link,true);
+    link.dataset.socLink="";
+    link.textContent=phrase("在 Proto-SoC 中查看 ↗","View in Proto-SoC ↗");
+    node.after(link);
+  }
   node.dataset.siCaption=key;
   node.dataset.siSuffix=suffix;
   node.textContent=singleText(key)+suffix;
@@ -83,6 +103,8 @@ export function bindSinglePanels(player) {
   const refresh=()=>{
     foot.textContent=phrase("T 表示 RTL 采样拍。回放仅显示所选指令的动作，同拍动作共享时钟沿。",
       "T is the sampled RTL cycle. Replay follows one instruction. Actions in the same cycle share a clock edge.");
+    for (const link of player.app.querySelectorAll("[data-soc-link]"))
+      link.textContent=phrase("在 Proto-SoC 中查看 ↗","View in Proto-SoC ↗");
     for (const node of player.app.querySelectorAll("[data-si-caption]"))
       node.textContent=singleText(node.dataset.siCaption)+node.dataset.siSuffix;
     for (const {el,index,compact} of legends) {

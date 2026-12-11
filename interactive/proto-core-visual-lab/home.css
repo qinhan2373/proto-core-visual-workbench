@@ -505,4 +505,17 @@ body:has(#home-view:not(.hidden)) main {
   .home-entry-catalog .home-entry-action { grid-column: 3; }
 }
 
+html[data-theme=dark]:has(#home-view:not(.hidden)) {
+  color-scheme:dark;
+  --bg:#131e26;--surface:#1c2933;--line:#364953;--muted:#adbec8;
+  & .reader-portal {--ink:#edf3f5}
+  & :is(.sidebar,.topbar,.home-entry,.cycle-pulses) {background:var(--surface)}
+  & :is(.home-kicker,.home-chip-mark,.nav-item,.home-entry-action,.workbench-entries a,.breadcrumbs,.home-heading .eyebrow,.brand-row button) {color:var(--muted)}
+  & :is(.nav-item[aria-current],.nav-item:hover,.home-entry-tag,.brand-row button:hover) {background:#314956;color:var(--ink)}
+  & :is(.home-entry h2,.home-heading h1,.brand,.breadcrumbs strong,.home-entry-primary>a:hover h2,.workbench-entries a:hover) {color:var(--ink)}
+}
+.home-soc .soc-preview {width:min(100%,320px);align-self:center}
+@media (min-width:901px) {
+  .home-soc .soc-preview {grid-area:1/2/3/3}
+}
 .pipeline-preview {display:block;width:min(100%,360px);height:47px;margin-inline:auto;color:#8094a0}

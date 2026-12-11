@@ -1,5 +1,5 @@
 import { initCatalog } from "./catalog.js?v=reader-b2";
-import { initHome } from "./home.js?v=reader-b2";
+import { initHome } from "./home.js?v=soc-a1";
 
 initHome();
 
@@ -12,7 +12,7 @@ function restore() {
   document.querySelector("#home-view").classList.toggle("hidden",isCatalog);
   document.querySelector("#catalog-view").classList.toggle("hidden",!isCatalog);
   document.querySelector("#catalog-side-nav").hidden=!isCatalog;
-  document.querySelector("#breadcrumb-current").textContent=isCatalog?"模块列表":"首页";
+  document.querySelector("#breadcrumb-current").textContent=isCatalog?"模块列表":document.documentElement.lang==="en"?"Home":"首页";
   for(const link of document.querySelectorAll(".main-nav a")) {
     if(link.hash===(isCatalog?"#catalog/multi":"#home")) link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");

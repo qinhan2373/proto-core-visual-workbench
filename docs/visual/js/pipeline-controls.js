@@ -1,3 +1,4 @@
+import {linkToSoc} from "./single-panel-text.js";
 import {drawDispatchHeading,drawWindow,drawIfu,drawBusyRegisters,drawDistribution} from "./single-dispatch-control.js";
 import {waitingForBus} from "./single-cache.js?v=split-cache-1";
 import {registerAliases} from "../../../interactive/proto-core-visual-lab/module-state-model.js?v=5e832a8284d1e9ce";
@@ -33,6 +34,8 @@ export function mountArchitectureSwitch(session,config) {
       target.hash=h;location.assign(target);
     });
   }
+  const soc=addText(bar,"a","Proto-SoC");
+  linkToSoc(soc);
   const guide=addText(app.querySelector(".mc-canvas-nav"),"button","");
   guide.className="pipeline-guide";guide.type="button";
   const refresh=()=>{
