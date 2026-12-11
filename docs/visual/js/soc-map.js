@@ -1,18 +1,19 @@
 // Logical drawing for address map v3. Coordinates are drawing units, not floorplan µm.
 export const regions = [
-  ["master",24,252,"Masters & Reset"], ["fabric",288,232,"Interconnect"],
-  ["memory",556,248,"AXI Slaves & Memory"], ["island",850,234,"APB Island · 16 × 4 KiB"]
+  ["axi",8,6,1230,479,"高速 AXI4","High-speed AXI4"],
+  ["apb",8,500,1100,181,"APB4 外设岛","APB4 peripheral island"],
+  ["pin",8,699,1230,119,"芯片引脚边界","Chip I/O boundary"]
 ];
 export const nodes = {};
 function box(id,group,x,y,w,h,title,sub,ip,instance) {
   nodes[id]={id,group,x,y,w,h,title,sub,ip,instance};
 }
-box("core","master",48,98,204,168,"Proto-Core Top","Single-Issue",null,"u_top");
-box("dma","master",48,342,204,82,"DMA Engine","M1 · 8-word burst","apb_dma","u_dma");
-box("reset","master",48,502,204,66,"Reset Sync","rst_n → rst_sync","rst_sync","u_rst_sync");
-box("xbar","fabric",312,98,184,368,"AXI4 Xbar","2M × 8S · 32-bit","axi_xbar","u_xbar");
-box("bridge","fabric",312,490,184,58,"AXI → APB Bridge","0x1000_0000","axi2apb","u_apb");
-box("down","fabric",312,568,184,50,"AXI Downsizer","64 / 128 → 32 bit","axi_downsizer");
+box("core","master",52,106,230,106,"Proto-Core Top","Single-Issue",null,"u_top");
+box("dma","master",52,260,230,74,"DMA Engine","M1 · 8-word burst","apb_dma","u_dma");
+box("reset","master",52,378,230,64,"Reset Sync","rst_n → rst_sync","rst_sync","u_rst_sync");
+box("xbar","fabric",348,86,164,306,"AXI4 Xbar","2M × 8S · 32-bit","axi_xbar","u_xbar");
+box("bridge","fabric",54,551,132,96,"AXI → APB","axi2apb","axi2apb","u_apb");
+box("down","fabric",348,413,164,44,"AXI Downsizer","64 / 128 → 32 bit","axi_downsizer");
 export const windows = [
   // S index follows BASE/MASK concatenation in rtl/protosoc.v (least significant first).
   ["clint","0200_0000","ffff_0000","CLINT","clint_axi","u_clint"],
@@ -25,7 +26,11 @@ export const windows = [
   ["rom","2000_0000","ffff_0000","Boot ROM",null,"u_bootrom"]
 ];
 for(const [s,[id,base,mask,title,ip,path]] of windows.entries()) {
-  if(s!==3) box(id,"memory",582,[98,170,242,0,422,494,566,350][s],196,52,title,"0x"+base,ip,path);
+  if(s!==3) {
+    const external=id==="nor"||id==="sdram";
+    const y=[86,162,238,0,107,259,390,314][s];
+    box(id,"memory",external?934:622,y,external?262:194,external?88:54,title,"0x"+base,ip,path);
+  }
   Object.assign(nodes[id],{base,mask,port:"S"+s});
 }
 export const slots = [
@@ -36,49 +41,49 @@ export const slots = [
 ];
 for(const [i,[id,num,title,ip,path]] of slots.entries()) {
   const offset=num.toString(16)+"000",irq=i<6?i+1:null;
-  box(id,"island",883,98+i*78,176,52,title,"+0x"+offset+(irq?" · IRQ"+irq:""),ip,path);
+  box(id,"island",214+i*128,597,114,62,title,"+0x"+offset,ip,path);
   Object.assign(nodes[id],{irq,base:"1000_"+offset,mask:"ffff_f000",port:"APB "+num});
 }
 const terminals = [
-  ["clock","Clock / Reset","clk · rst_n"],["straps","Boot Straps","boot_vector"],["mem","External RAM","mem_* · off"],
-  ["dramio","SDRAM Pins","sdram_*"],["flash","W25Q128JV","nor_*"],["sd","microSD SPI","spi_*"],
-  ["twi","I2C","i2c_*"],["serial","UART","uart_*"],["pads","GPIO / LED","gpio_* · seg"]
+  ["clock","Clock / Reset","clk · rst_n",20,92],["straps","Boot Straps","boot_vector",118,88],
+  ["serial","UART","uart_*"],["flash","W25Q128JV","nor_*"],["pads","GPIO / LED","gpio_* · seg"],
+  ["sd","microSD SPI","spi_*"],["twi","I2C","i2c_*"],["mem","External RAM","mem_* · off",982],
+  ["dramio","SDRAM Pins","sdram_*",1110]
 ];
-for(const [i,[id,title,sub]] of terminals.entries()) box(id,"pins",12+127*i,718,118,52,title,sub);
+for(const [i,[id,title,sub,x,w]] of terminals.entries()) box(id,"pins",x??214+(i-2)*128,750,w??114,52,title,sub);
 
 export const links=[];
-function wire(a,b,kind,...points) { links.push({a,b,kind,points,id:a+"-"+b}); }
-wire("core","xbar","axi",[252,200],[312,200]);
-wire("dma","xbar","axi",[252,383],[312,383]);
-for(const id of ["clint","plic","sram","rom","nor","sdram","tcm"]) {
-  const y=nodes[id].y+26;
-  if(y<=450) wire("xbar",id,"axi",[496,y],[582,y]);
-  else {
-    const x=id==="tcm"?525:535,exit=id==="tcm"?426:405;
-    wire("xbar",id,"axi",[496,exit],[x,exit],[x,y],[582,y]);
-  }
+function wire(a,b,kind,points,folded=false) {
+  links.push({a,b,kind,points,id:a+"-"+b,folded});
 }
-wire("xbar","bridge","axi",[404,466],[404,490]);
+wire("core","xbar","axi",[[282,160],[348,160]]);
+wire("dma","xbar","axi",[[282,297],[348,297]]);
+for(const id of ["clint","plic","sram","rom","nor","sdram"]) {
+  const n=nodes[id],y=n.y+n.h/2;
+  wire("xbar",id,"axi",[[512,y],[n.x,y]]);
+}
+wire("xbar","tcm","axi",[[512,365],[584,365],[584,417],[622,417]]);
+wire("xbar","bridge","axi",[[512,382],[551,382],[551,473],[217,473],[217,537],[167,537],[167,551]]);
 for(const [id] of slots) {
-  const y=nodes[id].y+26;
-  wire("bridge",id,"apb",[496,500],[545,500],[545,321],[838,321],[838,y],[883,y]);
-  if(nodes[id].irq) wire(id,"plic","irq",[1059,y],[1097,y],[1097,35],[819,35],[819,196],[778,196]);
+  const x=nodes[id].x+57;
+  wire("bridge",id,"apb",[[186,570],[x,570],[x,597]]);
+  if(nodes[id].irq)wire(id,"plic","irq",[[x+36,597],[x+36,540],[865,540],[865,189],[816,189]],true);
 }
-wire("clint","core","irq",[768,98],[768,10],[60,10],[60,98]);
-wire("plic","core","irq",[582,181],[566,181],[566,29],[238,29],[238,98]);
-wire("tcm","core","tcm",[681,618],[681,642],[13,642],[13,233],[48,233]);
-wire("norctl","nor","control",[883,215],[811,215],[811,448],[778,448]);
-wire("dmactl","dma","control",[883,527],[828,527],[828,632],[266,632],[266,408],[252,408]);
-wire("reset","core","control",[48,528],[34,528],[34,179],[48,179]);
-wire("reset","tcm","control",[252,544],[272,544],[272,625],[597,625],[597,618]);
-wire("sys","core","control",[883,605],[841,605],[841,653],[3,653],[3,136],[48,136]);
-wire("clock","reset","pin",[68,718],[68,568]);
-wire("straps","sys","pin",[196,718],[196,663],[978,663],[978,618]);
-wire("dramio","sdram","pin",[450,718],[450,675],[569,675],[569,533],[582,533]);
-wire("flash","nor","pin",[580,718],[580,682],[795,682],[795,459],[778,459]);
-for(const [i,[from,to]] of [["serial","uart"],["pads","gpio"],["sd","spi"],["twi","i2c"]].entries()) {
-  const x=nodes[from].x+59,y=nodes[to].y+39,rail=1137-9*i,track=711-8*i;
-  wire(from,to,"pin",[x,718],[x,track],[rail,track],[rail,y],[1059,y]);
+wire("clint","core","irq",[[681,86],[681,67],[250,67],[250,106]]);
+wire("plic","core","irq",[[816,181],[835,181],[835,50],[213,50],[213,106]]);
+wire("tcm","core","tcm",[[622,409],[606,409],[606,464],[325,464],[325,191],[282,191]],true);
+wire("norctl","nor","control",[[363,597],[363,556],[897,556],[897,177],[934,177]],true);
+wire("dmactl","dma","control",[[875,597],[875,494],[308,494],[308,318],[282,318]],true);
+wire("reset","core","control",[[52,407],[36,407],[36,176],[52,176]],true);
+wire("reset","tcm","control",[[282,395],[294,395],[294,481],[598,481],[598,431],[622,431]],true);
+wire("sys","core","control",[[1039,659],[1039,673],[26,673],[26,132],[52,132]],true);
+wire("clock","reset","pin",[[66,750],[66,736],[14,736],[14,453],[82,453],[82,442]]);
+wire("straps","sys","pin",[[190,750],[190,691],[1074,691],[1074,659]],true);
+wire("dramio","sdram","pin",[[1167,750],[1167,347]]);
+// NOR Ctrl and XIP are two faces of u_nor. Terminate the serial port at the APB face.
+for(const [from,to] of [["serial","uart"],["pads","gpio"],["sd","spi"],["twi","i2c"],["flash","norctl"]]) {
+  const x=nodes[from].x+57;
+  wire(from,to,"pin",[[x,750],[x,659]]);
 }
 
 export const aliases={dmactl:"dma",norctl:"nor"};
@@ -86,7 +91,7 @@ export const ruleNodes={
   clock:["clock","reset","core","sdram","dramio"],uncertainty:["clock","core","sdram","dramio"],
   electrical:Object.keys(nodes).filter(id=>!["down","clock","straps"].includes(id)),reset:["clock","reset","core"],
   straps:["straps","sys","core","dramio","sdram"],sdram_in:["dramio","sdram"],sdram_out:["sdram","dramio"],
-  nor_in:["flash","nor"],nor_out:["nor","flash"],spi_in:["sd","spi"],spi_out:["spi","sd"],
+  nor_in:["flash","norctl","nor"],nor_out:["nor","norctl","flash"],spi_in:["sd","spi"],spi_out:["spi","sd"],
   i2c:["twi","i2c"],uart:["serial","uart"],gpio:["pads","gpio","core"],memory_off:["mem"]
 };
 export const ipNodes=Object.fromEntries(Object.values(nodes).filter(n=>n.ip).map(n=>[n.ip,n.id]));
@@ -101,6 +106,9 @@ export function pathNodes(path,classes) {
   return result;
 }
 export function route(ids,kind) {
-  return ids.slice(1).map((id,i)=>links.find(w=>(!kind||w.kind===kind) &&
-    ((w.a===ids[i]&&w.b===id)||(w.b===ids[i]&&w.a===id))));
+  return ids.slice(1).map((id,i)=>links.find(w=>{
+    if(kind&&w.kind!==kind)return false;
+    const end=w.a==="flash"?"nor":w.b;
+    return (w.a===ids[i]&&end===id)||(w.a===id&&end===ids[i]);
+  }));
 }

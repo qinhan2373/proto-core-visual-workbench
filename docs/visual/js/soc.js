@@ -1,6 +1,6 @@
-import {nodes,links,ruleNodes,aliases} from "./soc-map.js?v=soc-a1";
-import {drawing,mountCamera,inks} from "./soc-drawing.js?v=soc-a1";
-import {panel} from "./soc-panels.js?v=soc-a1";
+import {nodes,links,ruleNodes,aliases} from "./soc-map.js?v=soc-b1";
+import {drawing,mountCamera,inks} from "./soc-drawing.js?v=soc-b1";
+import {panel} from "./soc-panels.js?v=soc-b1";
 
 const $=selector=>document.querySelector(selector);
 const root=document.documentElement, app=$("#app"), modal=$("#socModal");
@@ -10,10 +10,28 @@ const initial=url.searchParams.get("mode");
 const defaults={arch:"modules",sta:"top",sdc:"rules"};
 const mode=Object.hasOwn(defaults,initial)?initial:"arch";
 const state={mode,view:defaults[mode],node:"xbar",step:0,rule:"sdram_in",mhz:"40",corner:"ss",check:"setup",
-  ip:"axi_xbar",query:"all",sort:"area",lens:"all",selected:false};
+  ip:"axi_xbar",query:"all",sort:"area",lens:"all",selected:false,allWires:false};
 const hidden=new Set();
 const scene=$("#socScene"),graph=$("#socGraph");
 let camera,timing,rules,level=100;
+const modules=$("#socModules"),legend=$("#socLegendCard");
+function flyout(which) {
+  for(const pane of [modules,legend])pane.hidden=pane!==which;
+  $("#atlasToggle").setAttribute("aria-expanded",!modules.hidden);
+  $("#socLegend")?.setAttribute("aria-expanded",!legend.hidden);
+}
+function paintGraph({metric,ids,edges}) {
+  const {mode,node,view,allWires}=state;
+  // The APB face and the AXI face share one physical peripheral.
+  if(mode==="sta"&&ids.includes("nor")&&ids.includes("flash"))ids=[...ids,"norctl"];
+  scene.innerHTML=drawing({metric,ids,edges,hidden,L,sta:mode==="sta",allWires});
+  for(const device of scene.querySelectorAll("[data-node]")){
+    const id=device.dataset.node;
+    device.classList.toggle("muted-out",!!ids.length&&!ids.includes(id));
+    device.classList.toggle("lit",ids.includes(id));
+    device.classList.toggle("primary",mode==="arch"&&view!=="boot"&&id===node);
+  }
+}
 
 function preferences() {
   localStorage.setItem("vis-flow:multi-cycle:lang",L("zh","en"));
@@ -30,7 +48,7 @@ function zoomLabel(percent) {
   if($("#zoomLevel"))$("#zoomLevel").textContent=percent+"%";
 }
 function render() {
-  const {mode,view,node,lens}=state;
+  const {mode,view,lens}=state;
   const {tabs,band,content,metric,ids,edges}=panel(state,timing,rules,L);
   app.dataset.mode=mode;
   const modes={arch:L("架构学习","Architecture"),sta:L("外设时序","Peripherals & STA"),sdc:L("SDC 约束","SDC Rules")};
@@ -45,34 +63,35 @@ function render() {
   }
   $("#socBand").innerHTML=band;
   $("#socTabs").innerHTML=tabs.map(([v,title])=>`<button data-view="${v}" aria-pressed="${view===v}">${title}</button>`).join("")+
-    `<button id="collapse" title="${L("收起","Collapse")}">›</button>`;
+    `<button id="collapse" title="${L("收起","Collapse")}">›</button><button id="dismiss" title="${L("关闭","Close")}">×</button>`;
   $("#socContent").innerHTML=content;
   $("#socContent").scrollTop=0;
-  const lenses={all:L("全芯片","Whole SoC"),masters:L("主控与 AXI","Masters & AXI"),memory:L("存储与 I/O","Memory & I/O"),apb:L("APB 外设岛","APB Island")};
-  $("#socLens").innerHTML=`<select data-field="lens" aria-label="View">${Object.entries(lenses).map(([k,v])=>
-    `<option value="${k}" ${lens===k?"selected":""}>${v}</option>`).join("")}</select>
-    <button data-zoom="out">−</button><span id="zoomLevel">${level}%</span><button data-zoom="in">+</button><button data-zoom="fit">Fit</button>`;
-  scene.innerHTML=drawing({metric,ids,edges,hidden,L,sta:mode==="sta"});
-  for(const device of scene.querySelectorAll("[data-node]")){
-    const id=device.dataset.node;
-    device.classList.toggle("muted-out",!!ids.length&&!ids.includes(id));
-    device.classList.toggle("lit",ids.includes(id));
-    device.classList.toggle("primary",mode==="arch"&&(view==="modules"||view==="map"||view==="irq")&&id===node);
-  }
+  const lenses={all:L("全芯片","Whole SoC"),axi:"AXI",apb:"APB",pins:L("引脚","Pins")};
+  $("#socLens").innerHTML=`<div class="camera-switch">${Object.entries(lenses).map(([k,v])=>
+    `<button data-lens="${k}" aria-pressed="${lens===k}" class="${lens===k?"on":""}">${v}</button>`).join("")}</div>
+    <span id="zoomLevel">${level}%</span><button data-zoom="out">−</button><button data-zoom="in">+</button><button data-zoom="fit">Fit</button>`;
+  $("#atlasToggle").textContent=L("模块","Modules");
+  const sections={master:L("主控与复位","Masters & reset"),fabric:L("互连","Interconnect"),memory:L("中断与存储","Interrupts & memory"),island:"APB4",pins:L("片外引脚","Pins")};
+  modules.innerHTML=Object.entries(sections).map(([key,title])=>`<h3>${title}</h3>${Object.values(nodes).filter(n=>n.group===key).map(n=>
+    `<button data-module="${n.id}">${n.title}</button>`).join("")}`).join("");
+  paintGraph(app.classList.contains("closed")?{metric:()=>"",ids:[],edges:[]}:{metric,ids,edges});
   const terms={axi:"AXI4",apb:"APB4",irq:L("中断","IRQ"),tcm:L("TCM 旁路","TCM bypass"),control:L("控制","Control"),pin:L("引脚","Pins")};
   $("#socFoot").innerHTML=`<span>${L("RTL 拓扑","RTL topology")} · ${Object.keys(nodes).length} ${L("节点","nodes")} · ${links.length} ${L("连接","links")}</span>
-    <small>${L("拖动画布平移 · 滚轮缩放","Drag to pan · Scroll to zoom")}</small><div class="soc-key">${Object.entries(inks).map(([kind,color])=>
-      `<button data-layer="${kind}" style="--ink:${color}" aria-pressed="${!hidden.has(kind)}"><i></i>${terms[kind]}</button>`).join("")}</div>
-    <button id="socLegend">${L("图例","Legend")} ⌃</button>`;
+    <button id="allWiresBtn" aria-pressed="${state.allWires}">${L("完整连线","All wires")}</button>
+    <button id="socLegend" aria-expanded="${!legend.hidden}">${L("图例","Legend")}</button>`;
+  legend.innerHTML=`<h3>${L("图例与显示","Legend & display")}</h3><div class="soc-key">${Object.entries(inks).map(([kind,color])=>
+    `<button data-layer="${kind}" style="--ink:${color}" aria-pressed="${!hidden.has(kind)}"><i></i>${terms[kind]}</button>`).join("")}</div>
+    <small>${L("点击切换连线。选中路径始终可见。","Toggle layers here. Selected paths stay visible.")}</small>`;
   url.searchParams.set("mode",mode);
   for(const key of ["theme","lang"])url.searchParams.delete(key);
   url.searchParams.delete("node");
   history.replaceState(null,"",url);
 }
-function drawer(open) {
+function drawer(open,closed=false) {
   $("#socDrawer").hidden=!open;
-  $("#socExpand").hidden=open;
+  $("#socExpand").hidden=open||closed;
   app.classList.toggle("shut",!open);
+  app.classList.toggle("closed",closed);
 }
 function choose(view) {
   Object.assign(state,{view,selected:false,query:"all"});
@@ -113,28 +132,51 @@ function popup(title,body) {
   $("#closeDialog").onclick=()=>modal.close();
   modal.showModal();
 }
-function guide(legend) {
+function guide() {
   const help=L("点选模块查看地址与寄存器。在地址空间、中断链路或启动流程中选择目标，沿高亮线路追踪来源与去向。",
     "Select a block for its address and registers. Choose an address, interrupt or boot step to trace the highlighted route.");
-  popup(legend?L("图例与显示","Legend & display"):"Proto-SoC",`<p>${help}</p>
-    <p>${L("实线表示总线，红色虚线为中断，灰线为片外引脚。虚框 Downsizer 仅用于宽核。点击底栏色标开关相应连线，当前选中路径始终可见。","Solid lines show buses, red dashed lines carry interrupts and grey lines lead to pins. The dashed downsizer is for wide cores only. Toggle layers in the footer. Selected paths remain visible.")}</p>
+  popup("Proto-SoC",`<p>${help}</p>
+    <p>${L("实线表示总线，红色虚线为中断，灰线为片外引脚。虚框 Downsizer 仅用于宽核。打开图例可切换各类连线，当前选中路径始终可见。","Solid lines show buses, red dashed lines carry interrupts and grey lines lead to pins. The dashed downsizer is for wide cores only. Toggle layers in the legend. Selected paths remain visible.")}</p>
     <p>${L("洋红表示综合后时序路径。独立 IP 与顶层的约束和负载不同，面积不能直接相加。负裕量表示未满足约束。","Magenta traces a post-synthesis timing path. Standalone IPs and the top have different loads and constraints. Areas are not additive. Negative slack is a timing violation.")}</p>
+    <p>${L("模块延迟按 OpenSTA 报告中相邻模块边界的到达时间差计算。原始报告的精度可能影响末位。","Module delays use the difference in arrival times at successive hierarchy boundaries. OpenSTA report precision can affect the last digit.")}</p>
     <p>${L("拖拽平移，滚轮缩放。Fit 重新适配镜头。","Drag to pan and use the wheel to zoom. Fit restores the selected view.")}</p>`);
 }
 app.addEventListener("change",e=>{
   const key=e.target.dataset.field;
   if(!key)return;
   state[key]=e.target.value;
-  if(key==="lens")camera.fit(state.lens);
-  else render();
+  render();
 });
 app.addEventListener("click",async e=>{
   if(e.target.closest("a"))return;
   const button=e.target.closest("button,[data-node],[data-ip]");
+  if(button?.id==="atlasToggle")return flyout(modules.hidden?modules:null);
+  if(button?.id==="socLegend")return flyout(legend.hidden?legend:null);
+  if(!legend.contains(e.target))flyout(null);
   if(!button)return;
   const d=button.dataset;
   if(button.id==="collapse"||button.id==="socExpand")return drawer(button.id==="socExpand");
-  if(button.id==="socHelp"||button.id==="socLegend")return guide(button.id==="socLegend");
+  if(button.id==="dismiss") {
+    drawer(false,true);
+    paintGraph({metric:()=>"",ids:[],edges:[]});
+    return;
+  }
+  if(button.id==="socHelp")return guide();
+  if(button.id==="allWiresBtn"||d.layer) {
+    if(d.layer)hidden.has(d.layer)?hidden.delete(d.layer):hidden.add(d.layer);
+    else state.allWires=!state.allWires;
+    button.setAttribute("aria-pressed",d.layer?!hidden.has(d.layer):state.allWires);
+    paintGraph(app.classList.contains("closed")?{metric:()=>"",ids:[],edges:[]}:panel(state,timing,rules,L));
+    return;
+  }
+  if(d.lens){
+    state.lens=d.lens;
+    for(const item of app.querySelectorAll("[data-lens]")){
+      item.classList.toggle("on",item===button);
+      item.setAttribute("aria-pressed",item===button);
+    }
+    return camera.fit(d.lens);
+  }
   if(button.id==="socFull")return document.fullscreenElement?document.exitFullscreen():root.requestFullscreen();
   if(d.zoom)return d.zoom==="fit"?camera.fit():camera.zoom(d.zoom==="in"?1.2:1/1.2);
   if(d.raw!==undefined) {
@@ -160,10 +202,14 @@ app.addEventListener("click",async e=>{
   else if(d.sort)state.sort=d.sort;
   else if(d.rule){changeMode("sdc");state.rule=d.rule;}
   else if(d.query){changeMode("sta");state.query=d.query;}
-  else if(d.layer)hidden.has(d.layer)?hidden.delete(d.layer):hidden.add(d.layer);
+  else if(d.module){
+    changeMode("arch");pick(d.module);
+    state.lens="all";camera.fit("all");
+  }
   else return;
   render();
 });
+document.addEventListener("keydown",e=>{if(e.key==="Escape")flyout(null);});
 graph.addEventListener("keydown",e=>{
   if(e.target.matches("[data-node]")&&["Enter"," "].includes(e.key)){
     e.preventDefault();drawer(true);pick(e.target.dataset.node);render();
@@ -175,7 +221,12 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function start() {
-  [timing,rules]=await Promise.all(["timing","sdc-rules"].map(name=>read("data/proto-soc/"+name+".json")));
+  const [report,constraints,delays]=await Promise.all([read("data/proto-soc/timing.json"),read("data/proto-soc/sdc-rules.json"),read("reports/proto-soc-delay.tsv?v=soc-b1",false)]);
+  timing=report;rules=constraints;
+  state.delays=new Map(delays.trim().split("\n").map(line=>{
+    const [hash,...spans]=line.trim().split("\t");
+    return [hash,spans];
+  }));
   preferences();
   camera=mountCamera(graph,scene,zoomLabel);
   if(url.searchParams.get("node")==="core")pick("core");

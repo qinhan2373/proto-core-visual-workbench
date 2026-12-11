@@ -47,7 +47,7 @@
 <link rel="stylesheet" href="css/architecture-workbench.css?v=sta-visual-1">
 <link rel="stylesheet" href="css/single-issue.css?v=cache-top-2">
 <link rel="stylesheet" href="css/pipeline-chrome.css?v=lane-banks-1">
-<link rel="stylesheet" href="css/soc.css?v=soc-a1">
+<link rel="stylesheet" href="css/soc.css?v=soc-b1">
 </head>
 <body class="single-issue rtl-workbench soc">
 <main id="boot" role="status">
@@ -58,7 +58,7 @@
 <script>
   document.getElementById("bootTitle").textContent = document.title;
   document.getElementById("bootStatus").textContent = document.documentElement.lang === "en"
-    ? "Loading SoC and timing reports…" : "正在加载SoC 架构与时序报告…";
+    ? "Loading SoC and timing reports…" : "正在加载 SoC 架构与时序报告…";
   function showSocBootError(message) {
     document.getElementById("boot").setAttribute("role", "alert");
     document.getElementById("bootStatus").textContent =
@@ -86,17 +86,22 @@
   </header>
   <section id="socBand"></section>
   <main id="socSheet">
-    <div id="socLens"></div>
+    <nav class="mc-canvas-nav">
+      <div class="mc-drawer-tools"><button id="atlasToggle" aria-expanded="false"></button></div>
+      <div id="socLens" class="canvas-tools"></div>
+    </nav>
+    <aside id="socModules" hidden></aside>
     <svg id="socGraph" role="group" aria-label="Proto-SoC" tabindex="0"><g id="socScene"></g></svg>
     <button id="socExpand" hidden>‹</button>
+    <footer id="socFoot"></footer>
+    <aside id="socLegendCard" hidden></aside>
   </main>
   <aside id="socDrawer">
     <div id="socTabs"></div>
     <div id="socContent"></div>
   </aside>
-  <footer id="socFoot"></footer>
 </div>
 <dialog id="socModal"></dialog>
-<script type="module" src="js/soc.js?v=soc-a1" onerror="showSocBootError()"></script>
+<script type="module" src="js/soc.js?v=soc-b1" onerror="showSocBootError()"></script>
 </body>
 </html>

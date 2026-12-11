@@ -1,23 +1,23 @@
 /* Keep the shared workbench cascade. Only the SoC sheet and its readers live here. */
 body.soc {
   --soc-sta:#8c2466;
-  --sheet:#f4f7f9;
-  --dots:#d9e2e8;
+  --sheet:var(--canvas);
+  --dots:var(--grid-dot);
   --focus-ink:var(--bus);
   color:var(--text);
   font-family:var(--sans);
   & #app {
-    display:grid; grid-template-rows:44px 38px minmax(0,1fr) 38px;
-    grid-template-columns:minmax(0,1fr) 376px;
+    --reserve:376px;position:relative;display:grid;grid-template-rows:44px 38px minmax(0,1fr);
+    grid-template-columns:minmax(0,1fr);
     height:100dvh; width:100%; background:var(--surface);
   }
-  & #app.shut {grid-template-columns:minmax(0,1fr)}
+  & #app.shut {--reserve:0px}
   & #app[data-mode=sta] {--focus-ink:var(--soc-sta)}
   & #app[data-mode=sdc] {--focus-ink:var(--active-ink)}
   & #app [hidden] {display:none!important}
   & #app header.topbar {grid-area:1/1/2/-1}
   & #app .mode-button.on {background:var(--reader-action);color:var(--reader-action-text)}
-  & #app [data-mode=sta].on {background:var(--soc-sta);color:var(--surface)}
+  & #app [data-mode=sta].on {background:var(--timing);color:white;border-color:var(--timing)}
   & .soc-actions {display:flex; align-items:center; margin-left:auto; gap:5px}
   & .soc-actions button {display:inline-grid;place-items:center;font-size:16px;width:29px;height:28px;padding:0;box-shadow:none}
   & #socLang {display:inline-block;width:auto;padding:0 9px;font:500 12px var(--sans);color:var(--muted)}
@@ -35,77 +35,101 @@ body.soc {
   & #socBand .tail {margin-left:auto;font:12px var(--mono)}
   & :is(#socBand,#socDrawer,#socModal) a {color:var(--focus-ink);font-weight:600;text-decoration:none}
   & :is(#socBand,#socDrawer,#socModal) a:hover {text-decoration:underline}
+  & #socBand .center {position:absolute;left:50%;transform:translateX(-50%);font:11px var(--mono)}
   & #socSheet {
-    position:relative; grid-area:3/1; min-height:0; overflow:hidden;
-    background:radial-gradient(circle,var(--dots) .8px,transparent 1px) center / 20px 20px,var(--sheet);
+    position:relative;grid-area:3/1;min-height:0;overflow:hidden;
+    background:radial-gradient(circle,var(--dots) .8px,transparent 1px) center/20px 20px,var(--sheet);
   }
-  & #socLens {
-    position:absolute; right:12px; top:10px; display:flex; align-items:center; padding:2px;
-    background:var(--surface); border:1px solid var(--line); border-radius:6px; box-shadow:0 2px 6px var(--box-shadow);
-  }
-  & #socLens :is(button,select) {height:25px;min-height:0;border:0;background:none;padding:0 9px;box-shadow:none}
-  & #socLens button:hover {background:var(--surface-2)}
-  & #socLens span {font:600 11px var(--mono);min-width:39px;text-align:center}
-  & #socLens select {border-right:1px solid var(--line);border-radius:0}
+  & #socSheet .mc-canvas-nav {right:calc(var(--reserve) + 14px)}
+  & #socLens .camera-switch {display:flex;gap:2px;border-right:1px solid var(--line);padding-right:7px}
+  & #socLens button {font:600 11px var(--sans);color:var(--muted)}
+  & #socLens button:is(.on,:hover) {background:var(--reader-action);color:var(--reader-action-text)}
+  & #socLens span {font:600 11px var(--mono);min-width:39px;text-align:center;color:var(--muted)}
   & #socExpand {position:absolute;right:0;top:62px;height:42px;font-size:20px}
   & #socGraph {
-    display:block;margin-top:43px;width:100%;height:calc(100% - 43px);cursor:grab;touch-action:none;user-select:none;
+    display:block;margin-top:43px;width:calc(100% - var(--reserve) - 12px);height:calc(100% - 87px);
+    cursor:grab;touch-action:none;user-select:none;outline:none;
   }
   & #socGraph:active {cursor:grabbing}
-  & #socGraph text {font:600 13px var(--sans);fill:var(--text);text-anchor:middle}
-  & #socGraph .zone {fill:color-mix(in srgb,var(--tone) 4%,var(--surface));fill-opacity:.76;stroke:color-mix(in srgb,var(--tone) 22%,var(--line))}
-  & #socGraph .terminal-zone {fill:var(--surface-2);stroke:var(--line);fill-opacity:.65}
-  & #socGraph .region {font:650 13px var(--mono);letter-spacing:.8px;fill:var(--tone)}
-  & #socGraph .trace {pointer-events:none;fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round}
-  & #socGraph .trace.irq {stroke-dasharray:5 4}
-  & #socGraph .trace.control {stroke-dasharray:3 3}
-  & #socGraph .trace.pin {stroke-width:1.25}
-  & #socGraph .trace.hot {stroke-width:3;stroke-dasharray:none}
-  & #socGraph .trace.faint {opacity:.2}
-  & #socGraph .trace.faint:is(.irq,.apb) {opacity:.1}
-  & #socGraph .wire-note.dimmed {fill:var(--muted);opacity:.75}
+  & #socGraph text {font:600 13px var(--sans);fill:var(--module-ink);text-anchor:middle}
+  & #socGraph .zone {fill:color-mix(in srgb,var(--tone) 4%,var(--surface));fill-opacity:.68;stroke:color-mix(in srgb,var(--tone) 19%,var(--line))}
+  & #socGraph .region {font:650 15px var(--sans);paint-order:stroke;stroke:var(--sheet);stroke-width:4px;fill:var(--muted);text-anchor:start}
+  & #socGraph .island-label {font:550 12px var(--mono);paint-order:stroke;stroke:var(--sheet);stroke-width:4px;fill:var(--muted);text-anchor:start}
+  & #socGraph .trace {pointer-events:none;fill:none;stroke:var(--ink);stroke-width:2.55;stroke-linejoin:round}
+  & #socGraph .trace.irq {stroke-width:1.85;stroke-dasharray:6 3}
+  & #socGraph .trace:is(.control,.tcm) {stroke-width:1.7;stroke-dasharray:4 3}
+  & #socGraph .trace.pin {stroke-width:1.65}
+  & #socGraph .trace.hot {stroke-width:3.4;stroke-dasharray:none}
+  & #socGraph .trace.faint {stroke:color-mix(in srgb,var(--ink) 23%,var(--sheet))}
+  & #socGraph .trace.faint:is(.control,.tcm,.pin,.irq){opacity:.65}
   & #socGraph .wire-note {
-    font:600 12px var(--mono);fill:var(--bus);paint-order:stroke;stroke:var(--sheet);stroke-width:5px;stroke-linejoin:round;
+    font:650 12px var(--mono);fill:var(--bus);paint-order:stroke;stroke:var(--sheet);stroke-width:4px;stroke-linejoin:round;
   }
+  & #socGraph .wire-note.dimmed {fill:var(--muted);opacity:.6}
   & #socGraph .wire-note.sta {fill:var(--soc-sta)}
-  & #socGraph .wire-note.irq {fill:var(--bad)}
-  & #socGraph .wire-note.apb {fill:var(--wire-writeback)}
-  & #socGraph .wire-note.tcm {fill:var(--active-ink)}
   & #socGraph .device {cursor:pointer;outline:none}
-  & #socGraph .outline {stroke:color-mix(in srgb,var(--tone) 58%,var(--line));stroke-width:1.5;fill:var(--surface)}
-  & #socGraph .unit {fill:color-mix(in srgb,var(--tone) 6%,var(--surface));stroke:var(--line)}
-  & #socGraph [data-node=down] .outline, & #socGraph [data-node=mem] .outline {stroke-dasharray:5 4}
-  & #socGraph .title {font:650 16px var(--sans)}
-  & #socGraph .detail {font:500 13px var(--mono);fill:var(--muted)}
+  & #socGraph .symbol-node .outline {stroke:var(--module-border);stroke-width:1.55;fill:var(--module-fill)}
+  & #socGraph [data-node=down] .outline {stroke-dasharray:5 4;fill:var(--surface-2)}
+  & #socGraph .interface .box {stroke-width:1.35}
+  & #socGraph .title {font:660 16px var(--sans);letter-spacing:-.15px}
+  & #socGraph .detail {font:500 12px var(--mono);fill:var(--module-ink)}
+  & #socGraph .island .title {font-size:15px}
   & #socGraph .pins .title {font-size:13px}
-  & #socGraph .pins .detail {font-size:12px}
+  & #socGraph :is([data-node=clock],[data-node=straps]) .title {font-size:11.75px}
+  & #socGraph .pins .detail, & #socGraph [data-node=core] .detail {font-size:11px}
   & #socGraph .jump {fill:var(--bus);font-weight:650;text-decoration:underline}
-  & #socGraph .device.muted-out:not(:hover,:focus-visible) {opacity:.42}
+  & #socGraph .pipeline-terminal text {font:650 10.5px var(--mono)}
+  & #socGraph .pipeline-terminal.lit rect {stroke:var(--focus-ink);stroke-width:2}
+  & #socGraph .device.muted-out:not(:hover,:focus-visible) {opacity:var(--reader-muted-node)}
   & #socGraph .device:is(:hover,:focus-visible,.primary,.lit) .outline {
-    stroke:var(--focus-ink);stroke-width:2.6;fill:color-mix(in srgb,var(--focus-ink) 7%,var(--surface));
+    stroke:var(--focus-ink);stroke-width:2.6;
   }
   & #socGraph .metric {fill:var(--surface);stroke:var(--soc-sta)}
-  & #socGraph .number {fill:var(--soc-sta);font:650 12px var(--mono)}
-  & #socFoot {grid-row:4;border-top:1px solid var(--line);background:var(--surface);color:var(--muted)}
-  & #socFoot>span {font:11px var(--sans);color:var(--muted);border-radius:16px}
-  & .soc-key {display:flex;gap:3px;margin-left:auto}
-  & #socFoot .soc-key button {background:none;color:var(--text);border:0;padding:3px 6px;box-shadow:none;font-size:11px}
-  & #socFoot .soc-key button[aria-pressed=false] {opacity:.45;text-decoration:line-through}
+  & #socGraph .number {fill:var(--soc-sta);font:650 11px var(--mono)}
+  & #socFoot {position:absolute;left:12px;right:calc(var(--reserve) + 14px);bottom:10px;gap:6px;padding:0;pointer-events:none}
+  & #socFoot>span {margin-right:auto;font:11px var(--sans);color:var(--muted);border-radius:15px;background:var(--surface);padding:5px 10px}
+  & #socFoot>span::before {content:"";display:inline-block;margin:0 6px 1px 0;width:6px;height:6px;border-radius:50%;background:var(--active)}
+  & #socFoot button {pointer-events:auto;height:29px;font:600 12px var(--sans)}
+  & :is(#socModules,#socLegendCard) {position:absolute;z-index:8;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:9px;box-shadow:0 5px 18px var(--panel-shadow);font-size:12px}
+  & #socModules {left:10px;top:43px;max-height:calc(100% - 94px);overflow:auto;width:232px}
+  & :is(#socModules,#socLegendCard) h3 {font:650 12px var(--sans);margin:4px 0 8px;color:var(--muted)}
+  & #socModules button {width:100%;display:block;text-align:left;padding:4px 8px;font:12px var(--sans);height:26px;background:none;box-shadow:none;border:none}
+  & #socModules button:hover {background:var(--surface-2)}
+  & #socLegendCard {right:calc(var(--reserve) + 14px);bottom:46px;width:260px}
+  & .soc-key {display:grid;gap:5px;grid-template-columns:1fr 1fr;margin:10px 0}
+  & .soc-key button {color:var(--text);padding:3px 6px;box-shadow:none;font-size:11px;text-align:left}
+  & .soc-key button[aria-pressed=false] {opacity:.55;text-decoration:line-through}
   & .soc-key i {display:inline-block;width:20px;border-top:2px solid var(--ink);vertical-align:middle;margin-right:6px}
   & .soc-key :is([data-layer=irq],[data-layer=control]) i {border-top-style:dashed}
-  & :is(#socBand,#socLens,#socDrawer) select {
-    min-width:0;max-width:100%;color:var(--text);background-color:var(--surface);font:600 12px var(--sans);
-  }
+  & #socDrawer select {width:100%;height:30px;padding:0 6px;min-width:0;color:var(--text);background-color:var(--surface);font:600 12px var(--sans)}
   & #socDrawer {
-    grid-area:3/2;display:grid;grid-template-rows:42px minmax(0,1fr);min-height:0;min-width:0;
-    border-left:1px solid var(--line);box-shadow:-3px 0 9px var(--box-shadow);z-index:2;background:var(--surface);font-size:12px;
+    position:absolute;top:94px;bottom:12px;right:12px;width:376px;display:grid;grid-template-rows:42px minmax(0,1fr);
+    min-width:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;z-index:7;
+    background:var(--surface);box-shadow:0 6px 22px var(--panel-shadow);font-size:12px;
   }
-  & #socTabs {display:flex;align-items:center;gap:3px;padding:0 10px;border-bottom:1px solid var(--line)}
-  & #socTabs button {font-size:12px;padding:0 9px;height:27px;box-shadow:none;border:0;color:var(--muted);background:none}
+  & #socTabs {display:flex;align-items:center;gap:3px;padding:0 9px;border-bottom:1px solid var(--line)}
+  & #socTabs button {font-size:12px;padding:0 7px;height:27px;box-shadow:none;border:0;color:var(--muted);background:none}
   & #socTabs button[aria-pressed=true] {color:var(--focus-ink);background:color-mix(in srgb,var(--focus-ink) 10%,var(--surface));font-weight:650}
-  & #socTabs #collapse {font-size:21px;margin-left:auto}
+  & #socTabs :is(#collapse,#dismiss) {width:25px;padding:0;font:18px var(--sans);background:var(--surface-2);border:1px solid var(--line)}
+  & #socTabs #collapse {margin-left:auto}
+  & #socTabs button:hover {color:var(--text);background:var(--surface-2)}
   & #socContent {padding:14px 15px 22px;min-width:0;overflow:auto;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-  & #socContent > select {width:100%;height:30px}
+  & #socContent .filters {display:grid;grid-template-columns:1.15fr .8fr 1fr;gap:6px;margin:10px 0}
+  & #socContent .sdc-filters {grid-template-columns:1fr 1fr;margin-top:0}
+  & #socContent :is(.filters label,.query-select) {display:grid;gap:4px;color:var(--muted);font:600 11px var(--sans);min-width:0}
+  & #socContent .rule-nav select {width:auto}
+  & #socContent .path-kicker {font:650 10px var(--mono);color:var(--timing-ink);margin-bottom:4px}
+  & #app[data-mode=sta] #socContent .drawer-heading h2 {font:650 18px/1.25 var(--mono)}
+  & #socContent .drawer-heading a {flex:none}
+  & #socContent .mc-decision-kpis {grid-template-columns:minmax(0,.85fr) minmax(0,1.56fr) minmax(0,1.1fr)}
+  & #socContent .sta-metric strong {font:650 13px/1.35 var(--mono);white-space:nowrap}
+  & #socContent .sta-metric small {font-size:10px}
+  & #socContent .delay-share {margin:13px 0;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  & #socContent .mc-delay-legend {gap:6px 10px;margin:8px 0;font:10.5px var(--mono)}
+  & #socContent .mc-delay-legend span::before {content:"";display:inline-block;width:7px;height:7px;background:var(--segment);border-radius:2px;margin-right:4px}
+  & #socContent pre.rtl-line {display:grid;grid-template-columns:35px minmax(0,1fr);padding:0;overflow:hidden}
+  & #socContent .rtl-line :is(mark,span) {padding:6px;white-space:pre-wrap;background:color-mix(in srgb,var(--soc-sta) 10%,var(--surface))}
+  & #socContent .rtl-line span {border-right:1px solid var(--line);color:var(--timing-ink);text-align:right}
   & :is(#socContent,#socModal) {
     & .drawer-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 9px}
     & h2 {font:650 17px/1.3 var(--sans);margin:0;letter-spacing:0}
@@ -163,15 +187,23 @@ body.soc {
   & #socModal {width:min(640px,90vw);max-height:80vh;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:18px;box-shadow:0 8px 30px var(--panel-shadow)}
   & #socModal::backdrop {background:#0c1f3255}
 }
-[data-theme=dark] body.soc {--soc-sta:#d97eb4;--sheet:#131e26;--dots:#283640}
+[data-theme=dark] body.soc {--soc-sta:#d97eb4}
+[data-theme=dark] body.soc #app [data-mode=sta].on {background:var(--timing-soft);color:var(--timing-ink)}
 @media(max-width:1150px) {
   body.soc #app header.topbar .mode-switch {position:static;transform:none}
   body.soc #app .brand,body.soc #socFoot small {display:none}
 }
 @media(max-width:940px) {
-  body.soc #app {grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr) auto}
-  body.soc #socDrawer {grid-area:3/1;justify-self:end;width:min(376px,92vw)}
-  body.soc #app header.topbar,body.soc #socBand,body.soc #socFoot {height:auto;min-height:42px;flex-wrap:wrap;gap:5px;padding:4px 6px}
-  body.soc #socFoot .soc-key {flex-wrap:wrap}
-  body.soc #socBand .tail {display:none}
+  body.soc #app {--reserve:0px;grid-template-rows:auto auto minmax(0,1fr)}
+  body.soc #socDrawer {width:min(376px,92vw);top:135px}
+  body.soc #app header.topbar,body.soc #socBand {height:auto;min-height:42px;flex-wrap:wrap;gap:5px;padding:4px 6px}
+  body.soc #socBand :is(.tail,.center) {display:none}
+  body.soc #socSheet .mc-canvas-nav {gap:3px}
+}
+@media(max-width:520px) {
+  body.soc #socFoot>span,body.soc #socBand span {display:none}
+  body.soc #socFoot {justify-content:end}
+  body.soc #socLens button {padding-inline:4px}
+  body.soc #socSheet #socGraph {margin-top:72px;height:calc(100% - 115px)}
+  body.soc #socDrawer {top:182px}
 }

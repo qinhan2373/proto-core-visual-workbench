@@ -1,5 +1,5 @@
-import {nodes,links,windows,slots,aliases,ipNodes,ruleNodes,pathNodes,route} from "./soc-map.js?v=soc-a1";
-import {lessons,registers,boot} from "./soc-lessons.js?v=soc-a1";
+import {nodes,links,windows,slots,aliases,ipNodes,ruleNodes,pathNodes,route} from "./soc-map.js?v=soc-b1";
+import {lessons,registers,boot} from "./soc-lessons.js?v=soc-b1";
 
 export const num=value=>value.toLocaleString("en-US",{maximumFractionDigits:0});
 const fixed=x=>x==null?"—":x.toFixed(3);
@@ -40,6 +40,37 @@ function busNames(bits) {
     return n+"["+(hi-lo+1===b.length?hi+":"+lo:b.join(","))+"]";
   });
 }
+// Report export retains the cumulative arrival at the last pin of each hierarchy.
+// The input delay belongs to the external timing budget, not the input cell.
+export function delayParts(path,ip,delays) {
+  const spans=delays.get(path.report_sha256);
+  let last=0;
+  const totals=new Map();
+  for(const span of spans) {
+    const [at,arrival]=span.split(":").map(Number);
+    const pin=path.pins[at];
+    const name=!pin.includes("/")?"@port":ip??Object.values(nodes).find(n=>pin.startsWith(n.instance+"/"))?.title??"@top";
+    totals.set(name,(totals.get(name)??0)+arrival-last);
+    last=arrival;
+  }
+  return [...totals].filter(([,value])=>value!==0);
+}
+
+function delayChart(parts,L){
+  const names={"@port":L("输入延迟","Input delay"),"@top":L("顶层逻辑","Top logic")};
+  const colors=["#3975aa","#36867c","#925eaa","#bd7229","#b95568","#648399"];
+  const positive=parts.reduce((sum,[,v])=>sum+Math.max(0,v),0);
+  const keys=parts.map(([name,v],i)=>{
+    const value=v/1e6;
+    const label=`${names[name]??name} ${value.toFixed(3)} ns${v>0?" · "+(100*v/positive).toFixed(1)+"%":""}`;
+    return {label,v,color:colors[i%colors.length]};
+  });
+  return `<div class="delay-share"><h3>${L("模块延迟占比","Module delay share")}</h3>
+    <div class="mc-delay-bar">${keys.filter(k=>k.v>0).map(k=>`<span style="flex:${k.v};background:${k.color}" title="${k.label}"></span>`).join("")}</div>
+    <div class="mc-delay-legend">${keys.map(k=>`<span style="--segment:${k.color}">${k.label}</span>`).join("")}</div>
+    ${keys.some(k=>k.v<0)?`<small>${L("条形图按正增量归一，负增量单列。","Bar normalized to positive increments. Negative increments listed separately.")}</small>`:""}</div>`;
+}
+
 export function panel(state,timing,rules,L) {
   const {mode,view,node,ip,query,check,mhz,corner,sort,rule,step}=state;
   const designs=timing.designs,top=designs.protosoc,sc=mhz+"-"+corner,scenario=top.scenarios[sc];
@@ -63,8 +94,8 @@ export function panel(state,timing,rules,L) {
   }
   const routeText=()=>`<div class="chain">${ids.map(i=>nodes[i].title).join(" → ")}</div>`;
   const heading=(title,extra="")=>`<div class="drawer-heading"><h2>${title}</h2>${extra}</div>`;
-  const config=`<select aria-label="MHz" data-field="mhz">${["40","100"].map(x=>option(x,x+" MHz",mhz)).join("")}</select>
-    <select aria-label="PVT" data-field="corner">${["ss","tt","ff"].map(x=>option(x,x.toUpperCase(),corner)).join("")}</select>`;
+  const config=`<label>${L("频率","Clock")}<select aria-label="MHz" data-field="mhz">${["40","100"].map(x=>option(x,x+" MHz",mhz)).join("")}</select></label>
+    <label>PVT<select aria-label="PVT" data-field="corner">${["ss","tt","ff"].map(x=>option(x,x.toUpperCase(),corner)).join("")}</select></label>`;
   const summary=top.stats,macros=Object.values(summary.macros);
   const counts=`${num(summary.standard_cells)} cells · ${num(summary.ff)} FF · ${macros.length} SRAM`;
   const flow=id=>id==="tcm"?["dma","xbar","tcm","core"]:nodes[id].group==="island"?
@@ -82,6 +113,10 @@ export function panel(state,timing,rules,L) {
     const n=nodes[id],origin=aliases[id]??id,key=nodes[origin].ip,regId=origin==="nor"?"norctl":origin;
     const [bus,zh,en]=lessons[id],address=id==="dma"?"dmactl":id;
     let result=heading(n.title,rtl(id))+`<div class="overline">${bus}${n.irq?" · IRQ "+n.irq:""}</div><p>${L(zh,en)}</p>`;
+    if(["dma","nor","dmactl","norctl"].includes(id)){
+      const pair=aliases[id]??id+"ctl";
+      result+=`<button class="cta" data-node="${pair}">${L("同一实例的另一接口","Other interface of")} · ${n.instance} → ${nodes[pair].title}</button>`;
+    }
     if(nodes[address].base) result+=decode(address);
     if(id==="tcm") result+=row("ITCM / DTCM","0x8000_0000 / 0x8010_0000");
     if(registers[regId]) {
@@ -118,8 +153,8 @@ export function panel(state,timing,rules,L) {
       <span class="tail">${source("soc/docs/address-map.md",null,"Address map v3")} · ${timing.revisions.soc.slice(0,7)}</span>`;
     if(view==="modules"){
       if(state.selected) {
-        edges=links.filter(e=>[e.a,e.b].includes(node));
-        ids=[node,...edges.map(e=>e.a===node?e.b:e.a)];
+        edges=links.filter(e=>[e.a,e.b].includes(node)||(node==="nor"&&e.a==="flash"));
+        ids=[...new Set([node,...edges.flatMap(e=>[e.a,e.b])])];
       }
       return modulePanel(node);
     }
@@ -146,7 +181,7 @@ export function panel(state,timing,rules,L) {
     const target=boot[step][0];
     focus(step===2?["nor","xbar","dma","xbar","sdram"]:flow(target));
     if(step===2){ids.push("sram","core");edges.push(...route(flow("sram")));}
-    if(step===1){ids.push("flash","sram");edges.push(...route(["flash","nor"]),...route(["xbar","sram"]));}
+    if(step===1){ids.push("flash","norctl","sram");edges.push(...route(["flash","nor"]),...route(["norctl","nor"]),...route(["xbar","sram"]));}
     return heading(L("默认启动流程","Default boot sequence"),source("soc/docs/nor-boot.md",null,"Boot"))+
       `<p>${L("这里展示默认固件流程。本次综合的 Boot ROM 为 64 B 停放接口，未载入启动镜像。","This is the normal firmware sequence. The STA build parks a 64 B Boot ROM interface with no boot image.")}</p>`+
       boot.map(([id,zh,en],i)=>`<button class="boot-step" data-step="${i}" aria-pressed="${step===i}"><strong>0${i+1} · ${nodes[id].title}</strong><code>${addr(id)}</code><span>${L(zh,en)}</span></button>`).join("")+
@@ -178,15 +213,15 @@ export function panel(state,timing,rules,L) {
     select("top",L("全芯片顶层","SoC top"));select("compare",L("16 个独立 IP","16 IPs"));
     if(view==="ip")select("ip",L("独立路径","IP path"));
     const key=view==="ip"?ip:"protosoc",design=designs[key],scene=design.scenarios[sc],checks=scene[check];
-    band=`<strong>STA</strong><b>${L("综合后","Post-synthesis")}</b>${config}
-      <select aria-label="Check" data-field="check">${option("setup","Setup",check)}${option("hold","Hold",check)}</select>
-      <span class="tail">${L("顶层","Top")} · ${counts}</span>`;
+    band=`<strong>STA</strong><b>${L("综合后","Post-synthesis")} · ${mhz} MHz · ${corner.toUpperCase()} · ${check==="setup"?"Setup":"Hold"}</b>
+      <span class="center">protosoc · OpenSTA ${timing.tools.sta}</span><span class="tail">${counts}</span>`;
+    const controls=`<div class="filters">${config}<label>${L("检查","Check")}<select aria-label="Check" data-field="check">${option("setup","Setup",check)}${option("hold","Hold",check)}</select></label></div>`;
     if(view==="compare") {
       const metrics={area:L("面积","Area")+" µm²",ff:"FF",fmax:"SS MHz"};
       const records=Object.entries(ipNodes).sort(([a],[b])=>metricFns[sort](designs[b])-metricFns[sort](designs[a]));
       metric=n=>n.ip?num(metricFns[sort](designs[n.ip]))+" "+{area:"µm²",ff:"FF",fmax:"MHz"}[sort]:"";
       const ff=summary.by_instance.u_nor.sequential;
-      return heading(L("独立 IP 对比","Standalone IPs"))+
+      return heading(L("独立 IP 对比","Standalone IPs"))+controls+
         `<p class="callout">axi_nor · ${num(ff)} FF · ${L("占顶层 FF 的","share of top FFs")} <b>${(100*ff/summary.ff).toFixed(1)}%</b></p>
         <p>${L("点列头排序，点行查看路径。频率取 SS 建立检查，裕量随上方条件切换。","Select a column to sort or an IP to inspect. Fmax uses SS setup. Slack follows the selected check.")}</p>
         <table class="ip-list"><thead><tr><th>IP</th>${Object.entries(metrics).map(([k,v])=>`<th><button data-sort="${k}">${v}${sort===k?" ↓":""}</button></th>`).join("")}<th>Slack ns</th></tr></thead>
@@ -201,17 +236,21 @@ export function panel(state,timing,rules,L) {
     const endpoint=(pin,label)=>{
       const ref=design.rtl[pin];
       return `<article class="endpoint"><div><b>${label}</b>${ref?source(ref.file,ref.line):""}</div>
-        <code>${escape(pin)}</code>${ref?`<pre><mark>${ref.line}  ${escape(ref.excerpt)}</mark></pre>`:""}</article>`;
+        <code>${escape(pin)}</code>${ref?`<pre class="rtl-line"><span>${ref.line}</span><mark>${escape(ref.excerpt)}</mark></pre>`:""}</article>`;
     };
     const mask=`<select data-field="query" aria-label="STA path">${Object.keys(checks).map(q=>option(q,queryName(q,scene),query)).join("")}</select>`;
     const worst=scene.hold.all.slack_ns;
-    return heading(key,view==="ip"?rtl(ipNodes[ip]):source("soc/rtl/protosoc.v",null,"RTL"))+
-      mask+routeText()+`<div class="tiles timing">
-        ${tile(L("周期","Period"),scene.period_ns+" ns")}
-        ${tile(L("到达 · ns","Arrival · ns"),fixed(path.arrival_ns))}
-        ${tile("Slack · ns",slack(path.slack_ns))}</div>`+
-      row(L("要求时间","Required"),fixed(path.required_ns)+" ns")+
-      (check==="setup"?row(L("本路径等效 Fmax","Path eq. Fmax"),path.equivalent_mhz.toFixed(2)+" MHz"):"")+
+    const ends=[path.start,path.end].map(pin=>design.rtl[pin]?.signal||pin.split("/").slice(-2).join("/"));
+    const info=(title,value,note,cls="")=>`<div class="sta-metric"><span>${title}</span><strong class="${cls}">${value}</strong><small>${note}</small></div>`;
+    return `<div class="path-kicker">${key} · ${check.toUpperCase()} · ${corner.toUpperCase()}</div>`+
+      heading(ends.map(escape).join(" → "),view==="ip"?rtl(ipNodes[ip]):source("soc/rtl/protosoc.v",null,"RTL"))+
+      routeText()+`<div class="mc-decision-kpis">
+        ${info(L("目标时钟","Target clock"),scene.period_ns+" ns",mhz+" MHz")}
+        ${info(check==="setup"?L("到达时间 / 等效 Fmax","Arrival / Path eq. Fmax"):L("到达时间","Arrival"),fixed(path.arrival_ns)+" ns",
+          check==="setup"?"≈ "+path.equivalent_mhz.toFixed(2)+" MHz":L("保持检查","Hold check"))}
+        ${info("Slack",fixed(path.slack_ns)+" ns",L("要求 ","Req. ")+fixed(path.required_ns),path.slack_ns<0?"bad":"good")}</div>`+
+      delayChart(delayParts(path,view==="ip"?ip:null,state.delays),L)+controls+
+      `<label class="query-select">${L("报告路径","Report path")}${mask}</label>`+
       row(L("全局最差保持裕量","Global hold slack"),slack(worst)+" ns")+
       section(L("路径与源码","Path & RTL")+" · "+num(path.endpoints)+" "+L("端点","endpoints"),
         endpoint(path.start,L("起点","Launch"))+endpoint(path.end,L("终点","Capture")))+
@@ -224,13 +263,14 @@ export function panel(state,timing,rules,L) {
   function sdcPanel() {
     const current=rules.rules.find(r=>r.id===rule),setup=scenario.setup;
     const n=Object.keys(rules.port_classes).length;
-    band=`<strong>SDC</strong>${config}<b>${n} / ${rules.port_bits} · ${100*n/rules.port_bits}% ${L("端口已归类","classified")}</b>
+    band=`<strong>SDC</strong><b>${n} / ${rules.port_bits} · ${100*n/rules.port_bits}% ${L("端口已归类","classified")}</b>
       <span>${scenario.audit.unexpected.length} ${L("意外未约束端点","unexpected unconstrained endpoints")}</span>
       <span class="tail">rst ${num(setup.rst.endpoints)} / rst_core ${num(setup.rst_core.endpoints)} ${L("受检端点","endpoints")}</span>`;
+    const controls=`<div class="filters sdc-filters">${config}</div>`;
     select("rules",L("约束透视","Rule detail"));select("index",L("全部 15 组","All 15 groups"));
     const label=id=>ruleNames[id]?L(...ruleNames[id]):id.toUpperCase().replace("_IN",L(" 输入"," input")).replace("_OUT",L(" 输出"," output"));
     const byId=id=>rules.rules.find(r=>r.id===id);
-    if(view==="index")return heading(L("约束审计","Constraint audit"))+
+    if(view==="index")return heading(L("约束审计","Constraint audit"))+controls+
       `<p>${mhz} MHz · ${corner.toUpperCase()} · Setup / Hold (ns)</p>`+groups.map(([zh,en,keys])=>section(L(zh,en),keys.map(id=>{
         const check=byId(id).checks[sc];
         return `<button class="list-row" data-rule="${id}">${label(id)}<code>${slack(check.setup.slack_ns)} / ${slack(check.hold.slack_ns)}</code></button>`;
@@ -238,12 +278,12 @@ export function panel(state,timing,rules,L) {
     ids=ruleNodes[rule];
     // System-level constraints cover clocks or loads, not functional data transfers.
     edges=links.filter(e=>ids.includes(e.a)&&ids.includes(e.b)&&
-      (e.kind==="pin" || (rule==="reset"&&e.a==="reset") || (rule==="straps"&&e.a==="sys")));
+      (e.kind==="pin" || (rule.startsWith("nor_")&&e.a==="norctl") || (rule==="reset"&&e.a==="reset") || (rule==="straps"&&e.a==="sys")));
     const actual=current.checks[sc],idx=groups.flatMap(g=>g[2]),pos=idx.indexOf(rule);
     const explain=rule.startsWith("spi_")?`<p class="callout">${L("SS · 100 MHz 下，MISO 返回晚于建立期限","SS · 100 MHz. MISO misses setup by")}
       ${fixed(-scenarioAt100("spi_in","setup"))} ns${L("。输出保持裕量为",". Output hold slack is")} ${fixed(scenarioAt100("spi_out","hold"))} ns${L("，降到 40 MHz 仍有保持违例。"," and still fails at 40 MHz.")}</p>`:"";
     function scenarioAt100(id,type){return byId(id).checks["100-ss"][type].slack_ns;}
-    return `<div class="rule-nav"><button data-rule="${idx[pos-1]??""}" ${pos===0?"disabled":""}>‹</button><select data-field="rule" aria-label="SDC">
+    return controls+`<div class="rule-nav"><button data-rule="${idx[pos-1]??""}" ${pos===0?"disabled":""}>‹</button><select data-field="rule" aria-label="SDC">
       ${groups.map(([zh,en,keys])=>`<optgroup label="${L(zh,en)}">${keys.map(k=>option(k,label(k),rule)).join("")}</optgroup>`).join("")}</select>
       <button data-rule="${idx[pos+1]??""}" ${pos===idx.length-1?"disabled":""}>›</button></div>`+
       heading(rule,`<button data-raw>${L("完整 SDC","Full SDC")} ↗</button>`)+
