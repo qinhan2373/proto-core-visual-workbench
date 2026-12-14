@@ -1,6 +1,6 @@
 import {nodes,links,ruleNodes,aliases} from "./soc-map.js?v=soc-b1";
 import {drawing,mountCamera,inks} from "./soc-drawing.js?v=soc-stage-b2";
-import {mountReplay} from "./soc-replay.js?v=soc-window-1";
+import {mountReplay} from "./soc-replay.js?v=soc-events-1";
 import {mountAtlas} from "./soc-atlas.js?v=soc-stage-b2";
 import {panel} from "./soc-panels.js?v=soc-b1";
 
@@ -84,7 +84,8 @@ function render() {
     <button id="socLegend" aria-expanded="${!legend.hidden}">${L("图例","Legend")}</button>`;
   legend.innerHTML=`<h3>${L("图例与显示","Legend & display")}</h3><div class="soc-key">${Object.entries(inks).map(([kind,color])=>
     `<button data-layer="${kind}" style="--ink:${color}" aria-pressed="${!hidden.has(kind)}"><i></i>${terms[kind]}</button>`).join("")}</div>
-    <small>${L("点击切换连线。选中路径始终可见。","Toggle layers here. Selected paths stay visible.")}</small>`;
+    <small>${L("点击切换连线。选中路径始终可见。","Toggle layers here. Selected paths stay visible.")}</small>
+    ${live?replay.legend():""}`;
   url.searchParams.set("mode",mode);
   for(const key of ["theme","lang"])url.searchParams.delete(key);
   url.searchParams.delete("node");

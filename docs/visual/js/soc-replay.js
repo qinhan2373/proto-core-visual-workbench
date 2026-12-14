@@ -1,7 +1,13 @@
 import {nodes,aliases} from "./soc-map.js?v=soc-b1";
 import {replayGuide} from "./soc-replay-guide.js?v=soc-window-1";
-import {scenarios,decodeFrames,describe,command,hex,pair,sources,norStates,dramStates,dmaStates} from "./soc-transactions.js?v=soc-phase-1";
+import {scenarios,decodeFrames,describe,command,hex,pair,sources,norStates,dramStates,dmaStates} from "./soc-transactions.js?v=soc-events-1";
 
+const eventNames={
+  axi:["AXI 握手","AXI handshake"],apb:["APB 传输","APB transfer"],
+  irq:["IRQ 中断","IRQ event"],pin:["I/O 引脚","Pin I/O"],idle:["核内 / 总线空闲","Core / bus idle"]
+};
+const eventKey=L=>Object.entries(eventNames).map(([kind,label])=>
+  `<span class="sr-event ${kind}">${L(...label)}</span>`).join("");
 const esc=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
 const lamp=(on,label)=>`<span class="sr-lamp${on?" on":""}" title="${on?1:0}" aria-label="${label} ${on?1:0}">${label}</span>`;
 const kv=(label,value)=>`<div class="kv"><span>${label}</span><strong>${value}</strong></div>`;
@@ -146,6 +152,10 @@ function provenance(trace,windows,L){
 export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
   const $=s=>app.querySelector(s),transport=$("#socTransport"),content=$("#socContent");
   const timeline=$(".sr-timeline"),controls=$(".sr-controls");
+  const preview=document.createElement("div");
+  preview.className="sr-preview";
+  preview.hidden=true;
+  transport.after(preview);
   const requested=url.searchParams.get("scene");
   let name=Object.hasOwn(scenarios,requested)?requested:"timer-uart",index=0,trace,frames,version=0;
   let timer=null,speed=1,expanded=false,guide;
@@ -203,6 +213,25 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
     camera.fit();
   }
   const currentWindow=()=>guide.windows[frames[index].segment];
+  // The range input covers the cells. Map the pointer to the nearest thumb
+  // centre without seeking or interrupting playback.
+  controls.addEventListener("pointermove",e=>{
+    if(e.target.id!=="srSlider"||!trace)return;
+    const {start,end}=currentWindow(),track=$(".sr-track").getBoundingClientRect();
+    const fraction=Math.max(0,Math.min(1,(e.clientX-track.left)/track.width));
+    const i=start+Math.round(fraction*(end-start));
+    if(!preview.hidden&&Number(preview.dataset.index)===i)return;
+    const {kind,notes}=describe(frames[i],L),pos=`${i-start+1}/${end-start+1}`;
+    preview.dataset.index=i;
+    preview.innerHTML=`<b class="sr-event ${kind}">${L(...eventNames[kind])} · ${L("第 "+pos+" 拍","Cycle "+pos)}</b>
+      <div>${esc((kind==="idle"?notes.slice(1):notes).join(" · "))}</div>`;
+    preview.hidden=false;
+    const half=preview.offsetWidth/2,sheet=transport.parentElement.getBoundingClientRect();
+    const left=$("#socFoot>span").getBoundingClientRect().right+8;
+    const x=Math.max(left+half,Math.min(e.clientX,track.right-half));
+    preview.style.left=Math.min(x,sheet.right-half-8)-sheet.left+"px";
+  });
+  controls.addEventListener("pointerout",e=>{if(e.target.id==="srSlider")preview.hidden=true;});
   function updatePlay(){
     const button=$("[data-replay=play]");
     if(!button)return;
@@ -231,6 +260,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
   function updateTransport({t,segment}){
     const {start,end,title}=currentWindow(),slider=$("#srSlider"),range=$("#srRange");
     if(slider.dataset.segment!==String(segment)){
+      preview.hidden=true;
       slider.dataset.segment=segment;
       slider.min=start;slider.max=end;
       $(".sr-track").innerHTML=frames.slice(start,end+1).map(f=>`<i class="${f.kind}"></i>`).join("");
@@ -254,8 +284,9 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
     updateGuide(t);
     updateTransport(f);
     const summary=$("#srSummary");
+    summary.className="sr-event "+d.kind;
     summary.textContent=d.notes.join(" · ");
-    summary.title=summary.textContent;
+    summary.title=d.kind==="idle"?summary.textContent:L(...eventNames[d.kind])+" · "+summary.textContent;
     if(state.view==="live"){
       $("#srMonitors").innerHTML=monitor(trace,frames,index,d,L);
       const screen=$(".sr-console");
@@ -268,6 +299,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
     app.dataset.cycle=t;app.dataset.scenario=name;
   }
   function render(){
+    preview.hidden=true;
     const label=nextLabel();
     $("#socBand").innerHTML=`<strong id="srStep" aria-live="polite"></strong><span id="srSummary"></span>
       <select id="srScene" aria-label="${L("仿真场景","Scenario")}">${options()}</select>${eventButton("event",label,label+" →")}`;
@@ -280,12 +312,12 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
       `<button data-tick="${w.first}" title="${cycleRange(w,L)}"><span>${windowLabel(i,L)}</span> ${w.title}</button>`).join("");
     timeline.hidden=!expanded;
     timeline.innerHTML=`<div class="sr-segments">${bars}</div>
-      <div class="sr-key"><span class="axi">AXI</span><span class="apb">APB</span><span class="irq">IRQ</span><span class="pin">I/O</span>
+      <div class="sr-key">${eventKey(L)}
       <small>${captureScope(trace,L)}</small></div>`;
     controls.innerHTML=`${eventButton("prev",L("上一拍","Previous cycle"),"‹")}
       ${eventButton("play",L("播放当前窗口","Play this window"),"▶")}${eventButton("next",L("下一拍","Next cycle"),"›")}
       ${eventButton("event",label,"⇥")}
-      <div class="sr-scrub"><div class="sr-track" aria-hidden="true"></div><input type="range" id="srSlider" aria-label="${L("窗口内周期","Cycle within window")}"></div>
+      <div class="sr-scrub"><div class="sr-track" aria-hidden="true"></div><input type="range" id="srSlider" aria-label="${L("窗口内周期","Cycle within window")}" aria-describedby="srSummary"></div>
       <span id="srRange"></span><select id="srSpeed" aria-label="${L("倍速","Speed")}">${[.5,1,2,4].map(v=>
         `<option value="${v}" ${v===speed?"selected":""}>${v}×</option>`).join("")}</select>
       <button data-replay="timeline" aria-expanded="${expanded}">${L("事件时间轴","Events")} ${expanded?"▾":"▴"}</button>`;
@@ -346,9 +378,12 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
     if(action){e.preventDefault();move(action);}
   });
   return {
+    legend:()=>`<section class="sr-legend"><h3>${L("回放进度条","Replay progress bar")}</h3>
+      <div class="sr-key">${eventKey(L)}</div>
+      <small>${L("灰色表示本拍无 AXI 或 APB 握手，核内仍可执行指令。","Gray means no AXI or APB handshake. The core may still execute instructions.")}</small></section>`,
     tabs:()=>[["live",L("实时监视","Live")],["samples",L("寄存器","Signals")],["capture",L("采集信息","Capture")]],
     render,stop,layout,refresh:()=>seek(index),
     enter:()=>load(name),
-    leave(){stop();version++;trace=null;frames=null;delete app.dataset.scenario;delete app.dataset.cycle;}
+    leave(){stop();preview.hidden=true;version++;trace=null;frames=null;delete app.dataset.scenario;delete app.dataset.cycle;}
   };
 }

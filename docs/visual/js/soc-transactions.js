@@ -161,17 +161,22 @@ export function describe(frame,L){
   }
   if(irq.length&&!claim&&!complete&&!s["core.trap_valid"]&&irq.some(n=>changed.has("plic."+sources[n-1]+"_irq")))
     notes.unshift(irq.length===1&&irq[0]===1?L("UART16550 置位 IRQ1，向 PLIC 请求中断","UART16550 asserts IRQ1 to the PLIC"):"IRQ"+irq.join("/")+" → PLIC");
-  if(!notes.length&&axi.length)notes.push(L("等待 AXI 握手","Waiting for AXI handshake"));
+  const kind=claim||complete||s["core.trap_valid"]||irq.length&&changed.has("plic."+sources[irq[0]-1]+"_irq")?"irq":
+    bus?.fire?"apb":active.length?"axi":cmd!=="NOP"||serial?"pin":"idle";
+  if(axi.length&&!active.length&&(!notes.length||kind==="idle"))notes.push(L("等待 AXI 握手","Waiting for AXI handshake"));
   if(!notes.length&&irq.length)notes.push("IRQ"+irq.join("/")+" → PLIC");
-  if(!notes.length&&instructions.length){
+  if(instructions.length&&(!notes.length||kind==="idle")){
     const stage={issue:L("派发","Issue"),ex:L("执行","Execute"),retire:L("提交","Retire")};
     notes.push(instructions.map(i=>stage[i.stage]+" · "+i.unit.toUpperCase()+" · "+i.asm).join(" / "));
   }
   if(!notes.length&&(timer||soft||ext))notes.push(L("中断请求有效","Interrupt asserted")+" · "+(timer?"MTIP":soft?"MSIP":"MEIP"));
-  if(!notes.length)notes.push(L("本拍无总线握手","No bus handshake"));
+  if(kind==="idle"){
+    // Gray means no completed AXI/APB transfer. Requests may still be pending.
+    if(!notes.length)notes.push(L("本拍无核内指令记录","No core instruction recorded"));
+    notes.unshift(bus||axi.length?L("核内 / 总线空闲（未握手）","Core / bus idle (no handshake)"):
+      instructions.length?L("核内执行（总线空闲）","Core active (bus idle)"):L("总线空闲","Bus idle"));
+  }
   const edges=links.filter(x=>wires.has(x.id));
   for(const e of edges){ids.add(e.a);ids.add(e.b);}
-  const kind=claim||complete||s["core.trap_valid"]||irq.length&&changed.has("plic."+sources[irq[0]-1]+"_irq")?"irq":
-    bus?.fire?"apb":active.length?"axi":cmd!=="NOP"||serial?"pin":"idle";
   return {ids:[...ids],edges,reverse,metric:()=>"",captions,axi,bus,irq,notes,kind};
 }
