@@ -1,6 +1,6 @@
 import {nodes,aliases} from "./soc-map.js?v=soc-b1";
-import {replayGuide} from "./soc-replay-guide.js?v=soc-guide-1";
-import {scenarios,decodeFrames,describe,command,hex,pair,byte,sources,norStates,dramStates,dmaStates} from "./soc-transactions.js?v=soc-stage-b2";
+import {replayGuide} from "./soc-replay-guide.js?v=soc-phase-1";
+import {scenarios,decodeFrames,describe,command,hex,pair,sources,norStates,dramStates,dmaStates} from "./soc-transactions.js?v=soc-phase-1";
 
 const esc=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
 const lamp=(on,label)=>`<span class="sr-lamp${on?" on":""}" title="${on?1:0}" aria-label="${label} ${on?1:0}">${label}</span>`;
@@ -10,15 +10,26 @@ const bits=(value,start=1)=>Array.from({length:6},(_,i)=>value&(1<<i)?i+start:nu
 const bar=ratio=>`<progress max="1" value="${Math.min(1,ratio)}"></progress>`;
 const primary={"timer-uart":"clint","plic-irq":"plic","dma-coherence":"dma","nor-sdram":"nor"};
 const snapshotGroup={clock:"reset",dramio:"sdram",flash:"nor",pads:"gpio",sd:"spi",twi:"i2c",serial:"uart"};
+const numeric=new Intl.NumberFormat("en-US");
+const cycleLabel=(t,L)=>L("仿真周期 ","Sim cycle ")+numeric.format(t);
+const windowLabel=(i,L)=>L("窗口 ","Window ")+(i+1);
+const cycleRange=({first,last},L)=>cycleLabel(first,L)+"–"+numeric.format(last);
+const replayHeading=title=>`<div class="drawer-heading sr-meta"><h2>${title}</h2><small id="srSampleCycle"></small></div>`;
+
+function captureScope(trace,L){
+  const n=trace.windows.length;
+  return L(`全仿真约 ${(trace.cycles/10000).toFixed(2)} 万周期，截取 ${n} 个关键交互窗口，保留原始仿真周期号用于波形溯源。`,
+    `${numeric.format(trace.cycles)} cycles in the full run. ${n} captured windows retain original cycle numbers for waveform lookup.`);
+}
 
 function snapshot(id,frame,L){
   const key=aliases[id]??snapshotGroup[id]??id;
   const {s,changed}=frame;
   const keys=Object.keys(s).filter(k=>k.startsWith(key+".")||key==="xbar"&&/^m[01]\./.test(k)||
     k==="plic."+key+"_irq"||key==="clint"&&["core.irq_timer","core.irq_software"].includes(k));
-  const title=nodes[id].title;
-  if(!keys.length)return group(title,L("当前配置未启用此模块。","Inactive in this configuration."));
-  return `<div class="drawer-heading"><h2>${title}</h2><small>RTL · T${frame.t}</small></div>
+  const heading=replayHeading(nodes[id].title);
+  if(!keys.length)return heading+L("当前配置未启用此模块。","Inactive in this configuration.");
+  return `${heading}
     <p>${nodes[aliases[id]??id].instance??nodes[id].sub} · ${frame.start?L("窗口首拍","Window start"):L("Δ 相比上一拍变化","Δ since last cycle")}</p>
     <div class="sr-signals">${keys.map(k=>{
       const name=k.startsWith(key+".")?k.slice(key.length+1):k;
@@ -121,11 +132,12 @@ function monitor(trace,frames,index,d,L){
     (trace.id==="dma-coherence"?"":busMonitor(d,L));
 }
 
-function provenance(trace,L){
-  return `<h2>${trace.source}</h2><p>${L("每拍取上升沿前的稳定信号。仅展示所列连续窗口，分段处跳过未收录周期。串口按整个仿真的非回环 THR 写入逐字节还原。","Samples precede the rising edge. Gaps between the listed windows are skipped. UART text follows non-loopback THR writes from the full run.")}</p>
+function provenance(trace,windows,L){
+  return `${replayHeading(trace.source)}<p>${captureScope(trace,L)}</p>
+    <p>${L("采样点位于时钟上升沿前。回放跨窗口时跳过未采集周期。串口输出按完整仿真中非回环模式的 THR 写入顺序还原。","Samples precede the rising edge. Replay skips gaps between windows. UART output follows non-loopback THR writes from the full run.")}</p>
     ${trace.dmaAudit?`<p>${L("原测试以轮询检查结果。演示程序只把 DMA CTRL 从 1 改为 3，额外使能 IRQ6。两次运行均通过。","The polling test and its IRQ6-enabled variant both passed. Only DMA CTRL changed from 1 to 3.")}</p>`:""}
-    ${kv(L("仿真总拍数","Full run"),trace.cycles)}${kv(L("教学窗口","Captured cycles"),trace.frames.length)}
-    <pre>${trace.windows.map(([a,b])=>"T"+a+" – T"+b).join("\n")}</pre>
+    ${kv(L("仿真总周期数","Full run"),numeric.format(trace.cycles))}${kv(L("已采集周期数","Captured cycles"),numeric.format(trace.frames.length))}
+    <div class="sr-windows">${windows.map((w,i)=>`<div><span>${windowLabel(i,L)} · ${w.title}</span><small>${cycleRange(w,L)}</small></div>`).join("")}</div>
     ${kv("Boot",trace.boot)}${kv("proto-soc",trace.soc.slice(0,12))}${kv("proto-core",trace.core.slice(0,12))}
     <p>${esc(trace.verilator)}</p><pre>${esc(trace.flags)}\n${esc(JSON.stringify(trace.parameters,null,2))}</pre>
     <h3>${L("完整串口日志","Full UART log")}</h3><pre>${esc(trace.uartText)}</pre>`;
@@ -139,39 +151,35 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
   const options=()=>Object.entries(scenarios).map(([key,names])=>
     `<option value="${key}" ${name===key?"selected":""}>${L(...names)}</option>`).join("");
   const eventButton=(action,title,label)=>`<button data-replay="${action}" aria-label="${title}" title="${title}">${label}</button>`;
-  const nextLabel=()=>L("下一步","Next step");
+  const nextLabel=()=>L("下一阶段","Next phase");
   function livePanel(){
-    const previous=L("上一步","Previous step");
-    const total=trace.cycles.toLocaleString("en-US"),n=trace.windows.length;
-    const scope=L(`原仿真约 ${(trace.cycles/10000).toFixed(2)} 万拍 · 节选 ${n} 段，保留 RTL 绝对拍号`,
-      `${total} cycles · ${n} excerpts · absolute RTL cycle numbers`);
-    const marks=guide.steps.map(({t,title},i)=>
-      `<button data-tick="${t}" title="T${t} · ${title}"><b>${i+1}</b>${title}</button>`).join("");
+    const previous=L("上一阶段","Previous phase");
+    const marks=guide.phases.map(({t,title},i)=>
+      `<button data-tick="${t}"><b>${i+1} ·</b> ${title}</button>`).join("");
     return `<div class="sr-guide">
-      <div class="sr-intro">${guide.intro}<small title="${total} ${L("拍","cycles")}">${scope}</small></div>
-      <div class="sr-nav"><b id="srPosition"></b><button id="srReturn" data-replay="return" hidden></button>
+      <div class="sr-intro">${guide.intro}</div>
+      <div class="sr-nav"><b id="srPosition"></b>
+        <button id="srReturn" data-replay="return" title="${L("返回当前阶段关键周期","Return to the phase reference cycle")}" hidden>↶ ${L("关键拍","Key cycle")}</button>
         ${eventButton("back",previous,"← "+previous)}
         ${eventButton("event",nextLabel(),nextLabel()+" →")}
       </div>
       <div class="sr-marks">${marks}</div>
       <div class="sr-hints">
-        <b>${L("这一步","Action")}</b><span id="srAction"></span>
-        <b>${L("看哪里","Watch")}</b><span id="srWatch"></span>
+        <b>${L("阶段行为","Operation")}</b><span id="srAction"></span>
+        <b>${L("观察焦点","Focus")}</b><span id="srWatch"></span>
       </div>
     </div><div id="srMonitors"></div>`;
   }
   function updateGuide(t){
-    const {steps,nearest}=guide,i=nearest(t),step=steps[i],near=step.t!==t;
-    const badge=$("#srStep"),count=(i+1)+"/"+steps.length;
-    const position=L("步骤 ","Step ")+count;
-    const label=near?L(position+" 附近","Near step "+count):position;
-    const heading=label+" · "+step.title;
-    // Keep the step announcement and controls stable during cycle playback.
+    const {phases,nearest}=guide,i=nearest(t),phase=phases[i],near=phase.t!==t;
+    const badge=$("#srStep"),position=L("阶段 ","Phase ")+(i+1)+"/"+phases.length;
+    const heading=position+" · "+(near?L("微调","Step"):phase.title);
+    // Keep the phase announcement and controls stable during cycle playback.
     if(badge.textContent===heading)return;
     badge.textContent=heading;
     badge.classList.toggle("near",near);
-    const wrap=i===steps.length-1;
-    const next=wrap?L("回到第 1 步","Back to step 1"):nextLabel();
+    const wrap=i===phases.length-1;
+    const next=wrap?L("返回阶段 1","Phase 1"):nextLabel();
     for(const b of app.querySelectorAll("[data-replay=event]")){
       b.title=next;
       b.setAttribute("aria-label",next);
@@ -182,13 +190,11 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
     $("#srPosition").textContent=position;
     $("[data-replay=back]").disabled=i===0;
     for(const b of content.querySelectorAll(".sr-marks button")){
-      b.setAttribute("aria-pressed",Number(b.dataset.tick)===step.t);
+      b.setAttribute("aria-pressed",Number(b.dataset.tick)===phase.t);
     }
-    $("#srAction").textContent=step.action;
-    $("#srWatch").textContent=step.watch;
+    $("#srAction").textContent=phase.action;
+    $("#srWatch").textContent=phase.watch;
     $("#srReturn").hidden=!near;
-    $("#srReturn").textContent=L("回到 T","Go to T")+step.t;
-    $("#srReturn").title=L("回到本步关键拍","Return to this step")+" · T"+step.t;
   }
   function layout(){
     transport.hidden=state.mode!=="replay";
@@ -215,43 +221,46 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
     if(index===frames.length-1)stop();
     const f=frames[index],{t,segment}=f;
     const d=describe(f,L);
-    const [first,last]=trace.windows[segment];
+    const capture=guide.windows[segment],cycle=cycleLabel(t,L);
     updateGuide(t);
-    const story=(f.start&&index?L("新窗口，上一段止于 T","New window, previous segment ended at T")+frames[index-1].t+" · ":"")+d.notes.join(" · ");
-    $("#srCycle").title=L("上升沿前采样","Pre-edge sample")+" · "+L("窗口","Window")+" "+(segment+1);
-    $("#srCycle").textContent="T"+t;
-    $("#srSummary").textContent=story;
-    $("#srSummary").title=$("#srSummary").textContent;
+    const summary=$("#srSummary");
+    summary.textContent=d.notes.join(" · ");
+    summary.title=summary.textContent;
     $("#srSlider").value=index;
-    $("#srSlider").setAttribute("aria-valuetext","T"+t);
-    $("#srRange").textContent=`${L("窗口 ","Win ")}${segment+1}/${trace.windows.length} · T${first}–${last}`;
-    $("#srRange").title=L("按连续窗口回放，段间跳过未采集周期","Continuous windows only. Gaps are skipped.");
+    $("#srSlider").setAttribute("aria-valuetext",cycle);
+    $("#srRange").textContent=`${windowLabel(segment,L)}/${guide.windows.length} · ${cycle}`;
+    $("#srRange").title=capture.title+" · "+cycleRange(capture,L)+"\n"+captureScope(trace,L);
     for(const b of app.querySelectorAll("[data-replay=prev]"))b.disabled=!index;
     $("[data-replay=next]").disabled=index===frames.length-1;
-    for(const button of transport.querySelectorAll(".sr-segments button"))button.setAttribute("aria-pressed",Number(button.dataset.tick)===first);
+    for(const button of transport.querySelectorAll(".sr-segments button"))button.setAttribute("aria-pressed",Number(button.dataset.tick)===capture.first);
     if(state.view==="live"){
       $("#srMonitors").innerHTML=monitor(trace,frames,index,d,L);
       const screen=$(".sr-console");
       if(screen)screen.scrollTop=screen.scrollHeight;
-    }else if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L);
+    }else{
+      if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L);
+      $("#srSampleCycle").textContent=cycle;
+    }
     paintGraph(d);
     app.dataset.cycle=t;app.dataset.scenario=name;
   }
   function render(){
     const label=nextLabel();
-    $("#socBand").innerHTML=`<strong id="srStep" aria-live="polite"></strong><b id="srCycle"></b><span id="srSummary"></span>
+    $("#socBand").innerHTML=`<strong id="srStep" aria-live="polite"></strong><span id="srSummary"></span>
       <select id="srScene" aria-label="${L("仿真场景","Scenario")}">${options()}</select>${eventButton("event",label,label+" →")}`;
     if(!trace){
       $("#srSummary").textContent=L("正在读取仿真窗口…","Loading capture…");
       content.textContent="";transport.replaceChildren();return;
     }
     const stops=frames.map((f,i)=>`<i style="left:${100*i/frames.length}%;width:${100/frames.length}%" class="${f.kind}${f.start?" start":""}"></i>`).join("");
-    const bars=trace.windows.map(([a,b],i)=>`<button data-tick="${a}" title="T${a} – T${b}" style="flex:${b-a+1}">${i+1} · T${a}</button>`).join("");
+    guide=replayGuide(trace,frames,L);
+    const bars=guide.windows.map((w,i)=>
+      `<button data-tick="${w.first}" title="${cycleRange(w,L)}"><span>${windowLabel(i,L)}</span> ${w.title}</button>`).join("");
     const timeline=L("事件时间轴","Events");
     transport.innerHTML=`<div class="sr-timeline" ${expanded?"":"hidden"}>
       <div class="sr-segments">${bars}</div>
       <div class="sr-key"><span class="axi">AXI</span><span class="apb">APB</span><span class="irq">IRQ</span><span class="pin">I/O</span>
-      ${L("竖线为窗口边界，段间跳过未收录拍","Dividers separate windows. Gaps are skipped.")}</div></div>
+      <small>${captureScope(trace,L)}</small></div></div>
       <div class="sr-controls">${eventButton("prev",L("上一拍","Previous cycle"),"‹")}
       ${eventButton("play",L("播放","Play"),"▶")}${eventButton("next",L("下一拍","Next cycle"),"›")}
       ${eventButton("event",label,"⇥")}
@@ -259,10 +268,9 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
       <span id="srRange"></span><select id="srSpeed" aria-label="${L("倍速","Speed")}">${[.5,1,2,4].map(v=>
         `<option value="${v}" ${v===speed?"selected":""}>${v}×</option>`).join("")}</select>
       <button data-replay="timeline" aria-expanded="${expanded}">${timeline} ${expanded?"▾":"▴"}</button></div>`;
-    guide=replayGuide(trace,frames,L);
     if(state.view==="live")content.innerHTML=livePanel();
-    if(state.view==="capture")content.innerHTML=provenance(trace,L);
-    seek(index??guide.steps[0].index);
+    if(state.view==="capture")content.innerHTML=provenance(trace,guide.windows,L);
+    seek(index??guide.phases[0].index);
   }
   async function load(scene,redraw=render){
     const request=++version;
@@ -292,10 +300,10 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
       expanded=!expanded;render();layout();return;
     }
     if(action==="next"||action==="prev")return seek(index+(action==="next"?1:-1));
-    const {steps,nearest}=guide,i=nearest(frames[index].t);
-    const target=action==="event"?(i+1)%steps.length:action==="back"?Math.max(0,i-1):i;
+    const {phases,nearest}=guide,i=nearest(frames[index].t);
+    const target=action==="event"?(i+1)%phases.length:action==="back"?Math.max(0,i-1):i;
     if(state.view==="live")content.scrollTop=0;
-    seek(steps[target].index);
+    seek(phases[target].index);
   }
   app.addEventListener("click",e=>{
     const b=e.target.closest("[data-tick],[data-replay]");

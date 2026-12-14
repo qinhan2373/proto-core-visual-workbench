@@ -8,7 +8,7 @@ body.soc {
   & #socGraph .preview .outline {stroke:var(--bus)}
   & #socBand #srStep {font:650 12px/1.35 var(--sans);font-variant-numeric:tabular-nums}
   & #socBand #srStep.near {background:var(--surface-2);color:var(--muted)}
-  & #socBand #srCycle {font:650 13px var(--mono)}
+  & #socBand #srStep:empty {display:none}
   & #srSummary {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
   & :is(#socBand,#socTransport) :is(select,button) {
     height:28px;font:600 12px var(--sans);border:1px solid var(--line);border-radius:6px;
@@ -18,13 +18,19 @@ body.soc {
   & #socTransport {
     position:absolute;bottom:0;left:var(--atlas-rail);right:var(--reserve);z-index:3;
     background:var(--surface);border-top:1px solid var(--line);height:var(--transport);padding:0 14px;
+    container-type:inline-size;
   }
   & .sr-controls {height:49px;display:flex;align-items:center;gap:7px}
   & #socTransport .sr-controls button:not([data-replay=timeline]) {font:600 18px var(--sans);width:30px;padding:0}
   & #socTransport .sr-controls [data-replay=play] {background:var(--reader-action);color:var(--reader-action-text);font-size:13px!important}
   & #socTransport button:disabled {opacity:.45}
   & #socTransport #srSpeed {width:68px}
-  & #srRange {font:11px var(--mono);color:var(--muted)}
+  & #srRange {font:11px var(--sans);font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+  & #socContent .sr-meta h2 {font-size:14px}
+  & #srSampleCycle {flex:none;white-space:nowrap}
+  & .sr-windows {border-block:1px solid var(--line);margin:10px 0;padding:4px 0}
+  & .sr-windows div {display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:2px 6px;padding:4px 0;font-size:11.5px}
+  & .sr-windows small {margin-left:auto;white-space:nowrap}
   & .sr-scrub {position:relative;flex:1;margin:0 9px;min-width:52px;height:30px;display:flex;align-items:center}
   & #srSlider {width:100%;height:28px;appearance:none;cursor:pointer;background:transparent;z-index:1;margin:0;padding:0}
   & #srSlider::-webkit-slider-runnable-track {height:5px;background:transparent}
@@ -38,13 +44,21 @@ body.soc {
   & :is(.sr-key,.sr-track) .pin {--event:var(--stall)}
   & .sr-timeline {height:58px;padding-top:6px}
   & .sr-key,.sr-segments {display:flex;align-items:center;gap:6px;color:var(--muted);font:11px var(--sans)}
-  & .sr-key {gap:12px;margin-top:4px}
-  & #socTransport .sr-segments button[aria-pressed=true] {color:var(--bus);background:var(--surface-2);border-color:var(--bus)}
+  & .sr-key {gap:12px;margin-top:4px;white-space:nowrap}
+  & .sr-key small {margin-left:auto;font:inherit}
+  & #socTransport .sr-segments button[aria-pressed=true] {color:var(--focus-ink);background:color-mix(in srgb,var(--bus) 8%,var(--surface));border-color:var(--bus)}
   & .sr-key span::before {display:inline-block;content:"";width:7px;height:7px;background:var(--event);border-radius:2px;margin-right:4px}
-  & #socTransport .sr-segments button {min-width:82px;font:11px var(--mono);padding-inline:3px}
+  & #socTransport .sr-segments button {display:flex;align-items:center;justify-content:center;flex:1 0 max-content;gap:4px;font:600 11.5px var(--sans);white-space:nowrap;padding:0 6px}
+  & .sr-segments span {font:500 11px var(--sans);color:var(--muted)}
+  & .sr-segments span::after {content:" ·"}
+  & .sr-segments [aria-pressed=true] span {color:inherit}
+  @container (max-width:920px) {
+    & #socTransport .sr-segments button {flex:1 0 auto;flex-direction:column;gap:0;font-size:11px;line-height:1.1}
+    & .sr-segments span {font-size:10px}
+    & .sr-segments span::after {content:none}
+  }
   & .sr-guide {font:12px/1.5 var(--sans);font-variant-numeric:tabular-nums;color:var(--text)}
-  & .sr-intro {border:1px solid var(--line);background:var(--surface-2);border-radius:7px;padding:8px 10px;font-weight:550}
-  & .sr-intro small {display:block;font-weight:400;margin-top:4px}
+  & .sr-intro {border:1px solid var(--line);background:var(--surface-2);border-radius:7px;padding:8px 10px;font-weight:500}
   & .sr-nav {display:flex;align-items:center;gap:5px;margin:10px 0 6px}
   & .sr-nav :is(#srPosition,#srReturn) {margin-right:auto;color:var(--focus-ink)}
   & .sr-guide button {
@@ -55,13 +69,13 @@ body.soc {
   & .sr-guide button:enabled:hover {background:var(--surface-2);border-color:var(--bus)}
   & .sr-guide .sr-nav [data-replay=event] {background:var(--reader-action);color:var(--reader-action-text);border-color:var(--reader-action-border)}
   & .sr-marks {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
-  & .sr-marks button {display:flex;align-items:center;justify-content:start;gap:7px;text-align:left;white-space:normal}
-  & .sr-marks b {font:600 11px/16px var(--mono);color:var(--muted);border-right:1px solid var(--line);padding-right:7px}
+  & .sr-marks button {display:flex;align-items:center;justify-content:start;gap:4px;text-align:left;white-space:normal}
+  & .sr-marks b {font:600 11px/16px var(--mono);color:var(--muted);white-space:nowrap}
   & .sr-marks button[aria-pressed=true] {
     color:var(--focus-ink);font-weight:650;border-color:var(--bus);background:color-mix(in srgb,var(--bus) 9%,var(--surface));
   }
-  & .sr-marks [aria-pressed=true] b {color:inherit;border-color:currentColor}
-  & .sr-hints {display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 9px;margin-top:10px;line-height:1.45}
+  & .sr-marks [aria-pressed=true] b {color:inherit}
+  & .sr-hints {display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 9px;margin-top:10px;line-height:1.45;text-wrap:pretty}
   & .sr-hints b {color:var(--focus-ink)}
   & #socContent #srMonitors section {margin:11px 0;padding-top:10px}
   & #socContent .sr-line {display:flex;justify-content:space-between;align-items:center;gap:6px;margin:8px 0;font:11px var(--mono)}
@@ -87,5 +101,4 @@ body.soc {
 }
 @media (prefers-reduced-motion:no-preference) {body.soc .sr-console i {animation:soc-caret 1s steps(2) infinite}}
 @keyframes soc-caret {50%{opacity:0}}
-@media (max-width:1240px) {body.soc #srRange {display:none}}
-@media (max-width:1040px) {body.soc #socTransport {overflow-x:auto}}
+@media (max-width:1240px) {body.soc #socTransport {overflow-x:auto}}

@@ -88,8 +88,8 @@ export function describe(frame,L){
       2147483659:L("外部中断","external interrupt")})[cause]??hex(cause);
     notes.push(L("CPU 响应"+reason+"，进入 Trap","CPU takes "+reason));
   }
-  if(claim)notes.push(L("读握手后，源从 pending 转入 claimed","The read moves the source from pending to claimed"));
-  if(complete)notes.push(L("沿后释放该源，允许后续请求","The edge releases the source for future requests"));
+  if(claim)notes.push(L("读握手后，挂起状态转为已认领","Pending clears and Claim sets after the read"));
+  if(complete)notes.push(L("上升沿后释放中断源","The rising edge releases the source"));
   if(changed.has("plic.uart_irq")&&!s["plic.uart_irq"])notes.push(L("UART 撤销 IRQ1","UART deasserts IRQ1"));
   if(changed.has("core.irq_external")&&ext)notes.push(L("PLIC 已选中 IRQ","PLIC selected IRQ")+s["plic.best_id"]);
   if(changed.has("core.irq_timer")&&timer)notes.push(L("mtime 已达到比较值，CLINT 拉高 MTIP","mtime reached mtimecmp · CLINT asserts MTIP"));
@@ -99,8 +99,12 @@ export function describe(frame,L){
     notes.push(op+" · "+why[s["core.dbus_cbo"]]+" "+hex(s["core.dbus_addr"]));
   }
   if(s["core.dbus_valid"]&&s["core.dbus_ready"]&&s["core.dbus_write"]&&!s["core.dbus_cbo"])
-    notes.push(L("CPU 写入 ","CPU store · ")+hex(s["core.dbus_addr"]));
-  if(tx)notes.push(L("CPU 向 UART 发送寄存器写入 ","CPU writes UART THR · ")+byte(s["uart.wbyte"]));
+    notes.push(L("CPU 存储指令写入地址 ","CPU stores to ")+hex(s["core.dbus_addr"]));
+  if(tx){
+    const value=byte(s["uart.wbyte"]);
+    notes.push(L("CPU 向 UART16550 发送保持寄存器写入字符 "+value,
+      "CPU writes "+value+" to the UART16550 transmit holding register (THR)"));
+  }
   if(bus?.id){
     line("bridge-"+bus.id);
     if(["dmactl","norctl"].includes(bus.id))line(bus.id+"-"+bus.id.slice(0,-3));
@@ -130,7 +134,7 @@ export function describe(frame,L){
       active.some(x=>x.m===1&&x.id==="sdram"))notes.push(L("CPU 读回 DMA 状态，DMA 同拍访问 SDRAM","CPU receives DMA status while DMA accesses SDRAM"));
   if(active.some(x=>x.ch==="W"&&x.id==="clint")){
     const field=({0:"msip",16384:"mtimecmp[31:0]",16388:"mtimecmp[63:32]"})[s["clint.wr_addr"]];
-    if(field)notes.push(L("本拍写入 ","Write ")+field);
+    if(field)notes.push(L("AXI 写入 CLINT 寄存器 ","AXI write to CLINT register ")+field);
   }
   for(const m of [0,1]){
     const events=axi.filter(x=>x.m===m);
@@ -149,18 +153,21 @@ export function describe(frame,L){
   if(cmd!=="NOP"||s["sdram.sdram_dq_oe"]){
     line("dramio-sdram");
     chip(1106,378,"pin","SDRAM "+(cmd==="NOP"?"DQ":cmd));
-    const purpose=({ACT:L("激活行","ACTIVATE"),WR:L("写入","WRITE"),RD:L("读取","READ"),
-      REF:L("刷新","REFRESH"),PRE:L("预充电","PRECHARGE")})[cmd]??(cmd==="NOP"?"DQ":cmd);
+    const purpose=({ACT:L("行激活","ACTIVATE"),WR:L("写命令","WRITE"),RD:L("读命令","READ"),
+      REF:L("自动刷新","AUTO REFRESH"),PRE:L("行预充电","PRECHARGE")})[cmd]??(cmd==="NOP"?"DQ":cmd);
     const addr=s["sdram.sdram_addr"],bank=s["sdram.sdram_ba"];
     notes.unshift("SDRAM "+purpose+(cmd==="ACT"?" · B"+bank+" Row "+addr:
       cmd==="RD"||cmd==="WR"?" · B"+bank+" Col "+(addr&1023):""));
   }
   if(irq.length&&!claim&&!complete&&!s["core.trap_valid"]&&irq.some(n=>changed.has("plic."+sources[n-1]+"_irq")))
-    notes.unshift("IRQ"+irq.join("/")+" → PLIC");
+    notes.unshift(irq.length===1&&irq[0]===1?L("UART16550 置位 IRQ1，向 PLIC 请求中断","UART16550 asserts IRQ1 to the PLIC"):"IRQ"+irq.join("/")+" → PLIC");
   if(!notes.length&&axi.length)notes.push(L("等待 AXI 握手","Waiting for AXI handshake"));
   if(!notes.length&&irq.length)notes.push("IRQ"+irq.join("/")+" → PLIC");
+  if(!notes.length&&instructions.length){
+    const stage={issue:L("派发","Issue"),ex:L("执行","Execute"),retire:L("提交","Retire")};
+    notes.push(instructions.map(i=>stage[i.stage]+" · "+i.unit.toUpperCase()+" · "+i.asm).join(" / "));
+  }
   if(!notes.length&&(timer||soft||ext))notes.push(L("中断请求有效","Interrupt asserted")+" · "+(timer?"MTIP":soft?"MSIP":"MEIP"));
-  if(!notes.length&&instructions.length)notes.push(instructions.map(i=>i.unit.toUpperCase()+" · "+i.asm).join(" / "));
   if(!notes.length)notes.push(L("本拍无总线握手","No bus handshake"));
   const edges=links.filter(x=>wires.has(x.id));
   for(const e of edges){ids.add(e.a);ids.add(e.b);}
