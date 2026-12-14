@@ -1,5 +1,5 @@
 import {nodes,aliases} from "./soc-map.js?v=soc-b1";
-import {replayGuide} from "./soc-replay-guide.js?v=soc-window-1";
+import {replayGuide} from "./soc-replay-guide.js?v=soc-flow-1";
 import {scenarios,decodeFrames,describe,command,hex,pair,sources,norStates,dramStates,dmaStates} from "./soc-transactions.js?v=soc-events-1";
 
 const eventNames={
@@ -165,10 +165,11 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
   const nextLabel=()=>L("下一阶段","Next phase");
   function livePanel(){
     const previous=L("上一阶段","Previous phase");
+    const flow=guide.intro.split(" → ").map(step=>`<span>${esc(step)}</span>`).join(" → ");
     const marks=guide.phases.map(({t,title},i)=>
       `<button data-tick="${t}"><b>${i+1} ·</b> ${title}</button>`).join("");
     return `<div class="sr-guide">
-      <div class="sr-intro">${guide.intro}</div>
+      <div class="sr-intro"><b>${L("主线","Flow")}</b><div>${flow}</div></div>
       <div class="sr-nav"><b id="srPosition"></b>
         <button id="srReturn" data-replay="return" title="${L("返回当前阶段关键周期","Return to the phase reference cycle")}" hidden>↶ ${L("关键拍","Key cycle")}</button>
         ${eventButton("back",previous,"← "+previous)}
@@ -176,15 +177,21 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
       </div>
       <div class="sr-marks">${marks}</div>
       <div class="sr-hints">
-        <b>${L("阶段行为","Operation")}</b><span id="srAction"></span>
-        <b>${L("观察焦点","Focus")}</b><span id="srWatch"></span>
+        <b>${L("本拍","Now")}</b><span id="srAction"></span>
+        <b>${L("然后呢","Next")}</b><span id="srWatch"></span>
       </div>
     </div><div id="srMonitors"></div>`;
   }
-  function updateGuide(t){
+  function updateGuide(t,detail){
     const {phases,nearest}=guide,i=nearest(t),phase=phases[i],near=phase.t!==t;
     const badge=$("#srStep"),position=L("阶段 ","Phase ")+(i+1)+"/"+phases.length;
     const heading=position+" · "+(near?L("微调","Step"):phase.title);
+    // While scrubbing, describe the actual sample, not the nearest bookmark.
+    if(state.view==="live"){
+      const event=detail.kind==="idle"?detail.notes[1]:detail.notes[0];
+      $("#srAction").textContent=near?event:phase.now;
+      $("#srWatch").textContent=t<phase.t?phase.now:phase.next;
+    }
     // Keep the phase announcement and controls stable during cycle playback.
     if(badge.textContent===heading)return;
     badge.textContent=heading;
@@ -203,8 +210,6 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
     for(const b of content.querySelectorAll(".sr-marks button")){
       b.setAttribute("aria-pressed",Number(b.dataset.tick)===phase.t);
     }
-    $("#srAction").textContent=phase.action;
-    $("#srWatch").textContent=phase.watch;
     $("#srReturn").hidden=!near;
   }
   function layout(){
@@ -281,7 +286,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
     index=i;
     const f=frames[index],{t}=f;
     const d=describe(f,L);
-    updateGuide(t);
+    updateGuide(t,d);
     updateTransport(f);
     const summary=$("#srSummary");
     summary.className="sr-event "+d.kind;
