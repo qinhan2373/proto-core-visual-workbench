@@ -47,8 +47,8 @@
 <link rel="stylesheet" href="css/architecture-workbench.css?v=sta-visual-1">
 <link rel="stylesheet" href="css/single-issue.css?v=cache-top-2">
 <link rel="stylesheet" href="css/pipeline-chrome.css?v=lane-banks-1">
-<link rel="stylesheet" href="css/soc.css?v=soc-stage-b2">
-<link rel="stylesheet" href="css/soc-replay.css?v=soc-phase-1">
+<link rel="stylesheet" href="css/soc.css?v=soc-window-1">
+<link rel="stylesheet" href="css/soc-replay.css?v=soc-window-1">
 </head>
 <body class="single-issue rtl-workbench soc">
 <main id="boot" role="status">
@@ -101,8 +101,11 @@
     </aside>
     <svg id="socGraph" role="group" aria-label="Proto-SoC" tabindex="0"><g id="socScene"></g></svg>
     <button id="socExpand" hidden>‹</button>
-    <div id="socTransport" hidden></div>
-    <footer id="socFoot"></footer>
+    <div id="socTransport" hidden>
+      <div class="sr-timeline" hidden></div>
+      <div class="sr-controls"></div>
+    </div>
+    <footer id="socFoot"><span></span><div id="socDisplay"></div></footer>
     <aside id="socLegendCard" hidden></aside>
   </main>
   <aside id="socDrawer">
@@ -111,6 +114,6 @@
   </aside>
 </div>
 <dialog id="socModal"></dialog>
-<script type="module" src="js/soc.js?v=soc-phase-1" onerror="showSocBootError()"></script>
+<script type="module" src="js/soc.js?v=soc-window-1" onerror="showSocBootError()"></script>
 </body>
 </html>

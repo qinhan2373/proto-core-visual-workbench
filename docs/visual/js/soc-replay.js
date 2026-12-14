@@ -1,5 +1,5 @@
 import {nodes,aliases} from "./soc-map.js?v=soc-b1";
-import {replayGuide} from "./soc-replay-guide.js?v=soc-phase-1";
+import {replayGuide} from "./soc-replay-guide.js?v=soc-window-1";
 import {scenarios,decodeFrames,describe,command,hex,pair,sources,norStates,dramStates,dmaStates} from "./soc-transactions.js?v=soc-phase-1";
 
 const esc=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
@@ -134,7 +134,7 @@ function monitor(trace,frames,index,d,L){
 
 function provenance(trace,windows,L){
   return `${replayHeading(trace.source)}<p>${captureScope(trace,L)}</p>
-    <p>${L("采样点位于时钟上升沿前。回放跨窗口时跳过未采集周期。串口输出按完整仿真中非回环模式的 THR 写入顺序还原。","Samples precede the rising edge. Replay skips gaps between windows. UART output follows non-loopback THR writes from the full run.")}</p>
+    <p>${L("采样点位于时钟上升沿前。每个窗口连续回放至末拍。串口输出按完整仿真中非回环模式的 THR 写入顺序还原。","Samples precede the rising edge. Playback stops at the end of each window. UART output follows non-loopback THR writes from the full run.")}</p>
     ${trace.dmaAudit?`<p>${L("原测试以轮询检查结果。演示程序只把 DMA CTRL 从 1 改为 3，额外使能 IRQ6。两次运行均通过。","The polling test and its IRQ6-enabled variant both passed. Only DMA CTRL changed from 1 to 3.")}</p>`:""}
     ${kv(L("仿真总周期数","Full run"),numeric.format(trace.cycles))}${kv(L("已采集周期数","Captured cycles"),numeric.format(trace.frames.length))}
     <div class="sr-windows">${windows.map((w,i)=>`<div><span>${windowLabel(i,L)} · ${w.title}</span><small>${cycleRange(w,L)}</small></div>`).join("")}</div>
@@ -145,6 +145,7 @@ function provenance(trace,windows,L){
 
 export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
   const $=s=>app.querySelector(s),transport=$("#socTransport"),content=$("#socContent");
+  const timeline=$(".sr-timeline"),controls=$(".sr-controls");
   const requested=url.searchParams.get("scene");
   let name=Object.hasOwn(scenarios,requested)?requested:"timer-uart",index=0,trace,frames,version=0;
   let timer=null,speed=1,expanded=false,guide;
@@ -201,45 +202,67 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
     app.style.setProperty("--transport",transport.hidden?"0px":expanded?"108px":"50px");
     camera.fit();
   }
+  const currentWindow=()=>guide.windows[frames[index].segment];
+  function updatePlay(){
+    const button=$("[data-replay=play]");
+    if(!button)return;
+    const ended=trace&&index===currentWindow().end;
+    button.textContent=timer?"Ⅱ":ended?"↻":"▶";
+    button.title=timer?L("暂停","Pause"):ended?L("重播当前窗口","Replay this window"):L("播放当前窗口","Play this window");
+    button.setAttribute("aria-label",button.title);
+  }
   function stop(){
     clearInterval(timer);timer=null;
-    const play=$("[data-replay=play]");
-    if(play){
-      play.textContent="▶";play.title=L("播放","Play");play.setAttribute("aria-label",play.title);
-    }
+    updatePlay();
   }
   function play(){
     if(timer)return stop();
-    if(index===frames.length-1)seek(0);
-    const btn=$("[data-replay=play]");
-    btn.textContent="Ⅱ";btn.title=L("暂停","Pause");btn.setAttribute("aria-label",btn.title);
-    timer=setInterval(()=>seek(index+1),250/speed);
+    const {start,end}=currentWindow();
+    if(start===end)return;
+    if(index===end)seek(start);
+    timer=setInterval(()=>scrub(index+1),250/speed);
+    updatePlay();
+  }
+  // Only phase and window navigation can cross a gap in the capture.
+  function scrub(i){
+    const {start,end}=currentWindow();
+    seek(Math.max(start,Math.min(i,end)));
+  }
+  function updateTransport({t,segment}){
+    const {start,end,title}=currentWindow(),slider=$("#srSlider"),range=$("#srRange");
+    if(slider.dataset.segment!==String(segment)){
+      slider.dataset.segment=segment;
+      slider.min=start;slider.max=end;
+      $(".sr-track").innerHTML=frames.slice(start,end+1).map(f=>`<i class="${f.kind}"></i>`).join("");
+      timeline.querySelectorAll(".sr-segments button").forEach((b,i)=>b.setAttribute("aria-pressed",i===segment));
+    }
+    const pos=`${segment+1}/${guide.windows.length}`,count=`${index-start+1}/${end-start+1}`;
+    range.textContent=L(`窗口 ${pos} · 第 ${count} 拍`,`Win ${pos} · ${count}`);
+    range.title=title+" · "+cycleLabel(t,L)+"\n"+captureScope(trace,L);
+    slider.value=index;
+    slider.setAttribute("aria-valuetext",range.textContent);
+    $("[data-replay=prev]").disabled=index===start;
+    $("[data-replay=next]").disabled=index===end;
+    if(index===end)stop();
+    else if(!timer)updatePlay();
   }
   function seek(i){
     if(!trace)return;
-    index=Math.max(0,Math.min(i,frames.length-1));
-    if(index===frames.length-1)stop();
-    const f=frames[index],{t,segment}=f;
+    index=i;
+    const f=frames[index],{t}=f;
     const d=describe(f,L);
-    const capture=guide.windows[segment],cycle=cycleLabel(t,L);
     updateGuide(t);
+    updateTransport(f);
     const summary=$("#srSummary");
     summary.textContent=d.notes.join(" · ");
     summary.title=summary.textContent;
-    $("#srSlider").value=index;
-    $("#srSlider").setAttribute("aria-valuetext",cycle);
-    $("#srRange").textContent=`${windowLabel(segment,L)}/${guide.windows.length} · ${cycle}`;
-    $("#srRange").title=capture.title+" · "+cycleRange(capture,L)+"\n"+captureScope(trace,L);
-    for(const b of app.querySelectorAll("[data-replay=prev]"))b.disabled=!index;
-    $("[data-replay=next]").disabled=index===frames.length-1;
-    for(const button of transport.querySelectorAll(".sr-segments button"))button.setAttribute("aria-pressed",Number(button.dataset.tick)===capture.first);
     if(state.view==="live"){
       $("#srMonitors").innerHTML=monitor(trace,frames,index,d,L);
       const screen=$(".sr-console");
       if(screen)screen.scrollTop=screen.scrollHeight;
     }else{
       if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L);
-      $("#srSampleCycle").textContent=cycle;
+      $("#srSampleCycle").textContent=cycleLabel(t,L);
     }
     paintGraph(d);
     app.dataset.cycle=t;app.dataset.scenario=name;
@@ -250,24 +273,22 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
       <select id="srScene" aria-label="${L("仿真场景","Scenario")}">${options()}</select>${eventButton("event",label,label+" →")}`;
     if(!trace){
       $("#srSummary").textContent=L("正在读取仿真窗口…","Loading capture…");
-      content.textContent="";transport.replaceChildren();return;
+      content.textContent="";timeline.replaceChildren();controls.replaceChildren();return;
     }
-    const stops=frames.map((f,i)=>`<i style="left:${100*i/frames.length}%;width:${100/frames.length}%" class="${f.kind}${f.start?" start":""}"></i>`).join("");
     guide=replayGuide(trace,frames,L);
     const bars=guide.windows.map((w,i)=>
       `<button data-tick="${w.first}" title="${cycleRange(w,L)}"><span>${windowLabel(i,L)}</span> ${w.title}</button>`).join("");
-    const timeline=L("事件时间轴","Events");
-    transport.innerHTML=`<div class="sr-timeline" ${expanded?"":"hidden"}>
-      <div class="sr-segments">${bars}</div>
+    timeline.hidden=!expanded;
+    timeline.innerHTML=`<div class="sr-segments">${bars}</div>
       <div class="sr-key"><span class="axi">AXI</span><span class="apb">APB</span><span class="irq">IRQ</span><span class="pin">I/O</span>
-      <small>${captureScope(trace,L)}</small></div></div>
-      <div class="sr-controls">${eventButton("prev",L("上一拍","Previous cycle"),"‹")}
-      ${eventButton("play",L("播放","Play"),"▶")}${eventButton("next",L("下一拍","Next cycle"),"›")}
+      <small>${captureScope(trace,L)}</small></div>`;
+    controls.innerHTML=`${eventButton("prev",L("上一拍","Previous cycle"),"‹")}
+      ${eventButton("play",L("播放当前窗口","Play this window"),"▶")}${eventButton("next",L("下一拍","Next cycle"),"›")}
       ${eventButton("event",label,"⇥")}
-      <div class="sr-scrub"><div class="sr-track">${stops}</div><input type="range" id="srSlider" min="0" max="${frames.length-1}" aria-label="${L("回放周期","Replay cycle")}"></div>
+      <div class="sr-scrub"><div class="sr-track" aria-hidden="true"></div><input type="range" id="srSlider" aria-label="${L("窗口内周期","Cycle within window")}"></div>
       <span id="srRange"></span><select id="srSpeed" aria-label="${L("倍速","Speed")}">${[.5,1,2,4].map(v=>
         `<option value="${v}" ${v===speed?"selected":""}>${v}×</option>`).join("")}</select>
-      <button data-replay="timeline" aria-expanded="${expanded}">${timeline} ${expanded?"▾":"▴"}</button></div>`;
+      <button data-replay="timeline" aria-expanded="${expanded}">${L("事件时间轴","Events")} ${expanded?"▾":"▴"}</button>`;
     if(state.view==="live")content.innerHTML=livePanel();
     if(state.view==="capture")content.innerHTML=provenance(trace,guide.windows,L);
     seek(index??guide.phases[0].index);
@@ -299,7 +320,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
     if(action==="timeline"){
       expanded=!expanded;render();layout();return;
     }
-    if(action==="next"||action==="prev")return seek(index+(action==="next"?1:-1));
+    if(action==="next"||action==="prev")return scrub(index+(action==="next"?1:-1));
     const {phases,nearest}=guide,i=nearest(frames[index].t);
     const target=action==="event"?(i+1)%phases.length:action==="back"?Math.max(0,i-1):i;
     if(state.view==="live")content.scrollTop=0;
@@ -312,7 +333,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
     else move(b.dataset.replay);
   });
   app.addEventListener("input",e=>{
-    if(e.target.id==="srSlider"){stop();seek(Number(e.target.value));}
+    if(e.target.id==="srSlider"){stop();scrub(e.target.valueAsNumber);}
   });
   app.addEventListener("change",e=>{
     if(e.target.id==="srSpeed"){speed=Number(e.target.value);if(timer){stop();play();}}

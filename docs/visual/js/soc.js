@@ -1,6 +1,6 @@
 import {nodes,links,ruleNodes,aliases} from "./soc-map.js?v=soc-b1";
 import {drawing,mountCamera,inks} from "./soc-drawing.js?v=soc-stage-b2";
-import {mountReplay} from "./soc-replay.js?v=soc-phase-1";
+import {mountReplay} from "./soc-replay.js?v=soc-window-1";
 import {mountAtlas} from "./soc-atlas.js?v=soc-stage-b2";
 import {panel} from "./soc-panels.js?v=soc-b1";
 
@@ -78,7 +78,8 @@ function render() {
   atlas.render(mode==="arch"||live&&view==="samples"?state.node:null);
   if(!live)paintGraph(app.classList.contains("closed")?{metric:()=>"",ids:[],edges:[]}:{metric,ids,edges});
   const terms={axi:"AXI4",apb:"APB4",irq:L("中断","IRQ"),tcm:L("TCM 旁路","TCM bypass"),control:L("控制","Control"),pin:L("引脚","Pins")};
-  $("#socFoot").innerHTML=`<span>${L("RTL 拓扑","RTL topology")} · ${Object.keys(nodes).length} ${L("节点","nodes")} · ${links.length} ${L("连接","links")}</span>
+  $("#socFoot>span").textContent=`${L("RTL 拓扑","RTL topology")} · ${Object.keys(nodes).length} ${L("节点","nodes")} · ${links.length} ${L("连接","links")}`;
+  $("#socDisplay").innerHTML=`
     <button id="allWiresBtn" aria-pressed="${state.allWires}">${L("完整连线","All wires")}</button>
     <button id="socLegend" aria-expanded="${!legend.hidden}">${L("图例","Legend")}</button>`;
   legend.innerHTML=`<h3>${L("图例与显示","Legend & display")}</h3><div class="soc-key">${Object.entries(inks).map(([kind,color])=>
@@ -89,7 +90,10 @@ function render() {
   url.searchParams.delete("node");
   if(!live)url.searchParams.delete("scene");
   history.replaceState(null,"",url);
-  if(switching)replay.layout();
+  if(switching){
+    $(live?"#socTransport":"#socFoot").append($("#socDisplay"));
+    replay.layout();
+  }
   if(live){
     if(switching)return replay.enter();
     replay.stop();replay.render();
@@ -148,7 +152,7 @@ function guide() {
   const help=L("点选模块查看地址与寄存器。在地址空间、中断链路或启动流程中选择目标，沿高亮线路追踪来源与去向。",
     "Select a block for its address and registers. Choose an address, interrupt or boot step to trace the highlighted route.");
   popup("Proto-SoC",`<p>${help}</p>
-    <p>${L("系统回放按硬件交互阶段导航。点击「下一阶段」定位关键周期，用底部 ‹ › 或键盘方向键逐周期查看。跨采集窗口时跳过未记录周期，底栏保留仿真周期号用于波形溯源。","In Replay, Next phase selects a hardware event. Use ‹ › or the arrow keys to inspect individual cycles. Gaps between captured windows are skipped. The original cycle number in the bottom bar links each sample to the waveform.")}</p>
+    <p>${L("系统回放中，播放、拖动和逐拍操作仅限当前采集窗口。用「下一阶段」定位关键周期，或展开「事件时间轴」切换窗口。悬停在底栏进度计数上可查看原始仿真周期号。","Playback, scrubbing and single-cycle steps stay in the current capture window. Select Next phase to reach a key event or open Events to switch windows. Hover over the progress count for the original simulation cycle.")}</p>
     <p>${L("实线表示总线，红色虚线为中断，灰线为片外引脚。虚框 Downsizer 仅用于宽核。打开图例可切换各类连线，当前选中路径始终可见。","Solid lines show buses, red dashed lines carry interrupts and grey lines lead to pins. The dashed downsizer is for wide cores only. Toggle layers in the legend. Selected paths remain visible.")}</p>
     <p>${L("洋红表示综合后时序路径。独立 IP 与顶层的约束和负载不同，面积不能直接相加。负裕量表示未满足约束。","Magenta traces a post-synthesis timing path. Standalone IPs and the top have different loads and constraints. Areas are not additive. Negative slack is a timing violation.")}</p>
     <p>${L("模块延迟按 OpenSTA 报告中相邻模块边界的到达时间差计算。原始报告的精度可能影响末位。","Module delays use the difference in arrival times at successive hierarchy boundaries. OpenSTA report precision can affect the last digit.")}</p>

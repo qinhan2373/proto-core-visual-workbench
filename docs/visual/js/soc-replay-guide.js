@@ -120,7 +120,13 @@ export function replayGuide(trace,frames,L){
     if(index<0)throw Error(L("阶段采样缺失","Missing phase sample")+" · "+key);
     return {t,index,title:L(...title),action:L(...action),watch:L(...watch)};
   });
-  const windows=trace.windows.map(([first,last],i)=>({first,last,title:L(...guide.windows[i])}));
+  // Keep absolute RTL cycles for provenance and contiguous frame indices for playback.
+  const windows=trace.windows.map(([first,last],i)=>{
+    const start=frames.findIndex(f=>f.t===first),end=start+last-first;
+    if(start<0||frames[end]?.t!==last||frames[end].segment!==i)
+      throw Error(L("采集窗口不连续","Non-contiguous capture window")+" · "+(i+1));
+    return {first,last,start,end,title:L(...guide.windows[i])};
+  });
   // Use absolute distances, not slider offsets across gaps in the capture.
   const nearest=t=>phases.reduce((best,phase,i)=>
     Math.abs(t-phase.t)<Math.abs(t-phases[best].t)?i:best,0);

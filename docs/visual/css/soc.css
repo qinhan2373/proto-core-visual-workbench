@@ -47,9 +47,10 @@ body.soc {
   & #socSheet .atlas-module i {flex:none}
   & #socSheet .atlas-module strong {font-size:11.5px}
   & #socSheet .mc-canvas-nav, & #socFoot {
-    left:calc(var(--atlas-rail) + 14px);right:calc(var(--reserve) + 14px);
+    left:calc(var(--atlas-rail) + 14px);right:14px;
     transition:left .16s ease;background:transparent;pointer-events:none;
   }
+  & #socSheet .mc-canvas-nav {top:10px}
   & #socSheet .mc-canvas-nav :is(.mc-drawer-tools,.canvas-tools) {pointer-events:none}
   & #socSheet .mc-canvas-nav button {pointer-events:auto}
   & #socLens .camera-switch {display:flex;gap:2px;border-right:1px solid var(--line);padding-right:7px}
@@ -102,10 +103,11 @@ body.soc {
   & #socFoot {position:absolute;bottom:calc(var(--transport) + 10px);gap:6px;padding:0;pointer-events:none}
   & #socFoot>span {margin-right:auto;font:11px var(--sans);color:var(--muted);border-radius:15px;background:var(--surface);padding:5px 10px}
   & #socFoot>span::before {content:"";display:inline-block;margin:0 6px 1px 0;width:6px;height:6px;border-radius:50%;background:var(--active)}
-  & #socFoot button {pointer-events:auto;height:29px;font:600 12px var(--sans)}
+  & #socDisplay {display:flex;align-items:center;gap:6px;pointer-events:auto}
+  & #socDisplay button {height:28px;font:600 12px var(--sans);box-shadow:none}
   & #socLegendCard {position:absolute;z-index:8;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:9px;box-shadow:0 5px 18px var(--panel-shadow);font-size:12px}
   & #socLegendCard h3 {font:650 12px var(--sans);margin:4px 0 8px;color:var(--muted)}
-  & #socLegendCard {right:calc(var(--reserve) + 14px);bottom:calc(var(--transport) + 46px);width:260px}
+  & #socLegendCard {right:14px;bottom:max(46px,calc(var(--transport) + 6px));width:260px}
   & .soc-key {display:grid;gap:5px;grid-template-columns:1fr 1fr;margin:10px 0}
   & .soc-key button {color:var(--text);padding:3px 6px;box-shadow:none;font-size:11px;text-align:left}
   & .soc-key button[aria-pressed=false] {opacity:.55;text-decoration:line-through}
@@ -113,10 +115,11 @@ body.soc {
   & .soc-key :is([data-layer=irq],[data-layer=control]) i {border-top-style:dashed}
   & #socDrawer select {width:100%;height:30px;padding:0 6px;min-width:0;color:var(--text);background-color:var(--surface);font:600 12px var(--sans)}
   & #socDrawer {
-    position:absolute;top:94px;bottom:12px;right:12px;width:376px;display:grid;grid-template-rows:42px minmax(0,1fr);
+    position:absolute;grid-area:3/1;top:50px;bottom:48px;right:12px;width:376px;display:grid;grid-template-rows:42px minmax(0,1fr);
     min-width:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;z-index:7;
     background:var(--surface);box-shadow:0 6px 22px var(--panel-shadow);font-size:12px;
   }
+  & #app[data-mode=replay] #socDrawer {bottom:calc(var(--transport) + 10px)}
   & #socTabs {display:flex;align-items:center;gap:3px;padding:0 9px;border-bottom:1px solid var(--line)}
   & #socTabs button {font-size:12px;padding:0 7px;height:27px;box-shadow:none;border:0;color:var(--muted);background:none}
   & #socTabs button[aria-pressed=true] {color:var(--focus-ink);background:color-mix(in srgb,var(--focus-ink) 10%,var(--surface));font-weight:650}
@@ -205,7 +208,7 @@ body.soc {
 }
 @media(max-width:940px) {
   body.soc #app {--reserve:0px;grid-template-rows:auto auto minmax(0,1fr)}
-  body.soc #socDrawer {width:min(376px,92vw);top:135px}
+  body.soc #socDrawer {width:min(376px,92vw)}
   body.soc #app header.topbar,body.soc #socBand {height:auto;min-height:42px;flex-wrap:wrap;gap:5px;padding:4px 6px}
   body.soc #socBand :is(.tail,.center) {display:none}
   body.soc #socSheet .mc-canvas-nav {gap:3px}
@@ -214,5 +217,5 @@ body.soc {
   body.soc #socFoot>span,body.soc #socBand span {display:none}
   body.soc #socFoot {justify-content:end}
   body.soc #socLens button {padding-inline:4px}
-  body.soc #socDrawer {top:182px}
+  body.soc #socDrawer {top:84px}
 }
