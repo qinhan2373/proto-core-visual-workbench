@@ -1,6 +1,6 @@
 import {nodes,links,ruleNodes,aliases} from "./soc-map.js?v=soc-b1";
 import {drawing,mountCamera,inks} from "./soc-drawing.js?v=soc-stage-b2";
-import {mountReplay} from "./soc-replay.js?v=soc-stage-b2";
+import {mountReplay} from "./soc-replay.js?v=soc-guide-1";
 import {mountAtlas} from "./soc-atlas.js?v=soc-stage-b2";
 import {panel} from "./soc-panels.js?v=soc-b1";
 
@@ -148,6 +148,7 @@ function guide() {
   const help=L("点选模块查看地址与寄存器。在地址空间、中断链路或启动流程中选择目标，沿高亮线路追踪来源与去向。",
     "Select a block for its address and registers. Choose an address, interrupt or boot step to trace the highlighted route.");
   popup("Proto-SoC",`<p>${help}</p>
+    <p>${L("系统回放中，点「下一步」跳到下一个故事节点，用底部 ‹ › 或键盘左右键逐拍细看。拍号不连续时，表示跳到了下一段采集窗口。","In Replay, use Next step to follow the story. Inspect individual cycles with ‹ › or the arrow keys. A gap in cycle numbers marks a jump between captured windows.")}</p>
     <p>${L("实线表示总线，红色虚线为中断，灰线为片外引脚。虚框 Downsizer 仅用于宽核。打开图例可切换各类连线，当前选中路径始终可见。","Solid lines show buses, red dashed lines carry interrupts and grey lines lead to pins. The dashed downsizer is for wide cores only. Toggle layers in the legend. Selected paths remain visible.")}</p>
     <p>${L("洋红表示综合后时序路径。独立 IP 与顶层的约束和负载不同，面积不能直接相加。负裕量表示未满足约束。","Magenta traces a post-synthesis timing path. Standalone IPs and the top have different loads and constraints. Areas are not additive. Negative slack is a timing violation.")}</p>
     <p>${L("模块延迟按 OpenSTA 报告中相邻模块边界的到达时间差计算。原始报告的精度可能影响末位。","Module delays use the difference in arrival times at successive hierarchy boundaries. OpenSTA report precision can affect the last digit.")}</p>
@@ -243,7 +244,9 @@ async function start() {
   preferences();
   camera=mountCamera(graph,scene,zoomLabel);
   atlas=mountAtlas(app,camera,L);
-  replay=mountReplay({app,L,read,paintGraph,camera,state,url});
+  replay=mountReplay({app,L,read,paintGraph,camera,state,url,
+    showLive(){drawer(true);choose("live");render();}
+  });
   if(url.searchParams.get("node")==="core"&&state.mode==="arch")pick("core");
   await render();camera.fit();
   app.dataset.ready="true";

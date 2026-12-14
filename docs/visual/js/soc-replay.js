@@ -1,4 +1,5 @@
 import {nodes,aliases} from "./soc-map.js?v=soc-b1";
+import {replayGuide} from "./soc-replay-guide.js?v=soc-guide-1";
 import {scenarios,decodeFrames,describe,command,hex,pair,byte,sources,norStates,dramStates,dmaStates} from "./soc-transactions.js?v=soc-stage-b2";
 
 const esc=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
@@ -35,15 +36,21 @@ function terminal(trace,{s,t},L){
     kv("LSR · IER · LCR",["lsr","ier","lcr"].map(k=>hex(s["uart."+k],2)).join(" · ")));
 }
 
-function clint(s,L){
+function clint(s,next,L){
   const time=pair(s,"clint.mtime"),cmp=pair(s,"clint.mtimecmp");
   const distant=s["clint.mtimecmp_hi"]===0xffffffff&&time<cmp;
+  // Monitors show pre-edge values. On a write, a countdown to the old
+  // deadline would be misleading. Only compare contiguous samples.
+  const nextCmp=next?pair(next,"clint.mtimecmp"):cmp;
+  const note=nextCmp!==cmp?L("上升沿后，mtimecmp 更新为 ","After the edge, mtimecmp becomes ")+nextCmp:
+    next&&s["clint.msip"]!==next["clint.msip"]?L("上升沿后，msip 更新为 ","After the edge, msip becomes ")+next["clint.msip"]:
+    time>=cmp?L("计时已达到比较值，定时中断有效。","Timer reached the compare value. MTIP asserted."):
+    distant?L("比较值高 32 位为全 1，当前未触发定时中断。","The compare high word is all ones. MTIP is inactive."):
+    L("距离定时中断还有 ","Ticks to timer interrupt · ")+(cmp-time)+L(" 拍。","");
   return group("CLINT · "+L("本地中断","Local interrupts"),
     `<div class="sr-line">${lamp(s["core.irq_timer"],"irq_timer")}${lamp(s["core.irq_software"],"irq_software")}</div>`+
     kv("mtime",time)+bar(cmp?Number(time)/Number(cmp):1)+kv("mtimecmp",distant?hex(cmp,16):cmp)+
-    kv("msip",s["clint.msip"])+`<small>${time>=cmp?L("计时已达到比较值，定时中断有效。","Timer reached the compare value. MTIP asserted."):
-      distant?L("比较值高 32 位为全 1，当前未触发定时中断。","The compare high word is all ones. MTIP is inactive."):
-      L("距离定时中断还有 ","Ticks to timer interrupt · ")+(cmp-time)+L(" 拍。","")}</small>`);
+    kv("msip",s["clint.msip"])+`<small>${note}</small>`);
 }
 
 function plic(s,L){
@@ -99,7 +106,7 @@ function pins(frames,index,L){
 function monitor(trace,frames,index,d,L){
   const f=frames[index],s=f.s;
   const board={
-    "timer-uart":()=>clint(s,L)+terminal(trace,f,L),
+    "timer-uart":()=>clint(s,frames[index+1]?.t===f.t+1?frames[index+1].s:null,L)+terminal(trace,f,L),
     "plic-irq":()=>plic(s,L)+terminal(trace,f,L),
     "dma-coherence":()=>dma(s,L)+busMonitor(d,L),
     "nor-sdram":()=>pins(frames,index,L)
@@ -124,14 +131,65 @@ function provenance(trace,L){
     <h3>${L("完整串口日志","Full UART log")}</h3><pre>${esc(trace.uartText)}</pre>`;
 }
 
-export function mountReplay({app,L,read,paintGraph,camera,state,url}){
+export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
   const $=s=>app.querySelector(s),transport=$("#socTransport"),content=$("#socContent");
   const requested=url.searchParams.get("scene");
   let name=Object.hasOwn(scenarios,requested)?requested:"timer-uart",index=0,trace,frames,version=0;
-  let timer=null,speed=1,expanded=false;
+  let timer=null,speed=1,expanded=false,guide;
   const options=()=>Object.entries(scenarios).map(([key,names])=>
     `<option value="${key}" ${name===key?"selected":""}>${L(...names)}</option>`).join("");
   const eventButton=(action,title,label)=>`<button data-replay="${action}" aria-label="${title}" title="${title}">${label}</button>`;
+  const nextLabel=()=>L("下一步","Next step");
+  function livePanel(){
+    const previous=L("上一步","Previous step");
+    const total=trace.cycles.toLocaleString("en-US"),n=trace.windows.length;
+    const scope=L(`原仿真约 ${(trace.cycles/10000).toFixed(2)} 万拍 · 节选 ${n} 段，保留 RTL 绝对拍号`,
+      `${total} cycles · ${n} excerpts · absolute RTL cycle numbers`);
+    const marks=guide.steps.map(({t,title},i)=>
+      `<button data-tick="${t}" title="T${t} · ${title}"><b>${i+1}</b>${title}</button>`).join("");
+    return `<div class="sr-guide">
+      <div class="sr-intro">${guide.intro}<small title="${total} ${L("拍","cycles")}">${scope}</small></div>
+      <div class="sr-nav"><b id="srPosition"></b><button id="srReturn" data-replay="return" hidden></button>
+        ${eventButton("back",previous,"← "+previous)}
+        ${eventButton("event",nextLabel(),nextLabel()+" →")}
+      </div>
+      <div class="sr-marks">${marks}</div>
+      <div class="sr-hints">
+        <b>${L("这一步","Action")}</b><span id="srAction"></span>
+        <b>${L("看哪里","Watch")}</b><span id="srWatch"></span>
+      </div>
+    </div><div id="srMonitors"></div>`;
+  }
+  function updateGuide(t){
+    const {steps,nearest}=guide,i=nearest(t),step=steps[i],near=step.t!==t;
+    const badge=$("#srStep"),count=(i+1)+"/"+steps.length;
+    const position=L("步骤 ","Step ")+count;
+    const label=near?L(position+" 附近","Near step "+count):position;
+    const heading=label+" · "+step.title;
+    // Keep the step announcement and controls stable during cycle playback.
+    if(badge.textContent===heading)return;
+    badge.textContent=heading;
+    badge.classList.toggle("near",near);
+    const wrap=i===steps.length-1;
+    const next=wrap?L("回到第 1 步","Back to step 1"):nextLabel();
+    for(const b of app.querySelectorAll("[data-replay=event]")){
+      b.title=next;
+      b.setAttribute("aria-label",next);
+      if(!transport.contains(b))b.textContent=wrap?"↺ "+next:next+" →";
+    }
+    if(state.view!=="live")return;
+    $("#srPosition").hidden=near;
+    $("#srPosition").textContent=position;
+    $("[data-replay=back]").disabled=i===0;
+    for(const b of content.querySelectorAll(".sr-marks button")){
+      b.setAttribute("aria-pressed",Number(b.dataset.tick)===step.t);
+    }
+    $("#srAction").textContent=step.action;
+    $("#srWatch").textContent=step.watch;
+    $("#srReturn").hidden=!near;
+    $("#srReturn").textContent=L("回到 T","Go to T")+step.t;
+    $("#srReturn").title=L("回到本步关键拍","Return to this step")+" · T"+step.t;
+  }
   function layout(){
     transport.hidden=state.mode!=="replay";
     app.style.setProperty("--transport",transport.hidden?"0px":expanded?"108px":"50px");
@@ -157,8 +215,8 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url}){
     if(index===frames.length-1)stop();
     const f=frames[index],{t,segment}=f;
     const d=describe(f,L);
-    const [first,last]=trace.windows[segment],mark=trace.bookmarks.find(([k])=>k===t);
-    const note=mark?L(mark[1],mark[2]):"";
+    const [first,last]=trace.windows[segment];
+    updateGuide(t);
     const story=(f.start&&index?L("新窗口，上一段止于 T","New window, previous segment ended at T")+frames[index-1].t+" · ":"")+d.notes.join(" · ");
     $("#srCycle").title=L("上升沿前采样","Pre-edge sample")+" · "+L("窗口","Window")+" "+(segment+1);
     $("#srCycle").textContent="T"+t;
@@ -172,10 +230,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url}){
     $("[data-replay=next]").disabled=index===frames.length-1;
     for(const button of transport.querySelectorAll(".sr-segments button"))button.setAttribute("aria-pressed",Number(button.dataset.tick)===first);
     if(state.view==="live"){
-      const bookmarks=trace.bookmarks.map(([k,zh,en])=>`<button data-tick="${k}" aria-pressed="${k===t}">
-        <b>T${k}</b><span>${L(zh,en)}</span></button>`).join("");
-      content.innerHTML=`<div class="sr-heading"><b>T${t}</b> ${note||L(...scenarios[name])}</div>
-        <p class="sr-story">${esc(story)}</p><div class="sr-marks">${bookmarks}</div>`+monitor(trace,frames,index,d,L);
+      $("#srMonitors").innerHTML=monitor(trace,frames,index,d,L);
       const screen=$(".sr-console");
       if(screen)screen.scrollTop=screen.scrollHeight;
     }else if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L);
@@ -183,8 +238,8 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url}){
     app.dataset.cycle=t;app.dataset.scenario=name;
   }
   function render(){
-    const label=L("下一关键事件","Next event");
-    $("#socBand").innerHTML=`<strong id="srCycle"></strong><span id="srSummary"></span>
+    const label=nextLabel();
+    $("#socBand").innerHTML=`<strong id="srStep" aria-live="polite"></strong><b id="srCycle"></b><span id="srSummary"></span>
       <select id="srScene" aria-label="${L("仿真场景","Scenario")}">${options()}</select>${eventButton("event",label,label+" →")}`;
     if(!trace){
       $("#srSummary").textContent=L("正在读取仿真窗口…","Loading capture…");
@@ -204,23 +259,25 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url}){
       <span id="srRange"></span><select id="srSpeed" aria-label="${L("倍速","Speed")}">${[.5,1,2,4].map(v=>
         `<option value="${v}" ${v===speed?"selected":""}>${v}×</option>`).join("")}</select>
       <button data-replay="timeline" aria-expanded="${expanded}">${timeline} ${expanded?"▾":"▴"}</button></div>`;
+    guide=replayGuide(trace,frames,L);
+    if(state.view==="live")content.innerHTML=livePanel();
     if(state.view==="capture")content.innerHTML=provenance(trace,L);
-    seek(index);
+    seek(index??guide.steps[0].index);
   }
-  async function load(scene){
+  async function load(scene,redraw=render){
     const request=++version;
-    stop();name=scene;trace=null;
+    stop();name=scene;trace=null;index=null;
     state.view="live";state.node=primary[name];
     url.searchParams.set("scene",name);
     history.replaceState(null,"",url);
     delete app.dataset.scenario;
-    render();paintGraph({metric:()=>"",ids:[],edges:[]});
+    delete app.dataset.cycle;
+    redraw();paintGraph({metric:()=>"",ids:[],edges:[]});
     try{
       const result=await read("data/proto-soc/traces/"+name+".json?v=soc-stage-b2");
       if(request!==version)return;
       trace=result;frames=decodeFrames(trace);
       for(const f of frames)f.kind=describe(f,L).kind;
-      index=frames.findIndex(f=>f.t===trace.bookmarks[0][0]);
       render();
     }catch(err){
       if(request!==version)return;
@@ -234,12 +291,11 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url}){
     if(action==="timeline"){
       expanded=!expanded;render();layout();return;
     }
-    if(action==="event"){
-      const isEvent=f=>trace.bookmarks.some(([t])=>t===f.t)||(f.s["bridge.psel"]===16384&&f.s["bridge.pwrite"]&&f.s["bridge.penable"])||
-        command(f.s)==="ACT"||f.changed.has("core.irq_timer")||f.changed.has("core.irq_external");
-      const next=frames.findIndex((f,i)=>i>index&&isEvent(f));
-      seek(next<0?frames.findIndex(isEvent):next);
-    }else seek(index+(action==="next"?1:-1));
+    if(action==="next"||action==="prev")return seek(index+(action==="next"?1:-1));
+    const {steps,nearest}=guide,i=nearest(frames[index].t);
+    const target=action==="event"?(i+1)%steps.length:action==="back"?Math.max(0,i-1):i;
+    if(state.view==="live")content.scrollTop=0;
+    seek(steps[target].index);
   }
   app.addEventListener("click",e=>{
     const b=e.target.closest("[data-tick],[data-replay]");
@@ -252,11 +308,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url}){
   });
   app.addEventListener("change",e=>{
     if(e.target.id==="srSpeed"){speed=Number(e.target.value);if(timer){stop();play();}}
-    if(e.target.id==="srScene"){
-      const scene=e.target.value;
-      $("#socTabs [data-view=live]").click();
-      load(scene);
-    }
+    if(e.target.id==="srScene")load(e.target.value,showLive);
   });
   document.addEventListener("keydown",e=>{
     if(state.mode!=="replay"||e.target.closest("input,select,dialog")||document.querySelector("dialog[open]"))return;
