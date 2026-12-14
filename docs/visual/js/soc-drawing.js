@@ -15,7 +15,7 @@ function symbol(n,tag,L,active) {
   const pins=group==="pins";
   const cut=id==="bridge"?`M0 0H${w-12}L${w} 10V${h-12}L0 ${h}Z`:
     `M0 8L11 0H${w-11}L${w} 8V${h-8}L${w-11} ${h}H11L0 ${h-8}Z`;
-  const shell=pins||id==="down"?rect(0,0,w,h,"outline box",4):`<path class="outline box" d="${cut}"/>`;
+  const shell=cls=>pins||id==="down"?rect(0,0,w,h,cls,4):`<path class="${cls}" d="${cut}"/>`;
   const caption=(v,yy)=>text(c,yy,v,"detail");
   let body=text(c,m-3,title,"title")+caption(sub,m+15),pads="";
   if(id==="core"){
@@ -38,7 +38,7 @@ function symbol(n,tag,L,active) {
   if(tag)body+=rect(c-51,h-7,102,14,"metric",3)+text(c,h+4,tag,"number");
   return `<g class="device ${pins?"interface":"symbol-node"} ${group}" data-module-role="${roles[id]??"memory"}"
     transform="translate(${x} ${y})" data-node="${id}" tabindex="0" role="button" aria-label="${title}">
-    <title>${title} · ${n.instance??sub}</title>${shell}${body}${pads}</g>`;
+    <title>${title} · ${n.instance??sub}</title>${shell("halo")}${shell("outline box")}${body}${pads}</g>`;
 }
 
 // Cut the lower-priority stroke at true crossings. Common trunks and T-junctions stay solid.

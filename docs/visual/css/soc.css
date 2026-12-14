@@ -46,6 +46,11 @@ body.soc {
   & #socSheet .atlas-module {box-shadow:none;white-space:nowrap}
   & #socSheet .atlas-module i {flex:none}
   & #socSheet .atlas-module strong {font-size:11.5px}
+  & #atlasMap [data-map-node]:is(.map-selected,.map-preview) {
+    stroke:var(--focus-ink);stroke-width:1.4;vector-effect:non-scaling-stroke;
+    fill:color-mix(in srgb,var(--focus-ink) 24%,var(--surface));
+  }
+  & #atlasMap [data-map-node].map-selected {fill:var(--focus-ink)}
   & #socSheet .mc-canvas-nav, & #socFoot {
     left:calc(var(--atlas-rail) + 14px);right:14px;
     transition:left .16s ease;background:transparent;pointer-events:none;
@@ -80,6 +85,7 @@ body.soc {
   & #socGraph .wire-note.dimmed {fill:var(--muted);opacity:.6}
   & #socGraph .wire-note.sta {fill:var(--soc-sta)}
   & #socGraph .device {cursor:pointer;outline:none}
+  & #socGraph .device .halo {pointer-events:none;fill:none;stroke:transparent;stroke-linejoin:round;stroke-width:10}
   & #socGraph .symbol-node .outline {stroke:var(--module-border);stroke-width:1.55;fill:var(--module-fill)}
   & #socGraph [data-node=down] .outline {stroke-dasharray:5 4;fill:var(--surface-2)}
   & #socGraph .interface .box {stroke-width:1.35}
@@ -92,12 +98,23 @@ body.soc {
   & #socGraph .jump {fill:var(--bus);font-weight:650;text-decoration:underline}
   & #socGraph .pipeline-terminal text {font:650 10.5px var(--mono)}
   & #socGraph .pipeline-terminal.lit rect {stroke:var(--focus-ink);stroke-width:2}
-  & #socGraph .device.muted-out:not(:hover,:focus-visible) {opacity:var(--reader-muted-node)}
-  & #socGraph .device:is(:hover,:focus-visible,.primary,.lit) .outline {
-    stroke:var(--focus-ink);stroke-width:2.6;
+  & #socGraph .device.muted-out {opacity:var(--reader-muted-node)}
+  & #socGraph .device.lit:not(.primary) .outline {
+    stroke:color-mix(in srgb,var(--focus-ink) 48%,var(--module-border));stroke-width:1.85;
   }
-  & #socGraph .device.preview {opacity:1!important}
-  & #socGraph .device.preview .outline {stroke:var(--focus-ink);stroke-width:3}
+  & #socGraph .device:not(.primary):is(:hover,:focus-visible,.preview) {
+    opacity:1;
+    & .outline {stroke:var(--focus-ink);stroke-width:2.8}
+    & .halo {stroke:var(--focus-ink);stroke-width:8;stroke-opacity:.18}
+  }
+  & #socGraph .device.primary {
+    filter:drop-shadow(0 4px 12px color-mix(in srgb,var(--focus-ink) 26%,transparent));
+    & .halo {stroke:var(--focus-ink);stroke-opacity:.24}
+    & .outline {
+      stroke:var(--focus-ink);stroke-width:3.2;
+      fill:color-mix(in srgb,var(--focus-ink) 11%,var(--module-fill));
+    }
+  }
   & #socGraph .metric {fill:var(--surface);stroke:var(--soc-sta)}
   & #socGraph .number {fill:var(--soc-sta);font:650 11px var(--mono)}
   & #socFoot {position:absolute;bottom:calc(var(--transport) + 10px);gap:6px;padding:0;pointer-events:none}
@@ -201,6 +218,7 @@ body.soc {
   & #socModal::backdrop {background:#0c1f3255}
 }
 [data-theme=dark] body.soc {--soc-sta:#d97eb4}
+[data-theme=dark] body.soc #socGraph .device.primary .halo {stroke-opacity:.30}
 [data-theme=dark] body.soc #app [data-mode=sta].on {background:var(--timing-soft);color:var(--timing-ink)}
 @media(max-width:1150px) {
   body.soc #app header.topbar .mode-switch {position:static;transform:none}

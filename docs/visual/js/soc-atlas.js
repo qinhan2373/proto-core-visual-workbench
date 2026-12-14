@@ -16,20 +16,34 @@ const norm=s=>s.toLowerCase().replace(/[ _-]/g,"");
 export function mountAtlas(app,camera,L){
   const $=s=>app.querySelector(s), map=$("#atlasMap"),list=$(".atlas-modules"),search=$("#atlasSearch");
   const boxes=Object.values(nodes);
-  const rect=(x,y,w,h,cls)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" class="${cls}"/>`;
+  const rect=(x,y,w,h,cls,id)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" class="${cls}"${id?` data-map-node="${id}"`:""}/>`;
   map.innerHTML=regions.map(([,x,y,w,h])=>rect(x,y,w,h,"map-region")).join("")+
-    boxes.map(n=>rect(n.x,n.y,n.w,n.h,n.group==="memory"?"map-memory":"map-core")).join("")+
+    boxes.map(n=>rect(n.x,n.y,n.w,n.h,n.group==="memory"?"map-memory":"map-core",n.id)).join("")+
     '<rect class="map-viewport" vector-effect="non-scaling-stroke"/>';
   map.addEventListener("click",e=>{
     const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse());
     camera.center(p.x,p.y);
   });
-  const preview=id=>app.querySelectorAll(".device").forEach(el=>el.classList.toggle("preview",el.dataset.node===id));
-  list.addEventListener("pointerover",e=>preview(e.target.closest("button")?.dataset.module));
-  list.addEventListener("pointerleave",()=>preview(null));
-  let selected;
+  const markers=map.querySelectorAll("[data-map-node]");
+  let selected=null,previewId=null;
+  function preview(id){
+    const next=id===selected?null:id??null;
+    if(next===previewId)return;
+    previewId=next;
+    app.querySelectorAll("#socGraph .device").forEach(el=>el.classList.toggle("preview",el.dataset.node===next));
+    markers.forEach(el=>el.classList.toggle("map-preview",el.dataset.mapNode===next));
+  }
+  for(const area of [list,$("#socGraph")]){
+    const locate=e=>preview(area===list?e.target.closest("[data-module]")?.dataset.module:e.target.closest("[data-node]")?.dataset.node);
+    area.addEventListener("pointerover",locate);
+    area.addEventListener("pointerleave",()=>preview(null));
+    area.addEventListener("focusin",locate);
+    area.addEventListener("focusout",()=>preview(null));
+  }
   function render(id=selected){
+    preview(null);
     selected=id;
+    markers.forEach(el=>el.classList.toggle("map-selected",el.dataset.mapNode===id));
     $(".atlas-rail h2").innerHTML=L("模块","Modules")+`<span>${boxes.length} ${L("个模块与引脚组","blocks & I/O groups")}</span>`;
     search.placeholder=L("模块、地址、实例…","Name, address, RTL…");
     search.setAttribute("aria-label",search.placeholder);
@@ -56,7 +70,7 @@ export function mountAtlas(app,camera,L){
       Math.max(1246,box.x+box.width)-Math.min(0,box.x)+16,
       Math.max(825,box.y+box.height)-Math.min(0,box.y)+16].join(" "));
   }
-  return {render,viewport,toggle(){
+  return {render,viewport,get previewId(){return previewId;},toggle(){
     const closed=app.classList.toggle("atlas-collapsed");
     $("#atlasToggle").setAttribute("aria-expanded",!closed);
     preview(null);camera.fit();

@@ -1,7 +1,7 @@
-import {nodes,links,ruleNodes,aliases} from "./soc-map.js?v=soc-b1";
-import {drawing,mountCamera,inks} from "./soc-drawing.js?v=soc-stage-b2";
+import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-b1";
+import {drawing,mountCamera,inks} from "./soc-drawing.js?v=soc-focus-1";
 import {mountReplay} from "./soc-replay.js?v=soc-terms-1";
-import {mountAtlas} from "./soc-atlas.js?v=soc-stage-b2";
+import {mountAtlas} from "./soc-atlas.js?v=soc-focus-1";
 import {panel} from "./soc-panels.js?v=soc-b1";
 
 const $=selector=>document.querySelector(selector);
@@ -21,16 +21,23 @@ function flyout(which){
   legend.hidden=which!==legend;
   $("#socLegend")?.setAttribute("aria-expanded",!legend.hidden);
 }
+function primaryNode(){
+  const {mode,view,node,ip}=state;
+  if(mode==="sta"&&view==="ip")return ipNodes[ip];
+  if(mode==="arch"&&view!=="boot"||mode==="replay"&&view==="samples")return node;
+  return null;
+}
 function paintGraph({metric,ids,edges,captions,reverse}) {
-  const {mode,node,view,allWires}=state;
+  const {mode,allWires}=state,primary=primaryNode();
   // The APB face and the AXI face share one physical peripheral.
   if(mode==="sta"&&ids.includes("nor")&&ids.includes("flash"))ids=[...ids,"norctl"];
   scene.innerHTML=drawing({metric,ids,edges,captions,reverse,hidden,L,sta:mode==="sta",allWires});
   for(const device of scene.querySelectorAll("[data-node]")){
     const id=device.dataset.node;
-    device.classList.toggle("muted-out",(mode==="replay"||!!ids.length)&&!ids.includes(id));
+    device.classList.toggle("muted-out",id!==primary&&(mode==="replay"||!!ids.length)&&!ids.includes(id));
     device.classList.toggle("lit",ids.includes(id));
-    device.classList.toggle("primary",(mode==="arch"&&view!=="boot"||mode==="replay"&&view==="samples")&&id===node);
+    device.classList.toggle("primary",id===primary);
+    device.classList.toggle("preview",id===atlas.previewId);
   }
 }
 
@@ -75,7 +82,7 @@ function render() {
     `<button data-lens="${k}" aria-pressed="${lens===k}" class="${lens===k?"on":""}">${v}</button>`).join("")}</div>
     <span id="zoomLevel">${level}%</span><button data-zoom="out">−</button><button data-zoom="in">+</button><button data-zoom="fit">Fit</button>`;
   $("#atlasToggle").textContent=L("模块","Modules");
-  atlas.render(mode==="arch"||live&&view==="samples"?state.node:null);
+  atlas.render(primaryNode());
   if(!live)paintGraph(app.classList.contains("closed")?{metric:()=>"",ids:[],edges:[]}:{metric,ids,edges});
   const terms={axi:"AXI4",apb:"APB4",irq:L("中断","IRQ"),tcm:L("TCM 旁路","TCM bypass"),control:L("控制","Control"),pin:L("引脚","Pins")};
   $("#socFoot>span").textContent=`${L("RTL 拓扑","RTL topology")} · ${Object.keys(nodes).length} ${L("节点","nodes")} · ${links.length} ${L("连接","links")}`;
