@@ -1,6 +1,6 @@
 import {nodes,links,ruleNodes,aliases} from "./soc-map.js?v=soc-b1";
 import {drawing,mountCamera,inks} from "./soc-drawing.js?v=soc-stage-b2";
-import {mountReplay} from "./soc-replay.js?v=soc-events-1";
+import {mountReplay} from "./soc-replay.js?v=soc-terms-1";
 import {mountAtlas} from "./soc-atlas.js?v=soc-stage-b2";
 import {panel} from "./soc-panels.js?v=soc-b1";
 

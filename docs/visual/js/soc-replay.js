@@ -1,6 +1,6 @@
 import {nodes,aliases} from "./soc-map.js?v=soc-b1";
 import {replayGuide} from "./soc-replay-guide.js?v=soc-flow-1";
-import {scenarios,decodeFrames,describe,command,hex,pair,sources,norStates,dramStates,dmaStates} from "./soc-transactions.js?v=soc-events-1";
+import {scenarios,decodeFrames,describe,command,hex,pair,sources,norPhase,dramStates,dmaStates} from "./soc-transactions.js?v=soc-terms-1";
 
 const eventNames={
   axi:["AXI 握手","AXI handshake"],apb:["APB 传输","APB transfer"],
@@ -84,7 +84,7 @@ function plic(s,L){
 function dma(s,L){
   const len=s["dma.len_r"],left=s["dma.left"];
   const moved=s["dma.done_r"]||s["dma.busy_r"]?len-left:0;
-  return group("DMA · "+dmaStates[s["dma.state"]],
+  return group("DMA · "+L(...dmaStates[s["dma.state"]]),
     kv("SRC → DST",hex(s["dma.src_r"])+" → "+hex(s["dma.dst_r"]))+
     kv(L("已确认搬运","Acknowledged"),moved/4+" / "+len/4+L(" 字"," words"))+bar(len?moved/len:0)+
     kv("LEN · "+L("剩余","Remaining"),len+" B · "+left+" B")+
@@ -109,11 +109,11 @@ function pins(frames,index,L){
     (i?"V":"M"+12*(16-recent.length)+" ")+(s[signal]?3:15)+"h12").join("")}"/></svg></div>`;
   const cmd=command(s),open=s["sdram.open_rb"];
   const cmds=recent.filter(f=>command(f.s)!=="NOP").map(f=>command(f.s));
-  return group("NOR · "+norStates[s["nor.state"]],
+  return group("NOR · "+norPhase(s,L).title,
     kv("Opcode · Address",hex(s["nor.opcode"],2)+" · "+hex(s["nor.address"],6))+
     kv("IO in / out / OE",["in","out","oe"].map(k=>hex(s["nor.nor_io_"+k],1)).join(" / "))+
     wave("nor.nor_cs_n","CS_N")+wave("nor.nor_sck","SCK")+kv("Refill",hex(s["nor.refill_data"])))+
-    group("SDRAM · "+dramStates[s["sdram.state"]],kv("CMD[3:0]",cmd+" · "+s["sdram.cmd_r"].toString(2).padStart(4,"0"))+
+    group("SDRAM · "+L(...dramStates[s["sdram.state"]]),kv("CMD[3:0]",cmd+" · "+s["sdram.cmd_r"].toString(2).padStart(4,"0"))+
     kv("Bank · Row · Col",["ACT","RD","WR"].includes(cmd)?
       [s["sdram.sdram_ba"],cmd==="ACT"?s["sdram.sdram_addr"]:open>>2,cmd==="ACT"?"—":s["sdram.sdram_addr"]&1023].join(" · "):"—")+
     wave("sdram.sdram_ras_n","RAS_N")+wave("sdram.sdram_cas_n","CAS_N")+wave("sdram.sdram_we_n","WE_N")+
@@ -177,8 +177,8 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,showLive}){
       </div>
       <div class="sr-marks">${marks}</div>
       <div class="sr-hints">
-        <b>${L("本拍","Now")}</b><span id="srAction"></span>
-        <b>${L("然后呢","Next")}</b><span id="srWatch"></span>
+        <b>${L("当前","Now")}</b><span id="srAction"></span>
+        <b>${L("下一步","Next")}</b><span id="srWatch"></span>
       </div>
     </div><div id="srMonitors"></div>`;
   }
