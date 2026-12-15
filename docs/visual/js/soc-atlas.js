@@ -13,6 +13,9 @@ const entries={
   pads:["LED","通用引脚 数码管"],sd:["SD","存储卡"],twi:["SDA","两线引脚"],mem:["RAM","外部内存"],dramio:["DQ","内存引脚"]
 };
 const norm=s=>s.toLowerCase().replace(/[ _-]/g,"");
+// List sections mix reset with masters and interrupt controllers with memory.
+const groupRoles={master:"frontend",fabric:"compute",memory:"memory",island:"peripheral",pins:"neutral"};
+const badgeRole=n=>["reset","clint","plic"].includes(n.id)?"control":groupRoles[n.group];
 
 export function mountAtlas(app,camera,L,getConfig){
   const $=s=>app.querySelector(s), map=$("#atlasMap"),list=$(".atlas-modules"),search=$("#atlasSearch");
@@ -62,11 +65,20 @@ export function mountAtlas(app,camera,L,getConfig){
         norm([n.id,n.sub,n.title,n.ip,n.instance,n.base&&"0x"+n.base,...entries[n.id]].join(" ")).includes(q)));
       if(!items.length)return "";
       return `<section><h3>${title}</h3>${items.map(n=>`<button class="atlas-module${n.id===id?" selected":""}${match?" resolved":""}"
-        data-module="${n.id}" title="${n.instance??n.sub}"><i>${entries[n.id][0]}</i><span><strong>${n.title}</strong>
+        data-module="${n.id}" data-module-role="${badgeRole(n)}" title="${n.instance??n.sub}"><i>${entries[n.id][0]}</i><span><strong>${n.title}</strong>
         <small>${hint??(n.base?"0x"+n.base:n.sub)}</small></span></button>`).join("")}</section>`;
     }).join("")||`<p id="atlasEmpty">${hint??L("没有匹配的模块。","No matching modules.")}</p>`;
   }
   search.addEventListener("input",()=>render());
+  function revealSelected(id){
+    if(id!==selected||search.value.trim()||app.classList.contains("atlas-collapsed"))return;
+    const row=list.querySelector(".atlas-module.selected");
+    if(!row||!list.clientHeight)return;
+    // Keep the scroll local to the list and leave visible rows in place.
+    const bounds=list.getBoundingClientRect(),r=row.getBoundingClientRect();
+    if(r.top<bounds.top)list.scrollTop-=Math.ceil(bounds.top-r.top);
+    else if(r.bottom>bounds.bottom)list.scrollTop+=Math.ceil(r.bottom-bounds.bottom);
+  }
   search.addEventListener("keydown",e=>{
     if(e.key!=="Enter"||e.isComposing)return;
     const results=list.querySelectorAll("[data-module]");
@@ -81,7 +93,7 @@ export function mountAtlas(app,camera,L,getConfig){
       Math.max(1246,box.x+box.width)-Math.min(0,box.x)+16,
       Math.max(825,box.y+box.height)-Math.min(0,box.y)+16].join(" "));
   }
-  return {render,viewport,get match(){return match;},get previewId(){return previewId;},toggle(){
+  return {render,viewport,revealSelected,get match(){return match;},get previewId(){return previewId;},toggle(){
     const closed=app.classList.toggle("atlas-collapsed");
     $("#atlasToggle").setAttribute("aria-expanded",!closed);
     preview(null);camera.layout();

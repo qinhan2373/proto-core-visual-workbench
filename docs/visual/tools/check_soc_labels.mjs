@@ -47,6 +47,23 @@ export function checkLabels(expected){
   }
   const labels=all(".wire-note,.pipeline-terminal,.region,.island-label,.title,.jump,.detail,.number,.sta-pass circle")
     .map(el=>[el.textContent.trim()||el.getAttribute("class"),rect(el)]).filter(([,b])=>b.width);
+  for(const mark of all(".sr-handshake")){
+    const node=mark.parentNode,id=node.dataset.node,outline=node.querySelector(".outline");
+    const style=getComputedStyle(mark),radius=parseFloat(style.strokeWidth)/2,b=rect(mark);
+    if(style.vectorEffect!=="non-scaling-stroke"||style.pointerEvents!=="none"||
+      !b.width||style.stroke==="none"||k>=.4&&Math.abs(radius-1)>.01)
+      failures.push("invalid handshake mark "+id);
+    // Include the stroke in screen space. The bridge and cut corners are not rectangles.
+    const ink={left:b.left-radius,right:b.right+radius,top:b.top-radius,bottom:b.bottom+radius};
+    for(const [label,r] of labels)if(overlaps(ink,r))failures.push(id+" handshake overlaps "+label);
+    if(overlaps(ink,rect(node.querySelector(".selection-corner"))))failures.push("selection overlaps "+id);
+    const margin=radius/k+parseFloat(getComputedStyle(outline).strokeWidth)/2;
+    for(let i=0;i<=8;i++){
+      const p=mark.getPointAtLength(mark.getTotalLength()*i/8);
+      if(!outline.isPointInFill(new DOMPoint(p.x-margin,p.y+margin)))
+        failures.push("handshake touches outline "+id);
+    }
+  }
   for(const [i,[name,b]] of labels.entries()){
     for(let j=0;j<i;j++)if(overlaps(b,labels[j][1]))failures.push(name+" intersects "+labels[j][0]);
   }

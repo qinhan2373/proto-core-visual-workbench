@@ -1,9 +1,9 @@
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=soc-readable-c1";
-import {mountReplay} from "./soc-replay.js?v=soc-camera-b1";
-import {mountAtlas} from "./soc-atlas.js?v=soc-address-a1";
+import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=soc-parity-03";
+import {mountReplay} from "./soc-replay.js?v=soc-parity-03";
+import {mountAtlas} from "./soc-atlas.js?v=soc-parity-02";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a1";
-import {panel,downsizerWidth} from "./soc-panels.js?v=soc-address-a1";
+import {panel,downsizerWidth} from "./soc-panels.js?v=soc-parity-01";
 
 const $=selector=>document.querySelector(selector);
 const root=document.documentElement, app=$("#app"), modal=$("#socModal");
@@ -66,11 +66,11 @@ function selectPass(button,active) {
     description.append(pins);
   }
 }
-function paintGraph({metric,ids,edges,segments,captions,reverse,waiting}) {
+function paintGraph({metric,ids,edges,segments,captions,reverse,waiting,handshakes}) {
   const {mode,allWires}=state,primary=primaryNode();
   const sta=mode==="sta";
   const downCaption=sta?(state.view==="top"?L("顶层未实例化","Not instantiated"):L("独立","IP")+" · "+downsizerWidth(timing)+L(" 位"," bits")):null;
-  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,hidden,L,sta,allWires,downCaption});
+  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,handshakes,hidden,L,sta,allWires,downCaption});
   // The current drawer owns selection. Layer redraws retain it, a new report resets it.
   if(segments?.length)focusPass($('#socContent [data-pass][aria-pressed="true"]')?.dataset.pass);
   const lit=new Set(ids);
@@ -273,6 +273,12 @@ function pick(id,hit=null) {
   if(state.mode!=="arch"){changeMode("arch");choose("modules");}
   Object.assign(state,selectLesson(state,id,hit));
 }
+function selectDevice(id){
+  const learning=state.mode==="arch";
+  drawer(true);pick(id);render();
+  revealSelection(id);
+  if(learning)atlas.revealSelected(id);
+}
 function popup(title,body,actions="") {
   if(state.mode==="replay")replay.stop();
   modal.setAttribute("aria-labelledby","socModalTitle");
@@ -369,6 +375,7 @@ app.addEventListener("click",async e=>{
     if(["itcm","dtcm"].includes(d.pick)){pick("tcm");state.slot=d.pick;}
     else pick(d.pick);
   }
+  else if(d.node&&graph.contains(button))return selectDevice(d.node);
   else if(d.node){drawer(true);pick(d.node);}
   else if(d.ip)showIP(d.ip);
   else if(d.sort)state.sort=d.sort;
@@ -397,8 +404,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape")flyout(null);});
 graph.addEventListener("keydown",e=>{
   if(e.target.matches("[data-node]")&&["Enter"," "].includes(e.key)){
     const id=e.target.dataset.node;
-    e.preventDefault();drawer(true);pick(id);render();
-    revealSelection(id);
+    e.preventDefault();selectDevice(id);
     graph.querySelector(`[data-node="${id}"]`)?.focus({preventScroll:true});
   }
 });

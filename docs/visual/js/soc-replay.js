@@ -174,6 +174,23 @@ function provenance(trace,windows,L){
     <h3>${L("完整串口日志","Full UART log")}</h3><pre>${esc(trace.uartText)}</pre>`;
 }
 
+// Lit routes also include arbitration, waits, IRQs and both faces of some IPs.
+// Use the accepted channels themselves, keeping only the ends we can identify.
+export function handshakeEndpoints({axi,bus}){
+  const ends=new Set();
+  for(const {m,id,fire} of axi){
+    if(!fire)continue;
+    if(m===0)ends.add("core");
+    if(m===1)ends.add("dma");
+    if(id)ends.add(id);
+  }
+  if(bus?.fire){
+    ends.add("bridge");
+    if(bus.id)ends.add(bus.id);
+  }
+  return ends;
+}
+
 export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLive,onTraceLoaded,revealActivity}){
   const $=s=>app.querySelector(s),transport=$("#socTransport"),content=$("#socContent");
   const timeline=$(".sr-timeline"),controls=$(".sr-controls");
@@ -326,7 +343,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L);
       $("#srSampleCycle").textContent=cycleLabel(t,L);
     }
-    paintGraph(d);
+    paintGraph({...d,handshakes:handshakeEndpoints(d)});
     app.dataset.cycle=t;app.dataset.scenario=name;
   }
   function render(){
@@ -448,7 +465,10 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     if(action){e.preventDefault();move(action);}
   });
   return {
-    legend:()=>`<section class="sr-legend"><h3>${L("回放进度条","Replay progress bar")}</h3>
+    legend:()=>`<section class="sr-legend">
+      <div class="sr-endpoint-key"><svg width="15" height="12" aria-hidden="true"><path d="M2 1V7L6 10H14"/></svg>
+        ${L("本拍 AXI / APB 握手端点","AXI / APB handshake endpoints this cycle")}</div>
+      <h3>${L("回放进度条","Replay progress bar")}</h3>
       <div class="sr-key">${eventKey(L)}</div>
       <small>${L("每格颜色表示主事件。斜纹表示等待或建立，灰色表示未观测到 AXI VALID 或 APB 选通。✓ 仅表示该通道握手。打开「本拍详情」可查看全部并发活动。","Each cell shows its main event. Stripes mark setup or wait. Gray means no AXI VALID or APB select. ✓ marks one channel handshake. Open Details for all concurrent activity.")}</small></section>`,
     tabs:()=>[["live",L("实时监视","Live")],["samples",L("寄存器","Signals")],["capture",L("采集信息","Capture")]],

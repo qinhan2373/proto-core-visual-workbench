@@ -43,6 +43,22 @@ export async function checkCamera(){
   const focus=()=>click('[data-zoom="focus"]');
   const query=value=>select("[data-field=query]",value);
   const fourth=()=>click('button[data-pass="4"]');
+  click("#atlasToggle");
+  const list=q(".atlas-modules");
+  const pick=(id,event)=>{
+    const before=q("#socScene").getAttribute("transform");
+    q(`.device[data-node="${id}"]`).dispatchEvent(event);
+    const row=rect(`.atlas-module.selected[data-module="${id}"]`),bounds=list.getBoundingClientRect();
+    if(row.top<bounds.top||row.bottom>bounds.bottom)throw Error(id+" outside module list");
+    if(q("#socScene").getAttribute("transform")!==before)throw Error(id+" moved Fit camera");
+  };
+  pick("spi",new MouseEvent("click",{bubbles:true}));
+  const scroll=list.scrollTop;
+  pick("gpio",new MouseEvent("click",{bubbles:true}));
+  if(list.scrollTop!==scroll)throw Error("Visible row moved");
+  pick("core",new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
+  if(document.activeElement!==q(".device[data-node=core]"))throw Error("Lost canvas focus");
+  click("#atlasToggle");
   q('.device[data-node=dma]').dispatchEvent(new MouseEvent("click",{bubbles:true}));
   test("DMA",".device.primary[data-node=dma]");
   mode("sta");

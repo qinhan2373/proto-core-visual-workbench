@@ -10,7 +10,14 @@ function terminal(x,y,code,hot) {
   const w=code.length*7+10;
   return `<g class="pipeline-terminal${hot?" lit":""}">${rect(x-w/2,y-8,w,16,"pad",3)}${text(x,y+3.5,code)}</g>`;
 }
-function symbol(n,tag,L,active,downCaption) {
+// Stay inside the lower left contour, away from the selection mark and IRQ pads.
+function handshakeCorner({id,group,w,h}){
+  if(id==="bridge")return `M7 ${h-20}V${h-8}l17 ${-17*12/w}`;
+  // The compact peripheral title can occupy the full width at Fit.
+  if(group==="island")return `M8 ${h-10}l6 4H25`;
+  return `M7 ${h-19}V${h-11}l6 4H24`;
+}
+function symbol(n,tag,L,active,downCaption,handshake) {
   const {x,y,w,h,id,group,title,sub}=n,c=w/2,m=h/2-(tag&&h<=54?3:0);
   const pins=group==="pins";
   const cut=id==="bridge"?`M0 0H${w-12}L${w} 10V${h-12}L0 ${h}Z`:
@@ -39,7 +46,8 @@ function symbol(n,tag,L,active,downCaption) {
   return `<g class="device ${pins?"interface":"symbol-node"} ${group}" data-module-role="${roles[id]??"memory"}"
     transform="translate(${x} ${y})" data-node="${id}" tabindex="0" role="button" aria-label="${title}">
     <title>${title} · ${n.instance??(id==="down"?downCaption:null)??sub}</title>${shell("halo")}${shell("outline box")}
-    <path class="selection-corner" d="M2 16V9L10 2H17Z"/>${body}${pads}</g>`;
+    <path class="selection-corner" d="M2 16V9L10 2H17Z"/>
+    ${handshake?`<path class="sr-handshake" d="${handshakeCorner(n)}"/>`:""}${body}${pads}</g>`;
 }
 
 // Cut the lower-priority stroke at true crossings. Common trunks and T-junctions stay solid.
@@ -109,7 +117,7 @@ function timingOverlay(segments){
   }).join("");
 }
 
-export function drawing({ids,edges,metric,captions,reverse:returns,hidden,L,sta,allWires,segments,downCaption}) {
+export function drawing({ids,edges,metric,captions,reverse:returns,handshakes,hidden,L,sta,allWires,segments,downCaption}) {
   const active=new Set(edges.map(e=>e.id)),focused=!!captions||ids.length>0;
   segments??=sta?timingSegments(ids,edges):[];
   const paired=segments.some(s=>s.edge.a==="flash");
@@ -161,7 +169,7 @@ export function drawing({ids,edges,metric,captions,reverse:returns,hidden,L,sta,
     ${text(898,242,"u_nor","wire-note sta")}</g>`:"";
   return `<defs>${defs}</defs>${groups}${wires}${dots}${pairLink}${timingOverlay(segments)}${notes}
     ${text(243,524,"0x1000_0000 · 16 × 4 KiB","island-label")}
-    ${Object.values(nodes).map(n=>symbol(n,metric(n),L,active,downCaption)).join("")}${chips}`;
+    ${Object.values(nodes).map(n=>symbol(n,metric(n),L,active,downCaption,handshakes?.has(n.id))).join("")}${chips}`;
 }
 
 const frames={all:[0,0,1246,825],axi:[0,0,1246,489],apb:[0,491,1118,199],pins:[0,575,1246,250]};
@@ -232,6 +240,7 @@ export function layoutLabels(scene,k){
   const eventSize=Math.min(18,9.5/k);
   scene.classList.toggle("overview",compact);
   scene.style.setProperty("--event-size",eventSize+"px");
+  scene.style.setProperty("--handshake-width",Math.min(2,5*k)+"px");
   scene.style.setProperty("--name-size",Math.min(21,11/k)+"px");
   scene.style.setProperty("--port-size",Math.min(17.2,9/k)+"px");
   for(const label of scene.querySelectorAll("[textLength]"))label.removeAttribute("textLength");

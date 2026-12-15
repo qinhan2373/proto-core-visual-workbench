@@ -369,12 +369,12 @@ export function panel(state,timing,rules,L) {
       <div class="path-meta"><span class="path-kicker">${key} · ${check.toUpperCase()} · ${corner.toUpperCase()}</span>
         <span>${L("所选路径","Selected path")} · ${endpointCount}</span></div>`+
       heading(ends.map(escape).join(" → "),view==="ip"?rtl(ipNodes[ip]):source("soc/rtl/protosoc.v",null,"RTL"))+
-      propagation(path)+
       `<div class="mc-decision-kpis">
         ${info(L("目标时钟","Target clock"),scene.period_ns+" ns",mhz+" MHz")}
         ${info(check==="setup"?L("到达时间 / 等效频率","Arrival / Eq. MHz"):L("到达时间","Arrival"),fixed(path.arrival_ns)+" ns",
           check==="setup"?"≈ "+path.equivalent_mhz.toFixed(2)+" MHz":L("保持检查","Hold check"))}
         ${info(L("路径裕量","Path slack"),fixed(path.slack_ns)+" ns",L("要求 ","Req. ")+fixed(path.required_ns),path.slack_ns<0?"bad":"good")}</div>`+
+      propagation(path)+
       (key==="axi_downsizer"?down():"")+`<div class="sta-basis">${stress?`<b>${stress}</b>`:""}${basis}</div>`+
       delayChart(delayParts(path,view==="ip"?ip:null,state.delays),L)+
       section(L("路径与源码","Path & RTL")+" · "+endpointCount,

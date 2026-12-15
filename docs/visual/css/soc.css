@@ -47,6 +47,9 @@ body.soc {
   & #socSheet .atlas-rail {position:absolute;inset:0 auto 0 0;width:var(--atlas-rail);padding-bottom:10px}
   & #socSheet .atlas-rail-head {padding:18px 16px 14px}
   & #socSheet .atlas-module {box-shadow:none;white-space:nowrap}
+  /* Keep white 9px initials legible and distinguish APB devices from memory. */
+  & #socSheet .atlas-module[data-module-role=control] {--module-accent:#896833}
+  & #socSheet .atlas-module[data-module-role=peripheral] {--module-accent:#517238}
   & #socSheet .atlas-module i {flex:none}
   & #socSheet .atlas-module strong {font-size:11.5px}
   & #socSheet .atlas-module.resolved {height:auto;min-height:43px}
@@ -174,8 +177,8 @@ body.soc {
   & #socDrawer select {width:100%;height:30px;padding:0 6px;min-width:0;color:var(--text);background-color:var(--surface);font:600 12px var(--sans)}
   & #socDrawer {
     position:absolute;grid-area:3/1;top:50px;bottom:48px;right:12px;width:376px;display:grid;grid-template-rows:42px minmax(0,1fr);
-    min-width:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;z-index:7;
-    background:var(--surface);box-shadow:0 6px 22px var(--panel-shadow);font-size:12px;
+    min-width:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;z-index:7;
+    background:var(--surface);box-shadow:0 5px 18px rgba(36,57,84,.07);font-size:12px;
   }
   & #app[data-mode=replay] #socDrawer {bottom:calc(var(--transport) + 10px)}
   & #socTabs {display:flex;align-items:center;gap:3px;padding:0 9px;border-bottom:1px solid var(--line)}
@@ -190,13 +193,16 @@ body.soc {
   & #socContent :is(.filters label,.query-select) {display:grid;gap:4px;color:var(--muted);font:600 11px var(--sans);min-width:0}
   & #socContent .rule-nav select {width:auto}
   & #socContent .filters:first-child {margin-top:0}
+  @media (min-width:410px) {
+    & #socContent .sta-global + .query-select {grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px}
+  }
   & #socContent .path-meta {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:3px;margin:12px 0 4px;
     font:600 11px var(--sans);color:var(--muted)}
   & #socContent .path-kicker {font:650 11px var(--mono);color:var(--timing-ink)}
-  & #socContent .sta-global {display:grid;grid-template-columns:1fr 1fr;gap:5px 12px;
-    margin:10px 0;padding:8px 9px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2)}
+  & #socContent .sta-global {display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;
+    margin:10px 0;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2)}
   & #socContent .sta-global h3 {margin:0;grid-column:1/-1}
-  & #socContent .sta-global div {display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:2px 5px}
+  & #socContent .sta-global div {display:grid;grid-template-columns:1fr auto;align-items:baseline;column-gap:5px}
   & #socContent .sta-global span {font:600 12px var(--sans)}
   & #socContent .sta-global code {grid-column:1/-1;white-space:nowrap}
   & #socContent .sta-global b {font-size:13px}
@@ -204,6 +210,7 @@ body.soc {
   & #socContent .sta-global div+div {border-left:1px solid var(--line);padding-left:12px}
   & #socContent .sta-basis {font:11px/1.5 var(--sans);color:var(--muted);margin:7px 0}
   & #socContent .sta-basis b {display:block;color:var(--text)}
+  & #socTabs:has([data-view=modules][aria-pressed=true]) + #socContent .drawer-heading h2 {font-size:20px;line-height:1.2}
   & #app[data-mode=sta] #socContent .drawer-heading h2 {font:650 18px/1.25 var(--mono)}
   & #socContent .drawer-heading a {flex:none}
   & #socContent .mc-decision-kpis {grid-template-columns:minmax(0,.85fr) minmax(0,1.56fr) minmax(0,1.1fr)}
@@ -296,6 +303,7 @@ body.soc {
   & #socModal::backdrop {background:#0c1f3255}
 }
 [data-theme=dark] body.soc {--soc-sta:#d97eb4}
+[data-theme=dark] body.soc #socDrawer {box-shadow:0 5px 18px rgba(0,0,0,.22)}
 [data-theme=dark] body.soc #app:has(#allWiresBtn[aria-pressed=true]) #socGraph .trace.faint:is(.axi,.apb) {
   stroke:color-mix(in srgb,var(--ink) 38%,var(--sheet))
 }

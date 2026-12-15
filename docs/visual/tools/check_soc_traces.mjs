@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {decodeFrames,describe,scenarios,pair,transfers,apb,command} from "../js/soc-transactions.js?v=soc-address-a1";
-import {nodes,windows} from "../js/soc-map.js?v=soc-sta-5";
+import {nodes,windows,slots} from "../js/soc-map.js?v=soc-sta-5";
 import {addressConfig,romCapacity,lookupLabel,resolveLookup} from "../js/soc-lessons.js?v=soc-address-a1";
-import {placePacket} from "../js/soc-drawing.js?v=soc-readable-c1";
+import {placePacket} from "../js/soc-drawing.js?v=soc-parity-03";
 
 import {adjacentSample,replayGuide} from "../js/soc-replay-guide.js?v=soc-address-a1";
-import {replayMonitors} from "../js/soc-replay.js?v=soc-camera-b1";
+import {handshakeEndpoints,replayMonitors} from "../js/soc-replay.js?v=soc-parity-03";
 
 const paths=Object.keys(scenarios);
 const traces=await Promise.all(paths.map(async name=>{
@@ -34,7 +34,13 @@ function checkPackets(items){
 
 // Read VALID/READY and the selected PREADY bit directly. A frame may have
 // several AXI channels, one APB phase and independent core/IRQ/pin activity.
+// A missing target cannot be inferred from another channel on the same master.
+assert.deepEqual(handshakeEndpoints({axi:[{m:0,fire:true},{m:0,id:"nor",fire:false}]}),new Set(["core"]));
+assert.deepEqual(handshakeEndpoints({axi:[{m:1,fire:true,id:"sram"},{m:1,fire:true,id:"sdram"}]}),
+  new Set(["dma","sram","sdram"]));
+
 function checkProtocols({s,t,instructions},model){
+  const ends=new Set();
   let count=0;
   for(const m of [0,1]){
     const read=key=>s["m"+m+"."+key];
@@ -51,7 +57,13 @@ function checkProtocols({s,t,instructions},model){
       assert(e.evidence.includes(name+"VALID=1")&&e.evidence.includes(name+"READY="+Number(fire)),t);
       assert(e.text.includes("M"+m)&&e.text.includes("("+name+")")&&model.now.includes(e.text),t);
       assert(packet.label.includes(name+(fire?"✓":" WAIT")),t);
-      if(fire)assert(e.text.includes(response?"←":"→"),t);
+      if(fire){
+        assert(e.text.includes(response?"←":"→"),t);
+        ends.add(m?"dma":"core");
+        const port=ch==="r"?s["xbar.r_sel"+m]:ch==="aw"||ch==="ar"?s[`xbar.s${m}_${ch}t`]:
+          s["xbar.wr_busy"]&&s["xbar.wr_g"]===m?s["xbar.wr_t"]:null;
+        if(windows[port])ends.add(windows[port][0]);
+      }
       else{
         assert.doesNotMatch(e.text,/←|→|✓/);
         assert(e.text.includes("WAIT")&&model.summary.includes("WAIT"),t);
@@ -68,11 +80,16 @@ function checkProtocols({s,t,instructions},model){
     assert.equal(event.kind,phase,t);
     assert.equal(bus.ready,ready,t);
     assert.equal(bus.fire,phase==="apb",t);
+    if(phase==="apb"){
+      ends.add("bridge");
+      for(const [id,slot] of slots)if(sel===(1<<slot))ends.add(id);
+    }
     assert.equal(event.text.includes("✓"),bus.fire,t);
     assert(model.now.includes(event.text),t);
     if(!s["bridge.pwrite"]&&!bus.fire)assert.equal(bus.value,null,t);
     count++;
   }
+  assert.deepEqual(handshakeEndpoints(model),ends,"handshake endpoints at "+t);
   assert.equal(model.events.filter(e=>e.channel).length,count,t);
   if(count){
     assert.notEqual(model.kind,"idle",t);

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {nodes,links,regions,route,ruleNodes,ipNodes,windows,slots} from "../js/soc-map.js?v=soc-sta-5";
-import {drawing,frameTarget,layoutView} from "../js/soc-drawing.js?v=soc-readable-c1";
+import {drawing,frameTarget,layoutView} from "../js/soc-drawing.js?v=soc-parity-03";
 import {lessons,resolveLookup,lookupLabel,selectLesson,bootPaths,addressConfig,romCapacity,
   decodeRegister,registerAccess} from "../js/soc-lessons.js?v=soc-address-a1";
-import {panel,delayParts,downsizerWidth} from "../js/soc-panels.js?v=soc-address-a1";
+import {panel,delayParts,downsizerWidth} from "../js/soc-panels.js?v=soc-parity-01";
 
 const [timing,rules]=await Promise.all(["timing","sdc-rules"].map(async name=>
   JSON.parse(await readFile(new URL("../data/proto-soc/"+name+".json",import.meta.url),"utf8"))));
@@ -319,7 +319,11 @@ function checkScope({view,ip,mhz,corner,query,check},{band,content},L){
     assert(card.includes(value<0?L("违例","Violated"):L("通过","Met")));
     assert(card.includes(`<b class="${value<0?"fail":"pass"}">${slackText(value)}</b> ns`));
   }
+  assert.match(content,/<div class="drawer-heading"><h2>[^<]+<\/h2>[^]*?<\/div><div class="mc-decision-kpis">/);
+  assert(content.indexOf('class="mc-decision-kpis"')<content.indexOf('class="chain"'));
   const metrics=content.split('class="mc-decision-kpis"')[1].split('</div></div>')[0];
+  assert(metrics.includes(`>${scene.period_ns} ns</strong>`));
+  assert(metrics.includes(`>${path.arrival_ns.toFixed(3)} ns</strong>`));
   assert(metrics.includes(`>${path.slack_ns.toFixed(3)} ns</strong>`));
   assert.equal(metrics.includes("≈ "),check==="setup");
   if(check==="setup")assert(metrics.includes("≈ "+path.equivalent_mhz.toFixed(2)+" MHz"));
