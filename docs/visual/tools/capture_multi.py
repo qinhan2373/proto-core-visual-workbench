@@ -11,6 +11,8 @@ import struct
 import subprocess
 import tempfile
 
+import tool_process
+
 from vcd import Vcd, sample_cycles
 
 VISUAL = Path(__file__).resolve().parents[1]
@@ -21,7 +23,16 @@ CODE_BASE, DATA_BASE, REGION_SIZE = 0x80000000, 0x80100000, 16384
 
 
 def run(args, cwd):
-    result = subprocess.run(args, cwd=cwd, stdout=subprocess.PIPE,
+    executable = Path(args[0]).name.lower()
+    timeout = 180
+    if executable in ("git", "git.exe"):
+        timeout = 30
+    elif executable in ("verilator", "verilator.exe"):
+        if "--version" in args[1:]:
+            timeout = 30
+        elif "--binary" in args[1:]:
+            timeout = 1200
+    result = tool_process.run(args, timeout=timeout, cwd=cwd, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True)
     if result.returncode:
         raise ValueError(f'{Path(args[0]).name}: {result.stdout.strip()}')
@@ -213,7 +224,7 @@ def capture(program, core, limit, check_wave, work, *, stimulus=None, isa_replay
                                     f'$dumpvars(0,{TB}.dut); $dumpvars(0,{regs}); end endmodule')
         cmd.extend(['-s', 'wave', 'wave.v'])
     run(cmd, work)
-    result = subprocess.run(['vvp', '-M.', '-mmulti_capture', 'sim', '+seed=1', *images], cwd=work,
+    result = tool_process.run(['vvp', '-M.', '-mmulti_capture', 'sim', '+seed=1', *images], timeout=180, cwd=work,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     log = result.stdout
     if 'VIS_CAPTURE_ERROR' in log:

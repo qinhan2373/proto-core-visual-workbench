@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import subprocess
 
+import tool_process
+
 from build_single_timing import sha
 from capture_wide import REVISIONS
 
@@ -110,9 +112,9 @@ def compare(args, lanes, bench, size, model, folder):
         simulation = folder / f"{unit}-{target}.v"
         simulation.write_text(code)
         sources = [simulation] if target == "rtl" else [simulation, BANK, model]
-        subprocess.run([args.iverilog, "-g2012", "-I", args.rtl / "tb", "-s", name,
-                        *defines(lanes), "-o", binary, test, *sources, args.rtl / "rtl/mem/tcm.v"], check=True)
-        result = subprocess.run([args.vvp, binary], cwd=folder, check=True, text=True,
+        tool_process.run([args.iverilog, "-g2012", "-I", args.rtl / "tb", "-s", name,
+                        *defines(lanes), "-o", binary, test, *sources, args.rtl / "rtl/mem/tcm.v"], timeout=120, check=True)
+        result = tool_process.run([args.vvp, binary], timeout=180, cwd=folder, check=True, text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         log = binary.with_suffix(".log")
         log.write_text(result.stdout)
@@ -132,9 +134,9 @@ def compare(args, lanes, bench, size, model, folder):
 
 
 def verify(args, lanes):
-    rev = subprocess.check_output(["git","-C",args.rtl,"rev-parse","HEAD"],text=True).strip()
-    if rev != REVISIONS[lanes] or subprocess.check_output(
-        ["git","-C",args.rtl,"status","--porcelain","--","rtl","tb","synth/core.sdc"]
+    rev = tool_process.check_output(["git","-C",args.rtl,"rev-parse","HEAD"], timeout=30,text=True).strip()
+    if rev != REVISIONS[lanes] or tool_process.check_output(
+        ["git","-C",args.rtl,"status","--porcelain","--","rtl","tb","synth/core.sdc"], timeout=30
     ):
         raise ValueError("Expected clean pinned upstream cache RTL and tests")
     files = overlay(args, lanes)
@@ -151,7 +153,7 @@ def verify(args, lanes):
             results[f"{bench.stem}-{size}k"] = compare(args, lanes, bench, size, model, folder)
     summary = dict(revision=rev, tests=results, testbenches=inputs, model_sha256=sha(model),
                    overlay={p.name:sha(p) for p in files}, defines=defines(lanes),
-                   iverilog=subprocess.check_output([args.iverilog,"-V"],text=True,
+                   iverilog=tool_process.check_output([args.iverilog,"-V"], timeout=30,text=True,
                                                     stderr=subprocess.DEVNULL).splitlines()[0])
     (folder / "results.json").write_text(json.dumps(summary,indent=2)+"\n")
 

@@ -1,7 +1,8 @@
 """Catalog PCs come from the exact ELF used to initialize the simulation."""
 import hashlib
 import re
-import subprocess
+
+import tool_process
 
 
 def trap_ebreak(work, tb):
@@ -12,8 +13,8 @@ def trap_ebreak(work, tb):
 
 
 def catalog(elf, program):
-    nm = subprocess.check_output(["riscv64-linux-gnu-nm", "-n", elf], text=True)
-    disasm = subprocess.check_output(["riscv64-linux-gnu-objdump", "-d", elf], text=True)
+    nm = tool_process.check_output(["riscv64-linux-gnu-nm", "-n", elf], timeout=30, text=True)
+    disasm = tool_process.check_output(["riscv64-linux-gnu-objdump", "-d", elf], timeout=30, text=True)
     words = dict(re.findall(r"^\s*([0-9a-f]+):\s+([0-9a-f]{8})\b", disasm, re.M))
     examples = []
     for pc, symbol in re.findall(r"^([0-9a-f]+) [tT] isa_(\w+)$", nm, re.M):

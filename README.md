@@ -75,3 +75,5 @@ python3 docs/visual/tools/capture_multi.py docs/visual/programs/multi-sum.S \
 
 - 整个仓库即为静态站点包，所有入口均使用相对路径，可直接部署到内网 Nginx、对象存储或 GitHub Pages 子路径，离线环境同样可用（仅「查看上游完整源码」的外链需联网）。
 - 版本更新时整包替换；入口 HTML 已声明 `Cache-Control: no-cache`，建议在静态服务器侧也对 `.html` 保持刷新校验，避免浏览器命中旧入口缓存。
+
+本地生成工具为 Git 和版本探测设置 30 秒期限，为短编译及仿真设置 120–180 秒期限，为较大的 Make 或 Verilator 构建设置 1200 秒期限。综合通常为 900 秒。单发射 OpenROAD 布线的期限为带 SRAM 宏的 top 7200 秒、core-only 1800 秒。OpenSTA 通常为 300 秒，带 SRAM 宏的单发射 top 为 900 秒。工具子进程使用独立 POSIX 进程组或 Windows Job Object，超时会报告原命令及期限。Windows 需要系统支持在创建进程时通过 `PROC_THREAD_ATTRIBUTE_JOB_LIST` 原子绑定独立 Job，且允许当前进程所在 Job 下的嵌套绑定。绑定不可用时工具启动失败。

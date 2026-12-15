@@ -4,7 +4,6 @@ Run with Python 3.10+, Icarus, Yosys/ABC and OpenSTA on PATH. See README.md.
 The 100 MHz stress test changes SDC only, never the netlist or peripheral timers.
 """
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -16,6 +15,10 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import single_cache_macros as cache
+import tool_process
+
+TOOL_TIMEOUTS = {"iverilog": 180, "vvp": 180, "yosys": 900, "sta": 300,
+                 "verilator": 1200, "observe-vl/Vobserve": 180}
 
 SOC_REV = "1b76001fa6293f4de9ac0cd3bb10e0ae4dc4e678"
 MAIN_RAM = "ics55_ecos_sram_2048x64_m8"
@@ -53,14 +56,14 @@ def save(path, obj):
 
 def run(cmd, folder, log, **env):
     with (folder / log).open("w") as out:
-        subprocess.run(cmd, cwd=folder, stdout=out, stderr=subprocess.STDOUT,
+        tool_process.run(cmd, timeout=TOOL_TIMEOUTS[cmd[0]], cwd=folder, stdout=out, stderr=subprocess.STDOUT,
                        env={**os.environ, **env}, check=True)
     if re.search(r"^Error:", (folder / log).read_text(), re.M):
         raise RuntimeError(str(folder / log))
 
 
 def git(root, *args):
-    return subprocess.check_output(["git", "-C", root, *args], text=True).strip()
+    return tool_process.check_output(["git", "-C", root, *args], timeout=30, text=True).strip()
 
 
 def verify_sources(a):
@@ -184,12 +187,10 @@ def main():
     if a.stage in ("verify", "all"):
         verify_ram(a)
     if a.stage in ("synth", "all"):
-        with ThreadPoolExecutor(a.jobs) as pool:
-            list(pool.map(lambda d: synth(a, d), designs))
+        tool_process.run_parallel(lambda d: synth(a, d), designs, max_workers=a.jobs)
     if a.stage in ("sta", "all"):
         from analyze import analyze
-        with ThreadPoolExecutor(a.jobs) as pool:
-            list(pool.map(lambda d: analyze(a, d), designs))
+        tool_process.run_parallel(lambda d: analyze(a, d), designs, max_workers=a.jobs)
     if a.stage in ("export", "all"):
         from report import export
         export(a)

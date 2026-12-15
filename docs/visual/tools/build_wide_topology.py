@@ -5,8 +5,9 @@ from collections import defaultdict
 import json
 from pathlib import Path
 import re
-import subprocess
 import tempfile
+
+import tool_process
 
 from capture_wide import REVISIONS
 from wide_issue_layout import floorplan, focused_layout
@@ -58,7 +59,7 @@ def elaborate(rtl, lanes, work):
         f"read_verilog -sv -I{rtl}/rtl/core {files}\n"
         f"chparam {options} top\nhierarchy -check -top top\nproc\nwrite_json structure.json\n"
     )
-    subprocess.run(["yosys", "-Q", "-q", "structure.ys"], cwd=work, check=True)
+    tool_process.run(["yosys", "-Q", "-q", "structure.ys"], timeout=900, cwd=work, check=True)
     return json.loads((work / "structure.json").read_text())["modules"]
 
 
@@ -218,9 +219,9 @@ if __name__ == "__main__":
     p.add_argument("--rtl", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
     args = p.parse_args()
-    revision = subprocess.check_output(["git", "-C", args.rtl, "rev-parse", "HEAD"], text=True).strip()
+    revision = tool_process.check_output(["git", "-C", args.rtl, "rev-parse", "HEAD"], timeout=30, text=True).strip()
     lanes = next(n for n, sha in REVISIONS.items() if sha == revision)
-    if subprocess.check_output(["git", "-C", args.rtl, "status", "--porcelain", "--", "rtl"]):
+    if tool_process.check_output(["git", "-C", args.rtl, "status", "--porcelain", "--", "rtl"], timeout=30):
         raise ValueError("Modified RTL sources")
     with tempfile.TemporaryDirectory() as tmp:
         assets = build(elaborate(args.rtl.resolve(), lanes, Path(tmp)), lanes)

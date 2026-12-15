@@ -14,6 +14,9 @@ from pathlib import Path
 
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import tool_process
+
 SOC = "1b76001fa6293f4de9ac0cd3bb10e0ae4dc4e678"
 CORE = "6347db3f710ded93924461f94d4d3d599018920a"
 FLAGS = ("BRANCH=single-issue ICACHE=4 DCACHE=4 ICACHE_LINE=32 DCACHE_LINE=32 "
@@ -80,13 +83,13 @@ add("sdram", "", "sdram_cke sdram_cs_n sdram_ras_n sdram_cas_n sdram_we_n sdram_
 
 
 def output(*args):
-    return sp.check_output(args, text=True).strip()
+    return tool_process.check_output(args, timeout=30, text=True).strip()
 
 
 def verify_sources():
     for folder, expected in (("soc", SOC), ("single-issue", CORE)):
         assert output("git", "-C", folder, "rev-parse", "HEAD") == expected
-        sp.run(["git", "-C", folder, "diff", "--exit-code", "HEAD", "--"], check=True)
+        tool_process.run(["git", "-C", folder, "diff", "--exit-code", "HEAD", "--"], timeout=30, check=True)
 
 
 def probe():
@@ -116,20 +119,20 @@ def run():
     ctrl = "wr32(DMA_BASE + 0x0c, 1);"
     assert test.count(ctrl) == 1
     Path("soc/tests/dma_irq_demo.c").write_text(test.replace(ctrl, ctrl.replace(", 1", ", 3")))
-    sp.run(["make", "-C", "soc/sw/boot", BOOT/"rom.hex", BOOT/"stage2.bin"], check=True)
-    sp.run(["make", "-C", "soc/tests", "-j3", *(TEST/(x+".bin") for x in
-            ("dma_coherence", "timer_irq", "plic_irq", "dma_irq_demo", "nor_access.ram"))], check=True)
-    sp.run(["python3", "soc/sw/tools/boot_image.py", "pack", "--stage2", BOOT/"stage2.bin",
-            "--app", TEST/"nor_access.ram.bin", "--output", "nor_ram.bin"], check=True)
-    sp.run(["make", "-C", "soc/sim", *FLAGS.split(),
-            "CSRCS="+str(Path("soc/sim/replay.cpp").resolve())], check=True)
+    tool_process.run(["make", "-C", "soc/sw/boot", BOOT/"rom.hex", BOOT/"stage2.bin"], timeout=1200, check=True)
+    tool_process.run(["make", "-C", "soc/tests", "-j3", *(TEST/(x+".bin") for x in
+            ("dma_coherence", "timer_irq", "plic_irq", "dma_irq_demo", "nor_access.ram"))], timeout=1200, check=True)
+    tool_process.run(["python3", "soc/sw/tools/boot_image.py", "pack", "--stage2", BOOT/"stage2.bin",
+            "--app", TEST/"nor_access.ram.bin", "--output", "nor_ram.bin"], timeout=120, check=True)
+    tool_process.run(["make", "-C", "soc/sim", *FLAGS.split(),
+            "CSRCS="+str(Path("soc/sim/replay.cpp").resolve())], timeout=1200, check=True)
     for test in ["dma_coherence", *TESTS.values()]:
         args = ["nor_ram.bin"] if test == "nor_ram" else ["-b", "0x30000000", TEST/(test+".bin")]
         env = os.environ.copy()
         if test != "dma_coherence":
             env["SOC_DUMP"] = test+".raw"
         with open(test+".log", "wb") as log:
-            sp.run(["soc/build/single-issue/Vsoc", *args, "-m", "10000000", "-p", "0"],
+            tool_process.run(["soc/build/single-issue/Vsoc", *args, "-m", "10000000", "-p", "0"], timeout=180,
                    stdout=log, stderr=sp.STDOUT, env=env, check=True)
         assert "HIT GOOD TRAP" in Path(test+".log").read_text()
 

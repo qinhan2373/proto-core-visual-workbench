@@ -5,6 +5,8 @@ import json
 import re
 import subprocess
 
+import tool_process
+
 from build_single_timing import run, sha
 from single_cache_macros import MACROS, CORNERS, SHIM, verify
 
@@ -72,7 +74,7 @@ def synth(args, files, ss):
     baseline.mkdir(exist_ok=True)
     for folder, text in [(baseline, script.replace(" -constr abc.constr", "")), (args.build, script)]:
         (folder / "map.ys").write_text(text)
-        run([args.yosys, "-Q", "-q", "-l", "yosys.log", "map.ys"], folder, "synthesis.log")
+        run([args.yosys, "-Q", "-q", "-l", "yosys.log", "map.ys"], folder, "synthesis.log", timeout=900)
     print(json.dumps(inventory(args, ss), indent=2))
 
 
@@ -93,7 +95,7 @@ def read_routed(args, ss):
     commands = library_commands(args, ss) + [
         "read_verilog -sv top_routed.v", "hierarchy -check -top top", "write_json top_routed.json"]
     (args.build / "routed.ys").write_text("\n".join(commands) + "\n")
-    run([args.yosys, "-Q", "-q", "-l", "routed-yosys.log", "routed.ys"], args.build, "read-routed.log")
+    run([args.yosys, "-Q", "-q", "-l", "routed-yosys.log", "routed.ys"], args.build, "read-routed.log", timeout=300)
     if re.search("implicitly declared|out of bounds", (b / "routed-yosys.log").read_text()):
         raise ValueError("Unresolved hierarchical Verilog references")
     align(b)
@@ -240,7 +242,7 @@ def evidence(args, stats):
         if not match:
             raise ValueError("Missing SRAM equivalence result: " + case)
         tests[case] = dict(compared=int(match[1]), log_sha256=sha(log))
-    version = subprocess.check_output([args.iverilog, "-V"], text=True, stderr=subprocess.DEVNULL)
+    version = tool_process.check_output([args.iverilog, "-V"], timeout=30, text=True, stderr=subprocess.DEVNULL)
     return dict(**stats, parameters=PARAMETERS, libraries=libraries, shim_sha256=sha(SHIM),
                 equivalence=tests, iverilog=version.splitlines()[0],
                 testbench_sha256=sha(args.rtl / "tb/unit/sram_sp_macro_tb.v"))

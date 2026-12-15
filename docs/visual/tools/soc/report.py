@@ -8,6 +8,7 @@ import subprocess
 
 from build_soc import (CORNERS, HERE, IPS, MACROS, MAIN_RAM, PARAMS, SOC_REV, TOP,
                        cache, libraries, macro_files, save, sha, sources)
+import tool_process
 from rules import audit, explain, IO, CONSTANT, classify
 from single_timing_report import Netlist, sta_name
 from timing_optimization import audit_cells, BUFFER
@@ -306,7 +307,7 @@ def export(a):
     versions = {}
     for name, flag in (("yosys", "-V"), ("sta", "-version"), ("iverilog", "-V"), ("verilator", "-V"),
                        ("yosys-abc", "-c version")):
-        output = subprocess.check_output([name, *flag.split()], stderr=subprocess.STDOUT, text=True).strip()
+        output = tool_process.check_output([name, *flag.split()], timeout=30, stderr=subprocess.STDOUT, text=True).strip()
         versions[name] = output.splitlines()[-1 if name == "yosys-abc" else 0]
     rules = explain(designs[TOP])
     a.out.mkdir(parents=True, exist_ok=True)

@@ -5,7 +5,8 @@ from itertools import groupby
 import json
 from pathlib import Path
 import re
-import subprocess
+
+import tool_process
 from build_single_timing import QUERIES, sha
 
 CORE = "top.u_core."
@@ -514,7 +515,7 @@ def export(args, revision, files, libs, queries=QUERIES, stats=None):
             drc_violations=0,
             spef_sha256=sha(b / f"{top}.spef"),
             method="Detailed route · nominal LEF RC",
-            openroad=subprocess.check_output([args.openroad, "-version"], text=True).strip(),
+            openroad=tool_process.check_output([args.openroad, "-version"], timeout=30, text=True).strip(),
             tech_lef_sha256=sha(args.pdk / "prtech/techLEF/N551P6M_ecos.lef"),
             cell_lef_sha256=sha(
                 next(args.pdk.glob("IP/STD_cell/*/ics55_LLSC_H7CL/lef/ics55_LLSC_H7CL_ecos.lef"))
@@ -626,7 +627,7 @@ def export(args, revision, files, libs, queries=QUERIES, stats=None):
         paths=paths,
         rtl_source=proj.source,
         tools={
-            k: subprocess.check_output([tool, flag], text=True).strip()
+            k: tool_process.check_output([tool, flag], timeout=30, text=True).strip()
             for k, tool, flag in [("yosys", args.yosys, "-V"), ("opensta", args.sta, "-version")]
         },
         netlist_sha256=sha(b / f"{top}.v"),

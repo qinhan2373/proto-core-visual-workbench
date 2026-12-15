@@ -9,13 +9,14 @@ Without --macros the core-only flow is unchanged.
 """
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+
+import tool_process
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE.parent / "data/single-issue"
@@ -38,10 +39,10 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run(cmd, cwd, log):
+def run(cmd, cwd, log, *, timeout):
     with (cwd / log).open("w") as out:
-        subprocess.run(
-            cmd,
+        tool_process.run(
+            cmd, timeout=timeout,
             cwd=cwd,
             stdout=out,
             stderr=subprocess.STDOUT,
@@ -54,15 +55,15 @@ def run(cmd, cwd, log):
 
 def inputs(args):
     rtl = args.rtl
-    revision = subprocess.check_output(["git", "-C", rtl, "rev-parse", "HEAD"], text=True).strip()
+    revision = tool_process.check_output(["git", "-C", rtl, "rev-parse", "HEAD"], timeout=30, text=True).strip()
     if revision != json.loads((args.data / "topology.json").read_text())["revision"]:
         raise ValueError("RTL and topology revisions differ")
     sdc = rtl / "synth/core.sdc"
     root = rtl / ("rtl" if getattr(args, "macros", None) else "rtl/core")
     files = sorted(root.rglob("*.v")) + sorted(root.rglob("*.vh")) + [sdc]
     for path in files:
-        if path.read_bytes() != subprocess.check_output(
-            ["git", "-C", rtl, "show", f"HEAD:{path.relative_to(rtl)}"]
+        if path.read_bytes() != tool_process.check_output(
+            ["git", "-C", rtl, "show", f"HEAD:{path.relative_to(rtl)}"], timeout=30
         ):
             raise ValueError(f"Modified input: {path}")
     return revision, files, sdc
@@ -89,7 +90,7 @@ def native(args, queries=QUERIES):
             "write_verilog -noattr -noexpr -nohex -nodec core.v\nwrite_json core.json\n"
         )
         (b / "map.ys").write_text(script)
-        run([args.yosys, "-Q", "-q", "-l", "yosys.log", "map.ys"], b, "synthesis.log")
+        run([args.yosys, "-Q", "-q", "-l", "yosys.log", "map.ys"], b, "synthesis.log", timeout=900)
     if args.stage == "route":
         tech = args.pdk / "prtech/techLEF/N551P6M_ecos.lef"
         cell = cell_dir / "lef/ics55_LLSC_H7CL_ecos.lef"
@@ -106,7 +107,9 @@ def native(args, queries=QUERIES):
         # Freeze a build-local copy before launching the router.
         (b / "route.tcl").write_bytes((HERE / "route_single_timing.tcl").read_bytes())
         threads = 12 if routing.get("lanes") == 4 else 6
-        run([args.openroad, "-threads", str(threads), "-no_init", "-exit", "route.tcl"], b, "route.log")
+        # Macro placement and detailed routing can take substantially longer than core-only routing.
+        run([args.openroad, "-threads", str(threads), "-no_init", "-exit", "route.tcl"],
+            b, "route.log", timeout=7200 if top == "top" else 1800)
         if (b / f"{top}.drc").read_text().strip():
             raise ValueError("Nonzero DRC")
         if top == "top":
@@ -159,11 +162,11 @@ def native(args, queries=QUERIES):
             (work / "checks.tcl").write_text("\n".join(lines) + "\n")
             jobs.append(work)
         # Each PVT corner owns a separate report directory and STA process.
-        with ThreadPoolExecutor(max_workers=getattr(args, "sta_jobs", 1)) as pool:
-            results = [pool.submit(run, [args.sta, "-no_init", "-exit", "checks.tcl"], work, "sta.log")
-                       for work in jobs]
-            for result in results:
-                result.result()
+        tool_process.run_parallel(
+            lambda work: run([args.sta, "-no_init", "-exit", "checks.tcl"], work, "sta.log",
+                             timeout=900 if top == "top" else 300),
+            jobs, max_workers=getattr(args, "sta_jobs", 1),
+        )
     else:
         from single_timing_report import export
 
