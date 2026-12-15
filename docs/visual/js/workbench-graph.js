@@ -88,21 +88,25 @@ export class WorkbenchGraph extends Graph {
     const defs = draw(this.svg, "defs", {});
     this.roundedWires = !!this.session.architecture.roundedWires;
     this.session.architecture.decorateDefs?.(defs);
-    for (const layer of [...Object.keys(this.session.architecture.layers), "idle"]) {
-      const marker = draw(defs, "marker", {
-        id: "tip-" + layer,
-        class: "reference-bundle layer-" + layer,
-        viewBox: "0 0 9 10",
-        refX: 8,
-        refY: 5,
-        markerWidth: 9,
-        markerHeight: 10,
-        markerUnits: "userSpaceOnUse",
-        orient: "auto-start-reverse"
-      });
-      draw(marker, "path", { d: "M1 1 L8 5 L1 9", fill: "none",
-        stroke: layer === "idle" ? "context-stroke" : "var(--bundle-color)", "stroke-width": 1.8 });
-    }
+    const layers = Object.keys(this.session.architecture.layers);
+    for (const layer of [...layers, "idle"]) this.buildTip(defs, layer);
+    for (const layer of layers) this.buildTip(defs, layer, "overview-tip");
+  }
+
+  buildTip(defs, layer, prefix = "tip") {
+    const marker = draw(defs, "marker", {
+      id: prefix + "-" + layer,
+      class: prefix + " reference-bundle layer-" + layer,
+      viewBox: "0 0 9 10",
+      refX: 8,
+      refY: 5,
+      markerWidth: 9,
+      markerHeight: 10,
+      markerUnits: "userSpaceOnUse",
+      orient: "auto-start-reverse"
+    });
+    draw(marker, "path", { d: "M1 1 L8 5 L1 9", fill: "none",
+      stroke: layer === "idle" ? "context-stroke" : "var(--bundle-color)", "stroke-width": 1.8 });
   }
 
   buildStages() {
@@ -275,6 +279,7 @@ export class WorkbenchGraph extends Graph {
       const hit = draw(g, "path", { class: "hit" });
       if (e.hitWidth) hit.style.strokeWidth = e.hitWidth;
       const line = draw(g, "path", { class: "line", "marker-end": `url(#tip-${e.layer})` });
+      line.style.setProperty("--overview-tip", `url(#overview-tip-${e.layer})`);
       if (e.bidirectional) line.setAttribute("marker-start", `url(#tip-${e.layer})`);
       g.addEventListener("pointerenter", ev => this.hoverWireAt(e,ev));
       g.addEventListener("pointermove", ev => { this.hoverWireAt(e,ev); this.moveTip(ev); });

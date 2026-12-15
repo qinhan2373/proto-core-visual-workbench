@@ -22,14 +22,14 @@
 .rtl-workbench .inline-register .title {font:600 14px var(--mono);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}
 .rtl-workbench .node.muted,.rtl-workbench .edge.muted {opacity:.24}
 .rtl-workbench .edge {color:var(--bundle-color)}
-.rtl-workbench .edge .line {stroke:currentColor;opacity:1;stroke-width:3.2;stroke-linejoin:round}
-.rtl-workbench .edge.layer-operand .line {stroke-width:4}
-.rtl-workbench .edge.layer-memory .line,.rtl-workbench .edge.layer-writeback .line {stroke-width:3.6}
-.rtl-workbench .edge.layer-control .line {stroke-width:2.8;stroke-dasharray:8 4}
-.rtl-workbench .edge.layer-feedback .line {stroke-width:2.8;stroke-dasharray:9 4 2 4}
+.rtl-workbench .edge .line {stroke:var(--overview-wire-ink,currentColor);opacity:1;stroke-width:calc(3.2px * var(--overview-wire-scale,1));stroke-linejoin:round}
+.rtl-workbench .edge.layer-operand .line {stroke-width:calc(4px * var(--overview-wire-scale,1))}
+.rtl-workbench .edge.layer-memory .line,.rtl-workbench .edge.layer-writeback .line {stroke-width:calc(3.6px * var(--overview-wire-scale,1))}
+.rtl-workbench .edge.layer-control .line {stroke-width:calc(2.8px * var(--overview-wire-scale,1));stroke-dasharray:8 4}
+.rtl-workbench .edge.layer-feedback .line {stroke-width:calc(2.8px * var(--overview-wire-scale,1));stroke-dasharray:9 4 2 4}
 .rtl-workbench .edge.blocked .line {stroke-dasharray:3 3}
 .rtl-workbench .edge.selected .line,.rtl-workbench .edge:hover .line {stroke:currentColor!important;stroke-width:4.4;filter:none}
-.rtl-workbench .edge.bundle-spine .line, .rtl-workbench .edge[data-pair-wire] .line {stroke-width:4.8}
+.rtl-workbench .edge.bundle-spine .line, .rtl-workbench .edge[data-pair-wire] .line {stroke-width:calc(4.8px * var(--overview-wire-scale,1))}
 .rtl-workbench .bundle-spine[aria-expanded="true"] .line {visibility:hidden}
 .rtl-workbench .bundle-spine[aria-expanded="true"] .hit {stroke-width:6}
 .rtl-workbench .bundle-lane .hit {stroke-width:13}
@@ -99,14 +99,14 @@
    arrowheads terminate the single visible conductor at each receiver. */
 .rtl-workbench :is(.operand-logical,.class-logical,.audit-logical) .line {stroke-opacity:0;pointer-events:none}
 .rtl-workbench :is(.operand-logical,.class-logical,.audit-logical) .hit,.rtl-workbench .operand-bundle[aria-expanded="true"] .hit {pointer-events:none}
-.rtl-workbench :is(.operand-tree,.class-tree,.audit-tree) .conductor {fill:none;stroke:var(--bundle-color);stroke-width:3.6;pointer-events:none}
-.rtl-workbench .class-tree .conductor {stroke-width:2.8;stroke-dasharray:8 4}
-.rtl-workbench .class-tree .shared-run .conductor {stroke-width:3.4}
-.rtl-workbench .class-tree .control-bus-run .conductor {stroke-width:3.6}
-.rtl-workbench .class-tree .control-bus-run[data-receiver=""] .conductor {stroke-width:4.6}
-.rtl-workbench .audit-tree .layer-control .conductor {stroke-width:2.8;stroke-dasharray:8 4}
-.rtl-workbench .audit-tree .layer-feedback .conductor {stroke-width:2.8;stroke-dasharray:9 4 2 4}
-.rtl-workbench .audit-tree .audit-run[data-receiver=""] .conductor {stroke-width:3.8}
+.rtl-workbench :is(.operand-tree,.class-tree,.audit-tree) .conductor {fill:none;stroke:var(--overview-wire-ink,var(--bundle-color));stroke-width:calc(3.6px * var(--overview-wire-scale,1));pointer-events:none}
+.rtl-workbench .class-tree .conductor {stroke-width:calc(2.8px * var(--overview-wire-scale,1));stroke-dasharray:8 4}
+.rtl-workbench .class-tree .shared-run .conductor {stroke-width:calc(3.4px * var(--overview-wire-scale,1))}
+.rtl-workbench .class-tree .control-bus-run .conductor {stroke-width:calc(3.6px * var(--overview-wire-scale,1))}
+.rtl-workbench .class-tree .control-bus-run[data-receiver=""] .conductor {stroke-width:calc(4.6px * var(--overview-wire-scale,1))}
+.rtl-workbench .audit-tree .layer-control .conductor {stroke-width:calc(2.8px * var(--overview-wire-scale,1));stroke-dasharray:8 4}
+.rtl-workbench .audit-tree .layer-feedback .conductor {stroke-width:calc(2.8px * var(--overview-wire-scale,1));stroke-dasharray:9 4 2 4}
+.rtl-workbench .audit-tree .audit-run[data-receiver=""] .conductor {stroke-width:calc(3.8px * var(--overview-wire-scale,1))}
 .rtl-workbench #cycleActivity {color:var(--text);border-inline-start:1px solid var(--line);padding-inline-start:6px}
 .rtl-workbench #cycleActivity::before {content:"";display:inline-block;width:13px;height:3px;vertical-align:middle;margin-inline-end:5px;border-radius:2px;background:var(--wire-control);box-shadow:0 0 4px var(--wire-control)}
 .rtl-workbench #cycleActivity[hidden] {display:none}
@@ -467,4 +467,48 @@
   .mc-quotient {display:none}
   .mc-division-meter {grid-column:2;grid-row:2;justify-self:end;width:100%}
   .mc-clock-history {grid-column:2;grid-row:1;grid-template-columns:repeat(8,17px);font-size:9px}
+}
+
+/* The overview ink belongs to the physical routes. In folded routes, the
+   invisible logical path still supplies the receiver arrow. */
+.rtl-workbench:is(.single-issue,.mc) {--overview-wire-neutral:#778694}
+:root[data-theme="dark"] .rtl-workbench:is(.single-issue,.mc) {--overview-wire-neutral:#8294a3}
+.rtl-workbench:is(.single-issue,.mc) marker.overview-tip > path {
+  stroke:color-mix(in srgb,var(--bundle-color) 54%,var(--overview-wire-neutral));
+  stroke-width:1.44;
+}
+.rtl-workbench:is(.single-issue,.mc) marker.overview-tip.layer-control > path {
+  stroke:var(--bundle-color);
+  stroke-width:1.62;
+}
+.rtl-workbench:is(.single-issue,.mc) .app:not(.mc-timing,.atlas-spotlight)
+#graph:not(.mc-cycle-focus,.replay-focus-on,.mc-replay-footprint,.si-gate-focus,.editing-wiring) {
+  & .layer-control {--overview-control-scale:.9}
+  & :is(.edge,.operand-tap,.class-tap,.audit-tap):where(:not(
+      .cycle-active,.cycle-wait,.selected,.touches,.focus,.hover-focus,.hover-dim,.muted,
+      .camera-dim,.blocked,.route-blocked,.stalled,.field-projection,.replay-focus,:hover,:focus-visible
+    )):not(
+      [data-wire-contrast="inactive"] .has-cycle-activity *,
+      [data-wire-contrast="secondary"] .secondary
+    ) {
+    --overview-mixed-ink:color-mix(in srgb,var(--bundle-color) 54%,var(--overview-wire-neutral));
+    & > :is(.line,.conductor):not(.operand-logical > *,.class-logical > *,.audit-logical > *) {
+      --overview-wire-scale:var(--overview-control-scale,.8);
+      --overview-wire-ink:var(--overview-mixed-ink);
+      &:is(.layer-control *) {--overview-wire-ink:var(--bundle-color)}
+    }
+    & > .line:is(.directions-on *)[marker-end] {marker-end:var(--overview-tip)}
+    & > .line:is(.directions-on *)[marker-start] {marker-start:var(--overview-tip)}
+    &:is([data-branch],.operand-tap,.class-tap,.audit-tap) {
+      --overview-tap-ink:var(--overview-mixed-ink);
+    }
+    &:is([data-branch],.operand-tap,.class-tap,.audit-tap):is(.layer-control,.layer-control *) {
+      --overview-tap-ink:var(--bundle-color);
+    }
+    &:is(circle), &[data-branch] > circle {fill:var(--overview-tap-ink)}
+    &:is(rect), &[data-branch] > rect {
+      stroke:var(--overview-tap-ink);
+      stroke-width:calc(2.2px * var(--overview-control-scale,.8));
+    }
+  }
 }

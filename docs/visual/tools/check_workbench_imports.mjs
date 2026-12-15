@@ -25,3 +25,18 @@ for (const name of ["multi-cycle", "pipeline"]) {
   }
   console.log(name + ": " + versions.size + " reachable modules, one version per file");
 }
+
+// Overview paths and markers are styled by a shared sheet. Check both the
+// direct pipeline load and the Multi-Cycle entry points that import it.
+const visual = new URL("../", import.meta.url);
+const pipeline = await readFile(new URL("pipeline.html", visual), "utf8");
+const sharedStyle = pipeline.match(/href="(css\/architecture-workbench\.css\?[^"]+)"/)[1];
+for (const name of ["multi-cycle.html", "index.html"]) {
+  const page = await readFile(new URL(name, visual), "utf8");
+  const cycleStyle = page.match(/href="(css\/multi-cycle\.css\?[^"]+)"/)[1];
+  const url = new URL(cycleStyle, visual);
+  const css = await readFile(url, "utf8");
+  const imported = css.match(/@import url\("([^"]*architecture-workbench\.css\?[^"]+)"\)/)[1];
+  assert.equal(new URL(imported, url).href, new URL(sharedStyle, visual).href,
+    name + " must load the same architecture stylesheet as pipeline.html");
+}
