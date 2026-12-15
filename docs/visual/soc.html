@@ -47,8 +47,8 @@
 <link rel="stylesheet" href="css/architecture-workbench.css?v=sta-visual-1">
 <link rel="stylesheet" href="css/single-issue.css?v=cache-top-2">
 <link rel="stylesheet" href="css/pipeline-chrome.css?v=lane-banks-1">
-<link rel="stylesheet" href="css/soc.css?v=soc-focus-1">
-<link rel="stylesheet" href="css/soc-replay.css?v=soc-window-1">
+<link rel="stylesheet" href="css/soc.css?v=soc-readable-c1">
+<link rel="stylesheet" href="css/soc-replay.css?v=soc-readable-c1">
 </head>
 <body class="single-issue rtl-workbench soc">
 <main id="boot" role="status">
@@ -88,7 +88,7 @@
   <section id="socBand"></section>
   <main id="socSheet">
     <nav class="mc-canvas-nav">
-      <div class="mc-drawer-tools"><button id="atlasToggle" aria-expanded="false"></button></div>
+      <div class="mc-drawer-tools"><button id="atlasToggle" aria-expanded="false"></button><button id="socTryUart" hidden></button><button id="socExpand" aria-controls="socDrawer" hidden></button></div>
       <div id="socLens" class="canvas-tools"></div>
     </nav>
     <aside class="atlas-rail">
@@ -100,7 +100,6 @@
       </div>
     </aside>
     <svg id="socGraph" role="group" aria-label="Proto-SoC" tabindex="0"><g id="socScene"></g></svg>
-    <button id="socExpand" hidden>‹</button>
     <div id="socTransport" hidden>
       <div class="sr-timeline" hidden></div>
       <div class="sr-controls"></div>
@@ -114,6 +113,6 @@
   </aside>
 </div>
 <dialog id="socModal"></dialog>
-<script type="module" src="js/soc.js?v=soc-window-1" onerror="showSocBootError()"></script>
+<script type="module" src="js/soc.js?v=soc-readable-c1" onerror="showSocBootError()"></script>
 </body>
 </html>

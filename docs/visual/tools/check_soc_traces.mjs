@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
-import {decodeFrames,describe,scenarios,pair,transfers,apb,command} from "../js/soc-transactions.js?v=soc-stage-b2";
-import {nodes,windows} from "../js/soc-map.js?v=soc-b1";
+import {decodeFrames,describe,scenarios,pair,transfers,apb,command} from "../js/soc-transactions.js?v=soc-address-a1";
+import {nodes,windows} from "../js/soc-map.js?v=soc-sta-5";
+import {addressConfig,romCapacity,lookupLabel,resolveLookup} from "../js/soc-lessons.js?v=soc-address-a1";
+import {placePacket} from "../js/soc-drawing.js?v=soc-readable-c1";
+
+import {adjacentSample,replayGuide} from "../js/soc-replay-guide.js?v=soc-address-a1";
+import {replayMonitors} from "../js/soc-replay.js?v=soc-camera-b1";
 
 const paths=Object.keys(scenarios);
 const traces=await Promise.all(paths.map(async name=>{
@@ -13,12 +18,69 @@ const sigs=new Set(Object.keys(traces[0].frames[0].delta));
 const hash=/^[0-9a-f]{64}$/;
 function checkPackets(items){
   const occupied=Object.values(nodes).map(n=>({...n}));
-  for(const {x,y,label} of items){
-    const w=label.length*8.5+17;
-    const a={x:x-w/2,y:y-12,w,h:24,id:label};
+  // Conservative port box at the smallest desktop Fit. The browser suite
+  // checks all rendered labels including translated text and terminal pads.
+  const plic=nodes.plic;
+  occupied.push({x:nodes.xbar.x+nodes.xbar.w,y:plic.y+plic.h/2-24,w:34,h:26,id:plic.port});
+  for(const {x,y,label,maxWidth=322} of items){
+    const w=Math.min(maxWidth,label.length*10+16);
+    const a=placePacket({x,y,w,h:26},occupied);
+    assert(a,"No lane for "+label);
+    a.id=label;
     for(const b of occupied)assert(a.x+a.w<=b.x||a.y+a.h<=b.y||a.x>=b.x+b.w||a.y>=b.y+b.h,label+" overlaps "+b.id);
     occupied.push(a);
   }
+}
+
+// Read VALID/READY and the selected PREADY bit directly. A frame may have
+// several AXI channels, one APB phase and independent core/IRQ/pin activity.
+function checkProtocols({s,t,instructions},model){
+  let count=0;
+  for(const m of [0,1]){
+    const read=key=>s["m"+m+"."+key];
+    const packet=model.captions.find(c=>c.kind==="axi"&&c.label.startsWith("M"+m+" "));
+    const valid=["aw","w","b","ar","r"].filter(ch=>read(ch+"valid"));
+    assert.equal(!!packet,!!valid.length,t);
+    assert.equal(model.waiting.has(m?"dma-xbar":"core-xbar"),!!valid.length&&valid.every(ch=>!read(ch+"ready")),t);
+    for(const ch of valid){
+      const name=ch.toUpperCase(),fire=!!read(ch+"ready"),response=ch==="r"||ch==="b";
+      const e=model.events.find(e=>e.channel?.m===m&&e.channel.ch===name);
+      assert(e&&e.kind===(fire?"axi":"axiWait"),t);
+      assert.equal(e.channel.endsTransaction,fire&&(ch==="b"||ch==="r"&&!!read("rlast")),t);
+      assert.equal(e.channel.returning,response,t);
+      assert(e.evidence.includes(name+"VALID=1")&&e.evidence.includes(name+"READY="+Number(fire)),t);
+      assert(e.text.includes("M"+m)&&e.text.includes("("+name+")")&&model.now.includes(e.text),t);
+      assert(packet.label.includes(name+(fire?"✓":" WAIT")),t);
+      if(fire)assert(e.text.includes(response?"←":"→"),t);
+      else{
+        assert.doesNotMatch(e.text,/←|→|✓/);
+        assert(e.text.includes("WAIT")&&model.summary.includes("WAIT"),t);
+      }
+      count++;
+    }
+  }
+  const sel=s["bridge.psel"],bus=model.bus;
+  assert.equal(!!bus,!!sel,t);
+  if(sel){
+    const ready=!!(s["bridge.pready"]&sel);
+    const phase=!s["bridge.penable"]?"setup":ready?"apb":"apbWait";
+    const event=model.events.find(e=>e.channel===bus);
+    assert.equal(event.kind,phase,t);
+    assert.equal(bus.ready,ready,t);
+    assert.equal(bus.fire,phase==="apb",t);
+    assert.equal(event.text.includes("✓"),bus.fire,t);
+    assert(model.now.includes(event.text),t);
+    if(!s["bridge.pwrite"]&&!bus.fire)assert.equal(bus.value,null,t);
+    count++;
+  }
+  assert.equal(model.events.filter(e=>e.channel).length,count,t);
+  if(count){
+    assert.notEqual(model.kind,"idle",t);
+    assert.doesNotMatch([...model.notes,model.summary,model.now].join(" "),/总线空闲|bus idle|无总线活动|AXI \/ APB 无活动|No AXI \/ APB activity/i);
+  }
+  for(const i of instructions)assert(model.events.some(e=>e.kind==="core"&&e.text.includes(i.asm)),t);
+  if(!s["nor.nor_cs_n"])assert(model.events.some(e=>e.kind==="pin"&&e.text.includes("NOR")),t);
+  if(s["core.trap_valid"]||s["plic.claim_fire"])assert(model.events.some(e=>e.kind==="irq"),t);
 }
 
 function checkDma(trace,frames){
@@ -56,6 +118,82 @@ function checkDma(trace,frames){
     s["core.dbus_valid"]&&s["core.dbus_ready"]&&s["core.dbus_cbo"]===op));
 }
 
+function checkSampling(trace,frames,index,p,detail,L){
+  const {s,t,segment}=frames[index];
+  const [first,last]=trace.windows[segment];
+  const panel=replayMonitors(trace,frames,index,detail,L);
+  const text=panel.replace(/<[^>]+>/g," ");
+  assert.doesNotMatch([p.now,p.context,p.follow,p.gap,text].join(" "),/undefined|NaN|null/);
+  if(t===last)assert.equal(p.follow,"");
+  if(p.follow)assert(t<last&&frames[index+1].t===t+1);
+  if(trace.id==="timer-uart"){
+    if(t===39754){
+      assert.match(p.now,/0x000095d4.*mtimecmp\[31:0\].*4294967295.*38356/);
+      assert.equal(pair(s,"clint.mtimecmp"),4294967295n);
+      assert.equal(pair(frames[index+1].s,"clint.mtimecmp"),38356n);
+      assert.match(p.follow,/mtimecmp=38356.*MTIP=1/);
+      assert.equal(s["core.irq_timer"],0);
+    }
+    if(t===98902){
+      assert.match(text,L(/非回环 THR.*TX BUSY.*引脚.*PASS/s,/Non-loopback THR.*TX BUSY.*pending on TX.*PASS/s));
+      assert.equal(s["uart.tx_busy"],0);
+    }
+  }
+  if(trace.id==="plic-irq"){
+    if(t===56138||t===71083){
+      assert.match(p.now,t===56138?/CLAIM.*Pending=1.*Claim=0/:/COMPLETE.*Claim=1/);
+      assert.match(p.follow,t===56138?/Pending=0.*Claim=1/:/Claim=0/);
+    }
+    if(t===68669||t===68670){
+      assert.match(p.context,L(/0x41.*4 个字节通道.*lbu.*零扩展/,/0x41.*four byte lanes.*lbu zero-extends/));
+      if(t===68669){
+        assert.match(p.now,/PRDATA=0x41414141.*RX FIFO=1/);
+        assert.match(p.follow,/RX FIFO=0.*IRQ1=0.*Claim=1/);
+      }else assert.match(p.now,/CPU\(M0\).*0x41414141.*RX FIFO 1 → 0.*IRQ1=0.*Claim=1/);
+    }
+  }
+  if(trace.id==="dma-coherence"){
+    if(t===48026){
+      assert.match(text,L(/512 B · 未装载/,/512 B · Not loaded/));
+      assert.match(p.context,/CTRL.*1.*3.*IRQ6.*STATUS.BUSY/);
+      assert.match(p.follow,/BUSY=1.*left=512 B/);
+    }
+    if(s["dma.busy_r"]&&!s["dma.chunk"]){
+      assert.equal(s["m1.arvalid"],0);
+      assert.match(text,L(/待计算/,/Pending/));
+    }
+    if(t===48027)assert.match(text,/512 B · 512 B/);
+    if(t===48028)assert.match(text,L(/当前突发\s+8 字/,/Current burst\s+8 words/));
+    if(t===48105)assert.match(p.context,/Xbar.*STATUS.*DMA/);
+    if(t===51292)assert.match(p.context,L(/cbo.inval/,/Invalidate the destination/));
+    if(t===48881){
+      assert.match(p.now,/IRQ6=1.*PLIC enable=0.*irq_external=0/);
+      assert(!detail.edges.some(e=>e.id==="plic-core"));
+      assert.equal(s["core.trap_valid"],0);
+    }
+    if(t===48887||t===48888){
+      assert.match(p.now,t===48887?/APB.*STATUS = 0x00000002/:/CPU\(M0\).*← APB Bridge.*0x00000002/);
+      assert.match(p.now,/STATUS=2.*BUSY=0.*DONE=1.*ERR=0/);
+    }
+  }
+  if(trace.id==="nor-sdram"){
+    const signals=["nor.nor_cs_n","nor.nor_sck","sdram.sdram_ras_n","sdram.sdram_cas_n","sdram.sdram_we_n"];
+    const order=text.indexOf("NOR ·")<text.indexOf("SDRAM ·")?signals:signals.slice(2).concat(signals.slice(0,2));
+    const n=Math.min(16,t-first+1),samples=frames.slice(index-n+1,index+1);
+    const paths=Array.from(panel.matchAll(/<path d="([^"]+)"/g),m=>m[1]);
+    assert.equal(paths.length,5);
+    assert.match(text,L(/−15.*−10.*−5.*本拍.*低有效/s,/−15.*−10.*−5.*Now.*active low/s));
+    for(const [i,path] of paths.entries()){
+      assert(path.startsWith("M"+12*(16-n)+" "));
+      const levels=Array.from(path.matchAll(/(15|3)h12/g),m=>+(m[1]==="3"));
+      assert.deepEqual(levels,samples.map(f=>f.s[order[i]]));
+    }
+    if(t===622159)assert.match(p.now+" "+text,/Bank 0 · A10=0.*Bank 0 · A10=0/s);
+    if(t===622159||t===622341)assert.match(p.gap,/182.*143/);
+  }
+}
+
+const bursts=new Set();
 for(const [index,trace] of traces.entries()){
   assert.equal(trace.id,paths[index]);
   assert.equal(trace.schema,"proto-soc-replay/v1");
@@ -63,6 +201,17 @@ for(const [index,trace] of traces.entries()){
   assert.equal(trace.core,"6347db3f710ded93924461f94d4d3d599018920a");
   assert.equal(trace.result,"HIT GOOD TRAP");
   assert.equal(trace.sample,"pre-rising-edge");
+  const config=addressConfig("replay",null,trace);
+  assert.equal(romCapacity(config),8192);
+  assert.equal(config.romSource,"inherited");
+  assert(!Object.hasOwn(trace.parameters,"BOOTROM_AW"));
+  const other={...trace,soc:"unknown"};
+  assert.equal(romCapacity(addressConfig("replay",null,other)),null);
+  for(const t of [trace,other]){
+    const explicit={...t,parameters:{...t.parameters,BOOTROM_AW:12}};
+    assert.equal(romCapacity(addressConfig("replay",null,explicit)),4096);
+  }
+  assert.equal(romCapacity(addressConfig("replay",null,{...trace,flags:trace.flags+" -GBOOTROM_AW=10"})),null);
   assert(Object.keys(trace.elf).length);
   for(const h of [trace.source_sha256,trace.stimulus_sha256,trace.image_sha256,trace.log_sha256,...Object.values(trace.elf)])assert.match(h,hash);
   for(const [key,n] of Object.entries({CORE_AXI_DW:32,ICACHE_KB:4,DCACHE_KB:4,SRAM_SP:1,
@@ -74,10 +223,66 @@ for(const [index,trace] of traces.entries()){
   const bytes=new Map(trace.uart);
   assert.equal(bytes.size,trace.uart.length);
   const frames=decodeFrames(trace),seen=new Map(frames.map(f=>[f.t,f.s]));
+  // Neither an adjacent array index nor an adjacent timestamp alone suffices.
+  assert.equal(adjacentSample([frames[0],frames[2]],0,1),null);
+  assert.equal(adjacentSample([frames[0],{...frames[1],segment:1}],0,1),null);
   assert(frames.length>=200&&frames.length<=450);
   assert.equal(trace.start_cycle,frames[0].t);assert.equal(trace.end_cycle,frames.at(-1).t);
   assert.deepEqual(frames.map(f=>f.t),trace.windows.flatMap(([a,b])=>Array.from({length:b-a+1},(_,i)=>a+i)));
   assert(trace.bookmarks.length>=4&&trace.bookmarks.length<=6);
+  const marks=trace.bookmarks.map(b=>b[0]).sort((a,b)=>a-b);
+  for(const lang of [(zh,en)=>zh,(zh,en)=>en]){
+    const guide=replayGuide(trace,frames,lang);
+    assert.deepEqual(guide.windows.map(w=>[w.first,w.last]),trace.windows);
+    assert.deepEqual(guide.phases.map(p=>p.t),marks);
+    // The oracle uses only raw bookmark times, independent of window and frame indices.
+    for(const [index,frame] of frames.entries()){
+      const {t,segment}=frame,detail=describe(frame,lang);
+      if(trace.id==="nor-sdram"&&t===80726){
+        assert(frame.instructions.some(op=>op.pc===0x200005c0&&op.asm.startsWith("lw ")));
+        assert.equal(frame.s["core.dbg_fetch_pc"],0x200005cc);
+        for(const addr of ["0x200005c0","0x200005cc"])
+          assert(lookupLabel(resolveLookup(addr),config,lang).includes(lang("范围内","In range")));
+      }
+      for(const {channel,evidence} of detail.events){
+        if(!channel?.beats)continue;
+        const len=frame.s["m"+channel.m+"."+channel.ch.toLowerCase()+"len"]+1;
+        assert.equal(channel.beats,len);
+        assert(evidence.split(" · ").includes(len+lang(" 拍",len===1?" beat":" beats")),evidence);
+        bursts.add(len);
+      }
+      const p=guide.reading(frame,detail),expected=marks.find(m=>m>t);
+      checkSampling(trace,frames,index,p,detail,lang);
+      const reached=marks.filter(m=>m<=t).at(-1);
+      assert.equal(p.current?.t,reached);
+      assert.equal(p.previous?.t,marks.filter(m=>m<t).at(-1));
+      assert.equal(p.next?.t,expected);
+      assert.equal(frames[p.forward.index].t,expected??marks[0]);
+      assert.equal(p.exact,marks.includes(t));
+      assert.equal(p.reference?.t,marks.includes(t)?undefined:reached);
+      const {first,last,start,end}=guide.windows[segment];
+      assert(first<=t&&t<=last);
+      assert.equal(frames[start].t,first);
+      assert.equal(frames[end].t,last);
+      assert.equal(Boolean(p.jump),expected>last);
+      assert(p.title.startsWith(p.current?.title??lang("尚未到达第一阶段","Before phase 1")));
+      assert.doesNotMatch(p.title,/T[\d,]+|微调|undefined/);
+      assert(p.context&&p.now&&detail.notes.some(note=>p.now.startsWith(note)));
+      if(expected!=null){
+        assert(p.watch.includes(p.next.title));
+        assert(p.watch.endsWith("T"+expected.toLocaleString("en-US")));
+      }else assert.equal(p.watch,lang("已到达最后一个关键事件。","Last key event reached."));
+      if(trace.id==="timer-uart"&&t===39755){
+        assert.match(p.now,/MTIP/);
+        assert.match(p.watch,/CPU/);
+        assert.doesNotMatch(p.watch,/MTIP/);
+      }
+      if(trace.id==="dma-coherence"&&t===45602){
+        assert.match(p.now,/NOR Controller/);
+        assert.doesNotMatch(p.context+p.now,/已配置|configured|programmed/i);
+      }
+    }
+  }
   // Verify each teaching cut against handshakes, not just its timestamp.
   const checks={
     "timer-uart":[s=>s["clint.wr_addr"]===0x4000&&s["xbar.w_fire"],s=>s["core.irq_timer"]&&s["core.trap_valid"],
@@ -147,6 +352,19 @@ for(const [index,trace] of traces.entries()){
     for(const L of [(zh,en)=>zh,(zh,en)=>en]){
       const model=describe(f,L);
       assert(!/undefined|NaN/.test(model.notes.join(" ")));
+      assert(model.summary&&!/undefined|NaN/.test(model.summary));
+      checkProtocols(f,model);
+      if(trace.id==="dma-coherence"){
+        if(t===36825){
+          assert.match(model.summary,/M0 AW ✓ → SDRAM.*M0 W WAIT/);
+          assert.equal(model.axi.find(x=>x.ch==="W").target,null);
+        }
+        if(t===36826)assert.equal(model.kind,"axiWait");
+        if(t===48058)assert.match(model.summary,/SETUP.*STATUS.*M1 W WAIT/);
+        if(t===48105)assert.match(model.summary,/M0 R ✓ ← APB Bridge 0x00000001.*M1 R ✓ ← SDRAM 0xe3773e35/);
+      }
+      if(trace.id==="timer-uart"&&t===98888)assert.equal(model.kind,"setup");
+      if(trace.id==="plic-irq"&&t===56138)assert.match(model.summary,/CLAIM.*IRQ1.*M0 R ✓ ← PLIC 0x00000001/);
       checkPackets(model.captions);
     }
   }
@@ -170,3 +388,22 @@ for(const [index,trace] of traces.entries()){
   }
   console.log(trace.id,trace.cycles,"cycles ·",frames.length,"frames ·",sigs.size,"fields ·",bytes.size,"UART bytes");
 }
+assert(bursts.has(1)&&[...bursts].some(n=>n>1));
+// The captures have no APB waits. Isolate P0 and P14 from all other slaves
+// without changing the source samples or treating SETUP as a completed read.
+for(const slot of [0,14]){
+  const sel=1<<slot;
+  const original=traces.flatMap(decodeFrames).find(({s})=>s["bridge.psel"]===sel&&
+    s["bridge.penable"]&&!s["bridge.pwrite"]&&!transfers(s).length);
+  assert(original);
+  for(const [enable,ready,kind] of [[0,0xffff,"setup"],[1,0xffff^sel,"apbWait"],[1,sel,"apb"]]){
+    const frame={...original,s:{...original.s,"bridge.pready":ready,"bridge.penable":enable}};
+    for(const lang of [zh=>zh,(_,en)=>en]){
+      const result=describe(frame,lang);
+      assert.equal(result.kind,kind);
+      checkProtocols(frame,result);
+      if(kind==="apbWait")assert(result.captions.some(x=>x.label.includes("WAIT")));
+    }
+  }
+}
+console.log("APB P0/P14 · isolated setup, wait and completion checks passed (zh/en)");

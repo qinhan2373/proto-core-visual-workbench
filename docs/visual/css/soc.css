@@ -7,12 +7,11 @@ body.soc {
   color:var(--text);
   font-family:var(--sans);
   & #app {
-    --reserve:388px;--atlas-rail:208px;--transport:0px;position:relative;display:grid;grid-template-rows:44px 38px minmax(0,1fr);
+    --atlas-rail:208px;--transport:0px;position:relative;display:grid;grid-template-rows:44px 38px minmax(0,1fr);
     grid-template-columns:minmax(0,1fr);
     height:100dvh; width:100%; background:var(--surface);
   }
   & #app.atlas-collapsed {--atlas-rail:0px}
-  & #app.shut {--reserve:0px}
   & #app[data-mode=sta] {--focus-ink:var(--soc-sta)}
   & #app[data-mode=sdc] {--focus-ink:var(--active-ink)}
   & #app [hidden] {display:none!important}
@@ -37,6 +36,10 @@ body.soc {
   & :is(#socBand,#socDrawer,#socModal) a {color:var(--focus-ink);font-weight:600;text-decoration:none}
   & :is(#socBand,#socDrawer,#socModal) a:hover {text-decoration:underline}
   & #socBand .center {position:absolute;left:50%;transform:translateX(-50%);font:11px var(--mono)}
+  & #socBand .sta-context {padding-left:12px;border-left:1px solid var(--line)}
+  & #socBand .sdc-count {display:inline-flex;align-items:baseline;gap:6px}
+  & #socBand .sdc-count+.sdc-count {padding-left:12px;border-left:1px solid var(--line)}
+  & #socBand .sdc-count b {font:650 13px var(--mono);color:var(--focus-ink)}
   & #socSheet {
     position:relative;grid-area:3/1;min-height:0;overflow:hidden;
     background:radial-gradient(circle,var(--dots) .8px,transparent 1px) center/20px 20px,var(--sheet);
@@ -46,11 +49,14 @@ body.soc {
   & #socSheet .atlas-module {box-shadow:none;white-space:nowrap}
   & #socSheet .atlas-module i {flex:none}
   & #socSheet .atlas-module strong {font-size:11.5px}
+  & #socSheet .atlas-module.resolved {height:auto;min-height:43px}
+  & #socSheet .atlas-module.resolved small {white-space:normal;overflow-wrap:anywhere;line-height:1.4}
   & #atlasMap [data-map-node]:is(.map-selected,.map-preview) {
     stroke:var(--focus-ink);stroke-width:1.4;vector-effect:non-scaling-stroke;
     fill:color-mix(in srgb,var(--focus-ink) 24%,var(--surface));
   }
   & #atlasMap [data-map-node].map-selected {fill:var(--focus-ink)}
+  & #atlasMap [data-map-node].map-preview {stroke-dasharray:3 2}
   & #socSheet .mc-canvas-nav, & #socFoot {
     left:calc(var(--atlas-rail) + 14px);right:14px;
     transition:left .16s ease;background:transparent;pointer-events:none;
@@ -58,11 +64,15 @@ body.soc {
   & #socSheet .mc-canvas-nav {top:10px}
   & #socSheet .mc-canvas-nav :is(.mc-drawer-tools,.canvas-tools) {pointer-events:none}
   & #socSheet .mc-canvas-nav button {pointer-events:auto}
+  & #socSheet #socTryUart {padding:0 10px;height:27px;background:var(--reader-action);color:var(--reader-action-text);font-weight:600}
   & #socLens .camera-switch {display:flex;gap:2px;border-right:1px solid var(--line);padding-right:7px}
   & #socLens button {font:600 11px var(--sans);color:var(--muted)}
   & #socLens button:is(.on,:hover) {background:var(--reader-action);color:var(--reader-action-text)}
   & #socLens span {font:600 11px var(--mono);min-width:39px;text-align:center;color:var(--muted)}
-  & #socExpand {position:absolute;right:0;top:62px;height:42px;font-size:20px}
+  & #socLens [data-zoom=focus] {color:var(--focus-ink);background:var(--surface-2)}
+  & #socLens [data-zoom=focus]:disabled {opacity:.55;cursor:default}
+  & #socSheet #socExpand {height:25px;padding:0 8px;font:600 11px var(--sans);color:var(--focus-ink);box-shadow:none}
+  & #app.shut #socTryUart {display:none}
   & #socGraph {
     display:block;position:absolute;inset:0;width:100%;height:100%;margin:0;
     cursor:grab;touch-action:none;user-select:none;outline:none;
@@ -70,44 +80,72 @@ body.soc {
   & #socGraph:active {cursor:grabbing}
   & #socGraph text {font:600 13px var(--sans);fill:var(--module-ink);text-anchor:middle}
   & #socGraph .zone {fill:color-mix(in srgb,var(--tone) 4%,var(--surface));fill-opacity:.68;stroke:color-mix(in srgb,var(--tone) 19%,var(--line))}
-  & #socGraph .region {font:650 15px var(--sans);paint-order:stroke;stroke:var(--sheet);stroke-width:4px;fill:var(--muted);text-anchor:start}
+  & #socGraph .region {font:650 max(15px,var(--port-size)) var(--sans);paint-order:stroke;stroke:var(--sheet);stroke-width:4px;fill:var(--muted);text-anchor:start}
+  & #socGraph .overview .island-label {display:none}
   & #socGraph .island-label {font:550 12px var(--mono);paint-order:stroke;stroke:var(--sheet);stroke-width:4px;fill:var(--muted);text-anchor:start}
   & #socGraph .trace {pointer-events:none;fill:none;stroke:var(--ink);stroke-width:2.55;stroke-linejoin:round}
   & #socGraph .trace.irq {stroke-width:1.85;stroke-dasharray:6 3}
   & #socGraph .trace:is(.control,.tcm) {stroke-width:1.7;stroke-dasharray:4 3}
   & #socGraph .trace.pin {stroke-width:1.65}
-  & #socGraph .trace.hot {stroke-width:3.4;stroke-dasharray:none}
+  & #socGraph .sta-pass path {stroke:var(--soc-sta);stroke-width:3;stroke-linejoin:round;fill:none}
+  /* On the paired Core runs the nearest arrow tail is 12 drawing units away. */
+  & #socGraph .sta-pass circle {fill:var(--soc-sta);stroke:var(--sheet);stroke-width:1.5;r:clamp(10.5px,calc(var(--event-size) * .65),11px)}
+  & #socGraph .step-number {fill:var(--surface);font:700 max(14px,var(--event-size)) var(--mono);dominant-baseline:central}
+  & #socGraph .sta-pass.subdued {opacity:.14}
+  & #socGraph .sta-pass.isolated path {stroke-width:4.5}
+  & #socGraph .sta-pair path {stroke:var(--soc-sta);stroke-dasharray:2 5;stroke-width:1.8;fill:none}
+  & #socContent .sta-steps {display:flex;align-items:center;gap:5px;margin:6px 0}
+  & #socContent .sta-steps span {margin-right:4px;color:var(--muted)}
+  & #socContent .sta-steps button {height:23px;width:24px;padding:0;color:var(--soc-sta);box-shadow:none}
+  & #socContent .sta-steps button[aria-pressed=true] {color:var(--surface);background:var(--soc-sta)}
+  & #socContent #staDirection {display:block;margin:5px 0;color:var(--text)}
+  & #staDirection code {display:block;margin-top:3px}
+  & #socContent .sta-projection {display:block;margin-bottom:9px;line-height:1.45}
+  & #socGraph .trace.hot {stroke-width:3.4}
   & #socGraph .trace.faint {stroke:color-mix(in srgb,var(--ink) 23%,var(--sheet))}
   & #socGraph .trace.faint:is(.control,.tcm,.pin,.irq){opacity:.65}
   & #socGraph .wire-note {
-    font:650 12px var(--mono);fill:var(--bus);paint-order:stroke;stroke:var(--sheet);stroke-width:4px;stroke-linejoin:round;
+    font:650 max(12px,var(--port-size)) var(--mono);fill:var(--bus);paint-order:stroke;stroke:var(--sheet);stroke-width:4px;stroke-linejoin:round;
   }
-  & #socGraph .wire-note.dimmed {fill:var(--muted);opacity:.6}
+  & #socGraph .wire-note.dimmed {fill:var(--muted)}
   & #socGraph .wire-note.sta {fill:var(--soc-sta)}
   & #socGraph .device {cursor:pointer;outline:none}
   & #socGraph .device .halo {pointer-events:none;fill:none;stroke:transparent;stroke-linejoin:round;stroke-width:10}
   & #socGraph .symbol-node .outline {stroke:var(--module-border);stroke-width:1.55;fill:var(--module-fill)}
   & #socGraph [data-node=down] .outline {stroke-dasharray:5 4;fill:var(--surface-2)}
   & #socGraph .interface .box {stroke-width:1.35}
-  & #socGraph .title {font:660 16px var(--sans);letter-spacing:-.15px}
+  & #socGraph .title {font:660 max(16px,var(--name-size)) var(--sans);letter-spacing:-.15px}
   & #socGraph .detail {font:500 12px var(--mono);fill:var(--module-ink)}
-  & #socGraph .island .title {font-size:15px}
-  & #socGraph .pins .title {font-size:13px}
-  & #socGraph :is([data-node=clock],[data-node=straps]) .title {font-size:11.75px}
+  & #socGraph .island .title {font-size:max(15px,var(--name-size))}
+  & #socGraph .pins .title {font-size:max(13px,var(--name-size))}
+  & #socGraph :is([data-node=clock],[data-node=straps]) .title {font-size:max(11.75px,min(var(--name-size),14px))}
+  & #socGraph .overview .pins .title {font-size:var(--name-size)}
+  & #socGraph .overview .device:not([data-node=core],[data-node=xbar]) .title {dominant-baseline:central}
+  & #socGraph .overview .detail {display:none}
+  & #socGraph .overview [data-node=xbar] .title {transform:translateY(22px)}
+  & #socGraph .overview [data-node=core] .title {transform:translateY(10px)}
   & #socGraph .pins .detail, & #socGraph [data-node=core] .detail {font-size:11px}
-  & #socGraph .jump {fill:var(--bus);font-weight:650;text-decoration:underline}
-  & #socGraph .pipeline-terminal text {font:650 10.5px var(--mono)}
+  & #socGraph .jump {fill:var(--bus);font-size:max(13px,var(--port-size));font-weight:650;text-decoration:underline}
+  & #socGraph .pipeline-terminal text {font:650 max(10.5px,var(--port-size)) var(--mono);dominant-baseline:central;transform:translateY(-3.5px)}
   & #socGraph .pipeline-terminal.lit rect {stroke:var(--focus-ink);stroke-width:2}
-  & #socGraph .device.muted-out {opacity:var(--reader-muted-node)}
+  & #socGraph .device.muted-out:not(:hover,:focus-visible,.preview) {
+    & .outline {fill:color-mix(in srgb,var(--module-fill) 28%,var(--sheet));stroke:color-mix(in srgb,var(--module-border) 54%,var(--sheet))}
+    & .title {fill:color-mix(in srgb,var(--module-ink) 75%,var(--sheet));font-weight:550}
+    & :is(.detail,.jump,.pipeline-terminal text) {fill:var(--muted)}
+    & .pad {stroke:var(--line-dark)}
+  }
   & #socGraph .device.lit:not(.primary) .outline {
     stroke:color-mix(in srgb,var(--focus-ink) 48%,var(--module-border));stroke-width:1.85;
   }
-  & #socGraph .device:not(.primary):is(:hover,:focus-visible,.preview) {
-    opacity:1;
-    & .outline {stroke:var(--focus-ink);stroke-width:2.8}
-    & .halo {stroke:var(--focus-ink);stroke-width:8;stroke-opacity:.18}
+  & #socGraph .device:not(.primary):is(:hover,.preview) .outline {
+    stroke:var(--focus-ink);stroke-width:2.6;stroke-dasharray:7 4;
   }
+  & #socGraph .device:focus-visible, & .atlas-key-preview #socGraph .device.preview {
+    outline:2px dotted var(--atlas-blue)!important;outline-offset:3px;
+  }
+  & #socGraph .selection-corner {display:none;pointer-events:none;fill:var(--focus-ink)}
   & #socGraph .device.primary {
+    & .selection-corner {display:block}
     filter:drop-shadow(0 4px 12px color-mix(in srgb,var(--focus-ink) 26%,transparent));
     & .halo {stroke:var(--focus-ink);stroke-opacity:.24}
     & .outline {
@@ -124,12 +162,15 @@ body.soc {
   & #socDisplay button {height:28px;font:600 12px var(--sans);box-shadow:none}
   & #socLegendCard {position:absolute;z-index:8;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:9px;box-shadow:0 5px 18px var(--panel-shadow);font-size:12px}
   & #socLegendCard h3 {font:650 12px var(--sans);margin:4px 0 8px;color:var(--muted)}
-  & #socLegendCard {right:14px;bottom:max(46px,calc(var(--transport) + 6px));width:260px}
+  & #socLegendCard {width:260px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-wrap:anywhere}
+  & #socLegendCard.compact {padding:8px}
+  & #socLegendCard.compact :is(.soc-key,.sr-key) {gap:3px;margin:5px 0;font-size:11px}
+  & #socLegendCard.compact .soc-key button {height:auto;min-height:23px;padding:2px 3px;white-space:normal}
   & .soc-key {display:grid;gap:5px;grid-template-columns:1fr 1fr;margin:10px 0}
   & .soc-key button {color:var(--text);padding:3px 6px;box-shadow:none;font-size:11px;text-align:left}
   & .soc-key button[aria-pressed=false] {opacity:.55;text-decoration:line-through}
   & .soc-key i {display:inline-block;width:20px;border-top:2px solid var(--ink);vertical-align:middle;margin-right:6px}
-  & .soc-key :is([data-layer=irq],[data-layer=control]) i {border-top-style:dashed}
+  & .soc-key :is([data-layer=irq],[data-layer=control],[data-layer=tcm]) i {border-top-style:dashed}
   & #socDrawer select {width:100%;height:30px;padding:0 6px;min-width:0;color:var(--text);background-color:var(--surface);font:600 12px var(--sans)}
   & #socDrawer {
     position:absolute;grid-area:3/1;top:50px;bottom:48px;right:12px;width:376px;display:grid;grid-template-rows:42px minmax(0,1fr);
@@ -148,7 +189,21 @@ body.soc {
   & #socContent .sdc-filters {grid-template-columns:1fr 1fr;margin-top:0}
   & #socContent :is(.filters label,.query-select) {display:grid;gap:4px;color:var(--muted);font:600 11px var(--sans);min-width:0}
   & #socContent .rule-nav select {width:auto}
-  & #socContent .path-kicker {font:650 10px var(--mono);color:var(--timing-ink);margin-bottom:4px}
+  & #socContent .filters:first-child {margin-top:0}
+  & #socContent .path-meta {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:3px;margin:12px 0 4px;
+    font:600 11px var(--sans);color:var(--muted)}
+  & #socContent .path-kicker {font:650 11px var(--mono);color:var(--timing-ink)}
+  & #socContent .sta-global {display:grid;grid-template-columns:1fr 1fr;gap:5px 12px;
+    margin:10px 0;padding:8px 9px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2)}
+  & #socContent .sta-global h3 {margin:0;grid-column:1/-1}
+  & #socContent .sta-global div {display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:2px 5px}
+  & #socContent .sta-global span {font:600 12px var(--sans)}
+  & #socContent .sta-global code {grid-column:1/-1;white-space:nowrap}
+  & #socContent .sta-global b {font-size:13px}
+  & #socContent .sta-global small {font-weight:600}
+  & #socContent .sta-global div+div {border-left:1px solid var(--line);padding-left:12px}
+  & #socContent .sta-basis {font:11px/1.5 var(--sans);color:var(--muted);margin:7px 0}
+  & #socContent .sta-basis b {display:block;color:var(--text)}
   & #app[data-mode=sta] #socContent .drawer-heading h2 {font:650 18px/1.25 var(--mono)}
   & #socContent .drawer-heading a {flex:none}
   & #socContent .mc-decision-kpis {grid-template-columns:minmax(0,.85fr) minmax(0,1.56fr) minmax(0,1.1fr)}
@@ -182,12 +237,19 @@ body.soc {
     & .connections,.chips {display:flex;gap:5px;flex-wrap:wrap}
     & .chips code {background:var(--surface-2);padding:3px 5px;border-radius:4px}
     & .connections button {font-size:11px;padding:4px 7px}
+    & .lesson-actions {margin:8px 0 10px}
+    & .lesson-actions .cta {margin:0;width:auto}
+    & .lesson-return {margin-bottom:10px;font-size:11px;color:var(--focus-ink)}
+    & .lookup-note {margin:8px 0;padding:6px 9px;border-left:3px solid var(--focus-ink);background:var(--surface-2);font:600 11.5px/1.5 var(--mono);overflow-wrap:anywhere}
+    & .xbar-intro {color:var(--text)}
     & .chain {font:650 12px/1.6 var(--sans);color:var(--focus-ink);margin:10px 0}
     & table {width:100%;border-collapse:collapse;table-layout:auto;font:11.5px var(--mono);border-spacing:0}
     & th,& td {text-align:right;border-bottom:1px solid var(--line);padding:6px 3px;line-height:1.35}
     & th {font:600 11px var(--sans);color:var(--muted)}
     & tr>:first-child {text-align:left}
-    & .regs :is(td,th) {text-align:left}
+    & .regs :is(td,th) {text-align:left;vertical-align:top}
+    & .regs :is(th,td:first-child,td:nth-child(2)) {white-space:nowrap;padding-right:9px}
+    & .regs td:last-child {overflow-wrap:normal}
     & .regs td:nth-child(2) {font-weight:600}
     & table.ip-list {font-size:11px}
     & .ip-list :is(td,th) {padding-inline:2px;white-space:nowrap}
@@ -215,20 +277,44 @@ body.soc {
     & summary {cursor:pointer;font-weight:600}
   }
   & #socModal {width:min(640px,90vw);max-height:80vh;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:18px;box-shadow:0 8px 30px var(--panel-shadow)}
+  & #socContent .sdc-slack {font:inherit;height:auto;box-shadow:none;padding:4px 7px;color:var(--focus-ink);white-space:nowrap}
+  & #socContent .sdc-slack:is(:hover,:focus-visible) {border-color:var(--focus-ink)}
+  & #socContent .sdc-verdict {display:grid;grid-template-columns:auto 1fr auto;align-items:baseline;gap:4px 9px;color:var(--muted)}
+  & #socContent .sdc-verdict strong {grid-column:1/-1;color:var(--text)}
+  & #socContent .sdc-verdict span:nth-of-type(even) {text-align:right}
+  & #socContent .sdc-coverage {display:grid;grid-template-columns:.85fr 1.1fr 1.05fr;margin:10px 0 6px;padding:7px 0;
+    background:var(--surface-2);border-radius:6px;text-align:center}
+  & #socContent .sdc-coverage div+div {border-left:1px solid var(--line)}
+  & #socContent .sdc-coverage strong {display:block;margin-top:3px;font:650 13px var(--mono)}
+  & #socContent .sdc-scope {display:block;color:var(--text);margin-bottom:5px;line-height:1.5}
+  & #socModal[open] {display:flex;flex-direction:column;overflow:hidden}
+  & #socModal .drawer-heading {flex:none}
+  & #socModal .drawer-heading a {margin-left:auto;font-size:12px;white-space:nowrap}
+  & #socModal .modal-body {overflow:auto;min-height:0;padding:3px;outline-offset:-2px}
+  & #socModal .sdc-source {margin:0}
+  & #socModal .sdc-source mark {display:block;background:color-mix(in srgb,var(--active-ink) 13%,var(--surface));box-shadow:-3px 0 var(--active-ink)}
   & #socModal::backdrop {background:#0c1f3255}
 }
 [data-theme=dark] body.soc {--soc-sta:#d97eb4}
+[data-theme=dark] body.soc #app:has(#allWiresBtn[aria-pressed=true]) #socGraph .trace.faint:is(.axi,.apb) {
+  stroke:color-mix(in srgb,var(--ink) 38%,var(--sheet))
+}
 [data-theme=dark] body.soc #socGraph .device.primary .halo {stroke-opacity:.30}
 [data-theme=dark] body.soc #app [data-mode=sta].on {background:var(--timing-soft);color:var(--timing-ink)}
 @media(max-width:1150px) {
   body.soc #app header.topbar .mode-switch {position:static;transform:none}
   body.soc #app .brand,body.soc #socFoot small {display:none}
+  body.soc #app:is([data-mode=sta],[data-mode=sdc]) #socBand {font-size:11px;gap:7px}
+  body.soc #socBand .sdc-count+.sdc-count {padding-left:7px}
 }
 @media(max-width:940px) {
-  body.soc #app {--reserve:0px;grid-template-rows:auto auto minmax(0,1fr)}
+  body.soc #app {grid-template-rows:auto auto minmax(0,1fr)}
   body.soc #socDrawer {width:min(376px,92vw)}
   body.soc #app header.topbar,body.soc #socBand {height:auto;min-height:42px;flex-wrap:wrap;gap:5px;padding:4px 6px}
   body.soc #socBand :is(.tail,.center) {display:none}
+  body.soc #app[data-mode=sta] #socBand :is(.tail,.sta-context) {display:inline;font-size:11px}
+  body.soc #app[data-mode=sta] #socBand>b {white-space:normal}
+  body.soc #socBand .sta-context {border:0;padding:0}
   body.soc #socSheet .mc-canvas-nav {gap:3px}
 }
 @media(max-width:520px) {

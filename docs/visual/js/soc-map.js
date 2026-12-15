@@ -13,7 +13,7 @@ box("dma","master",52,260,230,74,"DMA Engine","M1 · 8-word burst","apb_dma","u_
 box("reset","master",52,378,230,64,"Reset Sync","rst_n → rst_sync","rst_sync","u_rst_sync");
 box("xbar","fabric",348,86,164,306,"AXI4 Xbar","2M × 8S · 32-bit","axi_xbar","u_xbar");
 box("bridge","fabric",54,551,132,96,"AXI → APB","axi2apb","axi2apb","u_apb");
-box("down","fabric",348,413,164,44,"AXI Downsizer","64 / 128 → 32 bit","axi_downsizer");
+box("down","fabric",348,413,164,44,"AXI Downsizer","64 / 128 → 32 bits","axi_downsizer");
 export const windows = [
   // S index follows BASE/MASK concatenation in rtl/protosoc.v (least significant first).
   ["clint","0200_0000","ffff_0000","CLINT","clint_axi","u_clint"],
@@ -96,12 +96,20 @@ export const ruleNodes={
 };
 export const ipNodes=Object.fromEntries(Object.values(nodes).filter(n=>n.ip).map(n=>[n.ip,n.id]));
 const owners=new Map(Object.values(nodes).filter(n=>n.instance&&!aliases[n.id]).map(n=>[n.instance,n.id]));
-export function pathNodes(path,classes) {
+// Keep the pin indices on both sides of each module boundary. A return to
+// an earlier instance is another visit, even if the drawing reuses a wire.
+export function pathNodes(path,classes,boundaries=[]) {
   const result=[];
-  for(const pin of path.pins) {
+  let last;
+  for(const [index,pin] of path.pins.entries()) {
     const id=owners.get(pin.split("/")[0]) ?? ruleNodes[classes[pin]]?.find(id=>nodes[id].group==="pins");
     // Top-level combinational gates have no separate symbol.
-    if(id && result.at(-1)!==id) result.push(id);
+    if(!id)continue;
+    if(result.at(-1)!==id){
+      if(result.length)boundaries.push({exit:last,entry:index});
+      result.push(id);
+    }
+    last=index;
   }
   return result;
 }
@@ -111,4 +119,18 @@ export function route(ids,kind) {
     const end=w.a==="flash"?"nor":w.b;
     return (w.a===ids[i]&&end===id)||(w.a===id&&end===ids[i]);
   }));
+}
+
+export function timingSegments(ids,edges,boundaries=[]){
+  return edges.map((edge,i)=>{
+    const from=ids[i],to=ids[i+1];
+    if(!edge)throw new Error(`Missing STA projection: ${from} → ${to}`);
+    const reverse=edge.a===to;
+    const source=reverse?edge.b:edge.a,target=reverse?edge.a:edge.b;
+    if((aliases[source]??source)!==from||(aliases[target]??target)!==to)
+      throw new Error(`STA edge ${edge.id} does not connect ${from} → ${to}`);
+    const visits=edges.filter(e=>e.id===edge.id).length;
+    const lane=edges.slice(0,i).filter(e=>e.id===edge.id).length-(visits-1)/2;
+    return {order:i+1,from,to,edge,reverse,source,target,lane,...boundaries[i]};
+  });
 }

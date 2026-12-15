@@ -1,8 +1,9 @@
-import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-b1";
-import {drawing,mountCamera,inks} from "./soc-drawing.js?v=soc-focus-1";
-import {mountReplay} from "./soc-replay.js?v=soc-terms-1";
-import {mountAtlas} from "./soc-atlas.js?v=soc-focus-1";
-import {panel} from "./soc-panels.js?v=soc-b1";
+import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
+import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=soc-readable-c1";
+import {mountReplay} from "./soc-replay.js?v=soc-camera-b1";
+import {mountAtlas} from "./soc-atlas.js?v=soc-address-a1";
+import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a1";
+import {panel,downsizerWidth} from "./soc-panels.js?v=soc-address-a1";
 
 const $=selector=>document.querySelector(selector);
 const root=document.documentElement, app=$("#app"), modal=$("#socModal");
@@ -15,30 +16,79 @@ const state={mode,view:defaults[mode],node:"xbar",step:0,rule:"sdram_in",mhz:"40
   ip:"axi_xbar",query:"all",sort:"area",lens:"all",selected:false,allWires:false};
 const hidden=new Set();
 const scene=$("#socScene"),graph=$("#socGraph");
-let camera,atlas,replay,timing,rules,level=100;
+let camera,atlas,replay,timing,rules,savedLesson,level=100,scale=1;
 const legend=$("#socLegendCard");
 function flyout(which){
   legend.hidden=which!==legend;
   $("#socLegend")?.setAttribute("aria-expanded",!legend.hidden);
 }
 function primaryNode(){
+  if(app.classList.contains("closed"))return null;
   const {mode,view,node,ip}=state;
   if(mode==="sta"&&view==="ip")return ipNodes[ip];
-  if(mode==="arch"&&view!=="boot"||mode==="replay"&&view==="samples")return node;
+  if(mode==="arch"||mode==="replay"&&view==="samples")return node;
   return null;
 }
-function paintGraph({metric,ids,edges,captions,reverse}) {
+const device=id=>scene.querySelector(`.device[data-node="${id}"]`);
+function revealActivity(focus=false){
+  camera.reveal([...scene.querySelectorAll(".device.lit,.trace.hot,.sta-pass,.sta-pair,.soc-packet,.packet-leader")],focus);
+}
+function revealSelection(id,focus=false){
+  // A click in STA chooses a report. Its endpoints can differ from the
+  // clicked module, particularly on an input pin or the APB face of an IP.
+  if(id&&state.mode!=="sta")return camera.reveal([device(id)],focus);
+  const pass=scene.querySelector(".sta-pass.isolated");
+  if(pass){
+    const {source,target,from,to}=pass.dataset;
+    const targets=[pass,device(source),device(target)];
+    // The pin-side NOR symbol and the reported instance share one stage.
+    if(source!==from||target!==to)targets.push(device(from),device(to),scene.querySelector(".sta-pair"));
+    return camera.reveal(targets.filter(Boolean),focus);
+  }
+  if(["modules","samples","ip"].includes(state.view))
+    return camera.reveal([...scene.querySelectorAll(".device.primary")],focus);
+  revealActivity(focus);
+}
+function focusPass(order) {
+  for(const pass of scene.querySelectorAll(".sta-pass")){
+    pass.classList.toggle("subdued",!!order&&pass.dataset.order!==order);
+    pass.classList.toggle("isolated",pass.dataset.order===order);
+  }
+}
+function selectPass(button,active) {
+  for(const b of app.querySelectorAll("[data-pass]"))b.setAttribute("aria-pressed",active&&b===button);
+  focusPass(active?button.dataset.pass:null);
+  const description=$("#staDirection");
+  description.textContent=active?button.getAttribute("aria-label"):L("全部传播段","All timing steps");
+  if(active){
+    const pins=document.createElement("code");
+    pins.textContent=button.dataset.pins;
+    description.append(pins);
+  }
+}
+function paintGraph({metric,ids,edges,segments,captions,reverse,waiting}) {
   const {mode,allWires}=state,primary=primaryNode();
-  // The APB face and the AXI face share one physical peripheral.
-  if(mode==="sta"&&ids.includes("nor")&&ids.includes("flash"))ids=[...ids,"norctl"];
-  scene.innerHTML=drawing({metric,ids,edges,captions,reverse,hidden,L,sta:mode==="sta",allWires});
+  const sta=mode==="sta";
+  const downCaption=sta?(state.view==="top"?L("顶层未实例化","Not instantiated"):L("独立","IP")+" · "+downsizerWidth(timing)+L(" 位"," bits")):null;
+  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,hidden,L,sta,allWires,downCaption});
+  // The current drawer owns selection. Layer redraws retain it, a new report resets it.
+  if(segments?.length)focusPass($('#socContent [data-pass][aria-pressed="true"]')?.dataset.pass);
+  const lit=new Set(ids);
+  for(const segment of segments??[]){
+    lit.add(segment.source);
+    lit.add(segment.target);
+  }
+  if(waiting?.size)for(const wire of scene.querySelectorAll(".trace.hot"))
+    wire.classList.toggle("sr-waiting",waiting.has(wire.dataset.link));
   for(const device of scene.querySelectorAll("[data-node]")){
     const id=device.dataset.node;
-    device.classList.toggle("muted-out",id!==primary&&(mode==="replay"||!!ids.length)&&!ids.includes(id));
-    device.classList.toggle("lit",ids.includes(id));
+    device.classList.toggle("muted-out",id!==primary&&(mode==="replay"||!!lit.size)&&!lit.has(id));
+    device.classList.toggle("lit",lit.has(id));
     device.classList.toggle("primary",id===primary);
     device.classList.toggle("preview",id===atlas.previewId);
   }
+  layoutLabels(scene,scale);
+  $('[data-zoom="focus"]').disabled=!primary&&!lit.size&&!edges.length;
 }
 
 function preferences() {
@@ -51,16 +101,42 @@ function preferences() {
     a.href=target.href;
   }
 }
-function zoomLabel(percent,box) {
+function zoomLabel(percent,box,lens,k) {
+  if(k!==scale){
+    scale=k;
+    layoutLabels(scene,k);
+  }
   atlas.viewport(percent,box);
   level=percent;
   if($("#zoomLevel"))$("#zoomLevel").textContent=percent+"%";
+  state.lens=lens;
+  for(const item of app.querySelectorAll("[data-lens]")){
+    item.classList.toggle("on",item.dataset.lens===lens);
+    item.setAttribute("aria-pressed",item.dataset.lens===lens);
+  }
 }
-function render() {
+function inspectorHandle(){
+  const closed=app.classList.contains("closed"),handle=$("#socExpand");
+  const label=closed?L("恢复检视器","Restore inspector"):L("展开检视器","Expand inspector");
+  handle.hidden=!$("#socDrawer").hidden;
+  handle.textContent=label;
+  handle.title=label;handle.setAttribute("aria-label",label);
+}
+function syncLocation(){
+  url.searchParams.set("mode",state.mode);
+  for(const key of ["theme","lang"])url.searchParams.delete(key);
+  if(state.mode==="arch"&&state.view==="modules"&&state.selected&&primaryNode())url.searchParams.set("node",state.node);
+  else url.searchParams.delete("node");
+  if(state.mode!=="replay")url.searchParams.delete("scene");
+  history.replaceState(null,"",url);
+}
+function render(keepInspection=false) {
   const {mode,view,lens}=state;
   const switching=app.dataset.mode!==mode;
   const live=mode==="replay";
-  const {tabs,band,content,metric,ids,edges}=live?{tabs:replay.tabs()}:panel(state,timing,rules,L);
+  const scroll=keepInspection?$("#socContent").scrollTop:0;
+  const pass=keepInspection&&$('#socContent [data-pass][aria-pressed="true"]')?.dataset.pass;
+  const {tabs,band,content,metric,ids,edges,segments}=live?{tabs:replay.tabs()}:panel(state,timing,rules,L);
   app.dataset.mode=mode;
   const modes={replay:L("系统回放","Replay"),arch:L("架构学习","Architecture"),sta:L("外设时序","Peripherals & STA"),sdc:L("SDC 约束","SDC Rules")};
   $(".mode-switch").innerHTML=Object.entries(modes).map(([key,title])=>
@@ -68,22 +144,25 @@ function render() {
   $(".back-link").title=L("返回首页","Back to Visual Lab");
   $("#socTheme").textContent=root.dataset.theme==="dark"?"☀":"☾";
   $("#socLang").innerHTML=L("<b>中</b> / EN","中 / <b>EN</b>");
-  for(const [key,label] of Object.entries({Lang:"中 / EN",Theme:L("切换主题","Switch theme"),Full:L("全屏","Fullscreen"),Help:L("帮助","Help"),Expand:L("展开检视器","Expand inspector")})) {
+  inspectorHandle();
+  for(const [key,label] of Object.entries({Lang:"中 / EN",Theme:L("切换主题","Switch theme"),Full:L("全屏","Fullscreen"),Help:L("帮助","Help")})) {
     const control=$("#soc"+key);
     control.title=label;control.setAttribute("aria-label",label);
   }
   if(!live)$("#socBand").innerHTML=band;
   $("#socTabs").innerHTML=tabs.map(([v,title])=>`<button data-view="${v}" aria-pressed="${view===v}">${title}</button>`).join("")+
-    `<button id="collapse" title="${L("收起","Collapse")}">›</button><button id="dismiss" title="${L("关闭","Close")}">×</button>`;
+    `<button id="collapse" title="${L("收起并保留选择","Collapse and keep selection")}">›</button><button id="dismiss" title="${L("关闭并清除选择","Close and clear selection")}">×</button>`;
   if(!live)$("#socContent").innerHTML=content;
-  $("#socContent").scrollTop=0;
   const lenses={all:L("全芯片","Whole SoC"),axi:"AXI",apb:"APB",pins:L("引脚","Pins")};
   $("#socLens").innerHTML=`<div class="camera-switch">${Object.entries(lenses).map(([k,v])=>
     `<button data-lens="${k}" aria-pressed="${lens===k}" class="${lens===k?"on":""}">${v}</button>`).join("")}</div>
-    <span id="zoomLevel">${level}%</span><button data-zoom="out">−</button><button data-zoom="in">+</button><button data-zoom="fit">Fit</button>`;
+    <button data-zoom="focus" title="${L("聚焦选中模块或当前路径","Focus selected module or current path")}">${L("聚焦","Focus")}</button>
+    <span id="zoomLevel">${level}%</span><button data-zoom="out">−</button><button data-zoom="in">+</button><button data-zoom="fit" title="${L("适配全芯片","Fit the whole SoC")}">Fit</button>`;
   $("#atlasToggle").textContent=L("模块","Modules");
+  $("#socTryUart").hidden=mode!=="arch"||view!=="modules"||state.selected||state.node!=="xbar";
+  $("#socTryUart").textContent=L("跟踪 CPU 访问 UART","Trace CPU access to UART")+" →";
   atlas.render(primaryNode());
-  if(!live)paintGraph(app.classList.contains("closed")?{metric:()=>"",ids:[],edges:[]}:{metric,ids,edges});
+  if(!live)paintGraph(app.classList.contains("closed")?{metric:()=>"",ids:[],edges:[]}:{metric,ids,edges,segments});
   const terms={axi:"AXI4",apb:"APB4",irq:L("中断","IRQ"),tcm:L("TCM 旁路","TCM bypass"),control:L("控制","Control"),pin:L("引脚","Pins")};
   $("#socFoot>span").textContent=`${L("RTL 拓扑","RTL topology")} · ${Object.keys(nodes).length} ${L("节点","nodes")} · ${links.length} ${L("连接","links")}`;
   $("#socDisplay").innerHTML=`
@@ -91,47 +170,90 @@ function render() {
     <button id="socLegend" aria-expanded="${!legend.hidden}">${L("图例","Legend")}</button>`;
   legend.innerHTML=`<h3>${L("图例与显示","Legend & display")}</h3><div class="soc-key">${Object.entries(inks).map(([kind,color])=>
     `<button data-layer="${kind}" style="--ink:${color}" aria-pressed="${!hidden.has(kind)}"><i></i>${terms[kind]}</button>`).join("")}</div>
-    <small>${L("点击切换连线。选中路径始终可见。","Toggle layers here. Selected paths stay visible.")}</small>
+    <small>${L("加粗表示关联或活动通路，红色虚线表示中断。","Bold lines mark related or active routes. Red dashes indicate IRQs.")}
+      ${mode==="sta"?L("洋红编号箭头表示 STA 传播顺序。","Numbered magenta arrows show STA propagation."):
+        L("点击切换连线，选中路径始终可见。","Toggle layers here. Selected paths stay visible.")}</small>
     ${live?replay.legend():""}`;
-  url.searchParams.set("mode",mode);
-  for(const key of ["theme","lang"])url.searchParams.delete(key);
-  url.searchParams.delete("node");
-  if(!live)url.searchParams.delete("scene");
-  history.replaceState(null,"",url);
+  syncLocation();
   if(switching){
     $(live?"#socTransport":"#socFoot").append($("#socDisplay"));
     replay.layout();
+    if(!live)camera.activate(mode);
   }
   if(live){
     if(switching)return replay.enter();
-    replay.stop();replay.render();
+    if(!keepInspection)replay.stop();
+    replay.render();
+  }else if(pass){
+    const button=$(`#socContent [data-pass="${pass}"]`);
+    if(button)selectPass(button,true);
   }
+  $("#socContent").scrollTop=scroll;
 }
 function drawer(open,closed=false) {
   const changed=$("#socDrawer").hidden===open;
   $("#socDrawer").hidden=!open;
-  $("#socExpand").hidden=open||closed;
   app.classList.toggle("shut",!open);
   app.classList.toggle("closed",closed);
-  if(changed)camera.fit();
+  inspectorHandle();
+  if(changed)camera.layout();
+}
+function toggleInspector(action){
+  const restore=app.classList.contains("closed"),close=action==="dismiss";
+  drawer(action==="socExpand",close);
+  // Collapsing changes only the available space. Closing removes inspection
+  // styling, keeping the live transaction and report intact for restoration.
+  if(close||restore){
+    atlas.render(primaryNode());
+    if(state.mode==="replay")replay.refresh();
+    else paintGraph(close?{metric:()=>"",ids:[],edges:[]}:panel(state,timing,rules,L));
+    syncLocation();
+  }
+  $(action==="socExpand"?"#collapse":"#socExpand").focus({preventScroll:true});
 }
 function choose(view) {
-  Object.assign(state,{view,selected:false,query:"all"});
-  if(view==="map"){state.node="sram";state.slot=null;}
-  if(view==="irq")state.node="uart";
-  if(view==="modules"&&!nodes[state.node])state.node="xbar";
+  Object.assign(state,{view,selected:false,query:"all",slot:null,hit:null,candidate:null,returnTo:null});
+}
+function bootStep(step){
+  Object.assign(state,{step,node:boot[step][0],candidate:null,hit:null,selected:true});
+}
+function lessonState(){
+  const {view,node,step,slot,hit,candidate,selected}=state;
+  return {view,node,step,slot,hit,candidate,selected};
+}
+function inspect(id){
+  state.returnTo=lessonState();
+  state.view="modules";
+  Object.assign(state,selectLesson(state,id,state.hit?.id===id?state.hit:null));
+}
+function lessonTab(view){
+  if(view===state.view)return;
+  if(view==="modules")return inspect(state.candidate??state.node);
+  if(view===state.returnTo?.view){
+    Object.assign(state,state.returnTo,{returnTo:null});
+    return;
+  }
+  const {node,hit}=state;
+  choose(view);
+  if(view==="boot")return bootStep(state.step);
+  const fallback=view==="map"?"sram":"uart";
+  const choice=selectLesson(state,node,hit);
+  Object.assign(state,choice.candidate?selectLesson(state,fallback):choice);
 }
 function changeMode(key) {
+  if(key==="arch"&&state.mode===key)return drawer(true);
+  if(state.mode==="arch")savedLesson={...lessonState(),returnTo:state.returnTo};
   if(state.mode==="replay"&&key!=="replay")replay.leave();
   state.mode=key;
   choose(defaults[key]);
+  if(key==="arch")Object.assign(state,savedLesson??{node:"xbar"});
   drawer(true);
 }
 function showIP(ip) {
   changeMode("sta");
   if(ip!=="protosoc"){state.view="ip";state.ip=ip;}
 }
-function pick(id) {
+function pick(id,hit=null) {
   if(state.mode==="replay"){state.node=id;choose("samples");return;}
   if(state.mode==="sta") {
     const ip=nodes[aliases[id]??id].ip;
@@ -148,11 +270,13 @@ function pick(id) {
     state.rule=({straps:"straps",sdram:"sdram_in",sys:"straps",nor:"nor_in",spi:"spi_in",core:"clock"})[id]??rule??"electrical";
     choose("rules");return;
   }
-  changeMode("arch");
-  state.node=id;state.selected=true;
+  if(state.mode!=="arch"){changeMode("arch");choose("modules");}
+  Object.assign(state,selectLesson(state,id,hit));
 }
-function popup(title,body) {
-  modal.innerHTML=`<div class="drawer-heading"><h2>${title}</h2><button id="closeDialog">×</button></div>${body}`;
+function popup(title,body,actions="") {
+  if(state.mode==="replay")replay.stop();
+  modal.setAttribute("aria-labelledby","socModalTitle");
+  modal.innerHTML=`<div class="drawer-heading"><h2 id="socModalTitle">${title}</h2>${actions}<button id="closeDialog" aria-label="${L("关闭","Close")}">×</button></div><div class="modal-body" tabindex="0">${body}</div>`;
   $("#closeDialog").onclick=()=>modal.close();
   modal.showModal();
 }
@@ -160,17 +284,20 @@ function guide() {
   const help=L("点选模块查看地址与寄存器。在地址空间、中断链路或启动流程中选择目标，沿高亮线路追踪来源与去向。",
     "Select a block for its address and registers. Choose an address, interrupt or boot step to trace the highlighted route.");
   popup("Proto-SoC",`<p>${help}</p>
-    <p>${L("系统回放中，播放、拖动和逐拍操作仅限当前采集窗口。用「下一阶段」定位关键周期，或展开「事件时间轴」切换窗口。悬停在底栏进度计数上可查看原始仿真周期号。","Playback, scrubbing and single-cycle steps stay in the current capture window. Select Next phase to reach a key event or open Events to switch windows. Hover over the progress count for the original simulation cycle.")}</p>
+    <p>${L("系统回放按原始仿真周期定位。上一阶段、下一阶段分别跳至当前拍之前、之后的关键拍。逐拍查看时，可用「返回关键拍」回到最近已到达的阶段。最后一个关键事件后可返回阶段 1。","Previous and Next phase jump to the key cycles strictly before and after the current sample. Key cycle returns to the most recent phase reached. After the last event, use Back to phase 1 to restart.")}</p>
+    <p>${L("底栏显示窗口内进度与原始周期。播放、拖动和逐拍操作仅限当前窗口，重播从窗口首拍开始。展开「事件时间轴」查看各窗口的首末周期，∥ 表示窗口间未采样。","The footer shows the position in the window and the original cycle. Playback, scrubbing and stepping stay within that window. Replay starts at its first sample. Open Events for cycle ranges. ∥ marks unsampled gaps.")}</p>
     <p>${L("实线表示总线，红色虚线为中断，灰线为片外引脚。虚框 Downsizer 仅用于宽核。打开图例可切换各类连线，当前选中路径始终可见。","Solid lines show buses, red dashed lines carry interrupts and grey lines lead to pins. The dashed downsizer is for wide cores only. Toggle layers in the legend. Selected paths remain visible.")}</p>
     <p>${L("洋红表示综合后时序路径。独立 IP 与顶层的约束和负载不同，面积不能直接相加。负裕量表示未满足约束。","Magenta traces a post-synthesis timing path. Standalone IPs and the top have different loads and constraints. Areas are not additive. Negative slack is a timing violation.")}</p>
     <p>${L("模块延迟按 OpenSTA 报告中相邻模块边界的到达时间差计算。原始报告的精度可能影响末位。","Module delays use the difference in arrival times at successive hierarchy boundaries. OpenSTA report precision can affect the last digit.")}</p>
-    <p>${L("拖拽平移，滚轮缩放。Fit 重新适配镜头。","Drag to pan and use the wheel to zoom. Fit restores the selected view.")}</p>`);
+    <p>${L("拖拽平移，滚轮缩放。聚焦可放大选中模块或当前路径，Fit 返回全芯片。","Drag to pan and scroll to zoom. Focus frames the selected module or path. Fit shows the whole SoC.")}</p>`);
 }
 app.addEventListener("change",e=>{
   const key=e.target.dataset.field;
   if(!key)return;
   state[key]=e.target.value;
   render();
+  if(["ip","query","rule","mhz","corner","check"].includes(key))revealSelection();
+  if(state.mode==="sdc"||state.mode==="sta")app.querySelector(`select[data-field="${key}"]`)?.focus({preventScroll:true});
 });
 app.addEventListener("click",async e=>{
   if(e.target.closest("a"))return;
@@ -180,12 +307,7 @@ app.addEventListener("click",async e=>{
   if(!legend.contains(e.target))flyout(null);
   if(!button)return;
   const d=button.dataset;
-  if(button.id==="collapse"||button.id==="socExpand")return drawer(button.id==="socExpand");
-  if(button.id==="dismiss") {
-    drawer(false,true);
-    if(state.mode!=="replay")paintGraph({metric:()=>"",ids:[],edges:[]});
-    return;
-  }
+  if(["collapse","socExpand","dismiss"].includes(button.id))return toggleInspector(button.id);
   if(button.id==="socHelp")return guide();
   if(button.id==="allWiresBtn"||d.layer) {
     if(d.layer)hidden.has(d.layer)?hidden.delete(d.layer):hidden.add(d.layer);
@@ -195,50 +317,89 @@ app.addEventListener("click",async e=>{
     paintGraph(app.classList.contains("closed")?{metric:()=>"",ids:[],edges:[]}:panel(state,timing,rules,L));
     return;
   }
-  if(d.lens){
-    state.lens=d.lens;
-    for(const item of app.querySelectorAll("[data-lens]")){
-      item.classList.toggle("on",item===button);
-      item.setAttribute("aria-pressed",item===button);
-    }
-    return camera.fit(d.lens);
+  if(d.pass){
+    const active=button.getAttribute("aria-pressed")!=="true";
+    selectPass(button,active);
+    revealSelection();
+    return;
   }
+  if(d.lens)return camera.fit(d.lens);
   if(button.id==="socFull")return document.fullscreenElement?document.exitFullscreen():root.requestFullscreen();
+  if(d.zoom==="focus")return revealSelection(null,true);
   if(d.zoom)return d.zoom==="fit"?camera.fit():camera.zoom(d.zoom==="in"?1.2:1/1.2);
   if(d.raw!==undefined) {
-    const path="tools/soc/protosoc.sdc";
-    popup("protosoc.sdc",`<a href="${path}" download>↓ ${L("下载原文件","Download")}</a><pre></pre>`);
-    try { $("#socModal pre").textContent=await read(path,false); }
-    catch(err) { $("#socModal pre").textContent=err.message; }
+    const path="tools/soc/protosoc.sdc",rule=state.rule;
+    button.focus({preventScroll:true});
+    popup("protosoc.sdc · "+rule,`<pre class="sdc-source"></pre>`,
+      `<a href="${path}" download>↓ ${L("下载原文件","Download")}</a>`);
+    const pre=modal.querySelector("pre");
+    pre.parentElement.focus({preventScroll:true});
+    try {
+      const raw=await read(path,false);
+      if(!modal.open||!pre.isConnected)return;
+      const sections=Array.from(raw.matchAll(/^# @rule (\w+)\b/gm));
+      const i=sections.findIndex(match=>match[1]===rule);
+      if(i<0){pre.textContent=raw;return;}
+      const start=sections[i].index,end=sections[i+1]?.index??raw.length;
+      const mark=document.createElement("mark");
+      mark.textContent=raw.slice(start,end);
+      pre.append(raw.slice(0,start),mark,raw.slice(end));
+      mark.scrollIntoView({block:"center",behavior:"instant"});
+    }catch(err){pre.textContent=err.message;}
     return;
   }
   if(button.id==="socLang"||button.id==="socTheme") {
     if(button.id==="socLang")root.lang=L("en","zh-CN");
     else root.dataset.theme=root.dataset.theme==="light"?"dark":"light";
     preferences();
-  } else if(d.mode)changeMode(d.mode);
-  else if(d.view)choose(d.view);
-  else if(d.step!=null)state.step=Number(d.step);
+    return render(true);
+  } else if(d.mode===state.mode&&$("#socDrawer").hidden)return toggleInspector("socExpand");
+  else if(d.mode)changeMode(d.mode);
+  else if(button.id==="socTryUart"){
+    drawer(true);choose("map");pick("uart");
+  }
+  else if(d.view){
+    if(state.mode==="arch")lessonTab(d.view);
+    else choose(d.view);
+  }
+  else if(d.inspect)inspect(d.inspect);
+  else if(d.resume)lessonTab(d.resume);
+  else if(d.step!=null)bootStep(Number(d.step));
   else if(d.pick){
-    state.slot=["itcm","dtcm"].includes(d.pick)?d.pick:null;
-    state.node=state.slot?"tcm":d.pick;
+    if(["itcm","dtcm"].includes(d.pick)){pick("tcm");state.slot=d.pick;}
+    else pick(d.pick);
   }
   else if(d.node){drawer(true);pick(d.node);}
   else if(d.ip)showIP(d.ip);
   else if(d.sort)state.sort=d.sort;
   else if(d.rule){changeMode("sdc");state.rule=d.rule;}
-  else if(d.query){changeMode("sta");state.query=d.query;}
+  else if(d.query){
+    changeMode("sta");
+    Object.assign(state,{query:d.query,mhz:d.mhz,corner:d.corner,check:d.check});
+  }
   else if(d.module){
-    drawer(true);pick(d.module);
-    state.lens="all";camera.fit("all");
+    drawer(true);pick(d.module,atlas.match);
   }
   else return;
   render();
+  if(d.mode&&state.mode!=="replay")revealSelection(primaryNode());
+  else if(d.module||d.node)revealSelection(d.module??d.node);
+  else if(d.resume||d.inspect||d.pick||d.step!=null)revealSelection(primaryNode());
+  else if(d.view&&state.mode!=="replay"||d.ip||d.query||d.rule||button.id==="socTryUart")revealSelection();
+  if(state.mode==="arch"&&e.detail===0&&(!button.isConnected||button.hidden)){
+    const target=d.module?`[data-module="${d.module}"]`:d.inspect?"[data-resume]":
+      d.step!=null?".boot-step[aria-pressed=true]":d.pick||d.node||d.resume?"#socContent [data-inspect]":
+      "#socTabs [aria-pressed=true]";
+    ($(target)??$("#socTabs [aria-pressed=true]")).focus({preventScroll:true});
+  }
 });
 document.addEventListener("keydown",e=>{if(e.key==="Escape")flyout(null);});
 graph.addEventListener("keydown",e=>{
   if(e.target.matches("[data-node]")&&["Enter"," "].includes(e.key)){
-    e.preventDefault();drawer(true);pick(e.target.dataset.node);render();
+    const id=e.target.dataset.node;
+    e.preventDefault();drawer(true);pick(id);render();
+    revealSelection(id);
+    graph.querySelector(`[data-node="${id}"]`)?.focus({preventScroll:true});
   }
 });
 async function read(path,json=true) {
@@ -255,12 +416,14 @@ async function start() {
   }));
   preferences();
   camera=mountCamera(graph,scene,zoomLabel);
-  atlas=mountAtlas(app,camera,L);
-  replay=mountReplay({app,L,read,paintGraph,camera,state,url,
+  atlas=mountAtlas(app,camera,L,()=>addressConfig(state.mode,timing,replay.trace));
+  replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
+    onTraceLoaded(){atlas.render(primaryNode());},
     showLive(){drawer(true);choose("live");render();}
   });
-  if(url.searchParams.get("node")==="core"&&state.mode==="arch")pick("core");
-  await render();camera.fit();
+  const target=url.searchParams.get("node");
+  if(state.mode==="arch"&&Object.hasOwn(nodes,target))pick(target);
+  await render();
   app.dataset.ready="true";
   const boot=$("#boot");
   await boot.animate([{opacity:1},{opacity:0}],{duration:matchMedia("(prefers-reduced-motion: reduce)").matches?0:160}).finished;

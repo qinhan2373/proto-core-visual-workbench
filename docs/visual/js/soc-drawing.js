@@ -1,4 +1,4 @@
-import {nodes,regions,links,slots} from "./soc-map.js?v=soc-b1";
+import {nodes,regions,links,slots,timingSegments} from "./soc-map.js?v=soc-sta-5";
 
 export const inks={axi:"var(--bus)",apb:"var(--wire-writeback)",irq:"var(--bad)",tcm:"var(--active)",control:"var(--stall)",pin:"var(--muted)"};
 const text=(x,y,value,cls="")=>`<text x="${x}" y="${y}" class="${cls}">${value}</text>`;
@@ -10,7 +10,7 @@ function terminal(x,y,code,hot) {
   const w=code.length*7+10;
   return `<g class="pipeline-terminal${hot?" lit":""}">${rect(x-w/2,y-8,w,16,"pad",3)}${text(x,y+3.5,code)}</g>`;
 }
-function symbol(n,tag,L,active) {
+function symbol(n,tag,L,active,downCaption) {
   const {x,y,w,h,id,group,title,sub}=n,c=w/2,m=h/2-(tag&&h<=54?3:0);
   const pins=group==="pins";
   const cut=id==="bridge"?`M0 0H${w-12}L${w} 10V${h-12}L0 ${h}Z`:
@@ -30,7 +30,7 @@ function symbol(n,tag,L,active) {
   } else if(id==="nor"||id==="sdram"){
     body=text(c,m-13,title,"title")+caption(n.ip,m+7)+caption((id==="nor"?"XIP ":"")+sub,m+25);
   } else if(id==="sram")body=text(c,m-3,title,"title")+caption(sub+" · 1 SRAM",m+15);
-  else if(id==="down")body=text(c,m-3,title,"title")+caption(L("宽核 · 64/128 → 32",sub),m+14);
+  else if(id==="down")body=text(c,m-3,title,"title")+caption(downCaption??L("宽核 · 64/128 → 32",sub),m+14);
   if(id==="nor"||id==="dma")pads=terminal(c,0,id==="nor"?"APB +0x1000":"APB +0xe000",active.has(id+"ctl-"+id));
   if(n.irq)pads=terminal(w-21,0,"IRQ"+n.irq,active.has(id+"-plic"));
   if(id==="plic")pads=terminal(w-23,0,"IRQ",slots.some(([key])=>active.has(key+"-plic")));
@@ -38,7 +38,8 @@ function symbol(n,tag,L,active) {
   if(tag)body+=rect(c-51,h-7,102,14,"metric",3)+text(c,h+4,tag,"number");
   return `<g class="device ${pins?"interface":"symbol-node"} ${group}" data-module-role="${roles[id]??"memory"}"
     transform="translate(${x} ${y})" data-node="${id}" tabindex="0" role="button" aria-label="${title}">
-    <title>${title} · ${n.instance??sub}</title>${shell("halo")}${shell("outline box")}${body}${pads}</g>`;
+    <title>${title} · ${n.instance??(id==="down"?downCaption:null)??sub}</title>${shell("halo")}${shell("outline box")}
+    <path class="selection-corner" d="M2 16V9L10 2H17Z"/>${body}${pads}</g>`;
 }
 
 // Cut the lower-priority stroke at true crossings. Common trunks and T-junctions stay solid.
@@ -64,8 +65,54 @@ function tracePath(w,wires,active) {
   return path;
 }
 
-export function drawing({ids,edges,metric,captions,reverse:returns,hidden,L,sta,allWires}) {
+function passPoints({edge,lane,reverse}){
+  const points=edge.points.map(p=>p.slice());
+  // Offset the entire route on the same side of each directed run. At a
+  // bend its two runs contribute different axes to their shared corner.
+  const offset=lane*(points.length===2?14:12);
+  for(let i=1;i<points.length;i++){
+    const [x,y]=edge.points[i-1],[u,v]=edge.points[i];
+    for(const p of [points[i-1],points[i]]){
+      p[0]-=Math.sign(v-y)*offset;
+      p[1]+=Math.sign(u-x)*offset;
+    }
+  }
+  if(lane&&edge.id==="xbar-bridge"){
+    // Leave the Xbar chamfer and enough room for an arrow at the bridge.
+    points[0][1]-=4;points[1][1]-=4;
+    points.at(-3)[1]-=3;points.at(-2)[1]-=3;
+  }
+  // The IRQ pad extends above the Core outline.
+  if(edge.id==="clint-core")points.at(-1)[1]-=8;
+  return reverse?points.reverse():points;
+}
+function timingOverlay(segments){
+  return segments.map(segment=>{
+    const {order,from,to,edge,lane,reverse,source,target}=segment,points=passPoints(segment);
+    // Stagger step numbers along the longest run, even when traversed backwards.
+    let longest=0,x,y;
+    for(let j=1;j<points.length;j++){
+      const [a,b]=points[j-1],[c,d]=points[j],length=Math.abs(c-a)+Math.abs(d-b);
+      if(length<=longest)continue;
+      longest=length;
+      x=(a+c)/2+(b===d?lane*25:0);
+      y=(b+d)/2+(a===c?lane*25:0);
+    }
+    // Keep numbers out of the downsizer and the narrow gaps between slaves.
+    if(edge.id==="xbar-bridge")x=312+lane*28;
+    if(edge.id==="xbar-tcm")x=558;
+    if(edge.id==="xbar-nor"||edge.id==="xbar-sdram")x=858;
+    return `<g class="sta-pass" data-order="${order}" data-link="${edge.id}" data-from="${from}" data-to="${to}"
+      data-direction="${reverse?"reverse":"forward"}" data-source="${source}" data-target="${target}">
+      <path d="M${points.join("L")}" marker-end="url(#arrow-sta)"/>
+      <circle cx="${x}" cy="${y}" r="10.5"/>${text(x,y,order,"step-number")}</g>`;
+  }).join("");
+}
+
+export function drawing({ids,edges,metric,captions,reverse:returns,hidden,L,sta,allWires,segments,downCaption}) {
   const active=new Set(edges.map(e=>e.id)),focused=!!captions||ids.length>0;
+  segments??=sta?timingSegments(ids,edges):[];
+  const paired=segments.some(s=>s.edge.a==="flash");
   const groups=regions.map(([kind,x,y,w,h,zh,en])=>
     `<g style="--tone:${inks[kind]}">${rect(x,y,w,h,"zone",9)}${text(x+(kind==="axi"?15:25),y+24,L(zh,en),"region")}</g>`).join("");
   const shown=links.filter(w=>active.has(w.id)||(!hidden.has(w.kind)&&(allWires||!w.folded)));
@@ -74,10 +121,12 @@ export function drawing({ids,edges,metric,captions,reverse:returns,hidden,L,sta,
   const defs=Object.entries({...inks,sta:"var(--soc-sta)",faint:"var(--line-dark)"}).map(a=>arrow(...a)).join("");
   const wires=shown.toSorted((a,b)=>Number(active.has(a.id))-Number(active.has(b.id))).map(w=>{
     const hot=active.has(w.id),faint=focused&&!hot;
-    const kind=faint?"faint":hot&&sta?"sta":w.kind;
-    const ink=kind==="sta"?"var(--soc-sta)":inks[w.kind];
+    if(sta&&hot)return ""; // The directed overlay replaces this undirected base edge.
+    if(sta&&paired&&w.id==="norctl-nor")return "";
+    const kind=faint?"faint":w.kind;
+    const ink=inks[w.kind];
     const marker=w.kind!=="pin"?`marker-end="url(#arrow-${kind})"`:"";
-    const reverse=sta&&hot&&ids.indexOf(w.b)<ids.indexOf(w.a)||returns?.has(w.id);
+    const reverse=returns?.has(w.id);
     const path=tracePath(reverse?{...w,points:w.points.toReversed()}:w,shown,active);
     // Align the six IRQ dashes at the PLIC end of the shared spine.
     const phase=w.kind==="irq"&&w.b==="plic"?
@@ -96,49 +145,222 @@ export function drawing({ids,edges,metric,captions,reverse:returns,hidden,L,sta,
     const fromMaster=w.b==="xbar",n=nodes[fromMaster?w.a:w.b];
     const label=fromMaster?(w.a==="core"?"M0":"M1"):n.port;
     const hot=active.has(w.id);
-    return text(fromMaster?312:532,w.points[0][1]-5,label,"wire-note "+(hot&&sta?"sta":focused&&!hot?"dimmed":"axi"));
+    const repeated=hot&&sta&&segments.some(s=>s.edge===w&&s.lane!==0);
+    if(repeated&&w.b==="bridge")return text(573,385,label,"wire-note sta");
+    if(hot&&sta&&w.b==="tcm")return text(583,359,label,"wire-note sta");
+    if(repeated&&w.b==="sram")return text(524,235,label,"wire-note sta");
+    if(w.b==="bridge"&&!repeated)return text(532,401,label,"wire-note "+(hot&&sta?"sta":focused&&!hot?"dimmed":"axi"));
+    const lift=hot&&sta&&(fromMaster||repeated)?25:5;
+    return text(fromMaster?312:532,w.points[0][1]-lift,label,"wire-note "+(hot&&sta?"sta":focused&&!hot?"dimmed":"axi"));
   }).join("");
-  // Dedicated open lanes on this fixed sheet, away from the terminals and pins.
-  const chips=(captions??[]).map(({x,y,kind,label})=>{
-    const width=label.length*8.5+17;
-    return `<g class="soc-packet" style="--ink:${inks[kind]}" transform="translate(${x} ${y})">
-      ${rect(-width/2,-12,width,24,"packet-face",6)}${text(0,4.5,label.replaceAll("&","&amp;").replaceAll("<","&lt;"),"packet-text")}</g>`;
+  const chips=(captions??[]).map(({x,y,kind,label,maxWidth=322})=>{
+    return `<g class="soc-packet" data-x="${x}" data-y="${y}" data-width="${maxWidth}" style="--ink:${inks[kind]}">
+      ${rect(0,0,0,0,"packet-face",6)}${text(0,0,label.replaceAll("&","&amp;").replaceAll("<","&lt;"),"packet-text")}</g>`;
   }).join("");
-  return `<defs>${defs}</defs>${groups}${wires}${dots}${notes}
+  const pairLink=paired?`<g class="sta-pair" data-instance="u_nor"><path d="M${links.find(e=>e.id==="norctl-nor").points.join("L")}"/>
+    ${text(898,242,"u_nor","wire-note sta")}</g>`:"";
+  return `<defs>${defs}</defs>${groups}${wires}${dots}${pairLink}${timingOverlay(segments)}${notes}
     ${text(243,524,"0x1000_0000 · 16 × 4 KiB","island-label")}
-    ${Object.values(nodes).map(n=>symbol(n,metric(n),L,active)).join("")}${chips}`;
+    ${Object.values(nodes).map(n=>symbol(n,metric(n),L,active,downCaption)).join("")}${chips}`;
 }
 
 const frames={all:[0,0,1246,825],axi:[0,0,1246,489],apb:[0,491,1118,199],pins:[0,575,1246,250]};
-export function mountCamera(svg,scene,onZoom) {
-  let x=0,y=0,k=1,preset="all",drag;
-  const app=svg.closest("#app");
-  function space(){
-    const css=getComputedStyle(app);
-    const left=parseFloat(css.getPropertyValue("--atlas-rail"))+12;
-    const right=parseFloat(css.getPropertyValue("--reserve"))+12;
-    const bottom=parseFloat(css.getPropertyValue("--transport"))+48;
-    // Narrow screens use overlay drawers. Never fit into a negative rectangle.
-    const overlay=svg.clientWidth-left-right<220;
-    return {l:overlay?8:left,t:48,w:svg.clientWidth-(overlay?16:left+right),h:Math.max(100,svg.clientHeight-48-bottom)};
+const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
+
+// The channel is the anchor. Prefer a short vertical leader over moving the
+// packet sideways onto the next port. Obstacles are in sheet coordinates.
+export function placePacket({x,y,w,h},obstacles){
+  const pad=3,dx=w/2+pad,dy=h/2+pad;
+  const free=(cx,cy)=>cx>=dx&&cx<=frames.all[2]-dx&&cy>=dy&&cy<=frames.all[3]-dy&&
+    !obstacles.some(b=>cx+dx>b.x&&cx-dx<b.x+b.w&&cy+dy>b.y&&cy-dy<b.y+b.h);
+  const box=(cx,cy)=>({x:cx-w/2,y:cy-h/2,w,h});
+  // First allow fine adjustment within the channel, then clear the wire
+  // completely, with room for a visible leader back to its anchor.
+  for(let d=0;d<=80;d++){
+    if(d>6&&d<dy+6)continue;
+    for(const side of [0,-4,4,-8,8,-12,12,-16,16]){
+      if(free(x+side,y-d))return box(x+side,y-d);
+      if(free(x+side,y+d))return box(x+side,y+d);
+    }
   }
+  return null;
+}
+
+function layoutPackets(scene,fontSize){
+  const packets=[...scene.querySelectorAll(".soc-packet")];
+  if(!packets.length)return;
+  for(const line of scene.querySelectorAll(".packet-leader"))line.remove();
+  // Measure the actual fonts and transforms once, before writing positions.
+  const {a:k,e,f}=scene.getScreenCTM();
+  const obstacles=[];
+  for(const el of scene.querySelectorAll(".device .outline,.pipeline-terminal,.wire-note,.region,.island-label")){
+    const b=el.getBoundingClientRect();
+    if(b.width)obstacles.push({x:(b.left-e)/k,y:(b.top-f)/k,w:b.width/k,h:b.height/k});
+  }
+  const sizes=packets.map(p=>p.querySelector("text").getComputedTextLength());
+  const h=Math.max(24,Math.ceil(fontSize)+8);
+  packets.forEach((p,i)=>{
+    const label=p.querySelector("text"),face=p.querySelector("rect");
+    const x=Number(p.dataset.x),y=Number(p.dataset.y);
+    const w=Math.min(Number(p.dataset.width),Math.ceil(sizes[i])+16);
+    const b=placePacket({x,y,w,h},obstacles);
+    if(!b){p.setAttribute("visibility","hidden");return;}
+    p.removeAttribute("visibility");
+    obstacles.push(b);
+    const cx=b.x+w/2,cy=b.y+h/2;
+    p.setAttribute("transform",`translate(${cx} ${cy})`);
+    face.setAttribute("x",-w/2);face.setAttribute("y",-h/2);
+    face.setAttribute("width",w);face.setAttribute("height",h);
+    // In narrow channels spend the side padding before condensing the glyphs.
+    if(sizes[i]>w-10){
+      label.setAttribute("lengthAdjust","spacingAndGlyphs");
+      label.setAttribute("textLength",w-10);
+    }
+    if(Math.abs(y-cy)>h/2){
+      const line=document.createElementNS(scene.namespaceURI,"path");
+      line.setAttribute("class","packet-leader");
+      line.setAttribute("stroke",p.style.getPropertyValue("--ink"));
+      line.setAttribute("d",`M${x} ${y}V${cy}`);
+      scene.insertBefore(line,p);
+    }
+  });
+}
+
+// Keep useful screen sizes at Fit without enlarging the underlying modules.
+export function layoutLabels(scene,k){
+  const compact=k<.75;
+  const eventSize=Math.min(18,9.5/k);
+  scene.classList.toggle("overview",compact);
+  scene.style.setProperty("--event-size",eventSize+"px");
+  scene.style.setProperty("--name-size",Math.min(21,11/k)+"px");
+  scene.style.setProperty("--port-size",Math.min(17.2,9/k)+"px");
+  for(const label of scene.querySelectorAll("[textLength]"))label.removeAttribute("textLength");
+  for(const g of scene.querySelectorAll(".pipeline-terminal")){
+    const pad=g.querySelector("rect"),label=g.querySelector("text");
+    const size=Math.min(17.2,Math.max(10.5,9/k)),h=Math.ceil(size)+6;
+    const width=Math.ceil(label.textContent.length*size*.62)+11;
+    const cx=+label.getAttribute("x");
+    pad.setAttribute("width",width);pad.setAttribute("x",cx-width/2);
+    pad.setAttribute("height",h);pad.setAttribute("y",+label.getAttribute("y")-3.5-h/2);
+  }
+  const titles=[...scene.querySelectorAll(".device .title")];
+  for(const el of titles){
+    const n=nodes[el.parentNode.dataset.node];
+    const split=compact&&n.group==="pins"&&n.title.includes(" ");
+    if(split&&el.childElementCount===0){
+      const i=n.title.lastIndexOf(" ");
+      el.innerHTML=`<tspan x="${n.w/2}" dy="-0.52em">${n.title.slice(0,i)} </tspan><tspan x="${n.w/2}" dy="1.04em">${n.title.slice(i+1)}</tspan>`;
+    }else if(!split&&el.childElementCount)el.textContent=n.title;
+    if(!el.dataset.base)el.dataset.base=el.getAttribute("y");
+    if(compact&&n.id!=="xbar"&&n.id!=="core"){
+      const shift=el.parentNode.querySelector(".pipeline-terminal")?4:0;
+      el.setAttribute("y",n.h/2+shift);
+    }else el.setAttribute("y",el.dataset.base);
+  }
+  const widths=titles.map(el=>el.getComputedTextLength());
+  titles.forEach((el,i)=>{
+    const w=nodes[el.parentNode.dataset.node].w-10;
+    if(!el.childElementCount&&widths[i]>w){
+      el.setAttribute("lengthAdjust","spacingAndGlyphs");
+      el.setAttribute("textLength",w);
+    }
+  });
+  layoutPackets(scene,eventSize);
+}
+
+// Presets fit the new space. Manual views retain their world-space centre.
+export function layoutView(area,preset,old,view){
+  const cx=area.l+area.w/2,cy=area.t+area.h/2;
+  if(preset){
+    const [l,t,w,h]=frames[preset],k=Math.min(area.w/w,area.h/h);
+    return {x:cx-(l+w/2)*k,y:cy-(t+h/2)*k,k};
+  }
+  return {x:view.x+cx-(old.l+old.w/2),y:view.y+cy-(old.t+old.h/2),k:view.k};
+}
+
+// A normal pick pans only the clipped axes. Only explicit focus can zoom in.
+export function frameTarget(area,view,target,focus=false){
+  const {l,t,w,h}=area;
+  const k=Math.min(focus?2.5:view.k,w/target.w,h/target.h);
+  const axis=(origin,size,start,length,pos)=>{
+    if(focus)return origin+size/2-(start+length/2)*k;
+    const center=origin+size/2;
+    return clamp(center+(pos-center)*k/view.k,origin-start*k,origin+size-(start+length)*k);
+  };
+  return {k,x:axis(l,w,target.l,target.w,view.x),y:axis(t,h,target.t,target.h,view.y)};
+}
+
+export function mountCamera(svg,scene,onZoom) {
+  let x=0,y=0,k=1,preset="all",drag,area,context;
+  const views=new Map();
+  const app=svg.closest("#app");
+  const [nav,rail,drawer,foot,transport]=[".mc-canvas-nav",".atlas-rail","#socDrawer","#socFoot","#socTransport"].map(s=>app.querySelector(s));
+  const legend=app.querySelector("#socLegendCard");
   const paint=()=>{
     scene.setAttribute("transform",`translate(${x} ${y}) scale(${k})`);
-    const {l,t,w,h}=space();
-    onZoom(Math.round(100*k),{x:(l-x)/k,y:(t-y)/k,width:w/k,height:h/k});
+    const {l,t,w,h}=area;
+    onZoom(Math.round(100*k),{x:(l-x)/k,y:(t-y)/k,width:w/k,height:h/k},preset,k);
   };
-  function center(cx,cy){
-    const {l,t,w,h}=space();
+  function position(cx,cy){
+    const {l,t,w,h}=area;
     x=l+w/2-cx*k;y=t+h/2-cy*k;paint();
   }
-  function fit(name=preset) {
+  // Measure in SVG viewport pixels. Its origin already excludes both top bars.
+  function layout(){
+    const box=svg.getBoundingClientRect();
+    const left=rail.getBoundingClientRect().width;
+    const right=drawer.hidden?box.right:drawer.getBoundingClientRect().left;
+    const top=nav.getBoundingClientRect().bottom;
+    const bottom=Math.min(foot.getBoundingClientRect().top,transport.hidden?box.bottom:transport.getBoundingClientRect().top);
+    const old=area;
+    area={l:left+12,t:top-box.top+10,w:Math.max(1,right-box.left-left-24),h:Math.max(1,bottom-top-20)};
+    Object.assign(legend.style,{right:box.right-right+12+"px",bottom:box.bottom-bottom+10+"px",
+      maxWidth:area.w+"px",maxHeight:area.h+"px"});
+    legend.classList.toggle("compact",area.w<290||area.h<410);
+    ({x,y,k}=layoutView(area,preset,old,{x,y,k}));
+    paint();
+  }
+  function fit(name="all"){
     preset=name;
-    const [l,t,w,h]=frames[name],area=space();
-    k=Math.min(area.w/w,area.h/h);
-    center(l+w/2,t+h/2);
+    layout();
+  }
+  // Keep the old usable rectangle with the transform. layoutView then restores
+  // its world centre even when the new mode has different rails or transport.
+  function activate(key){
+    if(context===key)return;
+    if(context)views.set(context,{area,preset,x,y,k});
+    context=key;
+    const saved=views.get(key);
+    if(saved)({area,preset,x,y,k}=saved);
+    else preset="all";
+    layout();
+  }
+  function reveal(elements,focus=false){
+    if(!elements.length)return;
+    layout();
+    const box=svg.getBoundingClientRect();
+    // Changing scale can move terminal labels and re-park packets. Check
+    // their final SVG bounds once more, without zooming in a second time.
+    for(let pass=0;pass<2;pass++){
+      const rects=elements.filter(el=>el.isConnected&&el.getAttribute("visibility")!=="hidden")
+        .map(el=>el.getBoundingClientRect()).filter(r=>r.width||r.height);
+      if(!rects.length)return;
+      const edge=(side,reduce)=>reduce(...rects.map(r=>r[side]));
+      const left=edge("left",Math.min),top=edge("top",Math.min);
+      const target={l:(left-box.left-x)/k,t:(top-box.top-y)/k,
+        w:(edge("right",Math.max)-left)/k,h:(edge("bottom",Math.max)-top)/k};
+      const next=frameTarget(area,{x,y,k},target,focus&&pass===0);
+      const resized=Math.abs(next.k-k)>1e-6;
+      if(!resized&&Math.abs(next.x-x)<.01&&Math.abs(next.y-y)<.01)return;
+      preset=null;
+      ({x,y,k}=next);
+      paint();
+      if(!resized)return;
+    }
   }
   function zoom(factor,left,top) {
-    const {l,t,w,h}=space();
+    preset=null;
+    const {l,t,w,h}=area;
     left??=l+w/2;top??=t+h/2;
     const next=Math.min(5,Math.max(.15,k*factor));
     x=left+(x-left)*next/k;y=top+(y-top)*next/k;k=next;paint();
@@ -155,9 +377,14 @@ export function mountCamera(svg,scene,onZoom) {
   });
   svg.addEventListener("pointermove",e=>{
     if(!drag)return;
-    x=e.clientX-drag.dx;y=e.clientY-drag.dy;paint();
+    preset=null;
+    const cx=area.l+area.w/2,cy=area.t+area.h/2;
+    x=clamp(e.clientX-drag.dx,cx-frames.all[2]*k,cx);
+    y=clamp(e.clientY-drag.dy,cy-frames.all[3]*k,cy);
+    paint();
   });
   svg.addEventListener("lostpointercapture",()=>{drag=null;});
-  new ResizeObserver(()=>fit()).observe(svg);
-  return {fit,zoom,center};
+  const observer=new ResizeObserver(layout);
+  for(const el of [svg,nav,rail,drawer,foot,transport])observer.observe(el);
+  return {activate,fit,layout,zoom,reveal,center(cx,cy){preset=null;position(cx,cy);}};
 }
