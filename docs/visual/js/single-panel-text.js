@@ -71,7 +71,11 @@ export function singleText(text) {
 export function linkToSoc(link,core=false) {
   const update=()=>{
     const url=new URL("soc.html",location.href);
-    if(core)url.searchParams.set("node","core");
+    if(link.dataset.socScene) {
+      url.searchParams.set("mode","replay");
+      url.searchParams.set("scene",link.dataset.socScene);
+      url.searchParams.set("t",link.dataset.socCycle);
+    } else if(core)url.searchParams.set("node","core");
     url.searchParams.set("lang",phrase("zh","en"));
     url.searchParams.set("theme",document.documentElement.dataset.theme);
     link.href=url.href;
@@ -79,15 +83,21 @@ export function linkToSoc(link,core=false) {
   update();
   link.addEventListener("click",update);
   link.addEventListener("contextmenu",update);
+  return update;
 }
 
 export function singleCaption(node,key,suffix="") {
   if (!terms[key]) return caption(node,key,suffix);
   if (key==="Simulation boundary" && node.tagName==="CODE") {
     const link=document.createElement("a");
-    linkToSoc(link,true);
+    const update=linkToSoc(link,true);
     link.dataset.socLink="";
     link.textContent=phrase("在 Proto-SoC 中查看 ↗","View in Proto-SoC ↗");
+    link.updateSocLink = (trace,k) => {
+      link.dataset.socScene = trace.meta.absCycles ? trace.meta.socScene ?? "" : "";
+      link.dataset.socCycle = trace.displayCycle(k);
+      update();
+    };
     node.after(link);
   }
   node.dataset.siCaption=key;

@@ -280,7 +280,7 @@ export class WireProbes {
       const showEndpoints = field && (field.id !== card.target || card.kind === "pair");
       const ends = showEndpoints ? nodes.get(field.start.owner).label + " → " + nodes.get(field.end.owner).label : card.endpoints;
       if (card.ends.textContent !== ends) card.ends.textContent = card.ends.title = ends;
-      const stamp = program ? "T" + k : "无采样";
+      const stamp = program ? "T" + program.trace.displayCycle(k) : "无采样";
       if (card.cycle.textContent !== stamp) card.cycle.textContent = stamp;
       for (const group of card.groupCounts) group.changed = 0;
       const changedRows = new Map();
@@ -300,7 +300,7 @@ export class WireProbes {
         button.classList.toggle("is-changed", changed);
         if (changed && group) group.changed++;
         if (changed && !changedRows.has(sample)) changedRows.set(sample, button);
-        const hint = changed ? `${sample} · T${k - 1} → T${k} · ${previous} → ${text}` : sample ?? "";
+        const hint = changed ? `${sample} · T${program.trace.displayCycle(k-1)} → T${program.trace.displayCycle(k)} · ${previous} → ${text}` : sample ?? "";
         const title=reading?.unknown ? hint+" · "+reading.title : hint;
         if (value.title !== title) value.title = title;
       }

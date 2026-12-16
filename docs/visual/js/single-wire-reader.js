@@ -37,6 +37,10 @@ export class SingleWireReader extends MultiWireReader {
   }
 
   moduleSummary(node,program,k) {
+    if(node.id==="proto_core_nic400") {
+      const summary=this.session.architecture.socAxiSummary?.(program,k);
+      if(summary!=null) return summary;
+    }
     if(node.statusLabel) return singleText(node.statusLabel(program,k));
     const action=program.frames[k].actions.find(a=>a.module===node.id && a.kind==="exec") ??
       program.frames[k].actions.find(a=>a.module===node.id || a.targetModule===node.id);

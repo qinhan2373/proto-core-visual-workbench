@@ -334,7 +334,7 @@ export class ReplayPanel {
     const tab=(cycle,index)=> `
       <button class="rp-cycle kind-${esc(cycle.phase.kind)}${index === this.cycleIndex ? " on" : ""}"
         data-cycle-index="${index}" role="tab" aria-selected="${index === this.cycleIndex}"
-        title="${this.trace?.meta?.architecture === "multi-cycle" ? "T" : this.phrase("T","cycle ")}${cycle.cycle} · ${esc(this.t(cycle.phase.text))} · ${cycle.steps.length}${this.phrase(" 个动作"," actions")}">
+        title="${this.trace?.meta?.architecture === "multi-cycle" ? "T" : this.phrase("T","cycle ")}${this.trace.displayCycle(cycle.cycle)} · ${esc(this.t(cycle.phase.text))} · ${cycle.steps.length}${this.phrase(" 个动作"," actions")}">
         <span class="rp-cycle-no">${this.cycleLabel(cycle.index)}</span>
         <span class="rp-cycle-phase">${esc(this.t(cycle.phase.text))}</span>
         ${cycle.steps.length > 1 ? `<i class="rp-cycle-count">${cycle.steps.length}</i>` : ""}
@@ -345,7 +345,7 @@ export class ReplayPanel {
       while(first.waitGroup && cycles[end]?.waitGroup===first.waitGroup && cycles[end].cycle===cycles[end-1].cycle+1) end++;
       if(end-start>2){
         const expanded=this.expandedWaits.has(start);
-        parts.push(`<button class="rp-cycle rp-wait-group" data-wait-start="${start}" data-end="${end-1}" aria-expanded="${expanded}">${esc(this.t(first.waitGroup))} ×${end-start} (T${first.cycle}–T${cycles[end-1].cycle})</button>`);
+        parts.push(`<button class="rp-cycle rp-wait-group" data-wait-start="${start}" data-end="${end-1}" aria-expanded="${expanded}">${esc(this.t(first.waitGroup))} ×${end-start} (T${this.trace.displayCycle(first.cycle)}–T${this.trace.displayCycle(cycles[end-1].cycle)})</button>`);
         if(expanded) for(let i=start;i<end;i++) parts.push(tab(cycles[i],i));
       } else for(let i=start;i<end;i++) parts.push(tab(cycles[i],i));
       start=end;
@@ -418,14 +418,19 @@ export class ReplayPanel {
       this.catalog.forEach(({zh,en},i) => { this.pick.children[i].label = this.phrase(zh,en); });
     }
     this.asm.textContent = `#${data.inst} ${data.record.asm || "(no code)"}`;
-    const timing=data.replayFootprint ? this.phrase(`T${data.start}–T${data.end} · 相隔 ${data.end-data.start} 拍 · ${data.total} 个采样点`,data.timing) : data.timing;
+    let timing=data.timing;
+    if(data.replayFootprint) {
+      const range=`T${this.trace.displayCycle(data.start)}–T${this.trace.displayCycle(data.end)}`;
+      timing=this.phrase(`${range} · 相隔 ${data.end-data.start} 拍 · ${data.total} 个采样点`,
+        this.trace.meta.absCycles ? `${range} · ${data.end-data.start} elapsed clocks · ${data.total} samples` : data.timing);
+    }
     this.meta.innerHTML = `${this.catalog ? this.phrase("指令库","ISA library")+" · " : ""}${esc(timing ?? (span+" · "+data.total+" cycles"))}${data.unit ? ` · <b>${esc(data.unit.toUpperCase())}</b>` : ""}`;
     this.meta.title = `PC ${data.record.pc} · ${timing ?? span}`;
     this.phase.textContent = `${this.cycleLabel(cycle.index)} · ${this.t(cycle.phase.text)}`;
     this.phase.className = `rp-phase kind-${cycle.phase.kind}`;
     this.counter.textContent = data.replayFootprint
-      ? this.cycleLabel(cycle.index)+" · "+this.actionLabel(this.stepIndex,cycle.steps.length)+" · T"+cycle.cycle
-      : this.phrase(`第 ${cycle.index}/${data.total} 拍 · 步骤 ${Math.min(this.stepIndex+1,cycle.steps.length)}/${cycle.steps.length} · T${cycle.cycle}`,`Cycle ${cycle.index} / ${data.total} · C${this.stepIndex} / ${cycle.steps.length} · cycle ${cycle.cycle}`);
+      ? this.cycleLabel(cycle.index)+" · "+this.actionLabel(this.stepIndex,cycle.steps.length)+" · T"+this.trace.displayCycle(cycle.cycle)
+      : this.phrase(`第 ${cycle.index}/${data.total} 拍 · 步骤 ${Math.min(this.stepIndex+1,cycle.steps.length)}/${cycle.steps.length} · T${this.trace.displayCycle(cycle.cycle)}`,`Cycle ${cycle.index} / ${data.total} · C${this.stepIndex} / ${cycle.steps.length} · cycle ${this.trace.displayCycle(cycle.cycle)}`);
     this.playBtn.textContent = this.playing ? "❚❚ Pause" : "▶ Play";
     this.playBtn.classList.toggle("on", !!this.playing);
     if (scroll) this.renderCycleRail();

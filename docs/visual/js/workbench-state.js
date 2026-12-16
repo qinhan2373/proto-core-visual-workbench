@@ -157,7 +157,7 @@ function mountStateWindow(host, machine, local, seek, phrase) {
     figure.hidden = !trace;
     if (!trace) return;
     const start = k - radius, end = k + radius;
-    caption.textContent = phrase("近期状态","State window") + " · T" + Math.max(0,start) + "–T" + Math.min(trace.cycles-1,end);
+    caption.textContent = phrase("近期状态","State window") + " · T" + trace.displayCycle(Math.max(0,start)) + "–T" + trace.displayCycle(Math.min(trace.cycles-1,end));
     let prior = null;
     slots.forEach(({button,code,tick}, i) => {
       const t = start + i, valid = t >= 0 && t < trace.cycles;
@@ -169,12 +169,12 @@ function mountStateWindow(host, machine, local, seek, phrase) {
       button.toggleAttribute("data-change", !!(prior && state && prior !== state));
       button.dataset.tone = stateTone(machine,local,program,t,state);
       const label = state ?? (trace.has(machine.path) ? phrase("状态未知","Unknown state") : phrase("未采样状态寄存器","State register not sampled"));
-      button.title = valid ? "T" + t + " · " + label : phrase("超出采样范围","Outside the sampled range");
+      button.title = valid ? "T" + trace.displayCycle(t) + " · " + label : phrase("超出采样范围","Outside the sampled range");
       if (valid && replay) button.title += phrase(" · 回放中，无法跳拍"," · Seeking is disabled during replay");
       button.setAttribute("aria-label", button.title);
       code.textContent = state ? machine.windowCodes?.[state] ?? stateCodes[state] ?? state.slice(0,4) : valid ? "—" : "";
       code.toggleAttribute("data-long",code.textContent.length>5);
-      tick.textContent = valid ? String(t) : "";
+      tick.textContent = valid ? (trace.meta.absCycles ? "T" : "") + trace.displayCycle(t) : "";
       prior = state;
     });
   };
@@ -214,8 +214,8 @@ function sampleTable(host, emphasize, changesHost, phrase, reader) {
   return (paths, trace, k) => {
     if (caption) caption.textContent = phrase("模块信号 · 变化项置顶","Module signals · changed first");
     table.hidden = !paths.length;
-    before.textContent = k > 0 ? "T"+(k-1) : "—";
-    after.textContent = "T"+k;
+    before.textContent = k > 0 ? "T"+trace.displayCycle(k-1) : "—";
+    after.textContent = "T"+trace.displayCycle(k);
     body.replaceChildren();
     const changed = new Set(paths.filter(path=>changedSample(trace,path,k)));
     if (changesHost) {
@@ -322,7 +322,7 @@ export function mountCycleState(host, {machine, node, emphasize, player, reader,
     const replay = !!player()?.replay?.isOpen();
     updateWindow?.(program,k,replay);
     if (badge) {badge.textContent=trace ? node.statusBadge(program,k) : "";badge.hidden=!badge.textContent;}
-    cycle.textContent = trace ? "T"+k : "No trace";
+    cycle.textContent = trace ? "T"+trace.displayCycle(k) : "No trace";
     if (!trace) {
       if (config) configure(null);
       if (activity) activity.textContent = "";
@@ -363,10 +363,10 @@ export function mountCycleState(host, {machine, node, emphasize, player, reader,
           const path = result.reset ? machine.reset.path : machine.owner+"."+name;
           return name+"="+(reader ? reader.value(trace,path,result.sample).text : formatValue(trace.value(path,result.sample),trace.width(path)));
         });
-        evidence.textContent = "T"+result.sample+" · "+readings.join("  ");
+        evidence.textContent = "T"+trace.displayCycle(result.sample)+" · "+readings.join("  ");
       } else if ((!result.to || (k>0 && !result.from)) && trace.has(machine.path)) {
         evidence.textContent = [k-1,k].filter(t=>t>=0)
-          .map(t=>"T"+t+" = "+(reader ? reader.value(trace,machine.path,t).text : formatValue(trace.value(machine.path,t),trace.width(machine.path)))).join(" · ");
+          .map(t=>"T"+trace.displayCycle(t)+" = "+(reader ? reader.value(trace,machine.path,t).text : formatValue(trace.value(machine.path,t),trace.width(machine.path)))).join(" · ");
       }
       index = atOrAfter(changes,k);
       previous.disabled = replay || index === 0;

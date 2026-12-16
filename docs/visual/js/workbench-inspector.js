@@ -528,11 +528,12 @@ export class WorkbenchInspector {
     }
     const openZeros=!!block.querySelector(".mc-zero-fields[open]");
     block.replaceChildren();
-    const k = player.k;
+    const k = player.k, stamp = "T"+p.trace.displayCycle(k);
+    host.querySelector("[data-soc-link]")?.updateSocLink?.(p.trace,k);
     for (const value of host.querySelectorAll("[data-field-sample]")) {
       const row = p.values([value.dataset.fieldSample], k)[0];
       value.textContent = row?.[1] ?? "—";
-      value.title = row ? value.dataset.fieldSample + " · T" + k : "当前 Trace 未采样该信号";
+      value.title = row ? value.dataset.fieldSample + " · " + stamp : "当前 Trace 未采样该信号";
     }
     if (preview) {
       preview.closest(".symbol-node").classList.toggle("has-internals", !!state);
@@ -572,8 +573,8 @@ export class WorkbenchInspector {
     const owners = sel.kind === "node" ? frame.instructions.filter(id =>
       p.actionsFor(id, k).some(action => action.module === sel.id || graph.model.canvasId(action.module) === sel.id)) : [];
     for (const id of player.replay.isOpen() ? [] : owners) {
-      const label = "Show T"+k+" in Timeline";
-      const jump = addText(block,"button",(architecture.phrase?.("在时间轴定位 T"+k,label) ?? label) + (owners.length > 1 ? " · #" + id : ""));
+      const label = "Show "+stamp+" in Timeline";
+      const jump = addText(block,"button",(architecture.phrase?.("在时间轴定位 "+stamp,label) ?? label) + (owners.length > 1 ? " · #" + id : ""));
       jump.className = "action-jump";
       jump.onclick = () => {
         player.showTimeline();
@@ -602,14 +603,14 @@ export class WorkbenchInspector {
       }
       const keys = this.session.architecture.samplePins(sel,this.session);
       const count=keys.filter(path=>p.trace.has(path)).length;
-      raw.querySelector("summary").textContent = this.session.architecture.phrase("RTL 采样明细","RTL sample details")+" ("+count+") · T"+k;
+      raw.querySelector("summary").textContent = this.session.architecture.phrase("RTL 采样明细","RTL sample details")+" ("+count+") · "+stamp;
       sampleHost = raw.querySelector(".raw-table");
       sampleHost.replaceChildren();
       if (!raw.open) {
         bindSamples();
         return;
       }
-    } else addText(block, "h3", (multi ? (document.documentElement.lang === "en" ? "RTL sample details" : "RTL 采样明细") : "RTL samples") + " · T" + k);
+    } else addText(block, "h3", (multi ? (document.documentElement.lang === "en" ? "RTL sample details" : "RTL 采样明细") : "RTL samples") + " · " + stamp);
     const pair = sel.kind === "pair" && graph.pairWires?.byWire.get(sel.id);
     const keys = pair ? [...new Set(pair.entries.flatMap(({e})=>this.session.pins(e,graph.logic)))]
       : architecture.samplePins?.(sel, this.session) ?? (sel.kind === "node"
@@ -630,7 +631,7 @@ export class WorkbenchInspector {
     const table = addText(sampleHost, "table", ""),
       head = table.createTHead().insertRow();
     const compare = multi && sel.kind === "node";
-    for (const label of (compare ? ["Signal","Width",k ? "T"+(k-1) : "—","T"+k] : ["Signal","Width","Value"]))
+    for (const label of (compare ? ["Signal","Width",k ? "T"+p.trace.displayCycle(k-1) : "—",stamp] : ["Signal","Width","Value"]))
       addText(head,"th",multi ? ({Signal:architecture.phrase("信号","Signal"),Width:architecture.phrase("位宽","Width"),Value:architecture.phrase("值","Value")})[label] ?? label : label);
     const body = table.createTBody();
     const changes = multi ? new Set(rows.filter(([path])=>changedSample(p.trace,path,k)).map(([path])=>path)) : null;

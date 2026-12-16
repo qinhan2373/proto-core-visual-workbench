@@ -2,6 +2,7 @@ import {nodes,aliases} from "./soc-map.js?v=soc-sta-5";
 import {addressConfig,romSummary} from "./soc-lessons.js?v=soc-address-a1";
 import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=soc-address-a1";
 import {scenarios,decodeFrames,describe,command,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames} from "./soc-transactions.js?v=soc-address-a1";
+import {hasIfuRequest} from "./soc-core-focus.js?v=soc-core-focus-1";
 
 const eventKey=L=>Object.entries(eventNames).map(([kind,label])=>
   `<span class="sr-event ${kind}">${L(...label)}</span>`).join("");
@@ -15,7 +16,7 @@ function eventRows(detail,L,full=false){
 }
 const lamp=(on,label)=>`<span class="sr-lamp${on?" on":""}" title="${on?1:0}" aria-label="${label} ${on?1:0}">${label}</span>`;
 const kv=(label,value)=>`<div class="kv"><span>${label}</span><strong>${value}</strong></div>`;
-const group=(name,body)=>`<section><h3>${name}</h3>${body}</section>`;
+const group=(name,body,action="")=>`<section><h3>${name}${action}</h3>${body}</section>`;
 const bits=(value,start=1)=>Array.from({length:6},(_,i)=>value&(1<<i)?i+start:null).filter(Boolean).join(", ")||"—";
 const bar=ratio=>`<progress max="1" value="${Math.min(1,ratio)}"></progress>`;
 const primary={"timer-uart":"clint","plic-irq":"plic","dma-coherence":"dma","nor-sdram":"nor"};
@@ -25,6 +26,15 @@ const cycleLabel=(t,L)=>L("仿真周期 ","Sim cycle ")+numeric.format(t);
 const windowLabel=(i,L)=>L("窗口 ","Window ")+(i+1);
 const cycleRange=({first,last},L)=>cycleLabel(first,L)+"–"+numeric.format(last);
 const replayHeading=title=>`<div class="drawer-heading sr-meta"><h2>${title}</h2><small id="srSampleCycle"></small></div>`;
+
+function coreFocus(scene,{s,instructions,t}){
+  if(s["core.trap_valid"])return "TRAP";
+  if(s["core.dbus_valid"]&&s["core.dbus_cbo"])
+    return ["","cbo.inval","cbo.clean","cbo.flush"][s["core.dbus_cbo"]];
+  if(s["core.dbus_valid"]||instructions.some(i=>i.unit==="lsu"))return "LSU";
+  if(hasIfuRequest(scene,t))return "IFU";
+  return instructions.find(i=>i.stage==="ex"||i.stage==="issue")?.unit.toUpperCase()??"—";
+}
 
 function captureScope(trace,L){
   const n=trace.windows.length;
@@ -138,7 +148,7 @@ function pins(frames,index,L,showDramFirst){
   return showDramFirst?dram+nor:nor+dram;
 }
 
-export function replayMonitors(trace,frames,index,d,L){
+export function replayMonitors(trace,frames,index,d,L,drilldown){
   const f=frames[index],s=f.s;
   const board={
     "timer-uart":()=>clint(s,d,L)+terminal(trace,f,L),
@@ -150,12 +160,13 @@ export function replayMonitors(trace,frames,index,d,L){
   const op={issue:L("派发","Issue"),ex:L("执行","EX"),retire:L("提交","Retire")};
   const core=kv("Fetch PC",hex(s["core.dbg_fetch_pc"]))+
     f.instructions.map(i=>kv(op[i.stage]+" · "+i.unit.toUpperCase(),hex(i.pc)+" · "+esc(i.asm))).join("")+
-    (s["core.trap_valid"]?kv("mcause · mepc",hex(s["core.trap_mcause"])+" · "+hex(s["core.trap_mepc"])):"");
+    (s["core.trap_valid"]?kv("trap_mcause · trap_mepc",hex(s["core.trap_mcause"])+" · "+hex(s["core.trap_mepc"])):"");
   const b=d.bus;
   const apb=b?group("APB4 · P"+b.slot+" · "+L(...eventNames[b.kind]),
     kv("PENABLE · PREADY["+b.slot+"]",+b.access+" · "+(+b.ready))+kv("PADDR",hex(b.offset,4))+
     kv(b.write?"PWDATA":"PRDATA",b.value===null?L("尚未采纳","Not accepted"):hex(b.value))):"";
-  return board[trace.id]()+group("Proto-Core · Single-Issue",core)+apb+
+  const link=drilldown?`<a id="socCoreMonitorLink" href="${esc(drilldown.href)}">${drilldown.label}</a>`:"";
+  return board[trace.id]()+group("Proto-Core · Single-Issue",core,link)+apb+
     (trace.id==="dma-coherence"?"":busMonitor(d,L));
 }
 
@@ -200,6 +211,9 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   transport.after(preview);
   const requested=url.searchParams.get("scene");
   let name=Object.hasOwn(scenarios,requested)?requested:"timer-uart",index=0,trace,frames,version=0;
+  const rawCycle=url.searchParams.get("t");
+  let initialCycle=Object.hasOwn(scenarios,requested)&&/^\d+$/.test(rawCycle)&&Number.isSafeInteger(Number(rawCycle))
+    ? Number(rawCycle) : null;
   let timer=null,speed=1,expanded=false,guide,cursor,details,detailsLang;
   const options=()=>Object.entries(scenarios).map(([key,names])=>
     `<option value="${key}" ${name===key?"selected":""}>${L(...names)}</option>`).join("");
@@ -335,15 +349,24 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     summary.textContent=d.summary;
     summary.title=L(...eventNames[d.kind])+" · "+d.notes.join(" · ");
     $("#srDetails").textContent=L("本拍详情","Details")+" ("+d.events.length+")";
+    const cycle=String(t),lang=L("zh","en"),theme=document.documentElement.dataset.theme;
+    const query=new URLSearchParams({arch:"single",socScene:name,t:cycle,lang,theme});
+    const coreDrilldown={href:"pipeline.html?"+query,label:L("钻入本拍核内 ↘","Inspect core at cycle ↘"),focus:coreFocus(name,f)};
+    url.searchParams.set("t",cycle);
+    url.searchParams.set("lang",lang);
+    url.searchParams.set("theme",theme);
+    if(url.href!==location.href)history.replaceState(null,"",url);
     if(state.view==="live"){
-      $("#srMonitors").innerHTML=replayMonitors(trace,frames,index,d,L);
+      const focused=document.activeElement?.id==="socCoreMonitorLink";
+      $("#srMonitors").innerHTML=replayMonitors(trace,frames,index,d,L,coreDrilldown);
+      if(focused)$("#socCoreMonitorLink")?.focus({preventScroll:true});
       const screen=$(".sr-console");
       if(screen)screen.scrollTop=screen.scrollHeight;
     }else{
       if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L);
       $("#srSampleCycle").textContent=cycleLabel(t,L);
     }
-    paintGraph({...d,handshakes:handshakeEndpoints(d)});
+    paintGraph({...d,handshakes:handshakeEndpoints(d),coreDrilldown});
     app.dataset.cycle=t;app.dataset.scenario=name;
   }
   function render(){
@@ -383,18 +406,22 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       <button data-replay="timeline" aria-expanded="${expanded}">${timelineLabel()}</button>`;
     if(state.view==="live")content.innerHTML=livePanel();
     if(state.view==="capture")content.innerHTML=provenance(trace,guide.windows,L);
-    seek(index??guide.phases[0].index);
+    seek(index??(initialCycle===null?guide.phases[0].index:frames.reduce((nearest,frame,i)=>
+      Math.abs(frame.t-initialCycle)<Math.abs(frames[nearest].t-initialCycle)?i:nearest,0)));
+    initialCycle=null;
     if(timer)updatePlay();
   }
-  async function load(scene,redraw=render){
+  async function load(scene,redraw=render,requestedCycle=null){
     const request=++version;
     stop();name=scene;trace=null;details=null;index=null;
     state.view="live";state.node=primary[name];
     url.searchParams.set("scene",name);
+    initialCycle=requestedCycle;
+    if(requestedCycle===null)url.searchParams.delete("t");
     history.replaceState(null,"",url);
     delete app.dataset.scenario;
     delete app.dataset.cycle;
-    redraw();paintGraph({metric:()=>"",ids:[],edges:[]});
+    redraw();paintGraph({metric:()=>"",ids:[],edges:[],coreDrilldown:null});
     camera.activate("replay:"+name);
     try{
       const result=await read("data/proto-soc/traces/"+name+".json?v=soc-stage-b2");
@@ -460,7 +487,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   });
   document.addEventListener("keydown",e=>{
     if(e.defaultPrevented||state.mode!=="replay"||e.target.closest("input,select,dialog")||document.querySelector("dialog[open]"))return;
-    if(e.key===" "&&e.target.closest("button"))return;
+    if(e.key===" "&&e.target.closest("button,a"))return;
     const action=({ArrowLeft:"prev",ArrowRight:"next"," ":"play"})[e.key];
     if(action){e.preventDefault();move(action);}
   });
@@ -474,7 +501,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     tabs:()=>[["live",L("实时监视","Live")],["samples",L("寄存器","Signals")],["capture",L("采集信息","Capture")]],
     get trace(){return trace;},
     render,stop,layout,refresh:()=>seek(index),
-    enter:()=>load(name),
+    enter:()=>load(name,render,initialCycle),
     leave(){stop();preview.hidden=true;version++;trace=null;frames=null;details=null;delete app.dataset.scenario;delete app.dataset.cycle;}
   };
 }

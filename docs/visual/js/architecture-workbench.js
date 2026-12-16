@@ -370,7 +370,7 @@ class ArchitectureWorkbench {
     if (row) panel.dataset.inst = row.id;
     panel.action = action;
     host.prepend(panel);
-    addText(panel,"h3","T"+k+" · "+(this.architecture.panelText?.(action.label) ?? action.label));
+    addText(panel,"h3","T"+(program.trace.meta.absCycles?.[k] ?? k)+" · "+(this.architecture.panelText?.(action.label) ?? action.label));
     if (row) addText(panel,"code","#"+row.id+" · 0x"+row.pc+" · "+row.asm);
     const description = program.describeStep?.(action,k,row) ?? program.transitionReason?.(k);
     if (description) addText(panel,"p",description);
@@ -422,7 +422,7 @@ class ArchitectureWorkbench {
         const records = replay ? [replay.record] : frame.instructions.map(id => player.rowsById.get(id));
         const strip = $("eventStrip");
         strip.replaceChildren();
-        addText(strip, "span", "T" + k + " · " + phase).className =
+        addText(strip, "span", "T" + (player.program.trace.meta.absCycles?.[k] ?? k) + " · " + phase).className =
           "chip " + (frame.name === "Trap" ? "bad" : frame.actions[0]?.kind === "stall" ? "warn" : "good");
         for (const r of records) addText(strip, "span", "#" + r.id + " " + r.asm).className = "chip";
         showActivity?.(player.program, k);
@@ -804,7 +804,7 @@ export async function startArchitectureWorkbench(architecture) {
   };
   const source = bookmark.get("t");
   const trace = source === "file" && architecture.mountReader ? null : traceFor(architecture,view,source);
-  const prefetched = trace && readJson(trace.url);
+  const prefetched = trace && (trace.data ? Promise.resolve(trace.data) : readJson(trace.url));
   // load() owns the visible error; observe early rejection while the shell is mounting.
   prefetched?.catch(() => {});
   const [app, topology] = await Promise.all([

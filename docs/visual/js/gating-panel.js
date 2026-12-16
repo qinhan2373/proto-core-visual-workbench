@@ -177,7 +177,7 @@ export class GatingPanel {
         <span class="gating-master ${data.meta.tag}">${esc(data.decision ?? data.state.toUpperCase())}</span>
       </div>
       <div class="gating-strip-sub">${esc(data.stripEvidence || t(data.subline))}</div>`;
-    this.strip.title = "Dispatch Gate · T"+data.cycle+" · "+(data.stripEvidence || t(data.subline))+" · "+
+    this.strip.title = "Dispatch Gate · T"+this.trace.displayCycle(data.cycle)+" · "+(data.stripEvidence || t(data.subline))+" · "+
       (this.open ? phrase("点击收起","Click to collapse") : phrase("点击打开","Click to open"));
     this.strip.setAttribute("aria-label", data.accessibleLabel ?? this.strip.title);
     this.strip.classList.toggle("is-open", this.open);
@@ -201,7 +201,7 @@ export class GatingPanel {
       : t(data.reset ? "Reset: no instruction in Dispatch" : "No instruction in Dispatch this cycle");
     body.classList.toggle("has-focus", !!focusGroup);
     body.innerHTML = `<div class="gating-panel-head" title="${phrase("拖动标题移动浮窗，点击 Reset 恢复位置","Drag the title to move. Reset restores its position")}">
-        <div><h2>Dispatch Gate</h2><p>T${data.cycle} · ${instruction}</p></div>
+        <div><h2>Dispatch Gate</h2><p>T${this.trace.displayCycle(data.cycle)} · ${instruction}</p></div>
         <div class="gating-panel-actions">
           <button class="gating-inspect" data-gating-inspect title="${phrase("查看 Dispatch 端口与采样值","View Dispatch ports and samples")}">Signals</button>
           <button class="gating-reset" data-gating-reset title="${phrase("恢复自动定位","Restore auto placement")}">Reset</button>
@@ -214,7 +214,7 @@ export class GatingPanel {
           <span class="gating-state-dot"></span>
           <div><b>${esc(headline)}</b><span>${esc(resultNote)}</span></div>
           ${reasons.length===1 ? reasonButtons : ""}
-          <span class="gating-state-cycle">T${data.cycle}</span>
+          <span class="gating-state-cycle">T${this.trace.displayCycle(data.cycle)}</span>
         </div>
         ${reasons.length>1 ? reasonButtons : ""}
         <div class="gating-layer-label gating-layer-groups">② Checks</div>

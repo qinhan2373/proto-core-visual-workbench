@@ -1,3 +1,4 @@
+import { cacheBusStory } from "./cache-bus-story.js";
 import { phrase, onLanguage } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { arrangeWorkbench } from "./multi-workbench-ui.js?v=5e832a8284d1e9ce";
 import { SingleWireReader } from "./single-wire-reader.js?v=si-gate-copy-1";
@@ -47,6 +48,25 @@ export function arrangeSingleShell(app) {
 }
 
 const phaseName=key=>phrase(phases[key][1],phases[key][2]);
+function socCompletion(program,k,phase) {
+  const {trace} = program;
+  if (!trace.meta.socScene || !trace.meta.absCycles || phase==="trap") return null;
+  if (trace.int(core+"dbus_cbo",k)===2 && trace.bit(core+"dbus_ready",k) &&
+      trace.bit(core+"lsu_store_retire",k)) {
+    const bus = cacheBusStory(trace,k,phrase);
+    const pins = "dbus_cbo=2 · dbus_ready=1 · lsu_store_retire=1";
+    return {label:phrase("LSU 清理完成","LSU clean complete"),
+      brief:[pins,bus.brief].filter(Boolean).join(" · "), detail:[pins,bus.text].filter(Boolean).join(" · ")};
+  }
+  const response = trace.meta.peer?.[k]?.peripherals?.find(({name,accepted,detail}) =>
+    name==="plic" && accepted===true && detail?.bus==="axi" && detail.master==="M0" &&
+    detail.channel==="R" && detail.rvalid===1 && detail.rready===1);
+  if (!response) return null;
+  const value = response.detail.rdata;
+  const data = "M0 · AXI R"+(Number.isInteger(value) ? " · RDATA=0x"+value.toString(16) : "");
+  return {label:phrase("PLIC 读返回","PLIC read response"),
+    brief:data+" · "+program.transitionReason(k,true), detail:data+" · "+program.transitionReason(k)};
+}
 export function mountCycleActivity(strip,jump) {
   const app=strip.closest(".app");
   const band=document.createElement("section"); band.className="si-cycle-band";
@@ -71,8 +91,11 @@ export function mountCycleActivity(strip,jump) {
   let last, current=0;
   function render(p,k) {
     if(!p) return;
-    const frame=p.frames[k]; band.dataset.tone=tones[frame.phase] ?? "run";
-    label.textContent="T"+k+" · "+phaseName(frame.phase); explanation.textContent=p.transitionReason(k,true); explanation.title=p.transitionReason(k);
+    const frame=p.frames[k], completion=socCompletion(p,k,frame.phase);
+    band.dataset.tone=completion ? "run" : tones[frame.phase] ?? "run";
+    label.textContent="T"+p.trace.displayCycle(k)+" · "+(completion?.label ?? phaseName(frame.phase));
+    explanation.textContent=completion?.brief ?? p.transitionReason(k,true);
+    explanation.title=completion?.detail ?? p.transitionReason(k);
     const sample=frame.division;
     division.hidden=!sample;
     if (sample) {
@@ -95,7 +118,8 @@ export function mountCycleActivity(strip,jump) {
       const t=k-7+i, key=p.frames[t]?.phase;
       b.disabled=!key; b.dataset.cycle=key ? t : ""; b.textContent=key ? (p.config?.wide && p.frames[t].issued ? "×"+p.frames[t].issued : phases[key][0]) : "";
       b.toggleAttribute("data-reset",key==="reset"); b.dataset.tone=tones[key] ?? "run"; b.setAttribute("aria-current",t===k?"step":"false");
-      b.title=key ? "T"+t+" · "+phaseName(key) : phrase("无更早采样","Outside the trace");
+      b.dataset.sample=key ? p.trace.displayCycle(t) : "";
+      b.title=key ? "T"+p.trace.displayCycle(t)+" · "+phaseName(key) : phrase("无更早采样","Outside the trace");
     });
     summary.textContent=phrase("周期统计","Cycle stats");
     if(last!==p || stats.open) {
@@ -162,7 +186,7 @@ export function mountReader(session) {
     for(const [zh,en,view,test] of examples) {
       const k=p.frames.findIndex((f,i)=>test(p,f,i));
       if(k<0) continue;
-      const button=addText(list,"button",phrase(zh,en)+" · T"+k);button.className="menu-action";
+      const button=addText(list,"button",phrase(zh,en)+" · T"+p.trace.displayCycle(k));button.className="menu-action";
       button.onclick=async()=>{menu.open=false;session.cancelTimingOpen?.();session.timing?.close();player.stop();if(player.replay.isOpen()) player.replay.close();
         await session.showView(view);
         if(session.mode===view && player.program===p) player.seek(k);};

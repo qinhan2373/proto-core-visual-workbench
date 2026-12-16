@@ -1,6 +1,5 @@
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=soc-parity-03";
-import {mountReplay} from "./soc-replay.js?v=soc-parity-03";
+import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=soc-core-1";
 import {mountAtlas} from "./soc-atlas.js?v=soc-parity-02";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a1";
 import {panel,downsizerWidth} from "./soc-panels.js?v=soc-parity-01";
@@ -66,11 +65,13 @@ function selectPass(button,active) {
     description.append(pins);
   }
 }
-function paintGraph({metric,ids,edges,segments,captions,reverse,waiting,handshakes}) {
+function paintGraph({metric,ids,edges,segments,captions,reverse,waiting,handshakes,coreDrilldown}) {
   const {mode,allWires}=state,primary=primaryNode();
   const sta=mode==="sta";
   const downCaption=sta?(state.view==="top"?L("顶层未实例化","Not instantiated"):L("独立","IP")+" · "+downsizerWidth(timing)+L(" 位"," bits")):null;
-  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,handshakes,hidden,L,sta,allWires,downCaption});
+  const focused=document.activeElement?.id==="socCoreGraphLink";
+  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,handshakes,hidden,L,sta,allWires,downCaption,coreDrilldown});
+  if(focused)$("#socCoreGraphLink")?.focus({preventScroll:true});
   // The current drawer owns selection. Layer redraws retain it, a new report resets it.
   if(segments?.length)focusPass($('#socContent [data-pass][aria-pressed="true"]')?.dataset.pass);
   const lit=new Set(ids);
@@ -124,16 +125,17 @@ function inspectorHandle(){
 }
 function syncLocation(){
   url.searchParams.set("mode",state.mode);
-  for(const key of ["theme","lang"])url.searchParams.delete(key);
+  if(state.mode!=="replay")for(const key of ["theme","lang"])url.searchParams.delete(key);
   if(state.mode==="arch"&&state.view==="modules"&&state.selected&&primaryNode())url.searchParams.set("node",state.node);
   else url.searchParams.delete("node");
-  if(state.mode!=="replay")url.searchParams.delete("scene");
+  if(state.mode!=="replay")for(const key of ["scene","t"])url.searchParams.delete(key);
   history.replaceState(null,"",url);
 }
 function render(keepInspection=false) {
   const {mode,view,lens}=state;
   const switching=app.dataset.mode!==mode;
   const live=mode==="replay";
+  if(live&&!replay)return loadReplay().then(()=>state.mode==="replay"&&render(keepInspection));
   const scroll=keepInspection?$("#socContent").scrollTop:0;
   const pass=keepInspection&&$('#socContent [data-pass][aria-pressed="true"]')?.dataset.pass;
   const {tabs,band,content,metric,ids,edges,segments}=live?{tabs:replay.tabs()}:panel(state,timing,rules,L);
@@ -177,7 +179,7 @@ function render(keepInspection=false) {
   syncLocation();
   if(switching){
     $(live?"#socTransport":"#socFoot").append($("#socDisplay"));
-    replay.layout();
+    if(replay)replay.layout();
     if(!live)camera.activate(mode);
   }
   if(live){
@@ -205,7 +207,7 @@ function toggleInspector(action){
   // styling, keeping the live transaction and report intact for restoration.
   if(close||restore){
     atlas.render(primaryNode());
-    if(state.mode==="replay")replay.refresh();
+    if(state.mode==="replay")replay?.refresh();
     else paintGraph(close?{metric:()=>"",ids:[],edges:[]}:panel(state,timing,rules,L));
     syncLocation();
   }
@@ -243,7 +245,7 @@ function lessonTab(view){
 function changeMode(key) {
   if(key==="arch"&&state.mode===key)return drawer(true);
   if(state.mode==="arch")savedLesson={...lessonState(),returnTo:state.returnTo};
-  if(state.mode==="replay"&&key!=="replay")replay.leave();
+  if(state.mode==="replay"&&key!=="replay")replay?.leave();
   state.mode=key;
   choose(defaults[key]);
   if(key==="arch")Object.assign(state,savedLesson??{node:"xbar"});
@@ -280,7 +282,7 @@ function selectDevice(id){
   if(learning)atlas.revealSelected(id);
 }
 function popup(title,body,actions="") {
-  if(state.mode==="replay")replay.stop();
+  if(state.mode==="replay")replay?.stop();
   modal.setAttribute("aria-labelledby","socModalTitle");
   modal.innerHTML=`<div class="drawer-heading"><h2 id="socModalTitle">${title}</h2>${actions}<button id="closeDialog" aria-label="${L("关闭","Close")}">×</button></div><div class="modal-body" tabindex="0">${body}</div>`;
   $("#closeDialog").onclick=()=>modal.close();
@@ -319,7 +321,7 @@ app.addEventListener("click",async e=>{
     if(d.layer)hidden.has(d.layer)?hidden.delete(d.layer):hidden.add(d.layer);
     else state.allWires=!state.allWires;
     button.setAttribute("aria-pressed",d.layer?!hidden.has(d.layer):state.allWires);
-    if(state.mode==="replay")return replay.refresh();
+    if(state.mode==="replay")return replay?.refresh();
     paintGraph(app.classList.contains("closed")?{metric:()=>"",ids:[],edges:[]}:panel(state,timing,rules,L));
     return;
   }
@@ -388,7 +390,7 @@ app.addEventListener("click",async e=>{
     drawer(true);pick(d.module,atlas.match);
   }
   else return;
-  render();
+  await render();
   if(d.mode&&state.mode!=="replay")revealSelection(primaryNode());
   else if(d.module||d.node)revealSelection(d.module??d.node);
   else if(d.resume||d.inspect||d.pick||d.step!=null)revealSelection(primaryNode());
@@ -413,6 +415,13 @@ async function read(path,json=true) {
   if(!response.ok)throw Error(path+" · HTTP "+response.status);
   return json?response.json():response.text();
 }
+async function loadReplay() {
+  const {mountReplay}=await import("./soc-replay.js?v=soc-core-3");
+  return replay??=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
+    onTraceLoaded(){atlas.render(primaryNode());},
+    showLive(){drawer(true);choose("live");render();}
+  });
+}
 async function start() {
   const [report,constraints,delays]=await Promise.all([read("data/proto-soc/timing.json"),read("data/proto-soc/sdc-rules.json"),read("reports/proto-soc-delay.tsv?v=soc-b1",false)]);
   timing=report;rules=constraints;
@@ -422,11 +431,7 @@ async function start() {
   }));
   preferences();
   camera=mountCamera(graph,scene,zoomLabel);
-  atlas=mountAtlas(app,camera,L,()=>addressConfig(state.mode,timing,replay.trace));
-  replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
-    onTraceLoaded(){atlas.render(primaryNode());},
-    showLive(){drawer(true);choose("live");render();}
-  });
+  atlas=mountAtlas(app,camera,L,()=>addressConfig(state.mode,timing,replay?.trace));
   const target=url.searchParams.get("node");
   if(state.mode==="arch"&&Object.hasOwn(nodes,target))pick(target);
   await render();

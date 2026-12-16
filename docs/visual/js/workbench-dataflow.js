@@ -145,7 +145,7 @@ export class WorkbenchDataflow extends Dataflow {
       data.name = data.rawName = values.map(v => v.name).join(" / ");
       data.value = values.map(v => formatValue(v.value, v.width).replace(/ /g, "").replace(/^0x0+(?=[\da-f])/i,"0x")).join(" / ");
     }
-    if (item.row.sampleCycle !== undefined) data.name += " · T" + item.row.sampleCycle;
+    if (item.row.sampleCycle !== undefined) data.name += " · T" + this.program.trace.displayCycle(item.row.sampleCycle);
     return data;
   }
 

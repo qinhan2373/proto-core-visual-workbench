@@ -211,7 +211,7 @@ export class MultiWireReader {
     if(rows.length) {
       const samples=addText(host,"section","");
       samples.className="mc-tip-samples";
-      addText(samples,"b","T"+k).className="mc-cycle-stamp";
+      addText(samples,"b","T"+trace.displayCycle(k)).className="mc-cycle-stamp";
       const labels=this.sampleNames(rows.map(r=>r.path));
       for(const item of rows.slice(0,4)) {
         const row=addText(samples,"div","");

@@ -1,0 +1,67 @@
+.single-issue .app[data-soc-scene] {
+  & #socCoreTrail:not([hidden]) {
+    display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-height:30px;min-width:0;
+    padding:2px 7px;border:1px solid var(--line);border-radius:6px;
+    background:var(--surface);font:600 11px/1.3 var(--sans);color:var(--text);
+  }
+  & #socCoreBreadcrumb {overflow-wrap:anywhere}
+  & #socCoreTrailActions {
+    display:flex;align-items:center;gap:4px 8px;max-inline-size:100%;min-inline-size:0;
+  }
+  & :is(#socCoreReturn,#socCoreInspectorReturn) {
+    color:var(--focus-ink,var(--accent-ink));font-weight:650;text-decoration:underline;pointer-events:auto;
+  }
+  & #socCoreTrailActions > :is(a,button) {min-inline-size:0;white-space:normal;overflow-wrap:anywhere}
+  & :is(#socCoreInspectAxi,#socCorePeerSummary button) {
+    color:var(--focus-ink,var(--accent-ink));font:inherit;
+    text-align:start;text-decoration:underline;cursor:pointer;pointer-events:auto;
+    padding:2px 4px;border:1px solid var(--line);border-radius:4px;background:var(--surface);
+  }
+  & #socCoreEvents {flex:none;font:600 11px/1.35 var(--sans)}
+  & #socCoreEvents summary {
+    min-height:26px;display:flex;align-items:center;padding:0 7px;
+    border:1px solid var(--line);border-radius:5px;cursor:pointer;
+  }
+  & #socCoreEvents .popover {
+    left:0;right:auto;width:max-content;max-height:60vh;overflow:auto;padding:6px;
+  }
+  & #socCoreEventCards small {display:block;padding:3px 8px;color:var(--muted)}
+  & #socCoreEventCards [aria-current=true] {background:var(--accent-soft);color:var(--accent-ink)}
+  & #socCoreTimelineRange {font:600 11px var(--mono);color:var(--text)}
+  & #socCorePeer {padding:6px 14px 9px;font:11px/1.45 var(--sans);border-top:1px solid var(--line)}
+  & #socCorePeer:not([hidden]) {display:flex;flex-direction:column;align-items:flex-start;min-block-size:0}
+  & #socCorePeerTitle {margin:0 0 3px;font:650 12px/1.4 var(--sans)}
+  & #socCorePeerSummary {align-self:stretch;min-block-size:0;overflow-y:auto;overflow-wrap:anywhere}
+  & #socCorePeerSummary p {margin:2px 0;color:var(--text)}
+  & #socCorePeerSummary button {
+    display:block;box-sizing:border-box;max-inline-size:100%;block-size:auto;
+    margin:3px 0;white-space:normal;overflow-wrap:anywhere;
+  }
+  & #socCoreApb {margin:3px 0 5px;padding-inline-start:7px;border-inline-start:2px solid var(--accent)}
+  & #socCoreApbActivity {font-weight:650}
+  & #socCoreInspectorReturn {display:inline-flex;margin-top:4px}
+  & #inspectorPanel.is-collapsed #socCorePeer, & #socCoreInspectorReturn[hidden] {display:none}
+  & #socCoreAxiBadge {cursor:pointer}
+  & #socCoreAxiBadge rect {fill:var(--surface);stroke:var(--accent)}
+  & #socCoreAxiBadge text {fill:var(--text);font:700 13px var(--mono)}
+  & #socCoreAxiBadge:is(:focus-visible,:hover) rect {stroke-width:2px}
+}
+.single-issue .app[data-soc-cycle] {
+  & .si-history {grid-template-columns:repeat(8,36px)}
+  & .si-history button::after {content:attr(data-sample)}
+}
+.single-issue .app[data-soc-scene][data-soc-m0-idle] #graph:has([data-node="proto_core_nic400"].selected) {
+  & .soc-core-axi-edge.touches:not(.cycle-active,.cycle-wait,.selected,.hover-focus,:hover) {
+    opacity:var(--si-idle-wire);
+    & > .line {stroke:currentColor}
+  }
+}
+@media (max-width:760px) {
+  .single-issue .app[data-soc-cycle] .si-history {grid-template-columns:repeat(8, minmax(18px,1fr))}
+  #socCoreTrail {order:2}
+}
+
+.single-issue .app[data-soc-cycle] #cycleLabel {
+  display:inline;min-width:0;font:650 11px/1.3 var(--mono);
+}
+.single-issue .app[data-soc-cycle] #cycleSlider {width:clamp(90px,16vw,240px)}

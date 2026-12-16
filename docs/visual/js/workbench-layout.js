@@ -1,5 +1,4 @@
 import { $ } from "./workbench-dom.js?v=5e832a8284d1e9ce";
-import { WiringEditor } from "./wiring-editor.js?v=5e832a8284d1e9ce";
 import { validateWiring } from "./wiring-model.js?v=5e832a8284d1e9ce";
 
 // Untouched nodes follow the reference. Edited nodes retain the coordinate
@@ -54,47 +53,6 @@ function readHistory(model, view, storageKey, migrate) {
     /* The editor is usable in memory if storage is unavailable. */
   }
   return state;
-}
-
-class LayoutWiringEditor extends WiringEditor {
-  select(key) {
-    // Editor handles have their own selection. Selecting the underlying RTL
-    // link here would drill into a folded pair or change a selection-only view.
-    super.select(key, false);
-  }
-  sharedSegmentRoutes(route, segment, point) {
-    const {graph} = this, id = route.key.slice(route.key.indexOf(":")+1);
-    const a = route.points[segment], b = route.points[segment+1];
-    const along = a.y === b.y ? "x" : "y", across = along === "x" ? "y" : "x";
-    const contains = (p,q) => p[across] === a[across] && q[across] === a[across] &&
-      Math.min(p[along],q[along]) <= point[along] && point[along] <= Math.max(p[along],q[along]);
-    const parts = [...graph.fanoutParts,...(graph.sharedHoverRuns?.get(id) ?? [])];
-    const run = parts.find(p => p.points && p.owners.includes(id) && contains(...p.points));
-    const peers = new Map();
-    for (const owner of run?.owners ?? []) {
-      const peer = graph.editRoutes.get(graph.linkEls.get(owner).g.dataset.editRoute);
-      if (!peer.shown || peer.storeKey === route.storeKey) continue;
-      const at = peer.points.findIndex((p,i,pts) => pts[i+1] && contains(p,pts[i+1]));
-      if (at >= 0) peers.set(peer.storeKey,{route:peer,segment:at});
-    }
-    return [...peers.values()];
-  }
-  undo(redo = false) {
-    this.graph.cb.session.layout.stepHistory(redo);
-  }
-  expand() {
-    const id = this.graph.editRoutes.get(this.selection)?.link;
-    if (!this.graph.linkEls.get(id)?.e?.members) return;
-    this.clearSelection();
-    this.graph.toggleBundle(id);
-  }
-  render() {
-    super.render();
-    this.controls.undo.disabled = !this.graph.cb.session.layout.edits.past.length;
-    this.controls.redo.disabled = !this.graph.cb.session.layout.edits.future.length;
-    const e = this.graph.linkEls.get(this.graph.editRoutes.get(this.selection)?.link)?.e;
-    this.controls.expand.disabled = !this.enabled || !e?.members;
-  }
 }
 
 export class WorkbenchLayout {
@@ -177,15 +135,49 @@ export class WorkbenchLayout {
     this.applyEdit(redo ? "已重做布局修改" : "已撤销布局修改");
   }
 
-  bindEditing() {
-    const { graph, architecture, topology } = this.session;
-    const change = () => {
-      graph.authoring = $("edit").checked || $("editWiringToggle").checked;
-      document.body.dataset.edit = String(graph.authoring);
-      this.editor.setEnabled($("editWiringToggle").checked);
-      graph.update();
-    };
-    for (const id of ["edit", "editWiringToggle"]) $(id).onchange = change;
+  async createWiringEditor(graph) {
+    const {WiringEditor} = await import("./wiring-editor.js?v=5e832a8284d1e9ce");
+    class LayoutWiringEditor extends WiringEditor {
+      select(key) {
+        // Editor handles have their own selection. Selecting the underlying RTL
+        // link here would drill into a folded pair or change a selection-only view.
+        super.select(key, false);
+      }
+      sharedSegmentRoutes(route, segment, point) {
+        const {graph} = this, id = route.key.slice(route.key.indexOf(":")+1);
+        const a = route.points[segment], b = route.points[segment+1];
+        const along = a.y === b.y ? "x" : "y", across = along === "x" ? "y" : "x";
+        const contains = (p,q) => p[across] === a[across] && q[across] === a[across] &&
+          Math.min(p[along],q[along]) <= point[along] && point[along] <= Math.max(p[along],q[along]);
+        const parts = [...graph.fanoutParts,...(graph.sharedHoverRuns?.get(id) ?? [])];
+        const run = parts.find(p => p.points && p.owners.includes(id) && contains(...p.points));
+        const peers = new Map();
+        for (const owner of run?.owners ?? []) {
+          const peer = graph.editRoutes.get(graph.linkEls.get(owner)?.g.dataset.editRoute);
+          if (!peer?.shown || peer.storeKey === route.storeKey) continue;
+          const at = peer.points.findIndex((p,i,pts) => pts[i+1] && contains(p,pts[i+1]));
+          if (at >= 0) peers.set(peer.storeKey,{route:peer,segment:at});
+        }
+        return [...peers.values()];
+      }
+      undo(redo = false) {
+        this.graph.cb.session.layout.stepHistory(redo);
+      }
+      expand() {
+        const id = this.graph.editRoutes.get(this.selection)?.link;
+        if (!this.graph.linkEls.get(id)?.e?.members) return;
+        this.clearSelection();
+        this.graph.toggleBundle(id);
+      }
+      render() {
+        super.render();
+        this.controls.undo.disabled = !this.graph.cb.session.layout.edits.past.length;
+        this.controls.redo.disabled = !this.graph.cb.session.layout.edits.future.length;
+        const e = this.graph.linkEls.get(this.graph.editRoutes.get(this.selection)?.link)?.e;
+        this.controls.expand.disabled = !this.enabled || !e?.members;
+      }
+    }
+
     this.editor = new LayoutWiringEditor(graph, {
       bar: $("wiringToolbar"),
       help: document.querySelector(".wiring-help"),
@@ -197,6 +189,29 @@ export class WorkbenchLayout {
       straighten: $("straightenWireBtn"),
       straightenAll: $("straightenAllWireBtn")
     });
+  }
+
+  bindEditing() {
+    const { graph, architecture, topology } = this.session;
+    const wiring = $("editWiringToggle");
+    let loading;
+    const change = async () => {
+      if (wiring.checked && !this.editor) {
+        try {
+          await (loading ??= this.createWiringEditor(graph));
+        } catch {
+          loading = undefined;
+          wiring.checked = false;
+          $("status").value = "连线编辑器加载失败 / Could not load the wiring editor";
+        }
+      }
+      graph.authoring = $("edit").checked || wiring.checked;
+      document.body.dataset.edit = String(graph.authoring);
+      this.editor?.setEnabled(wiring.checked);
+      graph.update();
+    };
+    for (const id of ["edit", "editWiringToggle"]) $(id).onchange = change;
+    if (wiring.checked) change();
     for (const [id, redo] of [
       ["undo", false],
       ["redo", true]

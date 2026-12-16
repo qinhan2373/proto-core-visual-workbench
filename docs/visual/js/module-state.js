@@ -336,7 +336,7 @@ export class ModuleState {
       const {w,h,title,cycle,summary} = model;
       const attrs = {x:w/2,"text-anchor":"middle","dominant-baseline":"central"};
       draw(holder,"text",{...attrs,y:h*.26,class:"summary-title"},title);
-      draw(holder,"text",{...attrs,y:h*.51,class:"summary-cycle"},"T"+cycle);
+      draw(holder,"text",{...attrs,y:h*.51,class:"summary-cycle"},"T"+(this.graph.trace?.displayCycle(cycle) ?? cycle));
       draw(holder,"text",{...attrs,y:h*.75,class:"summary-value"},summary);
       return;
     }

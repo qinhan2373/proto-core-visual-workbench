@@ -259,7 +259,10 @@ async function start() {
     history.replaceState(null,"",url);
   }
   document.title="Proto-Core · "+config.title;
-  const session=await startArchitectureWorkbench({
+  const scene=url.searchParams.get("socScene");
+  const drilldown=url.searchParams.get("arch")==="single" && /^(timer-uart|plic-irq|dma-coherence|nor-sdram)$/.test(scene)
+    ? await (await import("./soc-core-pipeline.js?v=cache-19")).openDrilldown(url,loadJson,phrase) : null;
+  const architecture={
     id:config.id,config,lazyViews:true,maxZoom:14,compactReader:true,showStateWindow:true,arrangeShell:arrangeSingleShell,
     prepareProgram:config.wide ? undefined : async () => {model=new Model(await loadJson("data/structure.json"));},
     timing,translate:timingText,
@@ -315,8 +318,11 @@ async function start() {
     traces:[{id:"datapath",label:"Datapath",url:directory+"datapath-trace.json"},
       {id:"trap",label:"Trap handler",url:directory+"trap-trace.json"}],
     createProgram:(raw,revision,links)=>config.wide ? createWideProgram(raw,config,links,revision) : createPipelineProgram(raw,model,links),createReplay:program=>program.replay
-  });
-  mountArchitectureSwitch(session,config);
+  };
+  drilldown?.configure(architecture);
+  const session=await startArchitectureWorkbench(architecture);
+  const socLink=mountArchitectureSwitch(session,config);
+  drilldown?.mount(session,socLink);
   session.app.inert = false;
   session.app.dataset.ready = "true";
   const boot = document.getElementById("boot");

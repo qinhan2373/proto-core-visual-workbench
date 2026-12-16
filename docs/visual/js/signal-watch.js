@@ -82,7 +82,7 @@ export class SignalWatch {
           const v = col ? col[c] : "x";
           const cls =
             w === 1 ? (v === "1" ? "one" : "zero") : c > 0 && col && col[c] !== col[c - 1] ? "edge" : "flat";
-          strip += `<i class="${cls}${c === k ? " now" : ""}" data-cycle="${c}" title="cycle ${c}: ${esc(this.reader ? this.reader.value(t,p,c).text : formatValue(v,w))}"></i>`;
+          strip += `<i class="${cls}${c === k ? " now" : ""}" data-cycle="${c}" title="${t.meta.absCycles ? "T" : "cycle "}${t.displayCycle(c)}: ${esc(this.reader ? this.reader.value(t,p,c).text : formatValue(v,w))}"></i>`;
         }
         return `<tr><td class="name" title="${esc(p)}">${esc(shortPath(p))}</td>${this.valueCell(p, w, p.split(".").pop())}<td class="strip"><div class="watch-cells">${strip}</div></td></tr>`;
       })

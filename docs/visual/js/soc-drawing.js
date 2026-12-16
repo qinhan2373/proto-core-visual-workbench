@@ -17,7 +17,7 @@ function handshakeCorner({id,group,w,h}){
   if(group==="island")return `M8 ${h-10}l6 4H25`;
   return `M7 ${h-19}V${h-11}l6 4H24`;
 }
-function symbol(n,tag,L,active,downCaption,handshake) {
+function symbol(n,tag,L,active,downCaption,handshake,drilldown) {
   const {x,y,w,h,id,group,title,sub}=n,c=w/2,m=h/2-(tag&&h<=54?3:0);
   const pins=group==="pins";
   const cut=id==="bridge"?`M0 0H${w-12}L${w} 10V${h-12}L0 ${h}Z`:
@@ -27,7 +27,10 @@ function symbol(n,tag,L,active,downCaption,handshake) {
   let body=text(c,m-3,title,"title")+caption(sub,m+15),pads="";
   if(id==="core"){
     body=text(c,34,title,"title")+caption("Single-Issue · 4 KiB Cache · 4 SRAM",56)+
-      `<a href="pipeline.html?arch=single">${text(c,84,L("打开流水线 ↗","Open pipeline ↗"),"jump")}</a>`;
+      (drilldown?
+        `<a id="socCoreGraphLink" tabindex="0" href="${drilldown.href.replaceAll("&","&amp;")}">${text(c,81,drilldown.label,"jump")}</a>`+
+        (drilldown.focus?text(c,99,drilldown.focus,"sr-core-focus"):""):
+        drilldown===null?"":`<a href="pipeline.html?arch=single">${text(c,84,L("打开流水线 ↗","Open pipeline ↗"),"jump")}</a>`);
     pads=terminal(31,0,"RST",active.has("reset-core"))+terminal(w-40,0,"IRQ",active.has("plic-core")||active.has("clint-core"))+
       terminal(w-12,85,"TCM",active.has("tcm-core"));
   } else if(id==="xbar"){
@@ -117,7 +120,7 @@ function timingOverlay(segments){
   }).join("");
 }
 
-export function drawing({ids,edges,metric,captions,reverse:returns,handshakes,hidden,L,sta,allWires,segments,downCaption}) {
+export function drawing({ids,edges,metric,captions,reverse:returns,handshakes,hidden,L,sta,allWires,segments,downCaption,coreDrilldown}) {
   const active=new Set(edges.map(e=>e.id)),focused=!!captions||ids.length>0;
   segments??=sta?timingSegments(ids,edges):[];
   const paired=segments.some(s=>s.edge.a==="flash");
@@ -169,7 +172,7 @@ export function drawing({ids,edges,metric,captions,reverse:returns,handshakes,hi
     ${text(898,242,"u_nor","wire-note sta")}</g>`:"";
   return `<defs>${defs}</defs>${groups}${wires}${dots}${pairLink}${timingOverlay(segments)}${notes}
     ${text(243,524,"0x1000_0000 · 16 × 4 KiB","island-label")}
-    ${Object.values(nodes).map(n=>symbol(n,metric(n),L,active,downCaption,handshakes?.has(n.id))).join("")}${chips}`;
+    ${Object.values(nodes).map(n=>symbol(n,metric(n),L,active,downCaption,handshakes?.has(n.id),coreDrilldown)).join("")}${chips}`;
 }
 
 const frames={all:[0,0,1246,825],axi:[0,0,1246,489],apb:[0,491,1118,199],pins:[0,575,1246,250]};

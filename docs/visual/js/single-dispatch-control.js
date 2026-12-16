@@ -54,9 +54,10 @@ function handshake(valid,ready) {
   return "—";
 }
 
-export function drawWindow(host,frames,k,index,jump) {
+export function drawWindow(host,frames,k,index,jump,abs) {
+  const T=t=>abs?.[t]??t;
   const win=element(host,"figure","fsm-window"), last=frames.length-1;
-  addText(win,"figcaption",phrase("近期派发","Dispatch window")+" · T"+Math.max(0,k-4)+"–T"+Math.min(last,k+4));
+  addText(win,"figcaption",phrase("近期派发","Dispatch window")+" · T"+T(Math.max(0,k-4))+"–T"+T(Math.min(last,k+4)));
   const track=element(win,"div","fsm-window-track");
   for (let t=k-4;t<=k+4;t++) {
     const f=frames[t], b=button(track,"",()=>jump(t),"slot"+(t-k));
@@ -67,8 +68,8 @@ export function drawWindow(host,frames,k,index,jump) {
     const phase=dispatchPhases[index.phases?.[t] ?? f?.phase];
     b.dataset.tone=dispatchTones[index.phases?.[t] ?? f?.phase] ?? "run";
     element(b,"span","fsm-window-code",f?.issued ? "×"+f.issued : phase?.[0] ?? "");
-    element(b,"span","fsm-window-tick",f ? String(t) : "");
-    if(f) b.title="T"+t+" · "+f.gate.state+" · "+phrase(phase[1],phase[2]);
+    element(b,"span","fsm-window-tick",f ? String(T(t)) : "");
+    if(f) b.title="T"+T(t)+" · "+f.gate.state+" · "+phrase(phase[1],phase[2]);
   }
   const nav=element(host,"div","dc-nav");
   const links=[
@@ -80,7 +81,7 @@ export function drawWindow(host,frames,k,index,jump) {
   links.forEach(([label,t],i)=>{
     const b=button(nav,label,()=>jump(t),"nav"+i);
     b.disabled=!(t>=0);
-    if (!b.disabled) b.title=label+" · T"+t;
+    if (!b.disabled) b.title=label+" · T"+T(t);
   });
 }
 
@@ -280,7 +281,7 @@ export function drawDistribution(host,p,k,index,jump,categories=groups) {
     const name=p.trace.meta.memory_config==="split-cache-4k" ? label : label.replace("I-Cache","I-Bus").replace("D-Cache","D-Bus");
     const pct=(100*n/total).toFixed(1)+"%";
     const next=cycles.find(t=>t>k) ?? cycles[0];
-    const title=name+" · "+n+" / "+total+" · "+pct+(n ? " → T"+next : "");
+    const title=name+" · "+n+" / "+total+" · "+pct+(n ? " → T"+(p.trace.meta.absCycles?.[next]??next) : "");
     if(n) {
       const b=button(strip,"",()=>jump(next),"bar-"+id);
       b.style.flexGrow=n; b.style.background="var("+ink+")";
@@ -302,7 +303,7 @@ export function drawDispatchHeading(content,session,id,k,state,label) {
     "https://github.com/openecos-projects/proto-core/blob/"+session.topology.revision+"/"+node.file;
   source.target="_blank"; source.rel="noopener noreferrer"; source.title=node.file;
   const verdict=element(content,"div","dc-verdict");
-  const badge=addText(verdict,"b","T"+k+" · "+label);
+  const badge=addText(verdict,"b","T"+(session.player.program.trace.meta.absCycles?.[k] ?? k)+" · "+label);
   badge.dataset.state=state;
   return verdict;
 }
@@ -344,7 +345,7 @@ export function mountDispatchControl(host,session) {
     const valid=p.trace.int(DISPATCH+".inst_valid",k);
     const head=addText(verdict,"code",valid===0 ? "No valid instruction" : valid===1 && inst ? "I"+inst.id+" "+inst.asm : "—");
     if(valid===1 && Number.isInteger(inst?.id)) head.dataset.siInstruction=inst.id;
-    drawWindow(content,p.frames,k,index,jump);
+    drawWindow(content,p.frames,k,index,jump,p.trace.meta.absCycles);
     const conflicts=scoreboardConflicts(p.trace,k);
     drawGateFlow(content,p.trace,k,data,selection,focus,conflicts);
     const residents=drawBoard(content,p,k,index,inspect);

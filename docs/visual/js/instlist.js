@@ -32,7 +32,7 @@ export class InstList {
       if (!row) return;
       const r = this.records.get(+row.dataset.id);
       this.follow = true;
-      this.cb.onJump(this.startCycle(r) ?? r.head, r.id);
+      this.cb.onJump(this.startCycle(r) ?? r.sampleStart ?? r.head, r.id);
     });
   }
 
@@ -54,13 +54,13 @@ export class InstList {
       const busWaits=waits?.(r);
       const waitTitle=busWaits ? "I-Bus: "+busWaits.ibus+" · D-Bus: "+busWaits.dbus : this.cb.stallLabel || "cycles stalled at dispatch";
       const durationStyle=busWaits && lat!==null ? ' style="--span:'+100*lat/maxLatency+'%"' : "";
-      const dispTitle = start == null ? "never dispatched (wrong path, killed by a redirect)" : `${this.cb.startLabel || "dispatched"} in cycle ${start}`;
+      const dispTitle = start == null ? (trace.meta.socScene ? "—" : "never dispatched (wrong path, killed by a redirect)") : `${this.cb.startLabel || "dispatched"} in cycle ${(this.trace.meta.absCycles?.[start] ?? start)}`;
       return `<div class="irow ic-${r.colour ?? "none"}" data-id="${r.id}">
         <span class="iid">${r.id}</span>
         <span class="ipc">${r.pc.slice(-4)}</span>
         <span class="iasm" title="${esc(r.pc)}  ${esc(r.asm || "")}">${esc(r.asm || "(no code)")}</span>
         <span class="iunit u-${r.unit || "none"}">${r.unit || ""}</span>
-        <span class="inum idisp" title="${dispTitle}">${start ?? "–"}</span>
+        <span class="inum idisp" title="${dispTitle}">${trace.meta.absCycles?.[start] ?? start ?? "–"}</span>
         <span class="inum iex"${durationStyle} title="cycles from ${this.cb.startLabel || "dispatch"} to completion">${lat !== null ? "+" + lat : ""}</span>
         <span class="inum ist" title="${waitTitle}">${busWaits ? r.stalls.length : r.stalls.length ? "s" + r.stalls.length : ""}</span>
         <span class="istat"></span>${this.cb.onReplay ? `<button class="iplay" data-replay="${r.id}" title="Replay this instruction only">▶</button>` : ""}</div>`;

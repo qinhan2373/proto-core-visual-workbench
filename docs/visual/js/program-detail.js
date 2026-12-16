@@ -271,11 +271,11 @@ export class ProgramDetail {
     const counts = model.counts;
     const header = `<div class="pd-head">
       <div class="pd-corner"><b>${this.t("Instruction")}</b><small>${model.rows.length}${this.phrase(" 条指令"," inst")} · ${counts.length}${this.phrase(" 拍"," cycles")}</small></div>
-      ${counts.map((count, cycle) => `<div class="pd-head-cycle${count > 1 ? " multi" : ""}" data-cycle="${cycle}" title="T${cycle} · ${this.phrase("单条指令最多 "+count+" 步","up to "+count+" step"+(count === 1 ? "" : "s")+" for one instruction")}"><b>T${cycle}</b></div>`).join("")}
+      ${counts.map((count, cycle) => `<div class="pd-head-cycle${count > 1 ? " multi" : ""}" data-cycle="${cycle}" title="T${(this.trace.meta.absCycles?.[cycle] ?? cycle)} · ${this.phrase("单条指令最多 "+count+" 步","up to "+count+" step"+(count === 1 ? "" : "s")+" for one instruction")}"><b>T${(this.trace.meta.absCycles?.[cycle] ?? cycle)}</b></div>`).join("")}
     </div>`;
     const rows = model.rows.map(row => {
       const record = row.record;
-      const label = `<button type="button" class="pd-label" data-inst="${row.id}" title="${this.trace.meta?.architecture === "multi-cycle" ? this.t("Fetch") : "dispatch"} T${record.dispatch ?? "–"} · ${esc(record.asm || "")}">
+      const label = `<button type="button" class="pd-label" data-inst="${row.id}" title="${this.trace.meta?.architecture === "multi-cycle" ? this.t("Fetch") : "dispatch"} T${record.dispatch==null ? "–" : (this.trace.meta.absCycles?.[record.dispatch] ?? record.dispatch)} · ${esc(record.asm || "")}">
         <span class="pd-id">#${row.id}</span><span class="pd-pc">${esc(String(record.pc || "").slice(-4))}</span>
         <span class="pd-asm">${esc(record.asm || "(no code)")}</span><span class="pd-unit">${esc(record.unit || "")}</span>
       </button>`;
@@ -313,7 +313,7 @@ export class ProgramDetail {
       const label=this.t(heading), summary=this.t(subtitle);
       const ordinal=this.phrase("步 ","S")+(step.ordinal+1);
       const description=this.replay.describeStep?.(step,cycle,step.record) ?? this.replay.transitionReason?.(cycle) ?? step.detail;
-      const title=["T"+cycle+" · "+ordinal+" · "+label,summary,description].filter(Boolean).join("\n");
+      const title=["T"+(this.trace.meta.absCycles?.[cycle] ?? cycle)+" · "+ordinal+" · "+label,summary,description].filter(Boolean).join("\n");
       return `<button type="button" class="pd-step kind-${esc(cls)}" aria-pressed="false" data-inst="${inst}" data-cycle="${cycle}" data-step="${index}" data-c="${step.ordinal}" title="${esc(title)}">
         <span class="pd-step-top"><b class="pd-step-c">${ordinal}</b><i>${esc(step.short)}</i></span>
         <span class="pd-step-action">${esc(label)}</span>${summary!==label ? '<span class="pd-step-detail">'+esc(summary)+'</span>' : ""}</button>`;
@@ -322,7 +322,7 @@ export class ProgramDetail {
     const where = [step.module, step.target].filter(Boolean).map(shortModule).join(" → ");
     const detail = step.detail || (value?.label ? String(value.label) : "") || where;
     const title = [
-      `T${cycle} · C${step.ordinal} (step ${step.ordinal + 1} of ${total})`,
+      `T${(this.trace.meta.absCycles?.[cycle] ?? cycle)} · C${step.ordinal} (step ${step.ordinal + 1} of ${total})`,
       step.label || step.kind,
       step.detail || "",
       value?.label || (value ? `${value.name} = ${value.value}` : ""),

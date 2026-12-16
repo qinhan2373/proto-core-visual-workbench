@@ -70,12 +70,12 @@ export function wireSamples(block,edges,session,openZeros) {
   const {player,watch,graph}=session, reader=graph.readerWires;
   const {program,k}=player, trace=program.trace, rows=reader.rows(edges,program,k);
   const names=reader.sampleNames(rows.map(r=>r.path));
-  addText(block,"h3",phrase("RTL 采样明细","RTL sample details")+" · T"+k);
+  addText(block,"h3",phrase("RTL 采样明细","RTL sample details")+" · T"+trace.displayCycle(k));
   if(!rows.length) {addText(block,"p",phrase("当前 Trace 未采样该路径。","This trace has no sample for this path."));return;}
   function table(host,items) {
     const t=addText(host,"table","");t.className="mc-samples";
     const h=t.createTHead().insertRow();
-    for(const title of [phrase("信号","Signal"),phrase("位宽","Width"),k ? "T"+(k-1) : "—","T"+k]) addText(h,"th",title);
+    for(const title of [phrase("信号","Signal"),phrase("位宽","Width"),k ? "T"+trace.displayCycle(k-1) : "—","T"+trace.displayCycle(k)]) addText(h,"th",title);
     const body=t.createTBody();
     for(const r of items) {
       const tr=body.insertRow();tr.dataset.path=r.path;if(r.changed) tr.dataset.changed="";
@@ -106,13 +106,13 @@ export function wireSamples(block,edges,session,openZeros) {
       b.dataset.tick=c;b.dataset.level=value.unknown?"unknown":value.zero?"zero":"high";
       if(changedSample(trace,r.path,c)) b.dataset.changed="";
       if(c===k) b.setAttribute("aria-current","true");
-      b.title="T"+c+" · "+r.leaf+" · "+value.text;
+      b.title="T"+trace.displayCycle(c)+" · "+r.leaf+" · "+value.text;
       b.setAttribute("aria-label",b.title);
       b.onclick=()=>{player.stop(); if(player.replay.isOpen()) player.replay.close();player.seek(c);};
     }
     if(r===rows[Math.min(rows.length,3)-1]) {
       const ticks=addText(history,"div","");ticks.className="mc-history-axis";
-      for(const c of new Set([first,k,last])) addText(ticks,"span","T"+c);
+      for(const c of new Set([first,k,last])) addText(ticks,"span","T"+trace.displayCycle(c));
     }
   }
 }

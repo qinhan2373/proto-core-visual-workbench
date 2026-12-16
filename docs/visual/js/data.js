@@ -24,6 +24,8 @@ export class Trace {
     }
   }
 
+  displayCycle(k) { return this.meta.absCycles?.[k] ?? k; }
+
   has(path) { return this.index.has(path); }
 
   width(path) {

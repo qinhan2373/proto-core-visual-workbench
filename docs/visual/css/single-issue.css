@@ -88,7 +88,7 @@ body.single-issue {
   & .si-division .mc-quotient {margin-left:4px}
   & .si-history {display:grid;grid-template-columns:repeat(8,28px);gap:1px;margin-left:auto}
   & .si-history button {display:grid;place-content:center;height:28px;min-width:0;min-height:0;padding:0;border:0;border-radius:3px;background:var(--surface-2);color:var(--muted);font:650 10px/12px var(--mono)}
-  & .si-history button::after {content:attr(data-cycle);font:9px/11px var(--mono)}
+  & .si-history button::after {content:attr(data-sample);font:9px/11px var(--mono)}
   & .si-history button[data-tone=wait] {background:var(--stall-soft);color:var(--stall)}
   & .si-history button[aria-current=step] {background:#176c61;color:white}
   & .si-history button[aria-current=step][data-tone=wait] {background:#875019;color:white}

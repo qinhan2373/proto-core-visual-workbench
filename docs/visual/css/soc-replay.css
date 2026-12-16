@@ -162,3 +162,10 @@ body.soc {
   body.soc #app[data-mode=replay] {grid-template-rows:auto auto minmax(0,1fr)}
   body.soc #socBand #srSummary {order:1;flex-basis:100%}
 }
+
+body.soc {
+  & #socGraph .sr-core-focus {fill:var(--focus-ink);font:700 12px var(--mono);text-anchor:middle}
+  & #socGraph #socCoreGraphLink:focus-visible .jump {fill:var(--focus-ink);stroke:var(--focus-ink);stroke-width:.35px}
+  & #srMonitors h3:has(#socCoreMonitorLink) {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
+  & #socCoreMonitorLink {font:600 11px var(--sans);color:var(--focus-ink);text-decoration:underline}
+}

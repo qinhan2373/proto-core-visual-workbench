@@ -1,4 +1,3 @@
-import {createReplayLibrary} from "./isa-replay-library.js";
 import { ReplayPanel } from "./replay-panel.js?v=5e832a8284d1e9ce";
 import { InstList } from "./instlist.js?v=5e832a8284d1e9ce";
 import { Timeline } from "./timeline.js?v=5e832a8284d1e9ce";
@@ -271,13 +270,13 @@ export class ProgramControls {
 
   async openTopReplay(id) {
     const url = this.architecture.replayLibrary;
-    if (!url || this.source === "file") return this.openReplay(id);
+    if (!url || this.source === "file" || this.program?.trace.meta.socScene) return this.openReplay(id);
     if (!this.program) return;
     const request = ++this.replayRequest;
     this.stop();
     try {
       if (!this.library) {
-        const response = await fetch(url);
+        const [{createReplayLibrary}, response] = await Promise.all([import("./isa-replay-library.js"), fetch(url)]);
         if (!response.ok) throw Error("HTTP " + response.status);
         const raw = await response.json();
         if (request !== this.replayRequest) return;
@@ -343,9 +342,13 @@ export class ProgramControls {
       if (file) json = JSON.parse(await file.text());
       else if (prefetched) json = await prefetched;
       else {
-        const response = await fetch(this.architecture.traces.find(trace => trace.id === name).url);
-        if (!response.ok) throw Error("HTTP " + response.status);
-        json = await response.json();
+        const trace = this.architecture.traces.find(trace => trace.id === name);
+        if (trace.data) json = trace.data;
+        else {
+          const response = await fetch(trace.url);
+          if (!response.ok) throw Error("HTTP " + response.status);
+          json = await response.json();
+        }
       }
       const program = this.architecture.createProgram(json, this.revision, this.replayLinks);
       if (request !== this.ticket) return;
@@ -446,6 +449,7 @@ export class ProgramControls {
       return;
     }
     if (!this.program) return;
+    if (this.program.frames.length===1 && this.program.trace.meta.socScene) return;
     if (this.k === this.program.frames.length - 1) this.seek(0);
     $("playBtn").classList.add("on");
     $("playBtn").textContent = "⏸";

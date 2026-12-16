@@ -646,7 +646,7 @@ export class WorkbenchTiming {
     const download = element(source,"a",t("Download timing report"));
     download.href = this.profile.url;
     download.download = this.profile.filename ?? "timing.json";
-    button(host,this.player?.replay.isOpen()?t("Return to Replay")+" · T"+this.player.k:t(this.player?"Return to Program":"Return to Structure"),()=>this.close(),"menu-action");
+    button(host,this.player?.replay.isOpen()?t("Return to Replay")+" · T"+this.player.program.trace.displayCycle(this.player.k):t(this.player?"Return to Program":"Return to Structure"),()=>this.close(),"menu-action");
     $("inspector").scrollTop = oldScroll;
   }
 }

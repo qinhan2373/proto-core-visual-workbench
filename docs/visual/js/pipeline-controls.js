@@ -23,9 +23,9 @@ export function mountArchitectureSwitch(session,config) {
       target.searchParams.set("theme",document.documentElement.dataset.theme ?? "light");
       target.searchParams.set("view",session.mode);
       h.set("t",player.source==="trap"?"trap":"datapath");
-      h.set("c",player.returnToProgram?.k ?? player.k);
+      if(!player.program.trace.meta.socScene)h.set("c",player.returnToProgram?.k ?? player.k);
       if(session.timing?.active)h.set("timing","global");
-      else if(player.replay.isOpen()) {
+      else if(player.replay.isOpen() && !player.program.trace.meta.socScene) {
         const row=player.replay.inst.record;
         const entry=player.replay.catalog?.flatMap(group=>group.entries).find(item=>item.id===row.id);
         const op=entry?.mnemonic ?? decodeRiscvWord(parseInt(row.inst,16)).assembly.split(" ")[0];
@@ -40,13 +40,14 @@ export function mountArchitectureSwitch(session,config) {
   guide.className="pipeline-guide";guide.type="button";
   const refresh=()=>{
     const first=player.program?.frames.findIndex(f=>f.phase==="issue") ?? -1;
-    guide.hidden=player.k!==0 || first<0 || session.timing?.active || player.replay.isOpen();
+    guide.hidden=Boolean(player.program?.trace.meta.socScene) || player.k!==0 || first<0 || session.timing?.active || player.replay.isOpen();
     guide.textContent=phrase("看首次派发","First issue")+" · T"+first+" →";
     guide.onclick=()=>{player.stop();player.seek(first);};
   };
   const previous=session.reader?.onCycle;
   if(session.reader)session.reader.onCycle=()=>{previous?.();refresh();};
   onLanguage(refresh);refresh();
+  return soc;
 }
 
 export function wideFocus(session) {

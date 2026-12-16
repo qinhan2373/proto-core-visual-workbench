@@ -80,6 +80,13 @@ export function cacheProjector(links, ids=memoryLinks) {
         const request=channels[0];
         if (!request || channelState(request,trace,k-1)!=="fired" ||
             (trace.has(request.write) && trace.int(request.write,k-1)!==0)) continue;
+        // In the linked SoC trace, CBO completion returns directly to IDLE
+        // without a LOAD_WB state. D-Bus read responses require a non-faulting
+        // load handshake followed by a sampled LSU writeback.
+        if (trace.meta?.socScene && (bus.id === "lsu--dbus_router" || bus.id === "drouter--dcache") &&
+            ((trace.has("top.u_core.u_lsu.dbus_cbo") && trace.int("top.u_core.u_lsu.dbus_cbo",k-1)!==0) ||
+             (trace.has("top.u_core.u_lsu.dbus_fault") && trace.int("top.u_core.u_lsu.dbus_fault",k-1)!==0) ||
+             !trace.bit("top.u_core.lsu_wb_valid",k))) continue;
         const field=bus.signals.findIndex(s=>/_(?:rdata) → /.test(s));
         if (field>=0) {
           const [src,dst]=bus.signals[field].split(" → ");

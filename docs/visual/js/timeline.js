@@ -236,9 +236,9 @@ export class Timeline {
       const t=this.cb.panelText ?? (value=>value);
       const phrase=this.cb.phrase ?? ((_zh,en)=>en);
       const lines = [`#${record.id}  ${record.pc}  ${record.asm || "(no code)"}`,
-        this.cb.panelText ? phrase("取指","Fetch")+" T"+record.fetch+" · "+phrase("完成","Complete")+" "+(record.complete==null?"—":"T"+record.complete) : this.execution?.describeInstruction?.(record) ?? `fetch ${record.fetch ?? "–"} · data ${record.data ?? "–"} · head ${record.head} · dispatch ${record.dispatch ?? "–"} → ${record.unit || "–"}`];
+        this.cb.panelText ? phrase("取指","Fetch")+" T"+(record.fetch==null&&this.trace.meta.socScene?"—":(this.trace.meta.absCycles?.[record.fetch] ?? record.fetch))+" · "+phrase("完成","Complete")+" "+(record.complete==null?"—":"T"+(this.trace.meta.absCycles?.[record.complete] ?? record.complete)) : this.execution?.describeInstruction?.(record) ?? `fetch ${record.fetch ?? "–"} · data ${record.data ?? "–"} · head ${record.head} · dispatch ${record.dispatch ?? "–"} → ${record.unit || "–"}`];
       if (cell.col !== null) {
-        lines.push(phrase("第 "+cell.col+" 拍","cycle "+cell.col)+(actions.length ? "" : phrase(" · 无采样动作"," · no recorded action")));
+        lines.push(phrase("第 "+(this.trace.meta.absCycles?.[cell.col] ?? cell.col)+" 拍","cycle "+(this.trace.meta.absCycles?.[cell.col] ?? cell.col))+(actions.length ? "" : phrase(" · 无采样动作"," · no recorded action")));
         for (const item of actions) {
           lines.push(`${item.short}  ${t(item.label)}${item.detail ? ` · ${item.detail}` : ""}`);
           if (item.values?.length) lines.push(`     ${item.values.map(value => value.label || `${value.name}=${value.value}`).join(" · ")}`);
@@ -330,7 +330,7 @@ export class Timeline {
       const k = this.x0 + c;
       if (k >= trace.cycles) break;
       const x = GUTTER + c * COL;
-      if (k % 5 === 0) ctx.fillText(String(k), x + 1, 13);
+      if (k % 5 === 0) ctx.fillText(String((trace.meta.absCycles?.[k] ?? k)), x + 1, 13);
       const global = this.execution?.cycleActions.get(k) || [];
       if (global.length) {
         const colour = global.some(item => item.kind === "trap" || item.kind === "halt") ? P.accent : P.bus;

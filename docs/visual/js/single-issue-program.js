@@ -62,6 +62,13 @@ class PipelineReplay extends Replay {
     super(model,trace,execution);
     this.routes = new Map(Object.entries(links).map(([id,e])=>[e.from+"→"+e.to,id]));
   }
+  range(record) {
+    const span=super.range(record);
+    if(span || !this.trace.meta.socScene || record.sampleStart==null) return span;
+    const end=this.lastHeld(record.id);
+    return end<record.sampleStart ? null : {start:record.sampleStart,end,total:end-record.sampleStart+1};
+  }
+
   cycleOf(record, fields, k, index) {
     const cycle=super.cycleOf(record,fields,k,index);
     // Unit snapshots include idle port levels. Only present register operands
@@ -129,7 +136,7 @@ export function createPipelineProgram(raw, model, links) {
     if(!record) continue;
     const nodes=new Set(), wires=new Set();
     record.replayFootprint={nodes,links:wires};
-    record.timing=`T${record.start}–T${record.end} · ${record.end-record.start} elapsed clocks · ${record.total} samples`;
+    record.timing=`T${(trace.meta.absCycles?.[record.start] ?? record.start)}–T${(trace.meta.absCycles?.[record.end] ?? record.end)} · ${record.end-record.start} elapsed clocks · ${record.total} samples`;
     for (const {cycle,steps} of record.cycles) {
       const frame=frames[cycle], actions=execution.actionsFor(row.id,cycle);
       if (!frame || !actions.length) continue;
@@ -211,7 +218,11 @@ export function createPipelineProgram(raw, model, links) {
   return {trace, rows, frames, execution, replay, statistics,
     detailText(step,k) {
       const card = detailText(step);
-      if (step.fetchWait || step.busWait || step.kind === "stall") {
+      if (trace.meta?.socScene && step.kind==="stall" && !step.fetchWait &&
+          frames[k]?.gate.reasons.some(reason=>reason.id==="memory")) {
+        return [card[0],phrase("等待前序 LSU","Waiting for LSU")];
+      }
+      if (step.fetchWait || step.busWait || (!trace.meta?.socScene && step.kind==="stall")) {
         const bus = cacheBusStory(trace,k,phrase);
         if (bus.brief) return [card[0],bus.brief];
       }

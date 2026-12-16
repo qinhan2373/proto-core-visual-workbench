@@ -63,9 +63,20 @@ function corePipelineStory(program,k) {
 }
 
 export function instructionStory(program,step,k,row) {
-  const core = coreInstructionStory(program,step,k,row), bus = cacheBusStory(program.trace,k,phrase);
-  // AXI bursts belong to the cache line. Keep them distinct from the instruction's own step.
-  return bus.text ? core+phrase(" 同一拍，"," This cycle, ")+bus.text : core;
+  const core = coreInstructionStory(program,step,k,row), {trace,frames} = program;
+  let bus;
+  if (!trace.meta?.socScene) {
+    bus = cacheBusStory(trace,k,phrase);
+  } else {
+    // A bus-related step still needs an instruction-tagged channel handshake.
+    const ownsBus = step.fetchWait || step.busWait || step.linkId?.includes("axi");
+    const cache = step.linkId === "icache--axi" ? "I-Cache" : step.linkId === "dcache--axi" ? "D-Cache" : null;
+    if (ownsBus && cache && step.axiPhase && Number.isInteger(row?.id) && frames[k]?.transfers.some(t =>
+      t.instruction === row.id && t.link === step.linkId && t.state === "fired" && t.validPort === "axi_"+step.axiPhase+"valid")) {
+      bus = cacheBusStory(trace,k,phrase,step.axiPhase,[cache,"AXI Arbiter"]);
+    }
+  }
+  return bus?.text ? core+phrase(" 同一拍，"," This cycle, ")+bus.text : core;
 }
 
 function coreInstructionStory(program, step, k, row) {
