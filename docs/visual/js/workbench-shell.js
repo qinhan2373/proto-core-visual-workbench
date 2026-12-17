@@ -26,9 +26,18 @@ export async function loadWorkbenchShell() {
   };
 }
 
+let prefetchedShell;
+export function prefetchWorkbenchShell() {
+  prefetchedShell ??= loadWorkbenchShell();
+  // The entry point reports the original failure when it mounts the shell.
+  prefetchedShell.catch(() => {});
+}
+
 export async function mountWorkbench(architecture) {
   document.body.classList.add("rtl-workbench");
-  const { app, tip } = await loadWorkbenchShell();
+  const shell = prefetchedShell ?? loadWorkbenchShell();
+  prefetchedShell = undefined;
+  const { app, tip } = await shell;
   const get = (id) => app.querySelector("#" + id);
   for (const id of [
     "criticalListBtn",

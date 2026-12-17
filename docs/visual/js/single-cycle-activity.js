@@ -3,6 +3,8 @@ import { phrase, onLanguage } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { arrangeWorkbench } from "./multi-workbench-ui.js?v=5e832a8284d1e9ce";
 import { SingleWireReader } from "./single-wire-reader.js?v=si-gate-copy-1";
 import { addText } from "./workbench-dom.js?v=5e832a8284d1e9ce";
+import {linkToSoc} from "./single-panel-text.js";
+import {decodeRiscvWord} from "./riscv-decode.js?v=5e832a8284d1e9ce";
 
 const viewLabels = {pipeline:["流水线","Pipeline"], control:["异常控制","Exception Control"],
   retirement:["指令提交","Instruction retirement"]};
@@ -45,6 +47,49 @@ export function arrangeSingleShell(app) {
   el("systemWiresToggle").checked=false;
   el("systemWiresToggle").dispatchEvent(new Event("change"));
   onLanguage(update); update();
+}
+
+export function mountArchitectureSwitch(session,config) {
+  const {app,player}=session,brand=app.querySelector(".brand"),bar=document.createElement("nav");
+  brand.querySelector("h1").textContent="Proto-Core";
+  bar.className="issue-switch";bar.setAttribute("aria-label","Pipeline architecture");brand.after(bar);
+  for(const [key,title] of [["single","Single-Issue"],["dual","Dual-Issue"],["quad","Quad-Issue"]]) {
+    const a=addText(bar,"a",title),url=new URL("pipeline.html",location.href);
+    url.searchParams.set("arch",key);a.href=url.href;
+    if(key===config.key)a.setAttribute("aria-current","page");
+    a.addEventListener("click",event=>{
+      if(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
+      event.preventDefault();if(key===config.key)return;
+      const target=new URL(a.href), h=new URLSearchParams();
+      target.searchParams.set("lang",phrase("zh","en"));
+      target.searchParams.set("theme",document.documentElement.dataset.theme ?? "light");
+      target.searchParams.set("view",session.mode);
+      h.set("t",player.source==="trap"?"trap":"datapath");
+      if(!player.program.trace.meta.socScene)h.set("c",player.returnToProgram?.k ?? player.k);
+      if(session.timing?.active)h.set("timing","global");
+      else if(player.replay.isOpen() && !player.program.trace.meta.socScene) {
+        const row=player.replay.inst.record;
+        const entry=player.replay.catalog?.flatMap(group=>group.entries).find(item=>item.id===row.id);
+        const op=entry?.mnemonic ?? decodeRiscvWord(parseInt(row.inst,16)).assembly.split(" ")[0];
+        h.set("lib","1");h.set("op",op);
+      }
+      target.hash=h;location.assign(target);
+    });
+  }
+  const soc=addText(bar,"a","Proto-SoC");
+  linkToSoc(soc);
+  const guide=addText(app.querySelector(".mc-canvas-nav"),"button","");
+  guide.className="pipeline-guide";guide.type="button";
+  const refresh=()=>{
+    const first=player.program?.frames.findIndex(f=>f.phase==="issue") ?? -1;
+    guide.hidden=Boolean(player.program?.trace.meta.socScene) || player.k!==0 || first<0 || session.timing?.active || player.replay.isOpen();
+    guide.textContent=phrase("看首次派发","First issue")+" · T"+first+" →";
+    guide.onclick=()=>{player.stop();player.seek(first);};
+  };
+  const previous=session.reader?.onCycle;
+  if(session.reader)session.reader.onCycle=()=>{previous?.();refresh();};
+  onLanguage(refresh);refresh();
+  return soc;
 }
 
 const phaseName=key=>phrase(phases[key][1],phases[key][2]);

@@ -2,7 +2,7 @@ import { startArchitectureWorkbench } from "./architecture-workbench.js?v=drill-
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=si-replay-review";
-import { arrangeSingleShell, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=si-replay-review";
+import { arrangeSingleShell, mountArchitectureSwitch, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=si-replay-review";
 import { mountDispatchControl } from "./single-dispatch-control.js?v=si-canvas-2";
 import { pipelineTiming, timingText } from "./single-timing.js?v=si-replay-review";
 import { SingleDataflow } from "./single-dataflow.js?v=si-replay-review";
@@ -18,8 +18,6 @@ import { bindCacheTopology } from "./single-cache.js?v=split-cache-1";
 import { cacheMachines, cacheActivity, cacheConfiguration } from "./multi-cache.js?v=5e832a8284d1e9ce";
 
 import {pipelineConfig} from "./pipeline-config.js";
-import {createWideProgram} from "./wide-program.js";
-import {mountWideDispatch,wideFocus,mountArchitectureSwitch} from "./pipeline-controls.js";
 
 const config=pipelineConfig(document.documentElement.dataset.arch);
 const directory=config.directory, timing=pipelineTiming(config);
@@ -265,7 +263,6 @@ async function loadDrilldown(url,scene) {
   return drilldown;
 }
 async function start() {
-  let model;
   const url=new URL(location.href), hash=new URLSearchParams(url.hash.slice(1));
   if(url.searchParams.has("trace") && !hash.has("t")) hash.set("t",url.searchParams.get("trace"));
   if(url.searchParams.get("mode")==="timing" && !hash.has("timing")) hash.set("timing","global");
@@ -285,7 +282,21 @@ async function start() {
   };
   const architecture={
     id:config.id,config,lazyViews:true,maxZoom:14,compactReader:true,showStateWindow:true,arrangeShell:arrangeSingleShell,
-    prepareProgram:config.wide ? undefined : async () => {model=new Model(await loadJson("data/structure.json"+(drilldown ? drillVersion : "")));},
+    async prepareProgram() {
+      if (config.wide) {
+        const [{createWideProgram}, {mountWideDispatch, wideFocus}] = await Promise.all([
+          import("./wide-program.js"), import("./pipeline-controls.js")
+        ]);
+        this.mountStatePanel = mountWideDispatch;
+        this.stateFocus = wideFocus;
+        this.createProgram = (raw,revision,links) => createWideProgram(raw,config,links,revision);
+      } else {
+        const model = new Model(await loadJson("data/structure.json"+(drilldown ? drillVersion : "")));
+        this.mountStatePanel = mountDispatchControl;
+        this.stateFocus = stateFocus;
+        this.createProgram = (raw,revision,links) => createPipelineProgram(raw,model,links);
+      }
+    },
     timing,translate:timingText,
     mountCycleActivity,mountReader,phrase,caption:singleCaption,inspectorText:singleText,diagramText:singleText,panelText:singleText,bindPanelLanguage:bindSinglePanels,
     createDataflow:(graph,pins)=>new SingleDataflow(graph,pins),
@@ -309,9 +320,9 @@ async function start() {
       if (kind==="fault") return ids.filter(id=>[config.node("fault_ctrl"),config.node("csr"),"trap_hold"].includes(id));
       return ids;
     },
-    stateId:config.node("dispatch"),stateLabel:"Dispatch Control",mountStatePanel:config.wide ? mountWideDispatch : mountDispatchControl,
+    stateId:config.node("dispatch"),stateLabel:"Dispatch Control",
     get stateHint(){return phrase("派发结果、阻塞条件与 RTL 采样","Dispatch decision, blockers and RTL samples");},
-    decorateNode:decorate,updateNodeDecorations,stateFocus:config.wide ? wideFocus : stateFocus,wirePins,explorerSections,logicGroups,
+    decorateNode:decorate,updateNodeDecorations,wirePins,explorerSections,logicGroups,
     topologyLabel:(n,e,nodes)=>{
       const folded=nodes.filter(node=>node.representedBy).length;
       return phrase("RTL 拓扑 · "+(n-folded)+" 个模块"+(folded ? " + "+folded+" 个折叠节点" : "")+" · "+e+" 条连接",
@@ -338,7 +349,7 @@ async function start() {
     replayLibrary:directory+"isa-replay-trace.json",
     traces:[{id:"datapath",label:"Datapath",url:directory+"datapath-trace.json"},
       {id:"trap",label:"Trap handler",url:directory+"trap-trace.json"}],
-    createProgram:(raw,revision,links)=>config.wide ? createWideProgram(raw,config,links,revision) : createPipelineProgram(raw,model,links),createReplay:program=>program.replay
+    createReplay:program=>program.replay
   };
   const traceReady=drilldown?.then(controller=>controller.configure(architecture));
   const session=await startArchitectureWorkbench(architecture,traceReady);
