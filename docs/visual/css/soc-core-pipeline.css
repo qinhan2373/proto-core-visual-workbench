@@ -47,6 +47,7 @@
   & #socCoreAxiBadge:is(:focus-visible,:hover) rect {stroke-width:2px}
 }
 .single-issue .app[data-soc-cycle] {
+  & #inspector [data-soc-link] {display:none}
   & .si-history {grid-template-columns:repeat(8,36px)}
   & .si-history button::after {content:attr(data-sample)}
 }

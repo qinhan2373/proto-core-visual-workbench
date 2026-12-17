@@ -150,9 +150,10 @@ function apbDisplay(entry,confirmed,frames,k,L){
   };
 }
 
-export async function openDrilldown(url,read,L){
+export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=drill-perf-1")){
   const scene=url.searchParams.get("socScene");
-  const raw=await read("data/proto-soc/core-traces/"+scene+".json");
+  const {decodeCompanion,coreApbPeers}=await apb;
+  const raw=decodeCompanion(await read("data/proto-soc/core-traces/"+scene+".json"));
   const {meta}=raw, abs=meta?.absCycles, windows=meta?.windows;
   let next=0;
   if(raw.schema!=="proto-soc-core/v1" || meta?.socScene!==scene || !Array.isArray(abs) ||
@@ -166,7 +167,6 @@ export async function openDrilldown(url,read,L){
       return true;
     }) || next!==abs.length)
     throw Error(L("SoC 核内轨迹或窗口无效","Invalid SoC core trace or capture windows"));
-  const {coreApbPeers}=await import("./soc-core-apb.js");
   const apbPeers=coreApbPeers(raw);
   const peer=meta.peer??raw.frames?.map(frame=>frame.peer)??[];
   const bookmarks=(meta.bookmarks??[]).filter(mark=>abs.includes(mark.cycle));
@@ -177,10 +177,6 @@ export async function openDrilldown(url,read,L){
   const containing=t=>windows.findIndex(([, ,a,b])=>t>=a&&t<=b);
   let w=containing(cycle);
   const descriptor={id:source,label:"SoC · Datapath",data:sliceTrace(raw,w,peer)};
-  const style=document.createElement("link");
-  style.rel="stylesheet";
-  style.href="css/soc-core-pipeline.css?v=cache-19";
-  document.head.append(style);
 
   const hash=new URLSearchParams(url.hash.slice(1));
   const independent=url.searchParams.get("socTrace");
@@ -211,6 +207,7 @@ export async function openDrilldown(url,read,L){
 
   function mount(session,topLink){
     const {app,player,architecture,graph}=session;
+    app.id="app";
     app.dataset.socScene=scene;
     $("traceSelect").querySelector('[value="soc"]').textContent=L("SoC · 数据通路","SoC · Datapath");
     topLink.id="socCoreTopReturn";
@@ -507,7 +504,6 @@ export async function openDrilldown(url,read,L){
       refresh();
     });
     $("themeBtn").addEventListener("click",refresh);
-    style.addEventListener("load",refresh,{once:true});
     window.addEventListener("pageshow",refresh);
     refresh();
     if(player.source===source&&!graph.selected&&!session.timing?.active){

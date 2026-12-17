@@ -1,3 +1,33 @@
+// Compact companions intern read-only records in first-use order. A reference
+// is either one record index or an ordered list of indices for a sampled row.
+const decodedCompanions=new WeakMap();
+function recordsAt(table,row){
+  return table.refs[row].map(index=>table.records[index]);
+}
+
+export function decodeCompanion(raw){
+  if(raw.schema!=="proto-soc-core/v2")return raw;
+  const cached=decodedCompanions.get(raw);
+  if(cached)return cached;
+  const {absCycles,peer}=raw.meta;
+  const devices=Object.entries(peer.deviceState);
+  const {keys,delta,instructions}=raw.frames;
+  const samples=absCycles.map((_,i)=>({
+    peripherals:recordsAt(peer.peripherals,i),
+    interrupts:recordsAt(peer.interrupts,i),
+    deviceState:Object.fromEntries(devices.map(([name,table])=>[name,table.records[table.refs[i]]]))
+  }));
+  const frames=delta.map((pairs,t)=>{
+    const changes={};
+    for(let i=0;i<pairs.length;i+=2)changes[keys[pairs[i]]]=pairs[i+1];
+    return {t,absCycle:absCycles[t],delta:changes,instructions:recordsAt(instructions,t),peer:samples[t]};
+  });
+  const values=raw.values.refs.map(index=>raw.values.records[index]);
+  const trace={...raw,schema:"proto-soc-core/v1",meta:{...raw.meta,peer:samples},values,frames};
+  decodedCompanions.set(raw,trace);
+  return trace;
+}
+
 // Proto-SoC v3 APB bridge states and populated slots.
 const IDLE=0, READ_SETUP=1, READ_ACCESS=2, WRITE_DATA=4, WRITE_SETUP=5, WRITE_ACCESS=6;
 const targets={

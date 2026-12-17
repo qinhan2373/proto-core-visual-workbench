@@ -6,7 +6,7 @@ import {join} from "node:path";
 import {Model} from "../js/model.js";
 import {Trace} from "../js/data.js";
 import {apb, decodeFrames, describe, hex, transfers} from "../js/soc-transactions.js";
-import {coreApbPeers} from "../js/soc-core-apb.js";
+import {coreApbPeers, decodeCompanion} from "../js/soc-core-apb.js?v=drill-perf-1";
 import {buildInternalModel, internalType} from "../js/module-state.js";
 import {portDiagram} from "../js/single-internals.js";
 import {cacheActivity, cacheMachines} from "../js/multi-cache.js?v=5e832a8284d1e9ce";
@@ -42,6 +42,14 @@ const publicDigests = {
   "plic-irq": "34e62991bd17ed27e95bdb746464b329d8361acadcade40f8619f3702692f3f9",
   "dma-coherence": "016f35f595d5150fe0aa150100796e0e988ad824ae6295a93e594324985fd007",
   "nor-sdram": "5a1ff83c9fbfd443d07f0aabf542c6cd28f08868a81a1cbefb763296dea1e9ab"
+};
+// SHA-256 of UTF-8 JSON.stringify(JSON.parse(original)) from the four complete
+// b031880a v1 companions, before packing. Preserve array and JS property order.
+const companionDigests = {
+  "timer-uart": "9ea4f4398cfdb9ed7da72946f0e68b940deaa0c95e811bd212596c151614f28a",
+  "plic-irq": "321672546ac635edd3fd4c518b161bd455c82a76d10f831f2ffcd78ac2917d40",
+  "dma-coherence": "c71524f8e426ca7f2d4bcbf75e730682b51d8f5456a3deeea8c4aa427359a790",
+  "nor-sdram": "3de52a79933dec5c362f156b19ea096d4531a48125fb5ecd0fa8ed8692469d6e"
 };
 // SHA-256 of sorted JSON path arrays from the pinned capture signal manifest.
 const constantPathsDigest = "1f68c946aa41a2827e816476c6b00e27df6bacd0f6d9833c61412f895e68d335";
@@ -596,6 +604,58 @@ function checkPeer(peer, state, mie, globalEnable, where) {
   }
 }
 
+function checkRecordTable(table, rows, where, many = false) {
+  assert.deepEqual(Object.keys(table), ["records","refs"], where + " table fields");
+  const {records, refs} = table;
+  assert.ok(Array.isArray(records) && Array.isArray(refs) && refs.length === rows.length, where + " shape");
+  assert.equal(new Set(records.map(record => JSON.stringify(record))).size, records.length, where + " duplicate records");
+  let next = 0;
+  function match(ref, item) {
+    assert.ok(Number.isSafeInteger(ref) && ref >= 0 && ref < records.length &&
+      ref <= next && records[ref] === item, where + " invalid index, first-use order or mapping");
+    if (ref === next) next++;
+  }
+  for (const [i,row] of rows.entries()) {
+    if (many) {
+      assert.ok(Array.isArray(refs[i]) && refs[i].length === row.length, where + " row " + i);
+      row.forEach((item,j) => match(refs[i][j], item));
+    } else match(refs[i], row);
+  }
+  assert.equal(next, records.length, where + " unused records");
+}
+
+function checkedDecode(input, id, publicMode) {
+  // --capture also accepts an archived v1 export with two independent peer copies.
+  if (!publicMode && input.schema === "proto-soc-core/v1") return decodeCompanion(input);
+  assert.equal(input.schema, "proto-soc-core/v2", id + " compact companion");
+  const {frames, meta:{peer}} = input;
+  assert.deepEqual(Object.keys(frames), ["keys","delta","instructions"], id + " no frame peer or duplicate cycles");
+  assert.deepEqual(Object.keys(peer), ["peripherals","interrupts","deviceState"], id + " single peer store");
+  assert.deepEqual(Object.keys(peer.deviceState), ["dma","nor","sdram"], id + " device tables");
+  const raw = decodeCompanion(input);
+  assert.ok(decodeCompanion(input) === raw && decodeCompanion(raw) === raw, id + " repeated decoding");
+  if (publicMode) assert.equal(sha256(JSON.stringify(raw)), companionDigests[id], id + " complete b031880a companion");
+  const samples = raw.meta.peer;
+  checkRecordTable(input.values, raw.values, id + " signal columns");
+  checkRecordTable(frames.instructions, raw.frames.map(f => f.instructions), id + " owners", true);
+  for (const name of ["peripherals","interrupts"])
+    checkRecordTable(peer[name], samples.map(p => p[name]), id + " " + name, true);
+  for (const [name,table] of Object.entries(peer.deviceState))
+    checkRecordTable(table, samples.map(p => p.deviceState[name]), id + " " + name);
+  assert.deepEqual(frames.keys, Object.keys(raw.frames[0].delta), id + " boundary dictionary");
+  for (const [i,frame] of raw.frames.entries()) {
+    assert.ok(frame.peer === samples[i], id + " shared peer row " + i);
+    const pairs = frames.delta[i], entries = Object.entries(frame.delta);
+    assert.ok(Array.isArray(pairs) && pairs.length === 2 * entries.length, id + " delta shape " + i);
+    for (const [j,[key,value]] of entries.entries()) {
+      const index = pairs[2*j];
+      assert.ok(Number.isSafeInteger(index) && frames.keys[index] === key && Object.is(pairs[2*j+1], value),
+        id + " delta mapping " + i + " " + key);
+    }
+  }
+  return raw;
+}
+
 function checkCompanion(raw, baseline, captureMap, observed) {
   const {old, rows, keys} = baseline;
   const {meta} = raw;
@@ -935,7 +995,7 @@ async function checkPrograms(captureMap) {
   globalThis.location = new URL("http://localhost/?lang=en");
   const {createPipelineProgram} = await import("../js/single-issue-program.js");
   const {bindCacheTopology} = await import("../js/single-cache.js?v=split-cache-1");
-  const {openDrilldown} = await import("../js/soc-core-pipeline.js");
+  const {openDrilldown} = await import("../js/soc-core-pipeline.js?v=drill-perf-1");
   const topology = await load("single-issue/topology");
   assert.equal(topology.revision, core);
   const model = new Model(await load("structure"));
@@ -951,17 +1011,19 @@ async function checkPrograms(captureMap) {
     const path = (node.cacheIntegration ?? node).rtlPath;
     return {type, path, machine:bindMachine(spec,path,core)};
   });
-  // openDrilldown injects a stylesheet and updates history before mounting
-  // its controls. No document rendering or browser is needed to use configure.
+  // openDrilldown updates the bookmark before the inspector mounts.
   globalThis.history = {replaceState() {}};
   const uiIssues = [];
   const apbTotals = {setup:0, wait:0, access:0, unconfirmed:0};
+  let companionBytes = 0;
   for (const baseline of legacy) {
     const id = baseline.old.id;
     const file = companionDirectory ? join(companionDirectory, id + ".json") : data("proto-soc/core-traces/" + id);
     assert.ok((await stat(file)).size <= 32 * 2 ** 20, id + " oversized companion");
     const bytes = await readFile(file);
-    const raw = JSON.parse(bytes);
+    companionBytes += bytes.length;
+    const input = JSON.parse(bytes);
+    const raw = checkedDecode(input, id, publicMode);
     const activeMap = publicMode ? publicCaptureMap(raw, widths) : captureMap;
     const observed = baseline.observed;
     const trace = checkCompanion(raw, baseline, activeMap, observed);
@@ -975,13 +1037,12 @@ async function checkPrograms(captureMap) {
       assert.equal(digest, publicDigests[id], id + " independent run-03 signal digest");
     }
     for (const [w, [first,last,firstCycle,lastCycle]] of raw.meta.windows.entries()) {
-      globalThis.document = {createElement:() => ({addEventListener() {}}), head:{append() {}}};
       const arch = {traces:[{id:"datapath"}, {id:"trap"}], initialCycles:{}};
       const url = new URL("http://localhost/docs/visual/pipeline.html?arch=single&socScene=" + id +
         "&t=" + lastCycle + "#t=datapath&c=0");
       const drilldown = await openDrilldown(url, async path => {
         assert.equal(path, "data/proto-soc/core-traces/" + id + ".json");
-        return raw;
+        return input;
       }, english);
       drilldown.configure(arch);
       const hash = new URLSearchParams(url.hash.slice(1));
@@ -1122,6 +1183,7 @@ async function checkPrograms(captureMap) {
       apb:apbCounts,
       independentlyCheckedCoreValues:raw.cycles * activeMap.pins.size}));
   }
+  if (publicMode) assert.ok(companionBytes <= 3000000, "combined companion size " + companionBytes);
   assert.deepEqual(uiIssues, [], "SoC core inspector ownership and absolute cycle routing");
   assert.deepEqual(apbTotals, {setup:33, wait:0, access:32, unconfirmed:2}, "all APB observations");
   console.log(JSON.stringify({status:"passed", scenes:legacy.length, frames:total(x => x.rows.length),

@@ -1,4 +1,4 @@
-import { startArchitectureWorkbench } from "./architecture-workbench.js?v=reader-b2";
+import { startArchitectureWorkbench } from "./architecture-workbench.js?v=drill-perf-1";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=si-replay-review";
@@ -23,8 +23,7 @@ import {mountWideDispatch,wideFocus,mountArchitectureSwitch} from "./pipeline-co
 
 const config=pipelineConfig(document.documentElement.dataset.arch);
 const directory=config.directory, timing=pipelineTiming(config);
-const layoutUrl = name => directory + name + ".json" +
-  (config.wide ? "?v=wide-fault-inputs-1" : name === "pipeline" ? "?v=split-cache-1" : "");
+const drillVersion="?v=drill-perf-1";
 const core=id=>config.wide ? !["irouter","drouter","icache","dcache","arbiter","axi","system"].includes(id) : id.startsWith("top.u_core.") || Object.hasOwn(operators,id) && id!=="i_request_gate";
 const operators={
   redirect_select:["select","MUX"],wb0_select:["select","MUX"],score_clear:["mask","MASK"],
@@ -248,6 +247,23 @@ function wirePins(edge) {
 function isRetireRoute(key) {
   return /(?:^|:)retire_count--|--retire_count(?:$|[:#])/.test(key);
 }
+async function loadDrilldown(url,scene) {
+  const style=document.createElement("link");
+  style.rel="stylesheet";
+  style.href="css/soc-core-pipeline.css"+drillVersion;
+  const styled=new Promise((resolve,reject)=>{
+    style.onload=resolve;
+    style.onerror=()=>reject(Error("Stylesheet · "+style.href));
+  });
+  document.head.append(style);
+  const opened=Promise.all([
+    import("./soc-core-pipeline.js?v=drill-perf-1"),
+    import("./soc-core-apb.js?v=drill-perf-1"),
+    loadJson("data/proto-soc/core-traces/"+scene+".json"+drillVersion)
+  ]).then(([{openDrilldown},apb,data])=>openDrilldown(url,()=>data,phrase,apb));
+  const [drilldown]=await Promise.all([opened,styled]);
+  return drilldown;
+}
 async function start() {
   let model;
   const url=new URL(location.href), hash=new URLSearchParams(url.hash.slice(1));
@@ -261,10 +277,15 @@ async function start() {
   document.title="Proto-Core · "+config.title;
   const scene=url.searchParams.get("socScene");
   const drilldown=url.searchParams.get("arch")==="single" && /^(timer-uart|plic-irq|dma-coherence|nor-sdram)$/.test(scene)
-    ? await (await import("./soc-core-pipeline.js?v=cache-19")).openDrilldown(url,loadJson,phrase) : null;
+    ? loadDrilldown(url,scene) : null;
+  const layoutUrl = name => {
+    const path=directory+name+".json";
+    if (drilldown && (name==="topology" || name==="pipeline")) return path+drillVersion;
+    return path+(config.wide ? "?v=wide-fault-inputs-1" : name === "pipeline" ? "?v=split-cache-1" : "");
+  };
   const architecture={
     id:config.id,config,lazyViews:true,maxZoom:14,compactReader:true,showStateWindow:true,arrangeShell:arrangeSingleShell,
-    prepareProgram:config.wide ? undefined : async () => {model=new Model(await loadJson("data/structure.json"));},
+    prepareProgram:config.wide ? undefined : async () => {model=new Model(await loadJson("data/structure.json"+(drilldown ? drillVersion : "")));},
     timing,translate:timingText,
     mountCycleActivity,mountReader,phrase,caption:singleCaption,inspectorText:singleText,diagramText:singleText,panelText:singleText,bindPanelLanguage:bindSinglePanels,
     createDataflow:(graph,pins)=>new SingleDataflow(graph,pins),
@@ -319,10 +340,10 @@ async function start() {
       {id:"trap",label:"Trap handler",url:directory+"trap-trace.json"}],
     createProgram:(raw,revision,links)=>config.wide ? createWideProgram(raw,config,links,revision) : createPipelineProgram(raw,model,links),createReplay:program=>program.replay
   };
-  drilldown?.configure(architecture);
-  const session=await startArchitectureWorkbench(architecture);
+  const traceReady=drilldown?.then(controller=>controller.configure(architecture));
+  const session=await startArchitectureWorkbench(architecture,traceReady);
   const socLink=mountArchitectureSwitch(session,config);
-  drilldown?.mount(session,socLink);
+  if(drilldown) (await drilldown).mount(session,socLink);
   session.app.inert = false;
   session.app.dataset.ready = "true";
   const boot = document.getElementById("boot");

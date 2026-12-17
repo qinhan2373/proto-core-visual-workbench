@@ -786,12 +786,8 @@ class ArchitectureWorkbench {
   }
 }
 
-export async function startArchitectureWorkbench(architecture) {
+export async function startArchitectureWorkbench(architecture, traceReady) {
   const query = new URLSearchParams(location.search);
-  const bookmark = new URLSearchParams(location.hash.slice(1));
-  if (!bookmark.has("t") && query.has("trace")) bookmark.set("t",query.get("trace"));
-  const savedView = bookmark.get("lib") === "1" ? bookmark.get("pv") : null;
-  const view = architecture.views.find(v => v.id === (savedView ?? query.get("view"))) ?? architecture.views[0];
   const designs = Object.fromEntries(architecture.views.map(v => [v.id, null]));
   const requests = new Map();
   const loadDesign = id => {
@@ -802,15 +798,27 @@ export async function startArchitectureWorkbench(architecture) {
     }
     return requests.get(id);
   };
-  const source = bookmark.get("t");
-  const trace = source === "file" && architecture.mountReader ? null : traceFor(architecture,view,source);
-  const prefetched = trace && (trace.data ? Promise.resolve(trace.data) : readJson(trace.url));
-  // load() owns the visible error; observe early rejection while the shell is mounting.
-  prefetched?.catch(() => {});
-  const [app, topology] = await Promise.all([
-    mountWorkbench(architecture), readJson(architecture.topology), architecture.prepareProgram?.(),
-    ...(architecture.lazyViews ? [view] : architecture.views).map(v => loadDesign(v.id))
+  const initialState = () => {
+    const bookmark = new URLSearchParams(location.hash.slice(1));
+    if (!bookmark.has("t") && query.has("trace")) bookmark.set("t",query.get("trace"));
+    const savedView = bookmark.get("lib") === "1" ? bookmark.get("pv") : null;
+    const view = architecture.views.find(v => v.id === (savedView ?? query.get("view"))) ?? architecture.views[0];
+    const source = bookmark.get("t");
+    const trace = source === "file" && architecture.mountReader ? null : traceFor(architecture,view,source);
+    const prefetched = trace && (trace.data ? Promise.resolve(trace.data) : readJson(trace.url));
+    // load() owns the visible error; observe early rejection while the shell is mounting.
+    prefetched?.catch(() => {});
+    return {bookmark, view, prefetched};
+  };
+  // Start the primary layout even if a stale replay bookmark names a different
+  // view. Only select the trace after the pending controller fixes the bookmark.
+  const state = traceReady ? traceReady.then(initialState) : initialState();
+  const layouts = architecture.lazyViews ? [traceReady ? architecture.views[0] : state.view] : architecture.views;
+  const [{bookmark, view, prefetched}, app, topology] = await Promise.all([
+    state, mountWorkbench(architecture), readJson(architecture.topology), architecture.prepareProgram?.(),
+    ...layouts.map(v => loadDesign(v.id))
   ]);
+  if (!designs[view.id]) await loadDesign(view.id);
   architecture.bindTopology?.(topology);
   const session = new ArchitectureWorkbench(architecture, app, topology, designs);
   session.loadDesign = loadDesign;

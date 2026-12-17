@@ -250,6 +250,63 @@ def issue_origins(trace):
                     issueWindow=issue_window, issueRow=issue_row))
 
 
+def compact_json(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+def record_table(rows, *, many=False):
+    """Intern exact JSON records in first-use order, including key order and types."""
+    records, indices = [], {}
+
+    def index(record):
+        key = compact_json(record)  # Python equality alone would alias False and 0.
+        if key not in indices:
+            indices[key] = len(records)
+            records.append(record)
+        return indices[key]
+
+    refs = [[index(item) for item in row] if many else index(row) for row in rows]
+    return dict(records=records, refs=refs)
+
+
+def pack_companion(trace):
+    """Encode v1 for storage. Only row numbers, absolute cycles and peer links are implicit."""
+    frames, meta = trace["frames"], trace["meta"]
+    peers = meta["peer"]
+    if trace["schema"] != "proto-soc-core/v1" or not (
+            len(frames) == len(peers) == len(meta["absCycles"]) == trace["cycles"]):
+        raise ValueError("Invalid companion layout")
+    devices = list(peers[0]["deviceState"])
+    keys = {key: i for i, key in enumerate(frames[0]["delta"])}
+    deltas = []
+    for t, (frame, sample) in enumerate(zip(frames, peers)):
+        # Reject any new or inconsistent fields before removing redundant copies.
+        expected = dict(t=t, absCycle=meta["absCycles"][t], delta=frame["delta"],
+                        instructions=frame["instructions"], peer=sample)
+        if (compact_json(frame) != compact_json(expected)
+                or list(sample) != ["peripherals", "interrupts", "deviceState"]
+                or list(sample["deviceState"]) != devices):
+            raise ValueError(f"Unexpected frame or peer layout at row {t}")
+        # Store every sampled delta entry in order, even an unchanged value or null.
+        deltas.append([item for key, value in frame["delta"].items() for item in (keys[key], value)])
+
+    peer = dict(peripherals=record_table((p["peripherals"] for p in peers), many=True),
+                interrupts=record_table((p["interrupts"] for p in peers), many=True),
+                deviceState={name: record_table(p["deviceState"][name] for p in peers)
+                             for name in devices})
+    rows = dict(keys=list(keys), delta=deltas,
+                instructions=record_table((f["instructions"] for f in frames), many=True))
+    # Reuse whole RLE columns only. Runs, window boundaries and hex strings stay intact.
+    return dict(trace, schema="proto-soc-core/v2", meta=dict(meta, peer=peer),
+                frames=rows, values=record_table(trace["values"]))
+
+
+def write_companion(trace, dest):
+    packed = pack_companion(trace)
+    with dest.open("x", encoding="utf-8", newline="\n") as file:
+        file.write(compact_json(packed) + "\n")
+
+
 def export(scene, original, run, objdump, destination):
     ref = json.loads((DATA / f"proto-soc/traces/{scene}.json").read_text())
     mapping = json.loads((run / "signal-map.json").read_text())
@@ -331,9 +388,7 @@ def export(scene, original, run, objdump, destination):
         if rec["asm"]:
             trace["disasm"][rec["pc"].lstrip("0") or "0"] = rec["asm"]
     dest = destination / f"{scene}.json"
-    with dest.open("x", encoding="utf-8") as file:
-        json.dump(trace, file, ensure_ascii=False, separators=(",", ":"))
-        file.write("\n")
+    write_companion(trace, dest)
     print(f"{scene}: {len(samples)} frames, {len(paths)} signals, "
           f"{len(trace['instructions'])} window-local instructions, {dest.stat().st_size} bytes", flush=True)
 
