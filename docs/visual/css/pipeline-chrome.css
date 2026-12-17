@@ -16,7 +16,21 @@ body:is(.mc,.single-issue) .app :is(.toolband #playBtn,.mode-switch #execModeBtn
 .single-issue .issue-switch a {font:600 11px/24px var(--sans);text-decoration:none;padding:0 7px;border-radius:4px;color:var(--muted);white-space:nowrap}
 .single-issue .issue-switch a:hover {color:var(--text);background:var(--surface)}
 .single-issue .issue-switch a[aria-current] {color:var(--text);background:var(--surface);box-shadow:0 1px 3px #23374424}
+body.soc #socCoreTopLink[aria-disabled] {opacity:.6;cursor:progress}
+body.soc #socTheme,html[data-arch="single"] .topbar #themeBtn {
+  display:inline-grid;place-items:center;width:30px;height:30px;
+  font:600 16px/1 var(--sans);color:var(--muted);padding:0;
+}
+body.soc #socTheme:hover,html[data-arch="single"] .topbar #themeBtn:hover {color:var(--text)}
 html[data-arch="single"] .single-issue {
+  & .app[data-soc-scene]:not(.single-mode,.mc-timing) {
+    --activity-row:auto;
+    & .si-cycle-band {min-height:38px;padding-block:2px}
+    & .si-evidence {
+      white-space:normal;overflow:visible;text-overflow:initial;overflow-wrap:anywhere;
+      line-height:1.3;text-wrap:pretty;
+    }
+  }
   & #sessionMenu .session-popover {width:min(340px,calc(100vw - 24px))}
   & #sessionMenu .field-line {display:grid;grid-template-columns:minmax(0,1fr);gap:5px;height:auto;padding-block:5px}
   & #traceSelect {width:100%;font:550 12px var(--sans)}

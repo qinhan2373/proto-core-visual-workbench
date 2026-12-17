@@ -3,7 +3,7 @@ import { mountWorkbench } from "./workbench-shell.js?v=pd-focus-1";
 import { WorkbenchGraph } from "./workbench-graph.js?v=si-canvas-2";
 import { buildDiagramModel, scopedModel } from "./workbench-model.js?v=5e832a8284d1e9ce";
 import { WorkbenchLayout } from "./workbench-layout.js?v=5e832a8284d1e9ce";
-import { WorkbenchInspector } from "./workbench-inspector.js?v=dispatch-control-1";
+import { WorkbenchInspector } from "./workbench-inspector.js?v=uxm1";
 import { sampledState } from "./workbench-state.js?v=5e832a8284d1e9ce";
 import { Workbench, bindWorkbenchMenus } from "./workbench.js?v=5e832a8284d1e9ce";
 import { WireProbes } from "./wire-probes.js?v=5e832a8284d1e9ce";
@@ -256,11 +256,21 @@ class ArchitectureWorkbench {
     if (action && player?.program && player.source !== "file" && Number(action.dataset.actionCycle) === player.k)
       hash.set("a", action.dataset.inst + ":" + player.k);
     const url = new URL(location.href);
-    if(single && player?.source && player.source!=="soc") {
+    if(single && player?.source==="soc") {
+      // Keep the absolute query and local replay hash on the same history entry.
+      const {socScene,absCycles}=player.program.trace.meta;
+      url.searchParams.set("socScene",socScene);
+      url.searchParams.set("t",absCycles[player.k]);
+    } else if(single && player?.source) {
       for(const key of ["socScene","socTrace","t"])url.searchParams.delete(key);
     }
     url.hash = hash.toString();
     if (url.href !== location.href) history.replaceState(null, "", url);
+  }
+
+  dismissInspector() {
+    this.inspector.defaultDismissed = true;
+    this.graph.select(null);
   }
 
   bindBrowsing() {
@@ -330,7 +340,7 @@ class ArchitectureWorkbench {
     $("inspectorClose").onclick = () => {
       if (this.timing?.active) { this.timing.close(); return; }
       watch.pinned.clear();
-      graph.select(null);
+      this.dismissInspector();
     };
     const collapse = () => {
       const fit = graph.isFitView();
@@ -597,7 +607,7 @@ class ArchitectureWorkbench {
         return;
       }
       if (key === "escape") {
-        graph.select(null);
+        this.dismissInspector();
         $("shortcutSheet").hidden = true;
         app.querySelectorAll("details[open]").forEach((el) => { if (!el.closest(".wire-probe")) el.open = false; });
         return;

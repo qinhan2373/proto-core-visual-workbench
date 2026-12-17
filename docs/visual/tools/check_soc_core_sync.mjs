@@ -5,8 +5,8 @@ import {readFile, stat} from "node:fs/promises";
 import {join} from "node:path";
 import {Model} from "../js/model.js";
 import {Trace} from "../js/data.js";
-import {apb, decodeFrames, describe, hex, transfers} from "../js/soc-transactions.js?v=drill15-1";
-import {coreApbPeers, decodeCompanion} from "../js/soc-core-apb.js?v=drill15-1";
+import {apb, decodeFrames, describe, hex, transfers} from "../js/soc-transactions.js?v=uxm1";
+import {coreApbPeers, decodeCompanion} from "../js/soc-core-apb.js?v=uxm1";
 import {buildInternalModel, internalType} from "../js/module-state.js";
 import {portDiagram} from "../js/single-internals.js";
 import {cacheActivity, cacheMachines} from "../js/multi-cache.js?v=5e832a8284d1e9ce";
@@ -1189,7 +1189,7 @@ function checkRenderedApb(render, k, sample, where) {
   const badge = render.get("socCoreAxiBadge").getAttribute("aria-label");
   if (!sample) {
     assert.equal(panel, null, where + " no APB panel");
-    assert.doesNotMatch(badge, /APB →/, where + " no APB badge");
+    assert.doesNotMatch(badge, /APB [→←·]/, where + " no APB badge");
     if (where === "dma-coherence T48105") {
       assert.doesNotMatch(text, /SDRAM/, where + " DMA R excluded from CPU inspector");
       assert.match(badge, /R APB Bridge → M0/, where + " CPU R badge");
@@ -1204,7 +1204,8 @@ function checkRenderedApb(render, k, sample, where) {
   const operation = write ? (sample.fire ? "Write " : "Write data ") +
     (thrByte === null ? hex(value) : hex(thrByte, 2)) : sample.fire ? "Read " + hex(value) : "Read";
   const state = {setup:"Setup",wait:"Wait",access:"Handshake"}[phase];
-  const activity = "APB → " + target + " · " + operation + " · " + state;
+  const route = sample.fire ? (write ? "APB → " : "APB ← ") : "APB · ";
+  const activity = route + target + " · " + operation + " · " + state;
   const source = origin ? "Source M0" : "Source unconfirmed";
   assert.equal(render.get("socCoreApbActivity")?.textContent, activity + " · " + source, where + " APB text");
   assert.ok(badge.includes(activity) && (origin || badge.includes(source)), where + " APB badge text");
@@ -1238,7 +1239,7 @@ async function checkPrograms(captureMap, archive = null) {
   globalThis.location = new URL("http://localhost/?lang=en");
   const {createPipelineProgram} = await import("../js/single-issue-program.js");
   const {bindCacheTopology} = await import("../js/single-cache.js?v=split-cache-1");
-  const {openDrilldown} = await import("../js/soc-core-pipeline.js?v=drill15-1");
+  const {openDrilldown} = await import("../js/soc-core-pipeline.js?v=uxm1");
   const topology = await load("single-issue/topology");
   assert.equal(topology.revision, core);
   const model = new Model(await load("structure"));

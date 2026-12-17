@@ -138,7 +138,8 @@ export class WorkbenchInspector {
     this.cyclePanel = null;
     this.session.syncLocation();
     const floatingState = kind === "state" && graph.gating?.open;
-    $("inspectorPanel").hidden = (graph.usingProbe || !kind || floatingState) && !watch.pinned.size;
+    const showDefault = !this.defaultDismissed && architecture.defaultInspector?.(player);
+    $("inspectorPanel").hidden = (graph.usingProbe || (!kind && !showDefault) || floatingState) && !watch.pinned.size;
     $("moduleList").value = kind === "node" ? graph.model.canvasId(id) : "";
     explorer?.schedule();
     $("gatingModeBtn").setAttribute("aria-pressed", String(kind === "state" && !floatingState));
@@ -508,7 +509,7 @@ export class WorkbenchInspector {
     graph?.probes?.sync(p, player?.k);
     if (this.cyclePanel?.card.isConnected && !$("inspectorPanel").hidden)
       this.cyclePanel.update(p,player?.k);
-    if (!host || $("inspectorPanel").hidden) return;
+    if (!host || $("inspectorPanel").hidden || (!sel && !watch.pinned.size && !host.hasChildNodes())) return;
     const preview = host.querySelector("[data-module-preview]");
     const previewSection = preview?.closest(".mc-internal-preview");
     const id = preview?.dataset.modulePreview;

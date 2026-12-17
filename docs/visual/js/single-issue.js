@@ -1,8 +1,8 @@
-import { startArchitectureWorkbench } from "./architecture-workbench.js?v=drill15-1";
+import { startArchitectureWorkbench } from "./architecture-workbench.js?v=uxm1";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=si-replay-review";
-import { arrangeSingleShell, mountArchitectureSwitch, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=si-replay-review";
+import { arrangeSingleShell, mountArchitectureSwitch, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=uxm1";
 import { mountDispatchControl } from "./single-dispatch-control.js?v=si-canvas-2";
 import { pipelineTiming, timingText } from "./single-timing.js?v=si-replay-review";
 import { SingleDataflow } from "./single-dataflow.js?v=si-replay-review";
@@ -21,7 +21,7 @@ import {pipelineConfig} from "./pipeline-config.js";
 
 const config=pipelineConfig(document.documentElement.dataset.arch);
 const directory=config.directory, timing=pipelineTiming(config);
-const drillVersion="?v=drill15-1";
+const drillDataVersion="?v=drill15-1";
 const scenes={
   "core-datapath":["核心指令流（Datapath）","Core instruction stream (Datapath)"],
   "timer-uart":["定时中断与串口","Timer & UART"],
@@ -256,16 +256,16 @@ function isRetireRoute(key) {
 async function loadDrilldown(url,scene) {
   const style=document.createElement("link");
   style.rel="stylesheet";
-  style.href="css/soc-core-pipeline.css"+drillVersion;
+  style.href="css/soc-core-pipeline.css?v=uxm1";
   const styled=new Promise((resolve,reject)=>{
     style.onload=resolve;
     style.onerror=()=>reject(Error("Stylesheet · "+style.href));
   });
   document.head.append(style);
   const opened=Promise.all([
-    import("./soc-core-pipeline.js?v=drill15-1"),
-    import("./soc-core-apb.js?v=drill15-1"),
-    loadJson("data/proto-soc/core-traces/"+scene+".json"+drillVersion)
+    import("./soc-core-pipeline.js?v=uxm1"),
+    import("./soc-core-apb.js?v=uxm1"),
+    loadJson("data/proto-soc/core-traces/"+scene+".json"+drillDataVersion)
   ]).then(([{openDrilldown},apb,data])=>openDrilldown(url,()=>data,phrase,apb));
   const [drilldown]=await Promise.all([opened,styled]);
   return drilldown;
@@ -362,11 +362,13 @@ async function start() {
   const drilldown=scene ? loadDrilldown(url,scene) : null;
   const layoutUrl = name => {
     const path=directory+name+".json";
-    if (drilldown && (name==="topology" || name==="pipeline")) return path+drillVersion;
+    if (drilldown && (name==="topology" || name==="pipeline")) return path+drillDataVersion;
     return path+(config.wide ? "?v=wide-fault-inputs-1" : name === "pipeline" ? "?v=split-cache-1" : "");
   };
   const architecture={
     id:config.id,config,lazyViews:true,maxZoom:14,compactReader:true,showStateWindow:true,arrangeShell:arrangeSingleShell,
+    // Reserve the peer panel before the first Fit, without selecting a module.
+    defaultInspector:player=>Boolean(scene)&&(!player?.source||player.source==="soc"),
     async prepareProgram() {
       if (config.wide) {
         const [{createWideProgram}, {mountWideDispatch, wideFocus}] = await Promise.all([
@@ -376,7 +378,7 @@ async function start() {
         this.stateFocus = wideFocus;
         this.createProgram = (raw,revision,links) => createWideProgram(raw,config,links,revision);
       } else {
-        const model = new Model(await loadJson("data/structure.json"+(drilldown ? drillVersion : "")));
+        const model = new Model(await loadJson("data/structure.json"+(drilldown ? drillDataVersion : "")));
         this.mountStatePanel = mountDispatchControl;
         this.stateFocus = stateFocus;
         this.createProgram = (raw,revision,links) => createPipelineProgram(raw,model,links);
@@ -418,6 +420,15 @@ async function start() {
       if (sel.kind==="logic") return session.topology.nodes[sel.id].pins;
     },
     migrateBookmark(bookmark,view,graph) {
+      const {player}=graph.session;
+      // Local instruction ids repeat in different windows. A replay bookmark
+      // can only restore a step belonging to the requested absolute sample.
+      if(player.source==="soc" && (bookmark.has("r")||bookmark.has("op"))){
+        const id=bookmark.get("r"), step=bookmark.get("rc")??"0";
+        const row=/^\d+$/.test(id)&&/^\d+$/.test(step) ? player.program.build(Number(id)) : null;
+        if(row?.cycles[Number(step)]?.cycle!==player.k)
+          for(const key of ["r","rc","rs","op","tr"])bookmark.delete(key);
+      }
       if (view==="pipeline" && (bookmark.get("n")==="retire_count" || bookmark.get("logic")==="retire_count" ||
           ["e","b"].some(key=>isRetireRoute(bookmark.get(key) ?? "")))) return graph.session.showView("retirement");
     },

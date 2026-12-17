@@ -1,5 +1,5 @@
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=drill15-1";
+import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=uxm1";
 import {mountAtlas} from "./soc-atlas.js?v=soc-parity-02";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a1";
 import {panel,downsizerWidth} from "./soc-panels.js?v=soc-parity-01";
@@ -11,11 +11,22 @@ const L=(zh,en)=>root.lang==="en"?en:zh;
 const initial=url.searchParams.get("mode");
 const defaults={replay:"live",arch:"modules",sta:"top",sdc:"rules"};
 const mode=Object.hasOwn(defaults,initial)?initial:"arch";
+// A non-replay entry can be restored without the page cache. Only its own
+// history entry supplies a fallback. Replay validates the scene and cycle.
+const resume=history.state?.socReplay;
+if(mode!=="replay"&&resume?.scene&&!url.searchParams.has("scene")&&!url.searchParams.has("t")){
+  url.searchParams.set("scene",resume.scene);
+  if(resume.t!=null)url.searchParams.set("t",resume.t);
+}
 const state={mode,view:defaults[mode],node:"xbar",step:0,rule:"sdram_in",mhz:"40",corner:"ss",check:"setup",
   ip:"axi_xbar",query:"all",sort:"area",lens:"all",selected:false,allWires:false};
 const hidden=new Set();
 const scene=$("#socScene"),graph=$("#socGraph");
-let camera,atlas,replay,timing,rules,savedLesson,level=100,scale=1;
+let camera,atlas,replay,replayLoading,timing,rules,savedLesson,level=100,scale=1;
+const coreLink=$("#socCoreTopLink");
+for(const event of ["pointerdown","click"])coreLink.addEventListener(event,()=>{
+  if(state.mode==="replay")replay?.stop();
+});
 const legend=$("#socLegendCard");
 function flyout(which){
   legend.hidden=which!==legend;
@@ -65,12 +76,35 @@ function selectPass(button,active) {
     description.append(pins);
   }
 }
-function paintGraph({metric,ids,edges,segments,captions,reverse,forward,waiting,handshakes,coreDrilldown}) {
+function syncCoreLink(coreDrilldown){
+  // The graph, monitor and switch must all point to the same sampled cycle.
+  // A scene in flight has no resolved sample yet.
+  if(state.mode==="replay"&&!coreDrilldown){
+    coreLink.removeAttribute("href");
+    coreLink.setAttribute("aria-disabled","true");
+    return;
+  }
+  coreLink.removeAttribute("aria-disabled");
+  if(coreDrilldown){
+    coreLink.setAttribute("href",coreDrilldown.href);
+    return;
+  }
+  const query=new URLSearchParams({arch:"single",lang:L("zh","en"),theme:root.dataset.theme});
+  const scene=url.searchParams.get("scene"),t=url.searchParams.get("t");
+  if((replay||resume)&&scene&&/^\d+$/.test(t)){
+    query.set("socScene",scene);
+    query.set("t",t);
+  }
+  coreLink.setAttribute("href","pipeline.html?"+query);
+}
+function paintGraph({metric,ids,edges,segments,captions,reverse,forward,waiting,bus,handshakes,coreDrilldown}) {
   const {mode,allWires}=state,primary=primaryNode();
+  syncCoreLink(coreDrilldown);
   const sta=mode==="sta";
   const downCaption=sta?(state.view==="top"?L("顶层未实例化","Not instantiated"):L("独立","IP")+" · "+downsizerWidth(timing)+L(" 位"," bits")):null;
   const focused=document.activeElement?.id==="socCoreGraphLink";
-  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,forward,handshakes,hidden,L,sta,allWires,downCaption,coreDrilldown});
+  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,forward,waiting,bus,handshakes,hidden,L,sta,allWires,downCaption,coreDrilldown});
+  if(mode!=="replay")scene.querySelector('[data-node="core"] a')?.setAttribute("href",coreLink.getAttribute("href"));
   if(focused)$("#socCoreGraphLink")?.focus({preventScroll:true});
   // The current drawer owns selection. Layer redraws retain it, a new report resets it.
   if(segments?.length)focusPass($('#socContent [data-pass][aria-pressed="true"]')?.dataset.pass);
@@ -93,13 +127,16 @@ function paintGraph({metric,ids,edges,segments,captions,reverse,forward,waiting,
 }
 
 function preferences() {
+  $("#socTheme").textContent=root.dataset.theme==="dark"?"☾":"☼";
+  $("#socLang").innerHTML=L("<b>中</b> / EN","中 / <b>EN</b>");
   localStorage.setItem("vis-flow:multi-cycle:lang",L("zh","en"));
   localStorage.setItem("proto-core-rtl-symbol-theme-v1",root.dataset.theme);
   for(const a of document.querySelectorAll(".issue-switch a[href^=pipeline]")){
+    if(a===coreLink)continue;
     const target=new URL(a.href);
     target.searchParams.set("lang",L("zh","en"));
     target.searchParams.set("theme",root.dataset.theme);
-    a.href=target.href;
+    a.setAttribute("href","pipeline.html"+target.search);
   }
 }
 function zoomLabel(percent,box,lens,k) {
@@ -125,17 +162,25 @@ function inspectorHandle(){
 }
 function syncLocation(){
   url.searchParams.set("mode",state.mode);
-  if(state.mode!=="replay")for(const key of ["theme","lang"])url.searchParams.delete(key);
+  url.searchParams.set("lang",L("zh","en"));
+  url.searchParams.set("theme",root.dataset.theme);
   if(state.mode==="arch"&&state.view==="modules"&&state.selected&&primaryNode())url.searchParams.set("node",state.node);
   else url.searchParams.delete("node");
-  if(state.mode!=="replay")for(const key of ["scene","t"])url.searchParams.delete(key);
-  history.replaceState(null,"",url);
+  if(state.mode==="replay")return history.replaceState(null,"",url);
+  const visible=new URL(url),scene=url.searchParams.get("scene");
+  const bookmark=scene?{socReplay:{scene,t:url.searchParams.get("t")}}:null;
+  for(const key of ["scene","t","theme","lang"])visible.searchParams.delete(key);
+  history.replaceState(bookmark,"",visible);
 }
 function render(keepInspection=false) {
   const {mode,view,lens}=state;
   const switching=app.dataset.mode!==mode;
   const live=mode==="replay";
-  if(live&&!replay)return loadReplay().then(()=>state.mode==="replay"&&render(keepInspection));
+  if(live&&!replay){
+    syncCoreLink();
+    replayLoading??=loadReplay().finally(()=>{replayLoading=null;});
+    return replayLoading;
+  }
   const scroll=keepInspection?$("#socContent").scrollTop:0;
   const pass=keepInspection&&$('#socContent [data-pass][aria-pressed="true"]')?.dataset.pass;
   const {tabs,band,content,metric,ids,edges,segments}=live?{tabs:replay.tabs()}:panel(state,timing,rules,L);
@@ -144,10 +189,8 @@ function render(keepInspection=false) {
   $(".mode-switch").innerHTML=Object.entries(modes).map(([key,title])=>
     `<button class="mode-button ${mode===key?"on":""}" data-mode="${key}" aria-pressed="${mode===key}">${title}</button>`).join("");
   $(".back-link").title=L("返回首页","Back to Visual Lab");
-  $("#socTheme").textContent=root.dataset.theme==="dark"?"☀":"☾";
-  $("#socLang").innerHTML=L("<b>中</b> / EN","中 / <b>EN</b>");
   inspectorHandle();
-  for(const [key,label] of Object.entries({Lang:"中 / EN",Theme:L("切换主题","Switch theme"),Full:L("全屏","Fullscreen"),Help:L("帮助","Help")})) {
+  for(const [key,label] of Object.entries({Lang:L("切换为英文","Switch to Chinese"),Theme:L("切换浅色或深色","Switch light or dark theme"),Full:L("全屏","Fullscreen"),Help:L("帮助","Help")})) {
     const control=$("#soc"+key);
     control.title=label;control.setAttribute("aria-label",label);
   }
@@ -391,11 +434,14 @@ app.addEventListener("click",async e=>{
   }
   else return;
   await render();
+  if(d.mode&&state.mode!==d.mode)return;
+  if(d.mode&&e.detail===0&&document.activeElement===document.body)
+    $('.mode-switch [aria-pressed="true"]')?.focus({preventScroll:true});
   if(d.mode&&state.mode!=="replay")revealSelection(primaryNode());
   else if(d.module||d.node)revealSelection(d.module??d.node);
   else if(d.resume||d.inspect||d.pick||d.step!=null)revealSelection(primaryNode());
   else if(d.view&&state.mode!=="replay"||d.ip||d.query||d.rule||button.id==="socTryUart")revealSelection();
-  if(state.mode==="arch"&&e.detail===0&&(!button.isConnected||button.hidden)){
+  if(!d.mode&&state.mode==="arch"&&e.detail===0&&(!button.isConnected||button.hidden)){
     const target=d.module?`[data-module="${d.module}"]`:d.inspect?"[data-resume]":
       d.step!=null?".boot-step[aria-pressed=true]":d.pick||d.node||d.resume?"#socContent [data-inspect]":
       "#socTabs [aria-pressed=true]";
@@ -416,11 +462,13 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=drill15-1");
-  return replay??=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
+  const {mountReplay}=await import("./soc-replay.js?v=uxm1");
+  if(state.mode!=="replay")return;
+  replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
     onTraceLoaded(){atlas.render(primaryNode());},
     showLive(){drawer(true);choose("live");render();}
   });
+  return render();
 }
 async function start() {
   const [report,constraints,delays]=await Promise.all([read("data/proto-soc/timing.json"),read("data/proto-soc/sdc-rules.json"),read("reports/proto-soc-delay.tsv?v=soc-b1",false)]);

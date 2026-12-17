@@ -1,12 +1,12 @@
 import {nodes,aliases} from "./soc-map.js?v=soc-sta-5";
 import {addressConfig,romSummary} from "./soc-lessons.js?v=soc-address-a1";
-import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=drill15-1";
-import {scenarios,decodeFrames,describe,command,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=drill15-1";
+import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=uxm1";
+import {scenarios,decodeFrames,describe,command,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=uxm1";
 import {hasIfuRequest} from "./soc-core-focus.js?v=drill15-1";
 
 const eventKey=L=>Object.entries(eventNames).map(([kind,label])=>
   `<span class="sr-event ${kind}">${L(...label)}</span>`).join("");
-const esc=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+const esc=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 function eventRows(detail,L,full=false){
   const labels={...eventNames,core:["核内","Core"],level:["电平 / 状态","Level / state"]};
   return detail.events.map(e=>`<div class="sr-row">
@@ -41,6 +41,85 @@ function coreFocus(scene,{s,instructions,t}){
     if(s["icache.ibus_fire"]||s["m0.arvalid"]&&s["m0.arid"]===1||s["m0.rvalid"]&&s["m0.rid"]===1)return "IFU";
   }else if(hasIfuRequest(scene,t))return "IFU";
   return instructions.find(i=>i.stage==="ex"||i.stage==="issue")?.unit.toUpperCase()??"—";
+}
+
+// The two capture formats expose different sides of the fetch interface.
+// A held instruction at dispatch says nothing about a new I-bus request.
+function coreStages(scene,{s,t,datapath,instructions},d,L){
+  const stages=[];
+  const add=(key,name,state,label,detail)=>stages.push({key,name,state,label,detail});
+  const wait=L("等待","Wait"),fire=L("握手","Accepted"),quiet="—";
+  const reset=s["reset.rst_core"],fetch=datapath?.fetch;
+  const m0=d.axi.filter(x=>x.m===0);
+  const request=hasIfuRequest(scene,t);
+  if(reset)add("ifu","IFU","reset",L("复位","Reset"),"reset.rst_core=1");
+  else if(datapath)add("ifu","IFU",fetch?"fire":"no-fire",fetch?L("握手","Fetch ✓"):L("未握手","No fire"),
+    fetch?"icache.ibus_fire=1 · "+hex(fetch.address):"icache.ibus_fire=0 · "+L("未采集请求电平","Request level not sampled"));
+  else add("ifu","IFU",request?"request":"idle",request?L("请求","Req"):quiet,
+    "top.u_core.ibus_valid="+Number(request)+" · "+L("仅采集请求电平","Only the request level is available"));
+
+  const issued=s["core.dispatch_fire"],valid=s["core.inst_valid"],ready=s["core.inst_ready"];
+  const held=valid&&!ready&&!s["core.csr_redirect_valid"]&&!s["core.trap_valid"];
+  add("dispatch","Dispatch",issued?"issue":held?"wait":valid?"valid":"idle",
+    issued?L("派发","Issue"):held?wait:valid?L("有效","Valid"):quiet,
+    `inst_valid=${valid} · inst_ready=${ready} · dispatch_fire=${issued}`);
+
+  const dbus=s["core.dbus_valid"],accepted=s["core.dbus_ready"];
+  const cbo=dbus&&["","cbo.inval","cbo.clean","cbo.flush"][s["core.dbus_cbo"]];
+  const irq=[s["core.irq_timer"]&&"MTIP",s["core.irq_software"]&&"MSIP",s["core.irq_external"]&&"MEIP"].filter(Boolean);
+  const ex=(state,label,detail)=>add("ex","EX/LSU",state,label,[detail,...irq].join(" · "));
+  if(s["core.trap_valid"])ex("trap","TRAP","trap_valid=1 · trap_mcause="+hex(s["core.trap_mcause"]));
+  else if(dbus){
+    const op=cbo?"CBO":s["core.dbus_write"]?L("写","Store"):L("读","Load");
+    ex(accepted?"fire":"wait",accepted?op+" ✓":L(op+"等待",op+" wait"),
+      (cbo||op)+" "+hex(s["core.dbus_addr"])+" · dbus_valid=1 · dbus_ready="+accepted);
+  }else{
+    const active=instructions.find(i=>i.stage==="ex"),retired=instructions.find(i=>i.stage==="retire");
+    if(active)ex("ex",active.unit.toUpperCase(),L("执行","Executing")+" · "+active.asm);
+    else if(retired)ex("retire",L("提交","Retire"),retired.asm+" · retire_cnt="+s["core.retire_cnt"]);
+    else if(s["core.trap_pending"])ex("wait",L("待处理","Pending"),"trap_pending=1 · trap_valid=0");
+    else ex("idle",quiet,L("未见执行、提交、D-Bus 请求或陷阱","No observed execution, retirement, D-bus request or trap"));
+  }
+
+  // A cacheability bit qualifies the current request. It cannot prove a hit.
+  const cache=(state,label,detail)=>add("cache","Cache",state,label,detail);
+  // ARID/RID are also sampled in the four captures without cache internals.
+  // ID 1 identifies the instruction side, not the outcome of its lookup.
+  const refill=m0.find(x=>(x.ch==="AR"||x.ch==="R")&&s["m0."+x.ch.toLowerCase()+"id"]===1);
+  const dataPath=dbus&&s["dcache.cacheable"]!=null?
+    "dcache.cacheable="+s["dcache.cacheable"]+" · dcache.u_start="+s["dcache.u_start"]:"";
+  if(fetch)cache(fetch.hit?"hit":"miss",fetch.hit?L("I$ 命中","I$ hit"):L("I$ 未命中","I$ miss"),
+    "icache.ibus_fire=1 · icache.hit="+Number(fetch.hit)+(dataPath?" · "+dataPath:""));
+  else if(cbo)cache(accepted?"fire":"wait",accepted?"CBO ✓":"CBO…",cbo+" · dbus_valid=1 · dbus_ready="+accepted);
+  else if(refill)cache(refill.fire?"fire":"wait","I$ "+refill.ch+(refill.fire?"✓":"…"),
+    "M0 · "+refill.ch+"ID=1 · "+(refill.fire?fire:wait)+(dataPath?" · "+dataPath:""));
+  else if(dataPath)cache(s["dcache.cacheable"]?"cacheable":"bypass",
+    s["dcache.cacheable"]?L("可缓存","Cacheable"):L("非缓存","Uncached"),"dbus_valid=1 · "+dataPath);
+  else if(datapath)cache("idle",quiet,L("未见取指握手或数据请求","No fetch handshake or data request"));
+  else cache("unknown",quiet,L("未采集缓存命中及可缓存信号","Cache hit and cacheability were not sampled"));
+
+  const fired=m0.some(x=>x.fire),waiting=m0.some(x=>!x.fire);
+  const channels=m0.map(x=>{
+    if(!x.fire){
+      if(m0.length===1)return x.ch+" "+wait;
+      return x.ch+(m0.length===2&&fired?L("等待"," wait"):"…");
+    }
+    if(m0.length>1)return x.ch+"✓";
+    return x.returning?"← "+x.ch+"✓":x.ch+"✓ →";
+  });
+  const events=d.events.filter(e=>e.channel?.m===0).map(e=>e.text+" · "+e.evidence);
+  add("axi","AXI M0",fired?(waiting?"mixed":"fire"):waiting?"wait":"idle",
+    channels.join(" ")||L("静默","Quiet"),events.join("\n")||L("M0 各通道 VALID 均为 0","All M0 VALID signals are low"));
+  return stages;
+}
+
+function stageStrip(stages,L){
+  const action=L("查看本拍核内信号","View core signals for this cycle");
+  const summary=stages.map(x=>x.name+" "+x.label).join(" · ");
+  const cells=stages.map(({key,name,state,label,detail})=>
+    `<span data-stage="${key}" data-state="${state}" title="${esc(name+" · "+label+"\n"+detail)}"><b>${name}</b><span>${label}</span></span>`);
+  return `<button type="button" id="socCoreStages" data-replay="stages" aria-haspopup="dialog" aria-controls="socModal"
+    aria-label="${action} · ${summary}">${cells.join('<span class="sr-chevron" aria-hidden="true">›</span>')}</button>`;
 }
 
 function captureScope(trace,L){
@@ -98,7 +177,7 @@ function plic(s,L){
       `<td>${lamp(s["plic."+k]&(1<<i),"")}</td>`).join("")}</tr>`).join("");
   return group("PLIC · "+L("中断仲裁","IRQ arbitration"),
     kv("RX FIFO · IRQ1 · Claim",[s["uart.rx_cnt"],s["plic.uart_irq"],s["plic.claimed"]&1].join(" · "))+
-    `<div class="sr-line">${lamp(s["core.irq_external"],"irq_external")}<b>threshold ${s["plic.threshold"]}</b></div>
+    `<div class="sr-line">${lamp(s["core.irq_external"],"MEIP · irq_external")}<b>threshold ${s["plic.threshold"]}</b></div>
       <table class="sr-irq"><thead><tr><th>${L("来源","Source")}</th><th>Prio</th><th>IRQ</th><th>Pend</th><th>En</th><th>Claim</th></tr></thead>
       <tbody>${rows}</tbody></table>`+kv("Best ID · Claimed",(s["plic.best_id"]||"—")+" · "+bits(s["plic.claimed"]))+
     `<div class="sr-line">${lamp(s["plic.claim_fire"],"CLAIM")}${lamp(s["plic.w_fire"]&&s["plic.wr_complete"],"COMPLETE")}</div>`);
@@ -162,7 +241,7 @@ function datapathMonitors({s,datapath},d,core,link,L){
   const {aw,fetch,write}=datapath;
   const active=new Set(d.ids);
   const monitor=(id,body,action="")=>`<section data-monitor="${id}" data-active="${active.has(id)}">
-    <h3>${nodes[id].title}${action}</h3>${body}</section>`;
+    <h3>${id==="core"?"Proto-Core · Single-Issue":nodes[id].title}${action}</h3>${body}</section>`;
   if(fetch)core+=kv("I-Cache",hex(fetch.address)+" · "+(fetch.hit?L("命中","Hit"):L("未命中","Miss")));
   if(s["core.dbus_valid"])core+=kv("LSU · "+(s["dcache.cacheable"]?L("可缓存","Cacheable"):L("非缓存","Uncached")),
     (s["core.dbus_write"]?L("写请求 ","Store "):L("读请求 ","Load "))+hex(s["core.dbus_addr"]));
@@ -178,7 +257,7 @@ function datapathMonitors({s,datapath},d,core,link,L){
     (aw?kv(L("已接收 AW","Accepted AW")+" · T"+aw.t,hex(aw.address)):"");
   const access=d.axi.find(x=>x.id==="sram"&&x.fire&&(x.ch==="AW"||x.ch==="AR"));
   const target=write?.address??aw?.address??access?.value;
-  const port=write?kv(L("上升沿写入 · 字节选通 / 端口数据","Write edge · byte lanes / port data"),hex(write.lanes,2)+" / "+hex(write.data)):
+  const port=write?kv(L("上升沿写入 · 字节选通 / 端口数据","Write edge · lanes / port data"),hex(write.lanes,2)+" / "+hex(write.data)):
     s["sram.a_en"]&&!s["sram.a_we"]?kv(L("读取 SRAM 行","SRAM read row"),hex(s["sram.a_idx"],3)):"";
   const words=[0x0f002004,0x0f002008,0x0f002000].map(address=>{
     const value=sramWord(s,address),report=address===0x0f002000;
@@ -200,7 +279,7 @@ export function replayMonitors(trace,frames,index,d,L,drilldown){
       key.startsWith("SDRAM ")&&t<=trace.windows[f.segment][1]))
   };
   const op={issue:L("派发","Issue"),ex:L("执行","EX"),retire:L("提交","Retire")};
-  const core=kv("Fetch PC",hex(s["core.dbg_fetch_pc"]))+
+  const core=stageStrip(coreStages(trace.id,f,d,L),L)+kv("Fetch PC",hex(s["core.dbg_fetch_pc"]))+
     f.instructions.map(i=>kv(op[i.stage]+" · "+i.unit.toUpperCase(),hex(i.pc)+" · "+esc(i.asm))).join("")+
     (s["core.trap_valid"]?kv("trap_mcause · trap_mepc",hex(s["core.trap_mcause"])+" · "+hex(s["core.trap_mepc"])):"");
   const b=d.bus;
@@ -209,7 +288,7 @@ export function replayMonitors(trace,frames,index,d,L,drilldown){
     kv(b.write?"PWDATA":"PRDATA",b.value===null?L("尚未采纳","Not accepted"):hex(b.value))):"";
   const link=drilldown?`<a id="socCoreMonitorLink" href="${esc(drilldown.href)}">${drilldown.label}</a>`:"";
   if(f.datapath)return datapathMonitors(f,d,core,link,L);
-  return board[trace.id]()+group("Proto-Core · Single-Issue",core,link)+apb+
+  return group("Proto-Core · Single-Issue",core,link)+board[trace.id]()+apb+
     (trace.id==="dma-coherence"?"":busMonitor(d,L));
 }
 
@@ -256,7 +335,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   preview.hidden=true;
   transport.after(preview);
   const requested=url.searchParams.get("scene");
-  let name=Object.hasOwn(scenarios,requested)?requested:"timer-uart",index=0,trace,frames,version=0;
+  let name=Object.hasOwn(scenarios,requested)?requested:"timer-uart",index=0,trace,frames,capture,version=0;
   const rawCycle=url.searchParams.get("t");
   let initialCycle=Object.hasOwn(scenarios,requested)&&/^\d+$/.test(rawCycle)&&Number.isSafeInteger(Number(rawCycle))
     ? Number(rawCycle) : null;
@@ -283,7 +362,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
         <b>${L("本拍","Now")}<small>${L("上升沿前","Pre-edge")}</small></b><span id="srAction"></span>
         <b id="srFollowLabel">${L("下一拍实测","Next sample")}</b><span id="srFollow"></span>
         <b>${L("为什么","Why")}</b><span id="srContext"></span>
-        <b>${L("下一关键拍","Next key event")}</b><span id="srWatch"></span>
+        <b>${L("下一关键拍","Next event")}</b><span id="srWatch"></span>
         <b id="srGapLabel">${L("采样断点","Capture gap")}</b><span id="srGap"></span>
       </div>
     </div><div id="srMonitors"></div>`;
@@ -400,15 +479,15 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     $("#srDetails").textContent=L("本拍详情","Details")+" ("+d.events.length+")";
     const cycle=String(t),lang=L("zh","en"),theme=document.documentElement.dataset.theme;
     const query=new URLSearchParams({arch:"single",socScene:name,t:cycle,lang,theme});
-    const coreDrilldown={href:"pipeline.html?"+query,label:L("钻入本拍核内 ↘","Inspect core at cycle ↘"),focus:coreFocus(name,f)};
+    const coreDrilldown={href:"pipeline.html?"+query,label:L("查看核内 T","Inspect core · T")+cycle+" ↘",focus:coreFocus(name,f)};
     url.searchParams.set("t",cycle);
     url.searchParams.set("lang",lang);
     url.searchParams.set("theme",theme);
     if(url.href!==location.href)history.replaceState(null,"",url);
     if(state.view==="live"){
-      const focused=document.activeElement?.id==="socCoreMonitorLink";
+      const focused=document.activeElement?.id;
       $("#srMonitors").innerHTML=replayMonitors(trace,frames,index,d,L,coreDrilldown);
-      if(focused)$("#socCoreMonitorLink")?.focus({preventScroll:true});
+      if(focused==="socCoreMonitorLink"||focused==="socCoreStages")$("#"+focused)?.focus({preventScroll:true});
       const screen=$(".sr-console");
       if(screen)screen.scrollTop=screen.scrollHeight;
     }else{
@@ -475,7 +554,9 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     redraw();paintGraph({metric:()=>"",ids:[],edges:[],coreDrilldown:null});
     camera.activate("replay:"+name);
     try{
-      const result=await read("data/proto-soc/traces/"+name+".json?v=drill15-1");
+      // Reuse the current scene even when its read spans a mode change.
+      if(capture?.scene!==scene)capture={scene,pending:read("data/proto-soc/traces/"+scene+".json?v=drill15-1")};
+      const result=await capture.pending;
       if(request!==version)return;
       trace=result;frames=decodeFrames(trace);
       onTraceLoaded();
@@ -483,6 +564,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       revealActivity();
     }catch(err){
       if(request!==version)return;
+      capture=null;
       if(!app.dataset.ready)throw err;
       $("#srSummary").textContent=L("读取失败","Load failed")+" · "+err.message;
     }
@@ -516,6 +598,15 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
         `<div class="sr-events">${eventRows(details[index],L,true)}</div>`);
       return;
     }
+    if(action==="stages"){
+      stop();
+      const frame=frames[index],stages=coreStages(trace.id,frame,details[index],L);
+      popup(L("核内信号","Core signals")+" · "+cycleLabel(frame.t,L),
+        stages.map(({name,label,detail})=>`<div class="sr-row"><b>${name} · ${label}</b><div>${esc(detail).replaceAll("\n","<br>")}</div></div>`).join("")+
+        `<p>${L("各格独立反映上升沿前的采样。✓ 表示握手，… 表示等待。中断电平与进入 TRAP 分开记录。",
+        "Each stage shows its own pre-edge signals. ✓ marks a handshake and … marks a wait. IRQ levels and trap entry are recorded separately.")}</p>`);
+      return;
+    }
     if(action==="next"||action==="prev"){
       stop();
       return scrub(index+(action==="next"?1:-1));
@@ -526,7 +617,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   }
   // Keep both the link and the history entry on the sample the user chose.
   app.addEventListener("pointerdown",e=>{
-    if(e.target.closest("#socCoreGraphLink,#socCoreMonitorLink"))stop();
+    if(e.target.closest("#socCoreGraphLink,#socCoreMonitorLink,#socCoreStages"))stop();
   });
   window.addEventListener("pagehide",stop);
   window.addEventListener("pageshow",e=>{
@@ -562,6 +653,11 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     get trace(){return trace;},
     render,stop,layout,refresh:()=>seek(index),
     enter:()=>load(name,render,initialCycle),
-    leave(){stop();preview.hidden=true;version++;trace=null;frames=null;details=null;delete app.dataset.scenario;delete app.dataset.cycle;}
+    leave(){
+      stop();preview.hidden=true;version++;
+      if(trace&&frames?.[index])initialCycle=frames[index].t;
+      trace=null;frames=null;details=null;
+      delete app.dataset.scenario;delete app.dataset.cycle;
+    }
   };
 }

@@ -56,7 +56,7 @@ function symbol(n,tag,L,active,downCaption,handshake,drilldown) {
 
 // Cut the lower-priority stroke at true crossings. Common trunks and T-junctions stay solid.
 function tracePath(w,wires,active) {
-  const rank=e=>(active.has(e.id)?10:0)+({axi:6,apb:5,irq:4,pin:3,tcm:2,control:1})[e.kind];
+  const rank=e=>(active.has(e.id)?10:0)+({axi:6,apb:5,irq:4,pin:3,tcm:2,control:1,leader:0})[e.kind];
   let path="M"+w.points[0];
   for(let i=1;i<w.points.length;i++){
     const a=w.points[i-1],b=w.points[i],axis=a[0]===b[0]?1:0,across=1-axis;
@@ -121,7 +121,7 @@ function timingOverlay(segments){
   }).join("");
 }
 
-export function drawing({ids,edges,metric,captions,reverse:returns,forward,handshakes,hidden,L,sta,allWires,segments,downCaption,coreDrilldown}) {
+export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiting,bus,handshakes,hidden,L,sta,allWires,segments,downCaption,coreDrilldown}) {
   const active=new Set(edges.map(e=>e.id)),focused=!!captions||ids.length>0;
   segments??=sta?timingSegments(ids,edges):[];
   const paired=segments.some(s=>s.edge.a==="flash");
@@ -137,8 +137,9 @@ export function drawing({ids,edges,metric,captions,reverse:returns,forward,hands
     if(sta&&paired&&w.id==="norctl-nor")return "";
     const kind=faint?"faint":w.kind;
     const ink=inks[w.kind];
-    const marker=w.kind!=="pin"?`marker-end="url(#arrow-${kind})"`:"";
-    const reverse=returns?.has(w.id);
+    const marker=w.kind!=="pin"&&!waiting?.has(w.id)?`marker-end="url(#arrow-${kind})"`:"";
+    // APB PRDATA reaches the bridge before the AXI R beat reaches a master.
+    const reverse=w.kind==="apb"?bus?.fire&&!bus.write&&w.b===bus.id:returns?.has(w.id);
     // A read return can coincide with AW or W on the same physical route.
     const both=reverse&&forward?.has(w.id)?`marker-start="url(#arrow-${kind})"`:"";
     const path=tracePath(reverse?{...w,points:w.points.toReversed()}:w,shown,active);
@@ -164,11 +165,11 @@ export function drawing({ids,edges,metric,captions,reverse:returns,forward,hands
     if(hot&&sta&&w.b==="tcm")return text(583,359,label,"wire-note sta");
     if(repeated&&w.b==="sram")return text(524,235,label,"wire-note sta");
     if(w.b==="bridge"&&!repeated)return text(532,401,label,"wire-note "+(hot&&sta?"sta":focused&&!hot?"dimmed":"axi"));
-    const lift=hot&&sta&&(fromMaster||repeated)?25:5;
+    const lift=hot&&sta&&(fromMaster||repeated)?25:fromMaster&&captions?9:5;
     return text(fromMaster?312:532,w.points[0][1]-lift,label,"wire-note "+(hot&&sta?"sta":focused&&!hot?"dimmed":"axi"));
   }).join("");
-  const chips=(captions??[]).map(({x,y,kind,label,maxWidth=322})=>{
-    return `<g class="soc-packet" data-x="${x}" data-y="${y}" data-width="${maxWidth}" style="--ink:${inks[kind]}">
+  const chips=(captions??[]).map(({x,y,kind,label,maxWidth=322,link})=>{
+    return `<g class="soc-packet" data-x="${x}" data-y="${y}" data-width="${maxWidth}"${link?` data-link="${link}"`:""} style="--ink:${inks[kind]}">
       ${rect(0,0,0,0,"packet-face",6)}${text(0,0,label.replaceAll("&","&amp;").replaceAll("<","&lt;"),"packet-text")}</g>`;
   }).join("");
   const pairLink=paired?`<g class="sta-pair" data-instance="u_nor"><path d="M${links.find(e=>e.id==="norctl-nor").points.join("L")}"/>
@@ -200,6 +201,30 @@ export function placePacket({x,y,w,h},obstacles){
   return null;
 }
 
+// The master-to-Xbar run is shorter than even a single data word. Park
+// the caption below its master and join its right rim to the middle of
+// that run, clear of both arrowheads. Leave breaks at wire crossings.
+function masterPacket(edge,{x,y,w,h},obstacles,wires){
+  const master=nodes[edge.a],top=master.y+master.h;
+  const [[start,portY],[end]]=edge.points,portX=(start+end)/2;
+  let bottom=2*y-top;
+  for(const b of obstacles){
+    if(b.y>top&&b.x<start&&b.x+b.w>master.x)bottom=Math.min(bottom,b.y);
+  }
+  // At overview scales the APB terminal above DMA grows into this gap.
+  const cy=(top+bottom)/2,right=portX-14;
+  let left=regions[0][1]+8;
+  for(const {points} of wires){
+    for(let i=1;i<points.length;i++){
+      const [a,b]=points[i-1],[c,d]=points[i];
+      if(a===c&&a<x&&Math.min(b,d)<cy+h/2&&Math.max(b,d)>cy-h/2)left=Math.max(left,a+6);
+    }
+  }
+  w=Math.min(w,right-left);
+  const points=[[portX,portY],[portX,cy],[right,cy]];
+  return {x:right-w,y:cy-h/2,w,h,leader:tracePath({points,kind:"leader"},wires,new Set())};
+}
+
 function layoutPackets(scene,fontSize){
   const packets=[...scene.querySelectorAll(".soc-packet")];
   if(!packets.length)return;
@@ -211,17 +236,23 @@ function layoutPackets(scene,fontSize){
     const b=el.getBoundingClientRect();
     if(b.width)obstacles.push({x:(b.left-e)/k,y:(b.top-f)/k,w:b.width/k,h:b.height/k});
   }
-  const sizes=packets.map(p=>p.querySelector("text").getComputedTextLength());
+  const visible=new Set([...scene.querySelectorAll(".trace")].map(g=>g.dataset.link));
+  const wires=links.filter(edge=>visible.has(edge.id));
+  const sizes=packets.map(p=>{
+    const label=p.querySelector("text"),box=label.getBBox();
+    return Math.ceil(Math.max(label.getComputedTextLength(),box.width));
+  });
   const h=Math.max(24,Math.ceil(fontSize)+8);
   packets.forEach((p,i)=>{
     const label=p.querySelector("text"),face=p.querySelector("rect");
     const x=Number(p.dataset.x),y=Number(p.dataset.y);
-    const w=Math.min(Number(p.dataset.width),Math.ceil(sizes[i])+16);
-    const b=placePacket({x,y,w,h},obstacles);
+    const size={x,y,w:Math.min(Number(p.dataset.width),sizes[i]+16),h};
+    const edge=p.dataset.link&&wires.find(e=>e.id===p.dataset.link);
+    const b=edge?masterPacket(edge,size,obstacles,wires):placePacket(size,obstacles);
     if(!b){p.setAttribute("visibility","hidden");return;}
     p.removeAttribute("visibility");
     obstacles.push(b);
-    const cx=b.x+w/2,cy=b.y+h/2;
+    const {w}=b,cx=b.x+w/2,cy=b.y+h/2;
     p.setAttribute("transform",`translate(${cx} ${cy})`);
     face.setAttribute("x",-w/2);face.setAttribute("y",-h/2);
     face.setAttribute("width",w);face.setAttribute("height",h);
@@ -230,11 +261,11 @@ function layoutPackets(scene,fontSize){
       label.setAttribute("lengthAdjust","spacingAndGlyphs");
       label.setAttribute("textLength",w-10);
     }
-    if(Math.abs(y-cy)>h/2){
+    if(b.leader||Math.abs(y-cy)>h/2){
       const line=document.createElementNS(scene.namespaceURI,"path");
       line.setAttribute("class","packet-leader");
       line.setAttribute("stroke",p.style.getPropertyValue("--ink"));
-      line.setAttribute("d",`M${x} ${y}V${cy}`);
+      line.setAttribute("d",b.leader??`M${x} ${y}V${cy-Math.sign(cy-y)*h/2}`);
       scene.insertBefore(line,p);
     }
   });

@@ -24,12 +24,27 @@ const core="top.u_core.";
 export function arrangeSingleShell(app) {
   arrangeWorkbench(app);
   const el=id=>app.querySelector("#"+id);
+  // The shell is still detached. Start with the theme resolved by the page.
+  const single=document.documentElement.dataset.arch==="single";
+  if(single)el("themeGlyph").textContent=document.documentElement.dataset.theme==="dark"?"☾":"☼";
   app.querySelector(".brand h1").textContent="Proto-Core · Single-Issue";
   const menu=app.querySelector(".mc-views");
   // Retirement is also reachable from the CSR inspector. Make its view a peer in the menu.
   const retire=addText(menu.querySelector(".popover"),"button","");
   retire.type="button"; retire.className="mode-button"; retire.dataset.view="retirement";
   const update=()=>{
+    if(single){
+      for(const [id,label] of [
+        ["themeBtn",el("themeBtn").title],
+        ["inspectorClose",phrase("关闭详情 (Esc)","Close details (Esc)")],
+        ["inspectorCollapse",phrase("折叠或展开详情","Toggle details")],
+        ["inspectorRail",phrase("展开详情","Expand details")]
+      ]){
+        el(id).title=label;
+        el(id).setAttribute("aria-label",label);
+      }
+      el("inspectorRail").textContent=phrase("详情","DETAILS");
+    }
     for(const b of menu.querySelectorAll("[data-view]")) {
       b.textContent=phrase(...viewLabels[b.dataset.view]);
       b.hidden=false;
@@ -93,6 +108,9 @@ export function mountArchitectureSwitch(session,config) {
   }
   const soc=addText(bar,"a","Proto-SoC");
   const refreshSoc=linkToSoc(soc);
+  soc.addEventListener("click",()=>{
+    if(player.source==="soc"){player.stop();player.replay.pause();}
+  });
   onLanguage(refreshSoc);
   app.querySelector("#themeBtn").addEventListener("click",refreshSoc);
   const guide=addText(app.querySelector(".mc-canvas-nav"),"button","");
@@ -116,6 +134,7 @@ export function mountArchitectureSwitch(session,config) {
 }
 
 const phaseName=key=>phrase(phases[key][1],phases[key][2]);
+const irqInputs={timer:"MTIP",external:"MEIP",software:"MSIP"};
 function socCompletion(program,k,phase) {
   const {trace} = program;
   if (!trace.meta.socScene || !trace.meta.absCycles || phase==="trap") return null;
@@ -126,12 +145,13 @@ function socCompletion(program,k,phase) {
     return {label:phrase("LSU 清理完成","LSU clean complete"),
       brief:[pins,bus.brief].filter(Boolean).join(" · "), detail:[pins,bus.text].filter(Boolean).join(" · ")};
   }
-  const response = trace.meta.peer?.[k]?.peripherals?.find(({name,accepted,detail}) =>
+  const sample = trace.meta.peer?.[k];
+  const response = sample?.peripherals?.find(({name,accepted,detail}) =>
     name==="plic" && accepted===true && detail?.bus==="axi" && detail.master==="M0" &&
     detail.channel==="R" && detail.rvalid===1 && detail.rready===1);
   if (!response) return null;
   const value = response.detail.rdata;
-  const data = "M0 · AXI R"+(Number.isInteger(value) ? " · RDATA=0x"+value.toString(16) : "");
+  const data = "AXI R · PLIC → M0 ✓"+(Number.isInteger(value) ? " · RDATA=0x"+value.toString(16) : "");
   return {label:phrase("PLIC 读返回","PLIC read response"),
     brief:data+" · "+program.transitionReason(k,true), detail:data+" · "+program.transitionReason(k)};
 }
@@ -162,8 +182,12 @@ export function mountCycleActivity(strip,jump) {
     const frame=p.frames[k], completion=socCompletion(p,k,frame.phase);
     band.dataset.tone=completion ? "run" : tones[frame.phase] ?? "run";
     label.textContent="T"+p.trace.displayCycle(k)+" · "+(completion?.label ?? phaseName(frame.phase));
-    explanation.textContent=completion?.brief ?? p.transitionReason(k,true);
-    explanation.title=completion?.detail ?? p.transitionReason(k);
+    // An asserted IRQ input is independent of the bus and of trap delivery.
+    const irqs=p.trace.meta.socScene && p.trace.meta.peer?.[k]?.interrupts;
+    const levels=irqs ? irqs.filter(i=>i.delivered===true && Object.hasOwn(irqInputs,i.source))
+      .map(i=>irqInputs[i.source]+"=1") : [];
+    explanation.textContent=[completion?.brief ?? p.transitionReason(k,true),...levels].join(" · ");
+    explanation.title=[completion?.detail ?? p.transitionReason(k),...levels].join(" · ");
     const sample=frame.division;
     division.hidden=!sample;
     if (sample) {

@@ -1,4 +1,4 @@
-import {apb,command,hex,pair,sramWord} from "./soc-transactions.js?v=drill15-1";
+import {apb,command,hex,pair,sramWord} from "./soc-transactions.js?v=uxm1";
 
 // Bookmark keys come from the capture. A sampling window can span several
 // phases or provide additional context without a bookmark of its own.
@@ -141,8 +141,8 @@ function evidence(id,frame,d,prev,next,L){
         follow:after!=null?word(after)+(write.address===0x0f002000&&after===1?" · PASS":""):"",
         why:narrow?L("WSTRB 选中低两字节，SRAM 只写入 "+hex(write.data&65535,4)+"。",
           "WSTRB selects the low two bytes. SRAM writes only "+hex(write.data&65535,4)+".")+refill:
-          L("CPU 经 AXI4 Xbar 送出 W 数据。SRAM 在上升沿写入整字，下一拍可见新值。B 握手才结束写事务。",
-            "The CPU sends W data through the AXI4 Xbar. SRAM writes the word on the rising edge. The next sample shows the result. B completes the transaction.")};
+          L("W 经 AXI4 Xbar 送达，SRAM 在上升沿写入整字。B 握手才结束写事务。",
+            "SRAM writes W data on the rising edge. B completes the transaction.")};
     }
     if(response){
       const addr=response.aw?.address,word=addr!=null?sramWord(s,addr):null;

@@ -163,7 +163,7 @@ export function describe(frame,L){
   const ids=new Set(),wires=new Set(),captions=[],events=[];
   const record=(kind,text,brief=text,evidence)=>events.push({kind,text,brief,evidence});
   const line=id=>wires.add(id);
-  const chip=(x,y,kind,label,maxWidth)=>captions.push({x,y,kind,label,maxWidth});
+  const chip=(x,y,kind,label,maxWidth,link)=>captions.push({x,y,kind,label,maxWidth,link});
   const irq=sources.flatMap((name,i)=>s["plic."+name+"_irq"]?[i+1]:[]);
   const timer=s["core.irq_timer"],soft=s["core.irq_software"],ext=s["core.irq_external"];
   const cmd=command(s),serial=!s["nor.nor_cs_n"];
@@ -252,7 +252,7 @@ export function describe(frame,L){
     if(x.returning){
       reverse.add(upstream);
       if(x.id&&x.fire)reverse.add("xbar-"+x.id);
-    }else if(datapath&&x.fire){
+    }else if(x.fire){
       forward.add(upstream);
       if(x.id)forward.add("xbar-"+x.id);
     }
@@ -265,9 +265,11 @@ export function describe(frame,L){
     const label=channels.map(x=>{
       const status=x.ch+(x.fire?"✓":" WAIT");
       if(write&&x!==write)return status;
-      return status+" "+(x===write?hex(x.aw.address)+" · ":"")+axiValue(x);
+      const response=x.ch==="B"&&x.fire&&x.value===0?" · OKAY":"";
+      return status+" "+(x===write?hex(x.aw.address)+" · ":"")+axiValue(x)+response;
     }).join(" ");
-    chip(177,m?356:232,"axi","M"+m+" "+label);
+    const master=m?nodes.dma:nodes.core,below=m?nodes.reset:nodes.dma;
+    chip(master.x+master.w/2,(master.y+master.h+below.y)/2,"axi","M"+m+" "+label,322,master.id+"-xbar");
   }
   if(serial){
     line("flash-norctl");line("norctl-nor");

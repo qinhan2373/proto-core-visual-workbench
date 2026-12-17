@@ -88,15 +88,212 @@ const active=entry=>entry.request===true||entry.accepted===true||entry.wait===tr
 const channelOf=entry=>entry.channel??entry.detail?.channel;
 const axiPin=(entry,pin)=>entry.detail?.[channelOf(entry)?.toLowerCase()+pin];
 const irqPins={timer:"MTIP",software:"MSIP",external:"MEIP"};
-const direction=(channel,target,master="M0")=>["R","B"].includes(channel)?target+" → "+master:master+" → "+target;
+const returning=channel=>channel==="R"||channel==="B";
+const direction=(channel,target,master="M0")=>returning(channel)?target+" → "+master:master+" → "+target;
 const hex=(value,width=8)=>"0x"+value.toString(16).padStart(width,"0");
 
-function cpuTransfers(sample){
+function masterTransfers(sample,master){
   return (sample?.peripherals??[]).filter(entry=>{
-    if(entry.detail?.bus!=="axi"||masterOf(entry)!=="M0"||!channelOf(entry))return false;
+    if(entry.detail?.bus!=="axi"||masterOf(entry)!==master||!channelOf(entry))return false;
     const valid=axiPin(entry,"valid");
     return valid==null?active(entry):valid===1||valid===true;
   });
+}
+const cpuTransfers=sample=>masterTransfers(sample,"M0");
+const responses=["OKAY","EXOKAY","SLVERR","DECERR"];
+
+function channelState(entry){
+  const valid=axiPin(entry,"valid"),ready=axiPin(entry,"ready");
+  if(ready===0||ready===false||entry.wait===true)return "wait";
+  if((valid===1||valid===true)&&(ready===1||ready===true))return "handshake";
+  if((valid==null||ready==null)&&entry.accepted===true)return "handshake";
+  return "request";
+}
+
+function peerTransfer(entry,L){
+  const master=masterOf(entry),channel=channelOf(entry),state=channelState(entry);
+  const target=entry.name==="apb"?"APB":targetOf(entry,L);
+  if(state!=="handshake"){
+    const status=state==="wait"?L("等待","Wait"):L("请求","Request");
+    return [master,channel,status,entry.name==="unresolved"?"":target].filter(Boolean).join(" ");
+  }
+  const address=channel==="AR"||channel==="AW";
+  const value=axiPin(entry,address?"addr":channel==="B"?"resp":"data");
+  let op=channel,info="";
+  if(Number.isInteger(value)){
+    if(channel==="B")op+=" "+(responses[value]??value);
+    else if(channel==="R")op+="="+(value<10?value:hex(value));
+    else info=" · "+hex(value,address?8:1);
+  }
+  return master+" "+op+(returning(channel)?" ← ":" → ")+target+info+" ✓";
+}
+
+function coreFocus(trace,k,L){
+  const pin=name=>trace.bit(core+name,k);
+  if(pin("rst"))return L("复位","Reset");
+  if(pin("trap_valid")||trace.eventsAt(k).some(event=>event.kind==="trap"))return "TRAP";
+  const instructions=trace.json.frames?.[k]?.instructions??[];
+  if(pin("dbus_valid")||instructions.some(inst=>inst.unit==="lsu"))return "LSU";
+  if(pin("ibus_valid"))return "IFU";
+  const active=instructions.find(inst=>inst.stage==="ex"||inst.stage==="issue");
+  return (active??instructions[0])?.unit.toUpperCase()??"";
+}
+
+function svgChild(parent,tag,attributes,text){
+  const el=document.createElementNS(svg,tag);
+  for(const [name,value] of Object.entries(attributes))el.setAttribute(name,value);
+  if(text)el.textContent=text;
+  parent.append(el);
+  return el;
+}
+
+// Keep the sheet and its links mounted across ticks. Only the sampled paths
+// and their captions change, so a focused slave stays usable during playback.
+function mountPeerMap(panel,pause,L){
+  const map=svgChild(panel,"svg",{id:"socPeerMap",viewBox:"0 0 352 162",role:"group"});
+  const live=svgChild(map,"g",{"aria-hidden":true});
+  const activity=append(panel,"div","socPeerActivity");
+  const label=(g,x,y,text,cls="")=>svgChild(g,"text",{x,y,class:cls},text);
+  const path=(g,d,cls)=>svgChild(g,"path",{d,class:cls});
+  function block(g,x,y,w,h){
+    return path(g,`M${x} ${y+4}l5 -4h${w-10}l5 4v${h-8}l-5 4h-${w-10}l-5 -4Z`,"peer-body");
+  }
+  function device(id,role,x,y,w,h,text,link=false){
+    const node=svgChild(map,link?"a":"g",{"data-peer-node":id,"data-module-role":role,class:"symbol-node"});
+    block(node,x,y,w,h);
+    label(node,x+w/2,y+h/2+(link?4:-3),text);
+    if(link){
+      node.addEventListener("pointerdown",()=>{if(node.getAttribute("href"))pause();});
+      node.addEventListener("keydown",event=>{if(event.key==="Enter")pause();});
+    }
+    return node;
+  }
+  const cpu=device("M0","frontend",4,26,94,50,"Proto-Core");
+  const focus=label(cpu,51,65,"","peer-focus");
+  const dma=device("M1","frontend",4,101,94,40,"DMA");
+  label(dma,51,133,"M1","peer-focus");
+  // The key sits below the masters, outside the paths that carry samples.
+  for(const [x,name,tone] of [[5,"AXI","M0"],[51,"APB","apb"],[97,"IRQ","irq"]]){
+    const key=svgChild(map,"g",{"data-tone":tone,class:"peer-key"});
+    path(key,"M"+x+" 152h14","peer-swatch");
+    label(key,x+28,156,name);
+  }
+  const xbar=device("xbar","compute",146,14,60,140,"AXI4");
+  label(xbar,176,94,"Xbar");
+  const masters={M0:{node:cpu,y:51},M1:{node:dma,y:121}};
+  const ports=new Map();
+  for(const [i,id] of ["clint","plic","sram","boot-rom","nor-xip","sdram","apb"].entries()){
+    const y=21+i*21;
+    const name=({sram:"16 KiB SRAM",apb:"APB4"})[id]??targets[id];
+    const node=device(id,i<2?"control":"memory",244,y-9,102,18,name,true);
+    ports.set(id,{node,y,name});
+  }
+  // The peripheral island has its own phase and may be active with no
+  // current CPU AXI beat. Its return data goes back to the bridge.
+  const bridge=ports.get("apb").node;
+  const island=svgChild(bridge,"g",{class:"peer-island"});
+  block(island,222,138,46,18);
+  label(island,245,151,"APB4");
+  block(island,285,138,61,18);
+  const peripheral=label(island,315.5,151,"");
+  const apbWire=svgChild(island,"g",{});
+  function leg(g,x1,x2,y,inbound,fire){
+    const end=inbound?x1:x2;
+    path(g,"M"+(inbound?x2:x1)+" "+y+"H"+end,"peer-wire");
+    if(fire)path(g,"M"+end+" "+y+(inbound?"l7 -3.5v7Z":"l-7 -3.5v7Z"),"peer-arrow");
+  }
+
+  return function paint(trace,k,observed,m0,apb,display,href,action){
+    const m1=masterTransfers(observed,"M1");
+    const transfers=[...m0,...m1];
+    const hot=new Map();
+    const unit=coreFocus(trace,k,L);
+    const endpoint=id=>id==="apb"&&apb?222:244;
+    focus.textContent=unit?"M0 · "+unit:"M0";
+    live.replaceChildren();
+    activity.replaceChildren();
+    function note(text,tone){
+      const item=append(activity,"span",null,text);
+      item.dataset.tone=tone;
+      return item;
+    }
+    for(const [id,{y}] of Object.entries(masters)){
+      if(!transfers.some(item=>masterOf(item)===id))path(live,"M98 "+y+"H146","peer-idle");
+    }
+    for(const [id,{y}] of ports){
+      if(!transfers.some(item=>item.name===id))path(live,"M206 "+y+"H"+endpoint(id),"peer-idle");
+    }
+    for(const entry of transfers){
+      const master=masterOf(entry),channel=channelOf(entry),port=ports.get(entry.name);
+      const state=channelState(entry),fire=state==="handshake",inbound=returning(channel);
+      const tone=fire?master:"wait";
+      const group=svgChild(live,"g",{"data-master":master,"data-channel":channel,
+        "data-state":state,"data-tone":tone,"data-from":inbound?entry.name:master,
+        "data-to":inbound?master:entry.name});
+      const peers=master==="M0"?m0:m1;
+      const lane=peers.length===1?0:peers.indexOf(entry)===0?-4:4;
+      const y=masters[master].y+lane;
+      leg(group,98,146,y,inbound,fire);
+      label(group,122,y+(lane>0?13:-4),channel,"peer-channel");
+      if(port){
+        const row=port.y+(peers.every(item=>item.name===entry.name)?lane:0);
+        leg(group,206,endpoint(entry.name),row,inbound,fire);
+        if(m0.length&&m1.length)label(group,225,row-4,master,"peer-channel");
+        if(fire||!hot.has(entry.name))hot.set(entry.name,tone);
+      }
+      if(fire||!hot.has(master))hot.set(master,tone);
+      note(peerTransfer(entry,L),tone);
+    }
+    for(const [master,{node}] of Object.entries(masters))node.dataset.tone=hot.get(master)??"";
+    xbar.dataset.tone=hot.get("M0")==="M0"?"M0":hot.get("M1")??hot.get("M0")??"";
+
+    bridge.toggleAttribute("data-peripheral",Boolean(apb));
+    apbWire.replaceChildren();
+    delete apbWire.dataset.state;
+    peripheral.textContent="";
+    if(apb){
+      const name=apb.name==="dma-control"?"DMA Ctrl":apb.name==="uart"?"UART":targetOf(apb,L);
+      const write=apb.detail.write;
+      peripheral.textContent=name;
+      hot.set("apb","apb");
+      apbWire.dataset.state=display.phase;
+      leg(apbWire,268,285,147,!write,apb.accepted);
+      note("APB4 "+(write?"W ":"R ")+(apb.accepted?(write?"→ ":"← "):"")+name+" · "+display.state,
+        "apb").title=display.operation+" · "+display.origin;
+    }
+    for(const irq of observed?.interrupts??[]){
+      const pin=irqPins[irq.source];
+      if(!pin||irq.delivered!==true)continue;
+      const id=irq.source==="external"?"plic":"clint";
+      const g=svgChild(live,"g",{"data-irq":pin,"data-tone":"irq"});
+      path(g,(id==="plic"?"M346 42H350V5":"M295 12V5")+"H51V26","peer-wire");
+      path(g,"M51 26l-4 -7h8Z","peer-arrow");
+      label(g,111,19,pin,"peer-channel");
+      if(!hot.has(id))hot.set(id,"irq");
+      note(targets[id]+" → "+pin,"irq");
+    }
+    const icache="top.g_icache.u_icache.";
+    const hit=trace.int(core+"rst",k)===0&&trace.bit(icache+"ibus_fire",k)&&trace.bit(icache+"hit",k);
+    if(hit)note(L("I-Cache 命中","I-Cache hit"),"hit").title="icache.ibus_fire=1 · icache.hit=1";
+    if(!transfers.length&&!apb){
+      const held=trace.bit(core+"dbus_valid",k)&&trace.int(core+"dbus_ready",k)===0;
+      if(held)note(L("D-Bus 等待","D-Bus wait"),"wait");
+      const status=!hit&&!held&&unit?unit:"";
+      note(observed?[status,L("AXI / APB 静默","AXI / APB quiet")].filter(Boolean).join(" · "):
+        L("SoC · 未采样","SoC · No sample"),"idle");
+    }
+    for(const [id,{node,name}] of ports){
+      node.dataset.tone=hot.get(id)??"";
+      if(hot.has(id)){
+        node.setAttribute("href",href);
+        node.setAttribute("tabindex","0");
+        node.setAttribute("aria-label",name+" · "+action);
+      }else{
+        for(const key of ["href","tabindex","aria-label"])node.removeAttribute(key);
+      }
+    }
+    map.setAttribute("aria-label",L("SoC 本拍拓扑","SoC topology")+" · T"+trace.displayCycle(k));
+  };
 }
 
 // Only the SRAM program captures these internal pins. Keep derived transaction
@@ -195,7 +392,7 @@ function datapathBadge(sample,trace,k,L){
   const lines=sample.store?[sample.store]:[];
   for(const item of sample.transfers){
     const channel=channelOf(item), pins=item.detail;
-    const route=item.name==="unresolved"?"":direction(channel,targetOf(item,L));
+    const route=item.name==="unresolved"?"":item.accepted?direction(channel,targetOf(item,L)):targetOf(item,L);
     const state=item.accepted?"✓":L("等待","Wait");
     lines.push([channel,route,state].filter(Boolean).join(" "));
     const address=channel==="AW"?pins.awaddr:channel==="AR"?pins.araddr:item.origin?.address;
@@ -206,7 +403,7 @@ function datapathBadge(sample,trace,k,L){
       lines.push([path,item.origin?"AW T"+item.origin.cycle:null,hex(address)].filter(Boolean).join(" "));
     }
     if(channel==="W" && sample.write)lines.push("WDATA "+hex(pins.wdata),"WSTRB "+hex(pins.wstrb,1));
-    if(channel==="B")lines.push("BRESP="+pins.bresp);
+    if(channel==="B")lines.push("BRESP="+pins.bresp+" "+(responses[pins.bresp]??""));
   }
   if(!lines.length){
     if(Number.isInteger(sample.hit))lines.push(L("I-Cache 命中","I-Cache hit"),hex(sample.hit));
@@ -230,14 +427,12 @@ function storePath(sample,L){
 
 function transferFact(entry,L,moduleSummary=false){
   const channel=channelOf(entry),target=targetOf(entry,L),pins=entry.detail??{};
-  const ready=axiPin(entry,"ready");
-  const accepted=ready==null?entry.accepted===true:ready===1||ready===true;
-  const waiting=ready==null?entry.wait===true:ready===0||ready===false;
+  const phase=channelState(entry),accepted=phase==="handshake",waiting=phase==="wait";
   const state=accepted?L(moduleSummary?"已握手":"握手","Handshake"):waiting?L("等待","Wait"):L("请求","Request");
   const address=["AR","AW"].includes(channel)?pins[channel.toLowerCase()+"addr"]:entry.origin?.address;
   const data=channel==="R"?pins.rdata:channel==="W"?pins.wdata:undefined;
   const route=moduleSummary?["M0 "+channel+" "+state]:["M0",channel,target,state];
-  if(entry.name!=="unresolved")route.push(direction(channel,target,moduleSummary?"CPU":"M0"));
+  if(moduleSummary&&entry.name!=="unresolved")route.push(accepted?direction(channel,target,"CPU"):target);
   return [...route,
     entry.origin?entry.origin.channel+" T"+entry.origin.cycle:null,
     Number.isInteger(address)?hex(address):null,
@@ -245,7 +440,7 @@ function transferFact(entry,L,moduleSummary=false){
     channel==="W"&&Number.isInteger(pins.wstrb)?"WSTRB="+hex(pins.wstrb,1):null,
     channel==="W"&&pins.wlast===1?(accepted?L("末次写数据","Last write beat"):"WLAST=1"):null,
     channel==="B"?L("写响应","Write response"):null,
-    channel==="B"&&Number.isInteger(pins.bresp)?"BRESP="+pins.bresp:null].filter(Boolean).join(" · ");
+    channel==="B"&&Number.isInteger(pins.bresp)?"BRESP="+pins.bresp+" "+(responses[pins.bresp]??""):null].filter(Boolean).join(" · ");
 }
 
 function capturedPin(frames,k,name){
@@ -258,7 +453,7 @@ function capturedPin(frames,k,name){
 function apbDisplay(entry,confirmed,frames,k,L){
   const pins=entry.detail;
   const target=pins.target??(entry.name==="uart"?"UART16550":targetOf(entry,L));
-  const route="APB → "+target;
+  const route="APB"+(entry.accepted?(pins.write?" → ":" ← "):" · ")+target;
   const phase=pins.phase??(!pins.access?"setup":entry.accepted?"access":"wait");
   const state=phase==="setup"?L("建立","Setup"):phase==="wait"?L("等待","Wait"):L("握手","Handshake");
   const thr=pins.write&&entry.accepted&&entry.name==="uart"&&capturedPin(frames,k,"uart.thr_wr")===1;
@@ -275,7 +470,7 @@ function apbDisplay(entry,confirmed,frames,k,L){
   };
 }
 
-export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=drill15-1")){
+export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=uxm1")){
   const scene=url.searchParams.get("socScene");
   const {decodeCompanion,coreApbPeers}=await apb;
   const raw=decodeCompanion(await read("data/proto-soc/core-traces/"+scene+".json"));
@@ -348,13 +543,18 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
     const back=append(actions,"a","socCoreReturn");
     const inspectAxi=append(actions,"button","socCoreInspectAxi");
     inspectAxi.type="button";
+    const lens=svgChild(inspectAxi,"svg",{width:13,height:13,viewBox:"0 0 16 16","aria-hidden":true,
+      fill:"none",stroke:"currentColor","stroke-width":1.7});
+    svgChild(lens,"circle",{cx:6.5,cy:6.5,r:4.7});
+    svgChild(lens,"path",{d:"M10 10l4.5 4.5"});
+    append(inspectAxi,"span",null,"AXI");
     const keepSpace=event=>{if(event.key===" ")event.stopPropagation();};
     inspectAxi.addEventListener("keydown",keepSpace);
     inspectAxi.onclick=()=>{
       if(!graph.nodeEls.has(axiNode))return;
       if($("inspectorPanel").classList.contains("is-collapsed"))$("inspectorRail").click();
       graph.select("node",axiNode);
-      if(datapath)graph.focusModule(axiNode,1.15);
+      graph.focusModule(axiNode,1.15);
     };
     const picker=append(app.querySelector(".si-cycle-band"),"details","socCoreEvents");
     picker.className="app-menu";
@@ -366,8 +566,8 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
     const panel=append($("inspectorPanel"),"section","socCorePeer");
     panel.setAttribute("aria-labelledby","socCorePeerTitle");
     $("inspector").before(panel);
-    const heading=append(panel,"h3","socCorePeerTitle");
-    const detail=append(panel,"div","socCorePeerSummary");
+    const open=append(panel,"a","socPeerOpen");
+    const paintPeer=mountPeerMap(panel,pause,L);
     const controls=append(panel,"div","socCorePeerNav");
     const prev=append(controls,"button","socCorePrev"),next=append(controls,"button","socCoreNext");
     for(const [button,delta] of [[prev,-1],[next,1]]){
@@ -376,11 +576,16 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
       button.onclick=()=>jump(cycle+delta,button);
     }
     const float=append(controls,"a","socCoreInspectorReturn");
+    const heading=append(panel,"h3","socCorePeerTitle");
+    const stamp=append(heading,"span");
+    const fetchPC=append(heading,"span","socCoreFetch");
+    const detail=append(panel,"div","socCorePeerSummary");
+    const hint=append(panel,"p","socPeerHint");
     function pause(){
       player.stop();
       player.replay.pause();
     }
-    for(const link of [topLink,back,float])link.addEventListener("pointerdown",pause);
+    for(const link of [topLink,back,float,open])link.addEventListener("pointerdown",pause);
     window.addEventListener("pagehide",pause);
     const oldCycle=player.onCycle;
     let cardKey,badge,badgeNode;
@@ -440,7 +645,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
       control.onclick=()=>jump(t,inspectAxi.hidden?back:inspectAxi);
     }
 
-    function showBadge(href,parts){
+    function showBadge(href,parts,active){
       const entry=graph.nodeEls.get(axiNode);
       if(entry?.g!==badgeNode){
         badgeNode=entry?.g;
@@ -452,55 +657,31 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
         badge.setAttribute("tabindex","0");
         badge.addEventListener("pointerdown",pause);
         for(const type of ["click","keydown","pointerdown"])badge.addEventListener(type,e=>e.stopPropagation());
-        const box=document.createElementNS(svg,"rect");
-        box.setAttribute("width",entry.node.w+(datapath?32:0));
-        box.setAttribute("rx","4");
-        const caption=document.createElementNS(svg,"text");
-        badge.append(box,caption);entry.g.append(badge);
+        svgChild(badge,"rect",{width:entry.node.w+32,rx:5});
+        svgChild(badge,"text",{});
+        entry.g.append(badge);
       }
       if(!badge)return;
       badge.setAttribute("display",parts.length?"inline":"none");
       if(!parts.length)return;
       badge.setAttribute("href",href);
       const text=parts.join(" · ");
-      badge.setAttribute("aria-label",text+" · "+L("返回本拍 SoC","Return to this SoC cycle"));
+      badge.setAttribute("aria-label",text+" · "+float.textContent);
+      badge.toggleAttribute("data-active",active);
       const caption=badge.lastElementChild;
       caption.replaceChildren();
-      if(datapath){
-        const height=parts.length*20+8;
-        parts.forEach((part,i)=>{
-          const line=document.createElementNS(svg,"tspan");
-          line.setAttribute("x","9");
-          line.setAttribute("y",19+i*20);
-          line.textContent=part;
-          caption.append(line);
-          if(line.getComputedTextLength()>entry.node.w+14){
-            line.setAttribute("textLength",entry.node.w+14);
-            line.setAttribute("lengthAdjust","spacingAndGlyphs");
-          }
-        });
-        badge.firstElementChild.setAttribute("height",height);
-        badge.setAttribute("transform","translate(-32 "+(-height-4)+")");
-        return;
-      }
-      let line, row=0;
-      for(const word of text.split(" ")){
-        const previous=line?.textContent;
-        if(line){
-          line.textContent=previous+" "+word;
-          if(line.getComputedTextLength()<=entry.node.w-16)continue;
-          line.textContent=previous.endsWith(" ·")?previous.slice(0,-2):previous;
-          if(word==="·")continue;
+      const rows=[...parts,L("↗ 在 SoC 查看 T"+cycle,"Open in SoC · T"+cycle+" ↗")];
+      const height=rows.length*20+8;
+      rows.forEach((part,i)=>{
+        const link=i===rows.length-1;
+        const line=svgChild(caption,"tspan",{x:9,y:19+i*20,class:link?"peer-cta":""},part);
+        if(line.getComputedTextLength()>entry.node.w+14){
+          line.setAttribute("textLength",entry.node.w+14);
+          line.setAttribute("lengthAdjust","spacingAndGlyphs");
         }
-        line=document.createElementNS(svg,"tspan");
-        line.setAttribute("x","8");
-        line.setAttribute("y",14+16*row++);
-        line.textContent=word;
-        caption.append(line);
-      }
-      const height=4+16*row;
+      });
       badge.firstElementChild.setAttribute("height",height);
-      badge.setAttribute("transform","translate(0 "+(-height-2)+")");
+      badge.setAttribute("transform","translate(-32 "+(-height-5)+")");
     }
 
     function refresh(){
@@ -536,6 +717,10 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
         window.removeEventListener("pagehide",pause);
         $("themeBtn").removeEventListener("click",refresh);
         window.removeEventListener("pageshow",refresh);
+        if(!graph.selected&&!session.timing?.active){
+          session.inspector?.inspect(null);
+          if(graph.isFitView())graph.fit();
+        }
         return;
       }
       const href=returnURL();
@@ -560,17 +745,24 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
       next.disabled=$("nextBtn").disabled=cycle===b;
       prev.textContent=L("‹ 上一拍","‹ Previous");
       next.textContent=L("下一拍 ›","Next ›");
-      title.textContent=title.title="Proto-SoC · "+(architecture.sceneLabel?.(scene)??scene)+" › "+
-        L("Proto-Core 核内流水线","Proto-Core pipeline")+" · T"+cycle;
-      back.href=float.href=href;
-      back.textContent=L("↗ 返回本拍 SoC","↗ Return to SoC cycle");
-      inspectAxi.textContent=L("检视 External AXI","Inspect External AXI");
+      const name=architecture.sceneLabel?.(scene)??scene;
+      title.textContent="Proto-SoC · "+(datapath?L("核心指令流","Core instruction stream"):name)+" · T"+cycle;
+      title.title="Proto-SoC · "+name+" · T"+cycle;
+      back.href=float.href=open.href=href;
+      float.textContent=back.title=L("↗ 在 Proto-SoC 查看 T"+cycle,"Open in Proto-SoC · T"+cycle+" ↗");
+      back.textContent=L("↗ 在 SoC 查看","Open in SoC ↗");
+      back.setAttribute("aria-label",float.textContent);
+      inspectAxi.title=L("检视 External AXI","Inspect External AXI");
+      inspectAxi.setAttribute("aria-label",inspectAxi.title);
       inspectAxi.hidden=!graph.nodeEls.has(axiNode);
-      float.textContent=back.textContent;
-      heading.textContent=L("SoC 沿前采样","SoC pre-edge sample")+" · T"+cycle;
+      open.textContent=L("↗ 全屏查看 Proto-SoC (T"+cycle+")","Open Proto-SoC · T"+cycle+" ↗");
+      hint.textContent=L("✓ 表示握手，橙色虚线表示等待。选择模块或连线查看本拍信号。",
+        "✓ marks a handshake. Amber dashes indicate a wait. Select a module or wire to inspect signals.");
       cards();
       const trace=player.program.trace,k=player.k;
       const coreSample=trace.json.frames?.[k];
+      const pc=capturedPin(trace.json.frames,k,"core.dbg_fetch_pc");
+      fetchPC.textContent=Number.isInteger(pc)?L("取指 PC ","Fetch PC ")+hex(pc):"";
       const bus=datapath?.[first+k],observed=sample.peer[k];
       const m0=bus?.transfers??cpuTransfers(observed),irqs=observed?.interrupts??[];
       app.toggleAttribute("data-soc-m0-idle",Boolean(observed&&!m0.length));
@@ -580,15 +772,18 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
       const confirmedApb=apbPeers[first+k];
       const currentApb=confirmedApb??observed?.peripherals?.find(entry=>entry.detail?.bus==="apb");
       const apb=currentApb&&apbDisplay(currentApb,confirmedApb,trace.json.frames,k,L);
+      stamp.textContent=(apb?"M0 / APB":"M0")+" · "+L("上升沿前采样","Pre-edge sample")+" · T"+cycle;
+      paintPeer(trace,k,observed,m0,currentApb,apb,href,float.textContent);
       const channels=m0.map(entry=>{
-        const channel=channelOf(entry);
-        return channel+" "+direction(channel,targetOf(entry,L));
+        const channel=channelOf(entry),state=channelState(entry);
+        if(state!=="handshake")return "M0 "+channel+" "+(state==="wait"?L("等待","Wait"):L("请求","Request"));
+        return channel+" "+direction(channel,targetOf(entry,L))+" ✓";
       });
       const irq=irqs.filter(item=>item.delivered&&irqPins[item.source]).map(item=>irqPins[item.source]);
       const badgeParts=bus?datapathBadge(bus,trace,k,L):[apb?.route,apb?.operation,apb?.state,apb&&!confirmedApb?apb.origin:null,
-        channels.join(" / ")||(!apb&&L("M0 · 无 AXI 活动","M0 · No AXI activity")),
+        ...channels,!m0.length&&!apb&&L("M0 · 无 AXI 活动","M0 · No AXI activity"),
         irq.length?"IRQ "+irq.join(" / "):null].filter(Boolean);
-      showBadge(href,badgeParts);
+      showBadge(href,badgeParts,Boolean(m0.length||confirmedApb));
       detail.replaceChildren();
       const route=storePath(bus,L);
       if(route)append(detail,"p","socCoreRoute",route);
@@ -601,7 +796,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
         const status=[summary,bus.write?L("SRAM 上升沿写入","SRAM write on rising edge"):null,
           bus.pass?"PASS · SRAM[0x0f002000] = 1":null].filter(Boolean).join(" · ");
         if(status){
-          evidence.textContent=status+" · "+player.program.transitionReason(k,true);
+          evidence.textContent=status;
           evidence.title=status+" · "+player.program.transitionReason(k);
         }
       }
@@ -711,14 +906,6 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
     $("themeBtn").addEventListener("click",refresh);
     window.addEventListener("pageshow",refresh);
     refresh();
-    if(player.source===source&&!graph.selected&&!session.timing?.active){
-      const {trace}=player.program,k=player.k,observed=trace.meta.peer[k];
-      const fault=trace.eventsAt(k).some(event=>event.kind==="trap");
-      const lsu=observed?.interrupts?.some(item=>item.detail?.claimFire)||
-        (trace.value(core+"dbus_cbo",k)==="2"&&trace.bit(core+"lsu_store_retire",k));
-      const node=fault?core+"u_fault_ctrl":lsu?core+"u_lsu":null;
-      if(node&&graph.nodeEls.has(node))graph.select("node",node);
-    }
   }
   return {configure,mount};
 }
