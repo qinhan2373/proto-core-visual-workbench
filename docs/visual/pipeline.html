@@ -14,7 +14,8 @@
   }
   root.dataset.theme = preference("theme", "proto-core-rtl-symbol-theme-v1", ["light", "dark"]);
   root.lang = preference("lang", "vis-flow:multi-cycle:lang", ["zh", "en"]) === "en" ? "en" : "zh-CN";
-  root.dataset.arch = preference("arch", "vis-flow:pipeline:arch", ["single", "dual", "quad"]);
+  root.dataset.arch = query.has("socScene") && !query.has("arch") ? "single" :
+    preference("arch", "vis-flow:pipeline:arch", ["single", "dual", "quad"]);
   localStorage.setItem("vis-flow:pipeline:arch", root.dataset.arch);
   document.title = "Proto-Core · " + { single: "Single-Issue", dual: "Dual-Issue", quad: "Quad-Issue" }[root.dataset.arch];
 })();
@@ -38,7 +39,7 @@
 <link rel="icon" href="data:,">
 <link id="architectureStyles" rel="preload" as="style" data-workbench-style href="css/architecture-workbench.css?v=overview-ink-1">
 <link rel="preload" as="style" data-workbench-style href="css/single-issue.css?v=cache-19">
-<link rel="preload" as="style" data-workbench-style href="css/pipeline-chrome.css?v=lane-banks-1">
+<link rel="preload" as="style" data-workbench-style href="css/pipeline-chrome.css?v=drill15-1">
 <script type="importmap">
 {
   "imports": {
@@ -57,28 +58,28 @@
     "./js/multi-analysis.js?v=5e832a8284d1e9ce": "./js/multi-analysis.js?v=cache-top-1",
     "./js/multi-analysis.js?v=si-hier-1": "./js/multi-analysis.js?v=cache-top-1",
     "./js/signal-watch.js?v=5e832a8284d1e9ce": "./js/signal-watch.js?v=cache-19",
-    "./js/single-cycle-activity.js?v=si-canvas-2": "./js/single-cycle-activity.js?v=pipeline-startup-2",
-    "./js/single-panel-text.js?v=si-gate-copy-1": "./js/single-panel-text.js?v=cache-19",
+    "./js/single-cycle-activity.js?v=si-canvas-2": "./js/single-cycle-activity.js?v=drill15-1",
+    "./js/single-panel-text.js?v=si-gate-copy-1": "./js/single-panel-text.js?v=drill15-1",
     "./js/workbench-inspector.js?v=dispatch-control-1": "./js/workbench-inspector.js?v=cache-19",
     "./js/workbench-state.js?v=5e832a8284d1e9ce": "./js/workbench-state.js?v=cache-19",
-    "./js/architecture-workbench.js": "./js/architecture-workbench.js?v=drill-perf-1",
-    "./js/architecture-workbench.js?v=pd-visible-row-1": "./js/architecture-workbench.js?v=drill-perf-1",
-    "./js/architecture-workbench.js?v=reader-b2": "./js/architecture-workbench.js?v=drill-perf-1",
+    "./js/architecture-workbench.js": "./js/architecture-workbench.js?v=drill15-1",
+    "./js/architecture-workbench.js?v=pd-visible-row-1": "./js/architecture-workbench.js?v=drill15-1",
+    "./js/architecture-workbench.js?v=reader-b2": "./js/architecture-workbench.js?v=drill15-1",
     "./js/multi-panel-text.js": "./js/multi-panel-text.js?v=step-reader-1",
     "./js/multi-panel-text.js?v=5e832a8284d1e9ce": "./js/multi-panel-text.js?v=step-reader-1",
     "./js/program-detail.js": "./js/program-detail.js?v=cache-19",
     "./js/program-detail.js?v=pd-visible-row-1": "./js/program-detail.js?v=cache-19",
     "./js/replay-panel.js": "./js/replay-panel.js?v=cache-19",
-    "./js/single-cycle-activity.js": "./js/single-cycle-activity.js?v=pipeline-startup-2",
-    "./js/single-cycle-activity.js?v=si-replay-review": "./js/single-cycle-activity.js?v=pipeline-startup-2",
+    "./js/single-cycle-activity.js": "./js/single-cycle-activity.js?v=drill15-1",
+    "./js/single-cycle-activity.js?v=si-replay-review": "./js/single-cycle-activity.js?v=drill15-1",
     "./js/single-cycle-story.js": "./js/single-cycle-story.js?v=cache-19",
     "./js/single-cycle-story.js?v=cycle-story-1": "./js/single-cycle-story.js?v=cache-19",
     "./js/single-dataflow.js": "./js/single-dataflow.js?v=ex-ports-1",
     "./js/single-dataflow.js?v=si-replay-review": "./js/single-dataflow.js?v=ex-ports-1",
     "./js/single-detail.js": "./js/single-detail.js?v=stall-step-camera-1",
     "./js/single-detail.js?v=split-cache-1": "./js/single-detail.js?v=stall-step-camera-1",
-    "./js/single-issue-program.js": "./js/single-issue-program.js?v=cache-19",
-    "./js/single-issue-program.js?v=si-replay-review": "./js/single-issue-program.js?v=cache-19",
+    "./js/single-issue-program.js": "./js/single-issue-program.js?v=drill15-1",
+    "./js/single-issue-program.js?v=si-replay-review": "./js/single-issue-program.js?v=drill15-1",
     "./js/workbench-state.js": "./js/workbench-state.js?v=cache-19",
     "./js/dataflow.js": "./js/dataflow.js?v=cycle-story-1",
     "./js/dataflow.js?v=5e832a8284d1e9ce": "./js/dataflow.js?v=cycle-story-1",
@@ -87,15 +88,15 @@
     "./js/workbench-dataflow.js?v=5e832a8284d1e9ce": "./js/workbench-dataflow.js?v=cache-19",
     "./js/workbench-dataflow.js?v=si-canvas-2": "./js/workbench-dataflow.js?v=cache-19",
     "./js/workbench-graph.js": "./js/workbench-graph.js?v=overview-ink-1",
-    "./js/workbench-program.js": "./js/workbench-program.js?v=cache-19",
-    "./js/workbench-program.js?v=pd-visible-row-1": "./js/workbench-program.js?v=cache-19",
+    "./js/workbench-program.js": "./js/workbench-program.js?v=drill15-1",
+    "./js/workbench-program.js?v=pd-visible-row-1": "./js/workbench-program.js?v=drill15-1",
     "./js/multi-cycle-activity.js": "./js/multi-cycle-activity.js?v=axi-cache-story-1",
     "./js/multi-cycle-activity.js?v=5e832a8284d1e9ce": "./js/multi-cycle-activity.js?v=axi-cache-story-1",
     "./js/multi-wire-reader.js": "./js/multi-wire-reader.js?v=cache-19",
     "./js/multi-wire-reader.js?v=5e832a8284d1e9ce": "./js/multi-wire-reader.js?v=cache-19",
     "./js/cache-bus-story.js": "./js/cache-bus-story.js?v=issue-width-1",
-    "./js/single-panel-text.js": "./js/single-panel-text.js?v=cache-19",
-    "./js/single-panel-text.js?v=si-replay-review": "./js/single-panel-text.js?v=cache-19",
+    "./js/single-panel-text.js": "./js/single-panel-text.js?v=drill15-1",
+    "./js/single-panel-text.js?v=si-replay-review": "./js/single-panel-text.js?v=drill15-1",
     "./js/isa-replay-library.js": "./js/isa-replay-library.js?v=issue-width-1",
     "./js/timeline.js": "./js/timeline.js?v=cache-19",
     "./js/timeline.js?v=5e832a8284d1e9ce": "./js/timeline.js?v=cache-19",
@@ -109,7 +110,7 @@
     "./js/single-wire-reader.js?v=si-gate-copy-1": "./js/single-wire-reader.js?v=cache-19",
     "./js/single-cache.js": "./js/single-cache.js?v=cache-19",
     "./js/single-cache.js?v=split-cache-1": "./js/single-cache.js?v=cache-19",
-    "./js/single-issue.js": "./js/single-issue.js?v=pipeline-startup-2",
+    "./js/single-issue.js": "./js/single-issue.js?v=drill15-1",
     "./js/single-timing.js": "./js/single-timing.js?v=sta-optimized-1",
     "./js/single-timing.js?v=si-replay-review": "./js/single-timing.js?v=sta-optimized-1",
     "./js/wide-program.js": "./js/wide-program.js?v=wide-internals-1",
@@ -123,8 +124,10 @@
 </script>
 <script type="module">
   import { prefetchWorkbenchShell } from "./js/workbench-shell.js?v=pd-focus-1";
-  // Keep the shell in the same request batch as the scene on drilldown pages.
-  if (document.documentElement.dataset.arch === "single" && !new URLSearchParams(location.search).has("socScene"))
+  // Linked pages start the shell together with the companion and layout requests.
+  const query = new URLSearchParams(location.search), hash = new URLSearchParams(location.hash.slice(1));
+  if (document.documentElement.dataset.arch === "single" && !query.has("socScene") &&
+      ["datapath", "trap", "file"].includes(hash.get("t") ?? query.get("trace")))
     prefetchWorkbenchShell();
 </script>
 </head>
@@ -144,5 +147,5 @@
       (document.documentElement.lang === "en" ? "Workbench failed to load" : "工作台加载失败") + (message ? " · " + message : "");
   }
 </script>
-<script type="module" src="js/single-issue.js?v=pipeline-startup-2" onerror="showPipelineBootError()"></script>
+<script type="module" src="js/single-issue.js?v=drill15-1" onerror="showPipelineBootError()"></script>
 </body></html>

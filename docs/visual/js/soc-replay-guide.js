@@ -1,8 +1,28 @@
-import {apb,command,hex,pair} from "./soc-transactions.js?v=soc-address-a1";
+import {apb,command,hex,pair,sramWord} from "./soc-transactions.js?v=drill15-1";
 
 // Bookmark keys come from the capture. A sampling window can span several
 // phases or provide additional context without a bookmark of its own.
 const guides={
+  "core-datapath":{
+    intro:["SRAM 取指 → 整字存取 → 循环求和 → 窄访存 → mscratch → 报告字",
+      "Fetch from SRAM → Store & load → Sum loop → Narrow accesses → mscratch → Report"],
+    windows:[["复位至报告字稳定","Reset through stable report"]],
+    // Both views use the titles from the same ordered capture bookmarks.
+    explanations:[
+      ["从 0x0f000000 启动。AR 请求一行指令，R 分拍返回。取指后还要等核内派发。",
+        "Boot at 0x0f000000. AR requests a cache line and R returns it in beats. Dispatch follows fetch."],
+      ["sw t3,4(s0) 把除法结果写到 0x0f002004，lw 随后读回校验。SRAM 数据访问不缓存。",
+        "sw t3,4(s0) stores the quotient at 0x0f002004. An lw reads it back. SRAM data accesses are uncached."],
+      ["循环累加 21、42、63。I-Cache 命中时可在核内取指，无需发起新的 AXI 读请求。",
+        "The loop sums 21, 42 and 63. An I-Cache hit supplies the instruction without a new AXI read."],
+      ["sh 将 −252 的低 16 位写到 0x0f002008。lh 和 lb 做符号扩展，lhu 和 lbu 做零扩展。",
+        "sh stores the low 16 bits of −252 at 0x0f002008. lh and lb sign-extend, while lhu and lbu zero-extend."],
+      ["csrrsi 和 csrrci 先后置位、清零 mscratch 的最低位，并将各自读到的旧值写回寄存器。",
+        "csrrsi sets the low bit of mscratch and csrrci clears it. Each returns the previous value to a register."],
+      ["sw a0,0(s0) 向 0x0f002000 写入 1 表示 PASS。以 SRAM 报告字的实测值判定结果。",
+        "sw a0,0(s0) writes 1 to 0x0f002000 for PASS. The sampled SRAM report word confirms the result."]
+    ]
+  },
   "timer-uart":{
     intro:["设置 mtimecmp → 处理 3 次定时中断 → 软件中断 → 向 UART 写入 PASS",
       "Set mtimecmp → Handle 3 timer IRQs → Software IRQ → Write PASS to UART"],
@@ -108,6 +128,47 @@ const statusRead=bus=>bus?.id==="dmactl"&&bus.fire&&!bus.write&&bus.offset===16;
 // explanation from firmware/RTL. Never infer completion from a bookmark.
 function evidence(id,frame,d,prev,next,L){
   const {s,instructions}=frame,{bus}=d;
+  if(id==="core-datapath"){
+    const {write,fetch}=frame.datapath;
+    const accepted=ch=>d.axi.find(x=>!x.m&&x.ch===ch&&x.fire);
+    const response=accepted("B"),address=accepted("AW"),read=accepted("AR");
+    if(write){
+      const before=sramWord(s,write.address),after=next&&sramWord(next,write.address);
+      const word=value=>"SRAM["+hex(write.address)+"]="+hex(value);
+      const narrow=accepted("W")?.strb===3;
+      const refill=accepted("R")?.readId===1?L("同拍 R 返回取指数据。"," R returns instruction data in parallel."):"";
+      return {fact:before!=null?word(before):"",
+        follow:after!=null?word(after)+(write.address===0x0f002000&&after===1?" · PASS":""):"",
+        why:narrow?L("WSTRB 选中低两字节，SRAM 只写入 "+hex(write.data&65535,4)+"。",
+          "WSTRB selects the low two bytes. SRAM writes only "+hex(write.data&65535,4)+".")+refill:
+          L("CPU 经 AXI4 Xbar 送出 W 数据。SRAM 在上升沿写入整字，下一拍可见新值。B 握手才结束写事务。",
+            "The CPU sends W data through the AXI4 Xbar. SRAM writes the word on the rising edge. The next sample shows the result. B completes the transaction.")};
+    }
+    if(response){
+      const addr=response.aw?.address,word=addr!=null?sramWord(s,addr):null;
+      return {fact:word!=null?"SRAM["+hex(addr)+"]="+hex(word)+(addr===0x0f002000&&word===1?" · PASS":""):"",
+        why:L("B 返回写响应。响应码 0 表示 OKAY，本拍没有再次写入 SRAM。",
+          "B returns the write response. Code 0 means OKAY. No further SRAM write occurs this cycle.")};
+    }
+    if(address&&d.axi.some(x=>!x.m&&x.ch==="W"&&!x.fire))return {
+      why:L("AW 经 AXI4 Xbar 将写地址送至 SRAM。WREADY 为 0，数据仍在等待，本拍没有写入。",
+        "AW passes the address through the AXI4 Xbar to SRAM. WREADY is low, so the data is pending and SRAM is unchanged.")};
+    if(d.axi.some(x=>!x.m&&x.ch==="W"&&!x.fire))return {
+      why:L("WVALID 有效，WREADY 为 0。写数据仍在等待，SRAM 尚未写入。",
+        "WVALID is high and WREADY is low. Write data is pending and SRAM has not been written.")};
+    if(s["reset.rst_core"])return {why:L("内核仍处于复位。复位撤销后从 SRAM 的 0x0f000000 启动。",
+      "The core is in reset. Execution starts at SRAM address 0x0f000000 after reset releases.")};
+    if(s["dcache.u_start"]&&!s["dcache.cacheable"]&&s["core.dbus_valid"])
+      return {why:L("SRAM 数据访问走非缓存路径。用 M0 的 VALID 和 READY 判断 AXI 各通道是否握手。",
+        "SRAM data accesses are uncached. Check VALID and READY on each M0 channel for AXI handshakes.")};
+    if(read?.readId===1)return {fact:"ARLEN="+s["m0.arlen"]+" · "+read.beats+L(" 拍取指填充"," instruction refill beats")};
+    if(read&&read.id==="sram")return {why:L("SRAM 数据访问不缓存。AR 接收读地址，读数从 R 通道返回。",
+      "SRAM data reads are uncached. AR accepts the address and R returns the data.")};
+    if(s["sram.mem_2000"]===1)return {fact:"SRAM[0x0f002000]=1 · PASS",
+      why:L("报告字已为 1。回跳后再次派发 sw，仍需独立的 AW 和 W 握手才能写入。",
+        "The report word is 1. A store issued after the loop back needs fresh AW and W handshakes to write again.")};
+    if(fetch?.hit&&d.axi.length)return {fact:L("I-Cache 命中 ","I-Cache hit ")+hex(fetch.address)};
+  }
   if(id==="timer-uart"){
     const w=d.axi.find(x=>x.id==="clint"&&x.fire&&x.ch==="W");
     if(w&&[0x4000,0x4004].includes(s["clint.wr_addr"]))return {
@@ -175,8 +236,8 @@ function evidence(id,frame,d,prev,next,L){
 
 export function replayGuide(trace,frames,L){
   const guide=guides[trace.id];
-  const phases=trace.bookmarks.map(([t,,key])=>{
-    const [title,why]=guide.phases[key];
+  const phases=trace.bookmarks.map(([t,zh,key],order)=>{
+    const [title,why]=guide.explanations?[[zh,key],guide.explanations[order]]:guide.phases[key];
     const index=frames.findIndex(f=>f.t===t);
     if(index<0)throw Error(L("阶段采样缺失","Missing phase sample")+" · "+key);
     return {t,index,title:L(...title),why:L(...why)};
@@ -222,7 +283,8 @@ export function replayGuide(trace,frames,L){
     const crossWindow=!!next&&next.t>window.last;
     const index=window.start+t-window.first;
     const {fact,follow,why}=evidence(trace.id,frame,detail,adjacentSample(frames,index,-1),adjacentSample(frames,index,1),L);
-    const context=why??window.why??(exact||!next||crossWindow?current:next)?.why;
+    const phase=frame.datapath?(current??next):(exact||!next||crossWindow?current:next);
+    const context=why??window.why??phase?.why;
     const watch=next?next.title+" · T"+next.t.toLocaleString("en-US"):
       L("已到达最后一个关键事件。","Last key event reached.");
     const jump=crossWindow?L("跨至窗口 ","To window ")+(frames[next.index].segment+1):"";

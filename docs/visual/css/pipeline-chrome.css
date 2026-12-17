@@ -16,6 +16,22 @@ body:is(.mc,.single-issue) .app :is(.toolband #playBtn,.mode-switch #execModeBtn
 .single-issue .issue-switch a {font:600 11px/24px var(--sans);text-decoration:none;padding:0 7px;border-radius:4px;color:var(--muted);white-space:nowrap}
 .single-issue .issue-switch a:hover {color:var(--text);background:var(--surface)}
 .single-issue .issue-switch a[aria-current] {color:var(--text);background:var(--surface);box-shadow:0 1px 3px #23374424}
+html[data-arch="single"] .single-issue {
+  & #sessionMenu .session-popover {width:min(340px,calc(100vw - 24px))}
+  & #sessionMenu .field-line {display:grid;grid-template-columns:minmax(0,1fr);gap:5px;height:auto;padding-block:5px}
+  & #traceSelect {width:100%;font:550 12px var(--sans)}
+  &:has(#sessionMenu[open]) #importBookmark {display:none}
+  & #importBookmark {
+    position:fixed;z-index:15;top:calc(var(--topbar-h) + 6px);right:12px;max-width:calc(100vw - 24px);
+    border:1px solid var(--line);border-radius:6px;padding:9px 12px;background:var(--surface);
+    font:12px/1.4 var(--sans);color:var(--text);overflow-wrap:anywhere;
+  }
+}
+@media (max-width:640px) {
+  html[data-arch="single"] .single-issue #sessionMenu .session-popover {
+    position:fixed;top:var(--topbar-h);right:12px;max-height:65vh;overflow:auto;
+  }
+}
 .single-issue .si-cycle-band > strong {border:1px solid var(--line);border-radius:5px;padding:2px 7px}
 .single-issue .pipeline-guide {order:0;margin-right:auto;pointer-events:auto;font-size:11px;border:1px solid var(--line);background:var(--surface);color:var(--text);min-height:27px}
 .single-issue .mc-canvas-nav .pipeline-guide {order:0}

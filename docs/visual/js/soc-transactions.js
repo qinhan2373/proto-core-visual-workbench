@@ -5,7 +5,8 @@ export const scenarios={
   "timer-uart":["定时中断与串口","Timer & UART"],
   "plic-irq":["外设中断与 PLIC","Peripheral IRQ & PLIC"],
   "dma-coherence":["DMA 与缓存一致性","DMA & cache coherence"],
-  "nor-sdram":["NOR 启动与 SDRAM","NOR XIP & SDRAM"]
+  "nor-sdram":["NOR 启动与 SDRAM","NOR XIP & SDRAM"],
+  "core-datapath":["核心指令流（Datapath）","Core instruction stream (Datapath)"]
 };
 export const hex=(v,n=8)=>"0x"+v.toString(16).padStart(n,"0");
 export const pair=(s,key)=>BigInt(s[key+"_hi"])<<32n|BigInt(s[key]);
@@ -46,13 +47,35 @@ export function norPhase(s,L){
   return phase(L("结束传输","Finish"),L("收尾","finish"),L("结束本次传输","finishing transfer"));
 }
 
+const sramBase=0x0f000000;
+export const sramWord=(s,address)=>s["sram.mem_"+(address-sramBase).toString(16)];
+
+// The single-port array has eight byte lanes. Its write enable alone can
+// stay high while the port is disabled. Sample the selected 32-bit half.
+function arrayWrite(s){
+  if(!s["sram.a_en"]||!s["sram.a_we"]||!s["sram.a_ws"])return null;
+  const high=s["sram.w_hi"];
+  return {address:sramBase+8*s["sram.a_idx"]+4*high,lanes:s["sram.a_ws"],
+    data:s[high?"sram.a_wd_hi":"sram.a_wd"]};
+}
+
 export function decodeFrames(trace){
-  let last,segment=-1;
+  let last,segment=-1,aw;
   return trace.frames.map(({t,delta,instructions})=>{
     const start=last?.t!==t-1;
     if(start)segment++;
     const s={...(start?{}:last.s),...delta};
     const frame={t,s,instructions,segment,start,changed:new Set(start?[]:Object.keys(delta))};
+    if(trace.id==="core-datapath"){
+      // This Xbar serializes writes. Retain only an accepted, single-beat
+      // CPU address for the lifetime of the matching write grant.
+      if(start||!s["xbar.wr_busy"]||s["xbar.wr_g"]!==0||s["xbar.wr_t"]!==aw?.target)aw=null;
+      const fetch=s["icache.ibus_fire"]?{address:s["icache.ibus_addr"],hit:!!s["icache.hit"]}:null;
+      frame.datapath={aw,fetch,write:arrayWrite(s)};
+      if(s["m0.bvalid"]&&s["m0.bready"])aw=null;
+      if(s["m0.awvalid"]&&s["m0.awready"]&&!s["m0.awlen"])
+        aw={t,address:s["m0.awaddr"],target:s["xbar.s0_awt"]};
+    }
     last=frame;
     return frame;
   });
@@ -98,8 +121,11 @@ function axiEvent(x,s,L){
   // latched, do not attach a destination or imply that data was accepted.
   const route=!name?"":x.fire?arrow+name:L(" · 目标 "," · target ")+name;
   const status=x.fire?" ✓":L(" 等待握手 (WAIT)"," WAIT");
-  const brief="M"+x.m+" "+x.ch+(x.fire?" ✓"+route.replace(" Controller","")+" "+value:" WAIT");
-  let text=master+" "+L(...axiChannels[x.ch])+status+route+" · "+value;
+  const source=x.aw?" · AW T"+x.aw.t+" "+hex(x.aw.address):"";
+  const mask=x.strb==null?"":" · WSTRB="+hex(x.strb,1);
+  const owner=x.readId===1?" · I-Cache":x.readId===0?" · LSU":"";
+  const brief="M"+x.m+" "+x.ch+(x.fire?" ✓"+route.replace(" Controller","")+" "+value:" WAIT")+source+owner;
+  let text=master+" "+L(...axiChannels[x.ch])+status+route+" · "+value+source+mask+owner;
   if(x.fire&&x.ch==="W"&&x.id==="clint"){
     const field=({0:"msip",16384:"mtimecmp[31:0]",16388:"mtimecmp[63:32]"})[s["clint.wr_addr"]];
     if(field)text+=" · "+field;
@@ -133,9 +159,9 @@ function apbEvent(bus,s,L){
 }
 
 export function describe(frame,L){
-  const {s,instructions,changed}=frame,axi=transfers(s),bus=apb(s);
+  const {s,instructions,changed,datapath}=frame,axi=transfers(s),bus=apb(s);
   const ids=new Set(),wires=new Set(),captions=[],events=[];
-  const record=(kind,text,brief=text)=>events.push({kind,text,brief});
+  const record=(kind,text,brief=text,evidence)=>events.push({kind,text,brief,evidence});
   const line=id=>wires.add(id);
   const chip=(x,y,kind,label,maxWidth)=>captions.push({x,y,kind,label,maxWidth});
   const irq=sources.flatMap((name,i)=>s["plic."+name+"_irq"]?[i+1]:[]);
@@ -173,7 +199,28 @@ export function describe(frame,L){
     const why=[null,L("失效缓存行","Invalidate line"),L("清理缓存行","Clean line"),L("清理并失效缓存行","Flush line")];
     record("core",op+" · "+why[s["core.dbus_cbo"]]+" "+hex(s["core.dbus_addr"]));
   }
-  if(s["core.dbus_valid"]&&s["core.dbus_ready"]&&s["core.dbus_write"]&&!s["core.dbus_cbo"])
+  if(datapath){
+    const {fetch,write}=datapath;
+    if(s["reset.rst_core"]){
+      line("reset-core");
+      record("level",L("核内复位有效","Core reset asserted"));
+    }else if(changed.has("reset.rst_core")){
+      line("reset-core");
+      record("level",L("核内复位撤销","Core reset released")+" · "+hex(s["reset.reset_vector"]));
+    }
+    if(fetch){
+      ids.add("core");
+      record("core",(fetch.hit?L("I-Cache 命中","I-Cache hit"):L("I-Cache 未命中","I-Cache miss"))+" · "+hex(fetch.address));
+    }
+    if(s["dcache.u_start"]&&!s["dcache.cacheable"]&&s["core.dbus_valid"])
+      record("core",L("LSU 启动非缓存访问","LSU starts uncached access")+" · "+hex(s["core.dbus_addr"]));
+    if(s["sram.a_en"])ids.add("sram");
+    if(write){
+      const text=L("SRAM 上升沿写入 ","SRAM write on the rising edge ")+hex(write.address);
+      record("level",text+" · a_ws="+hex(write.lanes,2)+" · "+L("端口数据 ","Port data ")+hex(write.data),text,
+        "w_fire="+s["sram.w_fire"]+" · a_en=1 · a_we=1 · a_idx="+hex(s["sram.a_idx"],3));
+    }
+  }else if(s["core.dbus_valid"]&&s["core.dbus_ready"]&&s["core.dbus_write"]&&!s["core.dbus_cbo"])
     record("core",L("CPU 存储指令写入地址 ","CPU stores to ")+hex(s["core.dbus_addr"]));
   if(bus){
     const event=apbEvent(bus,s,L);
@@ -190,9 +237,14 @@ export function describe(frame,L){
   if(s["i2c.tip"])line("twi-i2c");
   if(changed.has("gpio.gpio_out")||changed.has("gpio.gpio_in"))line("pads-gpio");
   if(irq.includes(6)&&changed.has("plic.dma_irq"))record("irq",L("DMA 搬运完成，拉高 IRQ6","DMA completed · IRQ6 asserted"));
-  const reverse=new Set(),waiting=new Set();
+  const reverse=new Set(),forward=new Set(),waiting=new Set();
   if(bus?.id&&!bus.fire)waiting.add("bridge-"+bus.id);
   for(const x of axi){
+    if(datapath&&x.m===0){
+      if(x.ch==="AR"||x.ch==="R")x.readId=s["m0."+x.ch.toLowerCase()+"id"];
+      if(x.ch==="W")x.strb=s["m0.wstrb"];
+      if((x.ch==="W"||x.ch==="B")&&datapath.aw)x.aw=datapath.aw;
+    }
     events.push(axiEvent(x,s,L));
     const upstream=x.m?"dma-xbar":"core-xbar";
     line(upstream);
@@ -200,13 +252,21 @@ export function describe(frame,L){
     if(x.returning){
       reverse.add(upstream);
       if(x.id&&x.fire)reverse.add("xbar-"+x.id);
+    }else if(datapath&&x.fire){
+      forward.add(upstream);
+      if(x.id)forward.add("xbar-"+x.id);
     }
   }
   for(const m of [0,1]){
     const channels=axi.filter(x=>x.m===m);
     if(!channels.length)continue;
     if(!channels.some(x=>x.fire))waiting.add(m?"dma-xbar":"core-xbar");
-    const label=channels.map(x=>x.ch+(x.fire?"✓ ":" WAIT ")+axiValue(x)).join(" ");
+    const write=channels.find(x=>x.ch==="W"&&x.fire&&x.aw);
+    const label=channels.map(x=>{
+      const status=x.ch+(x.fire?"✓":" WAIT");
+      if(write&&x!==write)return status;
+      return status+" "+(x===write?hex(x.aw.address)+" · ":"")+axiValue(x);
+    }).join(" ");
     chip(177,m?356:232,"axi","M"+m+" "+label);
   }
   if(serial){
@@ -231,10 +291,12 @@ export function describe(frame,L){
   if(irq.length)record("level","IRQ"+irq.join("/")+" → PLIC");
   if(timer||soft||ext)record("level",L("中断请求有效","Interrupt asserted")+" · "+
     [timer&&"MTIP",soft&&"MSIP",ext&&"MEIP"].filter(Boolean).join(" + "));
-  if(instructions.length){
-    const stage={issue:L("派发","Issue"),ex:L("执行","Execute"),retire:L("提交","Retire")};
-    for(const i of instructions)record("core",stage[i.stage]+" · "+i.unit.toUpperCase()+" · "+i.asm);
-  }
+  const stage={issue:L("派发","Issue"),ex:L("执行","Execute"),retire:L("提交","Retire")};
+  const ops=instructions.map(i=>{
+    const text=stage[i.stage]+" · "+i.unit.toUpperCase()+" · "+i.asm;
+    return {kind:"core",text,brief:text,instruction:i};
+  });
+  events.push(...ops);
   // Classify observed channels only. An outstanding transaction may span quiet samples.
   const classes=new Set(events.map(e=>e.kind));
   const kind=["irq","apb","axi","apbWait","setup","axiWait","pin"].find(k=>classes.has(k))??"idle";
@@ -242,16 +304,25 @@ export function describe(frame,L){
   if(!events.length)record("idle",quiet);
   // One colour per timeline cell, but keep every simultaneous channel and
   // prioritise the same event in the header, reader, preview and dialog.
-  const main=events.find(e=>e.kind===kind)??events.find(e=>e.kind==="core")??events[0];
+  const writeEvent=datapath&&events.find(e=>e.channel?.ch==="W"&&e.channel.m===0&&e.channel.fire);
+  const csr=datapath&&kind==="idle"&&ops.find(e=>e.instruction.unit==="csr");
+  const main=writeEvent||csr||events.find(e=>e.kind===kind)||events.find(e=>e.kind==="core")||events[0];
   const headline=[main,...events.filter(e=>e.channel&&e!==main)];
   const rest=events.filter(e=>!headline.includes(e));
   const ordered=[...headline,...rest];
-  const summary=headline.length===1&&main.channel?main.text:headline.map(e=>
+  let summary=headline.length===1&&main.channel?main.text:headline.map(e=>
     e.kind==="axiWait"&&headline.length===2?e.brief+" "+axiValue(e.channel):e.brief).join(" · ");
-  const companion=rest.find(e=>e.kind!=="level");
-  const now=(headline.length===1&&companion?[main,companion]:headline).map(e=>e.text).join(" · ");
+  const store=datapath&&s["core.dbus_valid"]&&s["core.dbus_write"]&&
+    axi.some(x=>x.m===0&&["AW","W","B"].includes(x.ch))&&
+    ops.find(e=>e.instruction.unit==="lsu"&&e.instruction.stage!=="issue");
+  if(store)summary=store.instruction.asm+" · "+summary;
+  if(writeEvent&&headline.length>1)summary+=" · WSTRB="+hex(writeEvent.channel.strb,1);
+  if(datapath&&s["sram.mem_2000"]===1)summary+=" · PASS";
+  const companion=store||(csr&&ops.find(e=>e!==main))||rest.find(e=>e.kind!=="level");
+  const now=((headline.length===1||store)&&companion?[...headline,companion]:headline).map(e=>e.text).join(" · ");
   const notes=ordered.map(e=>e.text);
   const edges=links.filter(x=>wires.has(x.id));
   for(const e of edges){ids.add(e.a);ids.add(e.b);}
-  return {ids:[...ids],edges,reverse,waiting,metric:()=>"",captions,axi,bus,irq,notes,kind,events:ordered,summary,now};
+  const metric=n=>writeEvent&&n.id==="xbar"?"WSTRB="+hex(writeEvent.channel.strb,1):"";
+  return {ids:[...ids],edges,reverse,forward,waiting,metric,captions,axi,bus,irq,notes,kind,events:ordered,summary,now};
 }

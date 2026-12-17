@@ -131,7 +131,7 @@ const memoryRoles = {
   ibus_router:["将核侧取指请求转发给 I-Cache，并向 IFU 返回数据或故障。","Routes instruction requests to I-Cache and returns data or faults to the IFU."],
   dbus_router:["在此配置中，核侧读写经外部数据端口送入 D-Cache。","Routes core reads and writes through the external data port to D-Cache in this configuration."],
   axi_arbiter:["仲裁两个 Cache 的读地址，按 ID 分发读响应，并转发 D-Cache 写事务。","Arbitrates cache read addresses, steers read responses by ID and forwards D-Cache writes."],
-  proto_core_nic400:["仿真顶层的 AXI 主接口，在 top.axi_* 引脚上观察片外存储访问。","The AXI master boundary of the simulated top. External memory traffic is sampled at top.axi_*."]
+  proto_core_nic400:["CPU 的 AXI 主接口。在 top.axi_* 引脚上观察内核与存储系统之间的事务。","The CPU's AXI master interface. The top.axi_* pins show transactions between the core and the memory system."]
 };
 export function nodeRole(description="",type) {
   if(memoryRoles[type]) return memoryRoles[type];

@@ -45,7 +45,8 @@ function symbol(n,tag,L,active,downCaption,handshake,drilldown) {
   if(n.irq)pads=terminal(w-21,0,"IRQ"+n.irq,active.has(id+"-plic"));
   if(id==="plic")pads=terminal(w-23,0,"IRQ",slots.some(([key])=>active.has(key+"-plic")));
   if(id==="tcm"||id==="reset")pads=terminal(32,0,id==="reset"?"RST":"TCM",active.has(id+"-core"));
-  if(tag)body+=rect(c-51,h-7,102,14,"metric",3)+text(c,h+4,tag,"number");
+  if(id==="xbar"&&drilldown&&tag)body+=text(c,m+60,tag,"sr-strobe");
+  else if(tag)body+=rect(c-51,h-7,102,14,"metric",3)+text(c,h+4,tag,"number");
   return `<g class="device ${pins?"interface":"symbol-node"} ${group}" data-module-role="${roles[id]??"memory"}"
     transform="translate(${x} ${y})" data-node="${id}" tabindex="0" role="button" aria-label="${title}">
     <title>${title} · ${n.instance??(id==="down"?downCaption:null)??sub}</title>${shell("halo")}${shell("outline box")}
@@ -120,7 +121,7 @@ function timingOverlay(segments){
   }).join("");
 }
 
-export function drawing({ids,edges,metric,captions,reverse:returns,handshakes,hidden,L,sta,allWires,segments,downCaption,coreDrilldown}) {
+export function drawing({ids,edges,metric,captions,reverse:returns,forward,handshakes,hidden,L,sta,allWires,segments,downCaption,coreDrilldown}) {
   const active=new Set(edges.map(e=>e.id)),focused=!!captions||ids.length>0;
   segments??=sta?timingSegments(ids,edges):[];
   const paired=segments.some(s=>s.edge.a==="flash");
@@ -128,7 +129,7 @@ export function drawing({ids,edges,metric,captions,reverse:returns,handshakes,hi
     `<g style="--tone:${inks[kind]}">${rect(x,y,w,h,"zone",9)}${text(x+(kind==="axi"?15:25),y+24,L(zh,en),"region")}</g>`).join("");
   const shown=links.filter(w=>active.has(w.id)||(!hidden.has(w.kind)&&(allWires||!w.folded)));
   const arrow=(kind,ink)=>`<marker id="arrow-${kind}" markerWidth="9" markerHeight="9" refX="8.5" refY="4.5"
-    orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L9 4.5L0 9Z" fill="${ink}"/></marker>`;
+    orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0L9 4.5L0 9Z" fill="${ink}"/></marker>`;
   const defs=Object.entries({...inks,sta:"var(--soc-sta)",faint:"var(--line-dark)"}).map(a=>arrow(...a)).join("");
   const wires=shown.toSorted((a,b)=>Number(active.has(a.id))-Number(active.has(b.id))).map(w=>{
     const hot=active.has(w.id),faint=focused&&!hot;
@@ -138,12 +139,14 @@ export function drawing({ids,edges,metric,captions,reverse:returns,handshakes,hi
     const ink=inks[w.kind];
     const marker=w.kind!=="pin"?`marker-end="url(#arrow-${kind})"`:"";
     const reverse=returns?.has(w.id);
+    // A read return can coincide with AW or W on the same physical route.
+    const both=reverse&&forward?.has(w.id)?`marker-start="url(#arrow-${kind})"`:"";
     const path=tracePath(reverse?{...w,points:w.points.toReversed()}:w,shown,active);
     // Align the six IRQ dashes at the PLIC end of the shared spine.
     const phase=w.kind==="irq"&&w.b==="plic"?
       -(Math.abs(w.points[1][1]-w.points[0][1])+Math.abs(w.points[1][0]-w.points[2][0])):0;
     return `<g class="trace ${w.kind}${hot?" hot":faint?" faint":""}" data-link="${w.id}" style="--ink:${ink};stroke-dashoffset:${phase}">
-      <path d="${path}" ${marker}/></g>`;
+      <path d="${path}" ${marker} ${both}/></g>`;
   }).join("");
   const apb=shown.filter(w=>w.kind==="apb");
   const reach=Math.max(...apb.filter(w=>active.has(w.id)).map(w=>w.points[1][0]));

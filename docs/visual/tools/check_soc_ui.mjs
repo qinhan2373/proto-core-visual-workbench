@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {nodes,links,regions,route,ruleNodes,ipNodes,windows,slots} from "../js/soc-map.js?v=soc-sta-5";
-import {drawing,frameTarget,layoutView} from "../js/soc-drawing.js?v=soc-parity-03";
+import {drawing,frameTarget,layoutView} from "../js/soc-drawing.js?v=drill15-1";
+import {decodeFrames,describe} from "../js/soc-transactions.js?v=drill15-1";
 import {lessons,resolveLookup,lookupLabel,selectLesson,bootPaths,addressConfig,romCapacity,
   decodeRegister,registerAccess} from "../js/soc-lessons.js?v=soc-address-a1";
 import {panel,delayParts,downsizerWidth} from "../js/soc-panels.js?v=soc-parity-01";
@@ -86,6 +87,32 @@ assert.equal(rules.rules.length,15);
 for(const ids of Object.values(ruleNodes)) assert(ids.length && ids.every(id=>nodes[id]));
 assert.equal(windows.length,8);
 assert.equal(slots.length,7);
+// The single-port SRAM can return earlier R data while accepting a write.
+// Only transfers in both directions warrant two arrowheads on the same wire.
+{
+  const file=new URL("../data/proto-soc/traces/core-datapath.json",import.meta.url);
+  const frames=decodeFrames(JSON.parse(await readFile(file,"utf8")));
+  let simultaneous=false;
+  for(const frame of frames){
+    const {s,t}=frame;
+    const fire=ch=>s["m0."+ch+"valid"]===1&&s["m0."+ch+"ready"]===1;
+    if(!fire("aw")&&!fire("w")&&!fire("b"))continue;
+    const forward=fire("aw")||fire("w")||fire("ar"),reverse=fire("b")||fire("r");
+    if(fire("w")&&fire("r"))simultaneous=true;
+    for(const L of [zh=>zh,(_,en)=>en]){
+      const graph=describe(frame,L);
+      const svg=drawing({...graph,hidden:new Set(),L});
+      for(const id of ["core-xbar","xbar-sram"]){
+        const wire=svg.split('class="trace axi hot" data-link="'+id+'"')[1]?.split("</g>")[0];
+        assert(wire?.includes('marker-end="url(#arrow-axi)"'),id+" T"+t);
+        assert.equal(wire.includes('marker-start="url(#arrow-axi)"'),forward&&reverse,id+" T"+t);
+        const points=links.find(link=>link.id===id).points;
+        assert(wire.includes('d="M'+(reverse?points.at(-1):points[0])+"L"),id+" direction T"+t);
+      }
+    }
+  }
+  assert(simultaneous,"concurrent instruction return and SRAM write");
+}
 // Check the actual drawer output, including shared-offset registers and the
 // distinction between peripheral acknowledgement and PLIC completion.
 const irqChecks=[

@@ -1,4 +1,4 @@
-import { startArchitectureWorkbench } from "./architecture-workbench.js?v=drill-perf-1";
+import { startArchitectureWorkbench } from "./architecture-workbench.js?v=drill15-1";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=si-replay-review";
@@ -21,7 +21,15 @@ import {pipelineConfig} from "./pipeline-config.js";
 
 const config=pipelineConfig(document.documentElement.dataset.arch);
 const directory=config.directory, timing=pipelineTiming(config);
-const drillVersion="?v=drill-perf-1";
+const drillVersion="?v=drill15-1";
+const scenes={
+  "core-datapath":["核心指令流（Datapath）","Core instruction stream (Datapath)"],
+  "timer-uart":["定时中断与串口","Timer & UART"],
+  "plic-irq":["外设中断与 PLIC","Peripheral IRQ & PLIC"],
+  "dma-coherence":["DMA 与缓存一致性","DMA & cache coherence"],
+  "nor-sdram":["NOR 启动与 SDRAM","NOR XIP & SDRAM"]
+};
+const sceneLabel=id=>phrase(...scenes[id]);
 const core=id=>config.wide ? !["irouter","drouter","icache","dcache","arbiter","axi","system"].includes(id) : id.startsWith("top.u_core.") || Object.hasOwn(operators,id) && id!=="i_request_gate";
 const operators={
   redirect_select:["select","MUX"],wb0_select:["select","MUX"],score_clear:["mask","MASK"],
@@ -255,26 +263,103 @@ async function loadDrilldown(url,scene) {
   });
   document.head.append(style);
   const opened=Promise.all([
-    import("./soc-core-pipeline.js?v=drill-perf-1"),
-    import("./soc-core-apb.js?v=drill-perf-1"),
+    import("./soc-core-pipeline.js?v=drill15-1"),
+    import("./soc-core-apb.js?v=drill15-1"),
     loadJson("data/proto-soc/core-traces/"+scene+".json"+drillVersion)
   ]).then(([{openDrilldown},apb,data])=>openDrilldown(url,()=>data,phrase,apb));
   const [drilldown]=await Promise.all([opened,styled]);
   return drilldown;
 }
-async function start() {
-  const url=new URL(location.href), hash=new URLSearchParams(url.hash.slice(1));
-  if(url.searchParams.has("trace") && !hash.has("t")) hash.set("t",url.searchParams.get("trace"));
-  if(url.searchParams.get("mode")==="timing" && !hash.has("timing")) hash.set("timing","global");
-  if(url.searchParams.get("mode")==="replay" && !hash.has("r") && !hash.has("op")) {hash.set("lib","1");hash.set("op","addi");}
-  if(hash.size) {
-    url.hash=hash;url.searchParams.delete("mode");url.searchParams.delete("trace");
-    history.replaceState(null,"",url);
+function pipelineEntry(url) {
+  const query=url.searchParams, hash=new URLSearchParams(url.hash.slice(1));
+  const mode=query.get("mode"), explicit=query.get("socScene");
+  if(query.has("trace") && !hash.has("t")) hash.set("t",query.get("trace"));
+  if(mode==="timing" && !hash.has("timing")) hash.set("timing","global");
+  if(mode==="replay" && !hash.has("r") && !hash.has("op")) {hash.set("lib","1");hash.set("op","addi");}
+  // Old links can name a local cycle, instruction or library without a trace id.
+  const independent=hash.has("t") ? hash.get("t")!=="soc" :
+    ["c","r","op","lib","a","timing"].some(key=>hash.has(key));
+  let scene=null;
+  if(!config.wide) {
+    if(Object.hasOwn(scenes,explicit)) scene=explicit;
+    else if(explicit===null && !independent) scene="core-datapath";
   }
+  query.set("arch",config.key);
+  if(!config.wide){
+    query.set("lang",phrase("zh","en"));
+    query.set("theme",document.documentElement.dataset.theme);
+  }
+  for(const key of ["mode","trace","socTrace"])query.delete(key);
+  if(scene) {
+    query.set("socScene",scene);
+    if(hash.get("t")!=="soc" && mode!=="timing")
+      for(const key of ["timing","tm","tr","step","pin"])hash.delete(key);
+  } else {
+    query.delete("socScene");
+    query.delete("t");
+    if(!["datapath","trap","file"].includes(hash.get("t")))hash.set("t","datapath");
+  }
+  url.hash=hash;
+  if(url.href!==location.href)history.replaceState(null,"",url);
+  return scene;
+}
+
+function mountSingleTraces(session) {
+  const {app,player}=session, select=app.querySelector("#traceSelect");
+  const menu=app.querySelector("#sessionMenu");
+  const linked=Object.keys(scenes).map(id=>{
+    const option=new Option("",id);
+    option.dataset.socScene=id;
+    return option;
+  });
+  const local=session.architecture.traces.filter(trace=>trace.id!=="soc");
+  const standalone=local.map(trace=>new Option("",trace.id));
+  select.autocomplete="off";
+  app.querySelector("#cycleSlider").autocomplete="off";
+  select.replaceChildren(...linked,...standalone);
+  if(!player.program && session.cancelImportBookmark){
+    const file=new Option("JSON","file");
+    file.disabled=true;
+    select.add(file);
+  }
+  const current=()=>player.traceOption()??"file";
+  function refresh(){
+    for(const option of linked)option.textContent="SoC · "+sceneLabel(option.value);
+    standalone.forEach((option,i)=>option.textContent=phrase("独立核","Standalone core")+" · "+local[i].label);
+    select.value=current();
+    if(player.program)player.updateTraceNote();
+  }
+  select.onchange=()=>{
+    const id=select.value;
+    menu.open=false;
+    if(id===current() || id==="file")return;
+    player.stop();
+    player.replay.pause();
+    // Preserve the previous document's actual cycle for Back, including bfcache.
+    select.value=current();
+    const target=new URL(location.href), query=target.searchParams;
+    target.hash="";
+    for(const key of ["t","trace","mode","socScene","socTrace"])query.delete(key);
+    query.set("lang",phrase("zh","en"));
+    query.set("theme",document.documentElement.dataset.theme);
+    query.set(Object.hasOwn(scenes,id)?"socScene":"trace",id);
+    location.assign(target);
+  };
+  window.addEventListener("workbench-language",refresh);
+  window.addEventListener("pageshow",()=>{
+    if(player.program)app.querySelector("#cycleSlider").value=player.k;
+    refresh();
+  });
+  // A manually followed same-document bookmark must go through the same routing
+  // and lazy-loading decisions as a pasted URL. replaceState does not fire this.
+  window.addEventListener("hashchange",()=>location.reload());
+  refresh();
+}
+
+async function start() {
+  const url=new URL(location.href), scene=pipelineEntry(url);
   document.title="Proto-Core · "+config.title;
-  const scene=url.searchParams.get("socScene");
-  const drilldown=url.searchParams.get("arch")==="single" && /^(timer-uart|plic-irq|dma-coherence|nor-sdram)$/.test(scene)
-    ? loadDrilldown(url,scene) : null;
+  const drilldown=scene ? loadDrilldown(url,scene) : null;
   const layoutUrl = name => {
     const path=directory+name+".json";
     if (drilldown && (name==="topology" || name==="pipeline")) return path+drillVersion;
@@ -297,7 +382,7 @@ async function start() {
         this.createProgram = (raw,revision,links) => createPipelineProgram(raw,model,links);
       }
     },
-    timing,translate:timingText,
+    timing,translate:timingText,sceneLabel,
     mountCycleActivity,mountReader,phrase,caption:singleCaption,inspectorText:singleText,diagramText:singleText,panelText:singleText,bindPanelLanguage:bindSinglePanels,
     createDataflow:(graph,pins)=>new SingleDataflow(graph,pins),
     bindTopology(topology){if(!config.wide)bindCacheTopology(topology);timing.bind(topology);},initialCycles:{datapath:0,trap:0},overviewInsets:[44,16],compactOverviewInsets:[34,10],label:config.title+" · RISC-V",sourceLabel:config.id,topology:layoutUrl("topology"),
@@ -341,7 +426,9 @@ async function start() {
       sinkChannel:e.sinkChannel ?? ((config.wide ? e.to===config.node("writeback") :
         ["wb0_select","score_clear"].includes(e.to) && e.from.startsWith("top.u_core.u_")) ? "EX results / clear" : null)
     })},
-    describeTrace:trace=>trace.meta.memory_config==="split-cache-4k" ?
+    describeTrace:(trace,source)=>source==="soc" ?
+      "SoC · "+sceneLabel(trace.meta.socScene)+" · "+phrase("上升沿前采样","Pre-rising-edge samples") :
+      trace.meta.memory_config==="split-cache-4k" ?
       phrase("4 KiB I/D-Cache · 32 B/行","4 KiB I/D-Cache · 32 B/line")+" · "+
       (trace.meta.stop_reason==="tohost-pass" ? phrase("tohost 通过","tohost passed") : trace.meta.stop_reason ?? "—") :
       phrase("导入的 Trace · "+trace.cycles+" 拍","Imported trace · "+trace.cycles+" cycles"),
@@ -355,6 +442,7 @@ async function start() {
   const session=await startArchitectureWorkbench(architecture,traceReady);
   const socLink=mountArchitectureSwitch(session,config);
   if(drilldown) (await drilldown).mount(session,socLink);
+  if(!config.wide)mountSingleTraces(session);
   session.app.inert = false;
   session.app.dataset.ready = "true";
   const boot = document.getElementById("boot");

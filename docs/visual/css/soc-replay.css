@@ -165,7 +165,18 @@ body.soc {
 
 body.soc {
   & #socGraph .sr-core-focus {fill:var(--focus-ink);font:700 12px var(--mono);text-anchor:middle}
+  & #socGraph .sr-strobe {fill:var(--focus-ink);font:650 max(13px,var(--event-size)) var(--mono);text-anchor:middle}
   & #socGraph #socCoreGraphLink:focus-visible .jump {fill:var(--focus-ink);stroke:var(--focus-ink);stroke-width:.35px}
   & #srMonitors h3:has(#socCoreMonitorLink) {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
   & #socCoreMonitorLink {font:600 11px var(--sans);color:var(--focus-ink);text-decoration:underline}
+  & #app[data-scenario=core-datapath] .sr-marks [data-reference] {border-style:dashed;background:var(--surface)}
+  & #socContent #srMonitors [data-monitor] {margin:6px 0;padding-top:6px}
+  & #srMonitors [data-monitor] h3 {margin-bottom:4px}
+  & #srMonitors [data-monitor] .kv {margin:3px 0;flex-wrap:wrap;gap:2px 6px}
+  & #srMonitors [data-monitor] .kv strong {margin-left:auto;overflow-wrap:anywhere}
+  & #srMonitors [data-active=true] h3 {color:var(--focus-ink)}
+  & #srMonitors [data-active=true] h3::before {
+    content:"";display:inline-block;width:3px;height:10px;margin-right:5px;background:var(--bus);border-radius:2px;
+  }
+  & #srMonitors [data-target=true] {background:color-mix(in srgb,var(--bus) 9%,var(--surface));color:var(--focus-ink)}
 }

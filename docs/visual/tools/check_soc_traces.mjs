@@ -1,20 +1,23 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
-import {decodeFrames,describe,scenarios,pair,transfers,apb,command} from "../js/soc-transactions.js?v=soc-address-a1";
+import {decodeFrames,describe,scenarios,pair,transfers,apb,command,hex} from "../js/soc-transactions.js?v=drill15-1";
 import {nodes,windows,slots} from "../js/soc-map.js?v=soc-sta-5";
 import {addressConfig,romCapacity,lookupLabel,resolveLookup} from "../js/soc-lessons.js?v=soc-address-a1";
-import {placePacket} from "../js/soc-drawing.js?v=soc-parity-03";
+import {placePacket} from "../js/soc-drawing.js?v=drill15-1";
 
-import {adjacentSample,replayGuide} from "../js/soc-replay-guide.js?v=soc-address-a1";
-import {handshakeEndpoints,replayMonitors} from "../js/soc-replay.js?v=soc-parity-03";
+import {adjacentSample,replayGuide} from "../js/soc-replay-guide.js?v=drill15-1";
+import {handshakeEndpoints,replayMonitors} from "../js/soc-replay.js?v=drill15-1";
 
 const paths=Object.keys(scenarios);
+assert.deepEqual(new Set(paths),new Set(["timer-uart","plic-irq","dma-coherence","nor-sdram","core-datapath"]));
+assert.deepEqual(scenarios["core-datapath"],["核心指令流（Datapath）","Core instruction stream (Datapath)"]);
 const traces=await Promise.all(paths.map(async name=>{
   const file=new URL("../data/proto-soc/traces/"+name+".json",import.meta.url);
   return JSON.parse(await readFile(file,"utf8"));
 }));
-const sigs=new Set(Object.keys(traces[0].frames[0].delta));
+const original=new Set(Object.keys(traces[paths.indexOf("timer-uart")].frames[0].delta));
+assert.equal(original.size,264);
 const hash=/^[0-9a-f]{64}$/;
 function checkPackets(items){
   const occupied=Object.values(nodes).map(n=>({...n}));
@@ -143,6 +146,41 @@ function checkSampling(trace,frames,index,p,detail,L){
   assert.doesNotMatch([p.now,p.context,p.follow,p.gap,text].join(" "),/undefined|NaN|null/);
   if(t===last)assert.equal(p.follow,"");
   if(p.follow)assert(t<last&&frames[index+1].t===t+1);
+  if(trace.id==="core-datapath"){
+    const {write,fetch,aw}=frames[index].datapath;
+    if(t===60||t===61||t===62){
+      for(const module of ["core","xbar","sram"])
+        assert(panel.includes('data-monitor="'+module+'" data-active="true"'));
+      assert.match(panel,/data-target="true"><span>0x0f002004/);
+      assert.match(detail.summary,/sw t3,4\(s0\)/);
+      if(t===60)assert.match(detail.summary,/M0 AW ✓ → 16 KiB SRAM 0x0f002004.*M0 W WAIT/);
+      if(t===61)assert.match(detail.summary,/\(W\) ✓ → 16 KiB SRAM.*0x00000015.*AW T60 0x0f002004.*WSTRB=0xf/);
+      if(t===62)assert.match(p.now,/\(B\) ✓ ← 16 KiB SRAM.*SRAM\[0x0f002004\]=0x00000015/);
+    }
+    assert.deepEqual(fetch,s["icache.ibus_fire"]?{address:s["icache.ibus_addr"],hit:!!s["icache.hit"]}:null);
+    assert.equal(text.includes("PASS"),s["sram.mem_2000"]===1,"pre-edge report T"+t);
+    assert.equal(!!write,!!(s["sram.a_en"]&&s["sram.a_we"]&&s["sram.a_ws"]));
+    for(const x of detail.axi){
+      if(x.ch!=="W"&&x.ch!=="B")continue;
+      if(!s["xbar.wr_busy"]){
+        assert(!x.fire&&!x.aw&&!aw&&x.target===null,"ungranted W at T"+t);
+        continue;
+      }
+      assert(x.aw&&x.aw.t<t&&x.aw.address===s["core.dbus_addr"]&&x.target===2);
+      const origin=frames[x.aw.t].s;
+      assert(origin["m0.awvalid"]&&origin["m0.awready"]&&origin["m0.awaddr"]===x.aw.address);
+    }
+    if(write){
+      assert(aw&&write.address===aw.address&&s["m0.wvalid"]&&s["m0.wready"]);
+      assert.deepEqual(detail.summary.match(/WSTRB=0x[0-9a-f]+/g),["WSTRB="+hex(s["m0.wstrb"],1)]);
+      assert.equal(write.data,s["m0.wdata"]);
+      assert.equal(write.lanes,s["m0.wstrb"]<<(write.address&4));
+      const key="sram.mem_"+(write.address-0x0f000000).toString(16);
+      assert(p.now.includes("SRAM["+hex(write.address)+"]="+hex(s[key])));
+      assert(p.follow.includes("SRAM["+hex(write.address)+"]="+hex(frames[index+1].s[key])));
+      assert.equal(p.follow.includes("PASS"),write.address===0x0f002000);
+    }
+  }
   if(trace.id==="timer-uart"){
     if(t===39754){
       assert.match(p.now,/0x000095d4.*mtimecmp\[31:0\].*4294967295.*38356/);
@@ -212,11 +250,19 @@ function checkSampling(trace,frames,index,p,detail,L){
 
 const bursts=new Set();
 for(const [index,trace] of traces.entries()){
+  const datapath=trace.id==="core-datapath";
+  const sigs=datapath?new Set(Object.keys(trace.frames[0].delta)):original;
+  if(datapath){
+    assert.equal(sigs.size,282);
+    for(const key of original)assert(sigs.has(key),key);
+    assert.deepEqual(trace.windows,[[0,trace.cycles-1]]);
+    assert.deepEqual([trace.parameters.SRAM_AW,trace.parameters.SRAM_CACHED],[14,0]);
+  }
   assert.equal(trace.id,paths[index]);
   assert.equal(trace.schema,"proto-soc-replay/v1");
   assert.equal(trace.soc,"1b76001fa6293f4de9ac0cd3bb10e0ae4dc4e678");
   assert.equal(trace.core,"6347db3f710ded93924461f94d4d3d599018920a");
-  assert.equal(trace.result,"HIT GOOD TRAP");
+  assert.equal(trace.result,datapath?"PASS":"HIT GOOD TRAP");
   assert.equal(trace.sample,"pre-rising-edge");
   const config=addressConfig("replay",null,trace);
   assert.equal(romCapacity(config),8192);
@@ -235,7 +281,8 @@ for(const [index,trace] of traces.entries()){
     SDRAM_CTRL:1,SDRAM_DQ:16,WSRAM_AW:0,EXTERNAL_SDRAM:0}))assert.equal(trace.parameters[key],n);
   const tx=Buffer.from(trace.uart.map(([,v])=>v));
   assert.equal(tx.toString(),trace.uartText);
-  assert.match(trace.uartText,/: PASS\r?\n$/);
+  if(datapath)assert.deepEqual(trace.uart,[]);
+  else assert.match(trace.uartText,/: PASS\r?\n$/);
   assert.equal(createHash("sha256").update(tx).digest("hex"),trace.uart_sha256);
   const bytes=new Map(trace.uart);
   assert.equal(bytes.size,trace.uart.length);
@@ -266,7 +313,7 @@ for(const [index,trace] of traces.entries()){
         const len=frame.s["m"+channel.m+"."+channel.ch.toLowerCase()+"len"]+1;
         assert.equal(channel.beats,len);
         assert(evidence.split(" · ").includes(len+lang(" 拍",len===1?" beat":" beats")),evidence);
-        bursts.add(len);
+        if(!datapath)bursts.add(len);
       }
       const p=guide.reading(frame,detail),expected=marks.find(m=>m>t);
       checkSampling(trace,frames,index,p,detail,lang);
@@ -301,7 +348,16 @@ for(const [index,trace] of traces.entries()){
     }
   }
   // Verify each teaching cut against handshakes, not just its timestamp.
+  const store=(addr,value,strb)=>s=>s["m0.wvalid"]&&s["m0.wready"]&&s["m0.wlast"]&&
+    s["xbar.wr_busy"]&&s["xbar.wr_g"]===0&&s["xbar.wr_t"]===2&&s["sram.w_fire"]&&
+    s["core.dbus_addr"]===addr&&s["m0.wdata"]===value&&s["m0.wstrb"]===strb;
   const checks={
+    "core-datapath":[s=>s["m0.arvalid"]&&s["m0.arready"]&&s["m0.arid"]===1&&s["m0.araddr"]===0x0f000000,
+      store(0x0f002004,21,15),
+      s=>s["icache.ibus_fire"]&&s["icache.hit"]&&s["icache.ibus_addr"]===0x0f000094&&!s["m0.arvalid"],
+      store(0x0f002008,0xffffff04,3),
+      s=>s["core.csr_retire"]&&s["core.csr_valid"]&&s["core.dispatch_fire"]&&s["core.inst_addr"]===0x0f00006c,
+      store(0x0f002000,1,15)],
     "timer-uart":[s=>s["clint.wr_addr"]===0x4000&&s["xbar.w_fire"],s=>s["core.irq_timer"]&&s["core.trap_valid"],
       s=>s["core.dispatch_fire"]&&s["core.inst_addr"]===0x30000080,s=>!s["clint.wr_addr"]&&s["xbar.w_fire"]&&s["m0.wdata"]===1,
       s=>s["core.irq_software"]&&s["core.trap_valid"],s=>s["uart.thr_wr"]&&!s["uart.loopback"]],
@@ -335,8 +391,8 @@ for(const [index,trace] of traces.entries()){
     }
     if(!f.start){
       assert.equal(s["core.dbg_minstret"],prev["core.dbg_minstret"]+prev["core.retire_cnt"]);
-      assert.equal(s["core.dbg_mcycle"],prev["core.dbg_mcycle"]+1);
-      assert.equal(pair(s,"clint.mtime"),pair(prev,"clint.mtime")+1n);
+      assert.equal(s["core.dbg_mcycle"],datapath&&prev["reset.rst_core"]?0:prev["core.dbg_mcycle"]+1);
+      assert.equal(pair(s,"clint.mtime"),datapath&&prev["reset.rst"]?0n:pair(prev,"clint.mtime")+1n);
     }
     assert.equal(bytes.get(t),s["uart.thr_wr"]&&!s["uart.loopback"]?s["uart.wbyte"]:undefined);
     assert.equal(s["core.irq_timer"],+(pair(s,"clint.mtime")>=pair(s,"clint.mtimecmp")));

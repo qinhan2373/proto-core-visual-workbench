@@ -324,6 +324,16 @@ def export(scene, original, run, objdump, destination):
     asm = read_asm(objdump, elfs.values())
     enums = parse_ops(original / "single-issue/rtl/core/ops.vh")
     samples = list(decode(scene_dir, mapping))
+    trace = build_companion(ref, mapping, verified, samples, asm, enums)
+    dest = destination / f"{scene}.json"
+    write_companion(trace, dest)
+    print(f"{scene}: {len(samples)} frames, {len(trace['signals'])} signals, "
+          f"{len(trace['instructions'])} window-local instructions, {dest.stat().st_size} bytes", flush=True)
+
+
+def build_companion(ref, mapping, verified, samples, asm, enums):
+    """Build CPU events, ownership and peer tables from the observed core stream."""
+    scene = ref["id"]
     paths = {s["path"]: s["width"] for s in mapping["signals"]}
     widths = {s["path"]: s["referenceWidth"] for s in mapping["signals"]}
     meta = {k: ref[k] for k in ("soc", "core", "flags", "parameters", "verilator", "compiler",
@@ -369,7 +379,7 @@ def export(scene, original, run, objdump, destination):
                      if key not in previous or previous[key] != value}
             instructions = owners(row, issue_context, asm)
             if instructions != ref["frames"][k]["instructions"]:
-                raise ValueError(f"Fresh ownership differs from the old capture at T{row['t']}")
+                raise ValueError(f"Core and SoC ownership differ at T{row['t']}")
             summary = peer(row, pins)
             meta["peer"].append(summary)
             trace["frames"].append(dict(t=k, absCycle=row["t"], delta=delta,
@@ -387,10 +397,7 @@ def export(scene, original, run, objdump, destination):
     for rec in trace["instructions"]:
         if rec["asm"]:
             trace["disasm"][rec["pc"].lstrip("0") or "0"] = rec["asm"]
-    dest = destination / f"{scene}.json"
-    write_companion(trace, dest)
-    print(f"{scene}: {len(samples)} frames, {len(paths)} signals, "
-          f"{len(trace['instructions'])} window-local instructions, {dest.stat().st_size} bytes", flush=True)
+    return trace
 
 
 def main():

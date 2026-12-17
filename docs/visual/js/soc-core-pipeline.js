@@ -1,9 +1,3 @@
-const scenes={
-  "timer-uart":["定时中断与串口","Timer & UART"],
-  "plic-irq":["外设中断与 PLIC","Peripheral IRQ & PLIC"],
-  "dma-coherence":["DMA 与缓存一致性","DMA & cache coherence"],
-  "nor-sdram":["NOR 启动与 SDRAM","NOR XIP & SDRAM"]
-};
 const source="soc";
 const $=id=>document.getElementById(id);
 const svg="http://www.w3.org/2000/svg";
@@ -105,20 +99,151 @@ function cpuTransfers(sample){
   });
 }
 
+// Only the SRAM program captures these internal pins. Keep derived transaction
+// context per sample, since compact peer records are shared by multiple cycles.
+function datapathSamples(raw){
+  const samples=[];
+  for(const [first,last] of raw.meta.windows){
+    const pins={}, reads=new Map();
+    let write=null;
+    for(let i=first;i<=last;i++){
+      const frame=raw.frames[i],cycle=raw.meta.absCycles[i];
+      Object.assign(pins,frame.delta);
+      const transfers=cpuTransfers(raw.meta.peer?.[i]??frame.peer).map(item=>({...item}));
+      const sample=samples[i]={transfers};
+      if(pins["reset.rst"]!==0 || pins["reset.rst_core"]!==0){
+        write=null;
+        reads.clear();
+        continue;
+      }
+      if(pins["sram.mem_2000"]===1)sample.pass=true;
+      if(pins["icache.ibus_fire"]===1 && pins["icache.hit"]===1)sample.hit=pins["icache.ibus_addr"];
+      if(pins["dcache.u_start"]===1 && pins["dcache.cacheable"]===0 && pins["core.dbus_valid"]===1)
+        sample.uncached=pins["core.dbus_addr"];
+
+      // The crossbar has one outstanding write. AW can coincide with WVALID
+      // before the grant exists. Only later W/B use that latched AW address.
+      if(pins["xbar.wr_busy"]!==1 || pins["xbar.wr_g"]!==0 || pins["xbar.wr_t"]!==2)write=null;
+      const sram=channel=>transfers.find(item=>channelOf(item)===channel && item.detail.targetIndex===2);
+      const w=sram("W"), b=sram("B"), aw=sram("AW");
+      if(write && w){
+        w.origin=write;
+        if(w.accepted && pins["xbar.w_fire"]===1 && w.detail.wlast===1){
+          const offset=write.address & 0x3fff, high=(offset>>2)&1;
+          const lanes=w.detail.wstrb<<(high*4);
+          const stored=pins["sram.w_fire"]===1 && pins["sram.a_en"]===1 && pins["sram.a_we"]===1 &&
+            pins["sram.w_addr"]===offset && pins["sram.a_idx"]===(offset>>3) &&
+            lanes!==0 && pins["sram.a_ws"]===lanes &&
+            pins[high?"sram.a_wd_hi":"sram.a_wd"]===w.detail.wdata;
+          if(stored){
+            sample.write={lanes,index:pins["sram.a_idx"]};
+            sample.memory=pins["sram.mem_"+(offset&0x3ffc).toString(16)];
+          }
+          write={...write,dataCycle:cycle,stored};
+        }
+      }
+      if(write?.dataCycle!=null && b && b.detail.bid===write.id){
+        b.origin=write;
+        if(write.stored)sample.memory=pins["sram.mem_"+(write.address&0x3ffc).toString(16)];
+        if(b.accepted)write=null;
+      }
+      if(aw?.accepted && pins["xbar.aw_fire"]===1 && pins["xbar.w_g"]===0 && pins["xbar.w_t"]===2 &&
+          aw.detail.awlen===0 && Number.isInteger(aw.detail.awaddr))
+        write={channel:"AW",cycle,address:aw.detail.awaddr,id:aw.detail.awid};
+      const address=aw?.detail.awaddr??w?.origin?.address??b?.origin?.address;
+      if(Number.isInteger(address) && pins["core.dbus_valid"]===1 && pins["core.dbus_write"]===1 &&
+          pins["core.dbus_addr"]===address && pins["dcache.cacheable"]===0)
+        sample.store=frame.instructions.find(inst=>inst.unit==="lsu" && Number.isInteger(inst.issue) &&
+          inst.issue<cycle && (inst.stage==="ex" || inst.stage==="retire"))?.asm;
+
+      // R has data and an ID, no address. Retain the originating AR for the
+      // whole burst, even while an unrelated data request is waiting on AR.
+      const ar=sram("AR"), r=sram("R");
+      if(r && pins["xbar.r_sel0"]===2){
+        r.origin=reads.get(r.detail.rid);
+        if(r.accepted && r.detail.rlast===1)reads.delete(r.detail.rid);
+      }
+      if(ar?.accepted && pins["xbar.ar_fire"]===1 && pins["xbar.ar_g"]===0 && pins["xbar.ar_t"]===2)
+        reads.set(ar.detail.arid,{channel:"AR",cycle,address:ar.detail.araddr});
+    }
+  }
+  return samples;
+}
+
+function cacheFact(sample,L){
+  const facts=[];
+  if(Number.isInteger(sample?.hit))facts.push(L("I-Cache 命中","I-Cache hit")+" · "+hex(sample.hit));
+  if(Number.isInteger(sample?.uncached))facts.push(L("D-Cache 非缓存访问","D-Cache uncached access")+" · "+hex(sample.uncached));
+  return facts.join(" / ");
+}
+
+function readPath(entry,trace,k,L){
+  const channel=channelOf(entry);
+  if(channel!=="AR" && channel!=="R")return "";
+  const field=channel==="AR"?"araddr":"rdata";
+  const id=channel==="AR"?entry.detail.arid:entry.detail.rid;
+  const side=id===1?"i":id===0?"d":null;
+  if(!side)return "";
+  const path="top.g_"+side+"cache.u_"+side+"cache.axi_";
+  if(trace.bit(path+channel.toLowerCase()+"valid",k) && trace.int(path+field,k)===entry.detail[field] &&
+      (!entry.accepted || trace.bit(path+channel.toLowerCase()+"ready",k)))
+    return side==="i"?L("取指","Fetch"):L("数据读","Load");
+  return "";
+}
+
+function datapathBadge(sample,trace,k,L){
+  const lines=sample.store?[sample.store]:[];
+  for(const item of sample.transfers){
+    const channel=channelOf(item), pins=item.detail;
+    const route=item.name==="unresolved"?"":direction(channel,targetOf(item,L));
+    const state=item.accepted?"✓":L("等待","Wait");
+    lines.push([channel,route,state].filter(Boolean).join(" "));
+    const address=channel==="AW"?pins.awaddr:channel==="AR"?pins.araddr:item.origin?.address;
+    const path=readPath(item,trace,k,L);
+    if(channel==="R"){
+      lines.push([path,"RDATA",hex(pins.rdata)].filter(Boolean).join(" "));
+    }else if(Number.isInteger(address)){
+      lines.push([path,item.origin?"AW T"+item.origin.cycle:null,hex(address)].filter(Boolean).join(" "));
+    }
+    if(channel==="W" && sample.write)lines.push("WDATA "+hex(pins.wdata),"WSTRB "+hex(pins.wstrb,1));
+    if(channel==="B")lines.push("BRESP="+pins.bresp);
+  }
+  if(!lines.length){
+    if(Number.isInteger(sample.hit))lines.push(L("I-Cache 命中","I-Cache hit"),hex(sample.hit));
+    if(Number.isInteger(sample.uncached))lines.push(L("D-Cache 非缓存","D-Cache uncached"));
+    lines.push(L("M0 · 无 AXI 活动","M0 · No AXI activity"));
+  }
+  return lines;
+}
+
+// The CPU's DBus request can outlive both the AXI address and data beats.
+// Only an accepted channel identifies an active end-to-end write path here.
+function storePath(sample,L){
+  if(!sample?.store)return "";
+  const transfer=sample.transfers.find(item=>item.accepted && item.detail.targetIndex===2 &&
+    (channelOf(item)==="AW" || item.origin?.channel==="AW"));
+  if(!transfer)return "";
+  const channel=channelOf(transfer);
+  const path=channel==="B"?"16 KiB SRAM → AXI4 Xbar → Core (M0)":"Core (M0) → AXI4 Xbar → 16 KiB SRAM";
+  return channel+" · "+path+" · "+L("非缓存","Uncached");
+}
+
 function transferFact(entry,L,moduleSummary=false){
   const channel=channelOf(entry),target=targetOf(entry,L),pins=entry.detail??{};
   const ready=axiPin(entry,"ready");
   const accepted=ready==null?entry.accepted===true:ready===1||ready===true;
   const waiting=ready==null?entry.wait===true:ready===0||ready===false;
   const state=accepted?L(moduleSummary?"已握手":"握手","Handshake"):waiting?L("等待","Wait"):L("请求","Request");
-  const address=["AR","AW"].includes(channel)?pins[channel.toLowerCase()+"addr"]:pins.addr;
+  const address=["AR","AW"].includes(channel)?pins[channel.toLowerCase()+"addr"]:entry.origin?.address;
   const data=channel==="R"?pins.rdata:channel==="W"?pins.wdata:undefined;
-  const route=moduleSummary?["M0 "+channel+" "+state,direction(channel,target,"CPU")]:
-    ["M0",channel,target,state,direction(channel,target)];
+  const route=moduleSummary?["M0 "+channel+" "+state]:["M0",channel,target,state];
+  if(entry.name!=="unresolved")route.push(direction(channel,target,moduleSummary?"CPU":"M0"));
   return [...route,
+    entry.origin?entry.origin.channel+" T"+entry.origin.cycle:null,
     Number.isInteger(address)?hex(address):null,
-    Number.isInteger(data)?hex(data):null,
-    channel==="W"&&pins.wlast===1?L("末次写数据","Last write beat"):null,
+    Number.isInteger(data)?channel+"DATA="+hex(data):null,
+    channel==="W"&&Number.isInteger(pins.wstrb)?"WSTRB="+hex(pins.wstrb,1):null,
+    channel==="W"&&pins.wlast===1?(accepted?L("末次写数据","Last write beat"):"WLAST=1"):null,
     channel==="B"?L("写响应","Write response"):null,
     channel==="B"&&Number.isInteger(pins.bresp)?"BRESP="+pins.bresp:null].filter(Boolean).join(" · ");
 }
@@ -150,7 +275,7 @@ function apbDisplay(entry,confirmed,frames,k,L){
   };
 }
 
-export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=drill-perf-1")){
+export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=drill15-1")){
   const scene=url.searchParams.get("socScene");
   const {decodeCompanion,coreApbPeers}=await apb;
   const raw=decodeCompanion(await read("data/proto-soc/core-traces/"+scene+".json"));
@@ -167,26 +292,28 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
       return true;
     }) || next!==abs.length)
     throw Error(L("SoC 核内轨迹或窗口无效","Invalid SoC core trace or capture windows"));
+  const datapath=scene==="core-datapath"?datapathSamples(raw):null;
   const apbPeers=coreApbPeers(raw);
   const peer=meta.peer??raw.frames?.map(frame=>frame.peer)??[];
   const bookmarks=(meta.bookmarks??[]).filter(mark=>abs.includes(mark.cycle));
   const input=url.searchParams.get("t");
   const requested=/^\d+$/.test(input)&&Number.isSafeInteger(Number(input))?Number(input):null;
-  let cycle=requested===null?(bookmarks[0]?.cycle??abs[0]):abs.reduce((nearest,t)=>
+  const start=scene==="core-datapath"?abs[0]:bookmarks[0]?.cycle??abs[0];
+  let cycle=requested===null?start:abs.reduce((nearest,t)=>
     Math.abs(t-requested)<Math.abs(nearest-requested)?t:nearest);
   const containing=t=>windows.findIndex(([, ,a,b])=>t>=a&&t<=b);
   let w=containing(cycle);
-  const descriptor={id:source,label:"SoC · Datapath",data:sliceTrace(raw,w,peer)};
+  const descriptor={id:source,label:"SoC · "+scene,data:sliceTrace(raw,w,peer)};
 
   const hash=new URLSearchParams(url.hash.slice(1));
-  const independent=url.searchParams.get("socTrace");
-  if(!["datapath","trap","file"].includes(independent)||independent!==hash.get("t")){
-    const local=String(cycle-windows[w][2]);
-    if(hash.get("t")!==source||hash.get("c")!==local||requested!==cycle)
-      for(const key of ["r","rc","rs","a","lib","op","pv"])hash.delete(key);
-    hash.set("t",source);
-    hash.set("c",local);
-  }
+  const local=String(cycle-windows[w][2]);
+  if(hash.get("t")!==source||hash.get("c")!==local||requested!==cycle||hash.has("lib"))
+    for(const key of ["r","rc","rs","a","lib","op","pv","file","sig","tr"])hash.delete(key);
+  if(hash.has("a") && hash.get("a").split(":")[1]!==local)hash.delete("a");
+  hash.set("t",source);
+  hash.set("c",local);
+  url.searchParams.delete("socTrace");
+  url.searchParams.set("t",cycle);
   url.hash=hash;
   history.replaceState(null,"",url);
 
@@ -197,7 +324,12 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
       const meta=program.trace.meta;
       if(meta.socScene!==scene)return;
       const sample=meta.peer?.[k];
-      const transfers=cpuTransfers(sample);
+      const bus=datapath?.[windows[meta.window][0]+k];
+      const transfers=bus?.transfers??cpuTransfers(sample);
+      if(bus){
+        const facts=transfers.map(item=>[readPath(item,program.trace,k,L),transferFact(item,L,true)].filter(Boolean).join(" · "));
+        return [cacheFact(bus,L),facts.join(" / ")||L("M0 · 本拍无 AXI 活动","M0 · No AXI activity this cycle")].filter(Boolean).join(" · ");
+      }
       if(!transfers.length)return sample?L("M0 · 本拍无 AXI 活动","M0 · No AXI activity this cycle"):
         L("SoC · 未采样","SoC · No sample");
       return transfers.map(item=>transferFact(item,L,true)).join(" / ")+" · "+
@@ -208,8 +340,6 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
   function mount(session,topLink){
     const {app,player,architecture,graph}=session;
     app.id="app";
-    app.dataset.socScene=scene;
-    $("traceSelect").querySelector('[value="soc"]').textContent=L("SoC · 数据通路","SoC · Datapath");
     topLink.id="socCoreTopReturn";
     const nav=app.querySelector(".mc-canvas-nav");
     const crumb=append(nav,"div","socCoreTrail");
@@ -224,6 +354,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
       if(!graph.nodeEls.has(axiNode))return;
       if($("inspectorPanel").classList.contains("is-collapsed"))$("inspectorRail").click();
       graph.select("node",axiNode);
+      if(datapath)graph.focusModule(axiNode,1.15);
     };
     const picker=append(app.querySelector(".si-cycle-band"),"details","socCoreEvents");
     picker.className="app-menu";
@@ -237,7 +368,20 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
     $("inspector").before(panel);
     const heading=append(panel,"h3","socCorePeerTitle");
     const detail=append(panel,"div","socCorePeerSummary");
-    const float=append(panel,"a","socCoreInspectorReturn");
+    const controls=append(panel,"div","socCorePeerNav");
+    const prev=append(controls,"button","socCorePrev"),next=append(controls,"button","socCoreNext");
+    for(const [button,delta] of [[prev,-1],[next,1]]){
+      button.type="button";
+      button.addEventListener("keydown",keepSpace);
+      button.onclick=()=>jump(cycle+delta,button);
+    }
+    const float=append(controls,"a","socCoreInspectorReturn");
+    function pause(){
+      player.stop();
+      player.replay.pause();
+    }
+    for(const link of [topLink,back,float])link.addEventListener("pointerdown",pause);
+    window.addEventListener("pagehide",pause);
     const oldCycle=player.onCycle;
     let cardKey,badge,badgeNode;
 
@@ -247,6 +391,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
     }
 
     function jump(t,focus=label){
+      detail.scrollTop=0;
       picker.open=false;
       focus.focus({preventScroll:true});
       player.stop();
@@ -281,8 +426,10 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
         const card=button(list,L("窗口 ","Window ")+(i+1)+" · T"+a+"–T"+b,a,i);
         card.setAttribute("aria-current",i===w?"true":"false");
       }
-      for(const {cycle:t,labelZh,labelEn} of bookmarks)
-        button(list,"T"+t+" · "+L(labelZh,labelEn),t);
+      for(const [i,{cycle:t,labelZh,labelEn}] of bookmarks.entries()){
+        const mark=button(list,"T"+t+" · "+L(labelZh,labelEn),t);
+        if(datapath)mark.dataset.bookmark=["fetch","word","loop","narrow","csr","pass"][i];
+      }
     }
 
     function earlier(t,text,parent=detail){
@@ -303,9 +450,10 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
         badge=document.createElementNS(svg,"a");
         badge.id="socCoreAxiBadge";
         badge.setAttribute("tabindex","0");
+        badge.addEventListener("pointerdown",pause);
         for(const type of ["click","keydown","pointerdown"])badge.addEventListener(type,e=>e.stopPropagation());
         const box=document.createElementNS(svg,"rect");
-        box.setAttribute("width",entry.node.w);
+        box.setAttribute("width",entry.node.w+(datapath?32:0));
         box.setAttribute("rx","4");
         const caption=document.createElementNS(svg,"text");
         badge.append(box,caption);entry.g.append(badge);
@@ -318,6 +466,23 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
       badge.setAttribute("aria-label",text+" · "+L("返回本拍 SoC","Return to this SoC cycle"));
       const caption=badge.lastElementChild;
       caption.replaceChildren();
+      if(datapath){
+        const height=parts.length*20+8;
+        parts.forEach((part,i)=>{
+          const line=document.createElementNS(svg,"tspan");
+          line.setAttribute("x","9");
+          line.setAttribute("y",19+i*20);
+          line.textContent=part;
+          caption.append(line);
+          if(line.getComputedTextLength()>entry.node.w+14){
+            line.setAttribute("textLength",entry.node.w+14);
+            line.setAttribute("lengthAdjust","spacingAndGlyphs");
+          }
+        });
+        badge.firstElementChild.setAttribute("height",height);
+        badge.setAttribute("transform","translate(-32 "+(-height-4)+")");
+        return;
+      }
       let line, row=0;
       for(const word of text.split(" ")){
         const previous=line?.textContent;
@@ -345,50 +510,69 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
         w=sample.window;
         architecture.initialCycles[source]=player.k;
       }
+      crumb.hidden=picker.hidden=range.hidden=panel.hidden=!active;
+      if(!active){
+        if(!app.dataset.socScene)return;
+        delete app.dataset.socScene;
+        delete app.dataset.socCycle;
+        delete app.dataset.socWindow;
+        app.removeAttribute("data-soc-m0-idle");
+        picker.open=false;
+        delete topLink.dataset.socScene;
+        delete topLink.dataset.socCycle;
+        topLink.removeAttribute("id");
+        topLink.href="soc.html?"+new URLSearchParams({lang:L("zh","en"),theme:document.documentElement.dataset.theme});
+        badge?.remove();
+        badge=null;
+        for(const element of [crumb,picker,range,panel])element.remove();
+        $("prevBtn").disabled=$("nextBtn").disabled=false;
+        $("cycleSlider").removeAttribute("aria-valuetext");
+        $("cycleLabel").removeAttribute("title");
+        player.onCycle=oldCycle;
+        architecture.decorateNode=decorate;
+        delete architecture.socAxiSummary;
+        window.removeEventListener("workbench-language",refresh);
+        topLink.removeEventListener("pointerdown",pause);
+        window.removeEventListener("pagehide",pause);
+        $("themeBtn").removeEventListener("click",refresh);
+        window.removeEventListener("pageshow",refresh);
+        return;
+      }
       const href=returnURL();
       topLink.href=href;
       topLink.dataset.socScene=scene;
       topLink.dataset.socCycle=cycle;
-      crumb.hidden=picker.hidden=range.hidden=panel.hidden=!active;
-      if(!active){
-        app.removeAttribute("data-soc-m0-idle");
-        showBadge(href,[]);
-        if(app.dataset.socCycle){
-          $("prevBtn").disabled=$("nextBtn").disabled=false;
-          delete app.dataset.socCycle;
-          delete app.dataset.socWindow;
-        }
-        $("cycleSlider").removeAttribute("aria-valuetext");
-        syncQuery(false);
-        return;
-      }
+      app.dataset.socScene=scene;
       app.dataset.socCycle=cycle;
       app.dataset.socWindow=w+1;
       const [first,,a,b]=windows[w],bounds="T"+a+"–T"+b;
       const win=L("窗口 ","Win ")+(w+1)+"/"+windows.length;
       const timing="T"+cycle+" · "+win;
-      const gap=L("∥ 窗口间未采样","∥ Unsampled between windows");
-      label.textContent=win+" ▾";
-      label.title=bounds+" · "+gap;
-      range.textContent=win+" · "+bounds+" · "+gap;
+      const gap=windows.length>1?" · "+L("∥ 窗口间未采样","∥ Unsampled between windows"):"";
+      label.textContent=(datapath?L("书签","Bookmarks"):win)+" ▾";
+      label.title=bounds+gap;
+      range.textContent=win+" · "+bounds+gap;
       $("cycleSlider").setAttribute("aria-valuetext",timing+" · "+bounds);
       $("cycleLabel").textContent=timing;
-      $("cycleLabel").title=bounds+" · "+gap;
+      $("cycleLabel").title=bounds+gap;
       $("canvasCycle").textContent=timing;
-      $("prevBtn").disabled=cycle===a;
-      $("nextBtn").disabled=cycle===b;
-      title.textContent="Proto-SoC · "+L(...scenes[scene])+" › "+
+      prev.disabled=$("prevBtn").disabled=cycle===a;
+      next.disabled=$("nextBtn").disabled=cycle===b;
+      prev.textContent=L("‹ 上一拍","‹ Previous");
+      next.textContent=L("下一拍 ›","Next ›");
+      title.textContent=title.title="Proto-SoC · "+(architecture.sceneLabel?.(scene)??scene)+" › "+
         L("Proto-Core 核内流水线","Proto-Core pipeline")+" · T"+cycle;
       back.href=float.href=href;
       back.textContent=L("↗ 返回本拍 SoC","↗ Return to SoC cycle");
       inspectAxi.textContent=L("检视 External AXI","Inspect External AXI");
       inspectAxi.hidden=!graph.nodeEls.has(axiNode);
-      float.textContent=L("↗ 浮回本拍 SoC","↗ Back to this SoC cycle");
+      float.textContent=back.textContent;
       heading.textContent=L("SoC 沿前采样","SoC pre-edge sample")+" · T"+cycle;
       cards();
       const trace=player.program.trace,k=player.k;
       const coreSample=trace.json.frames?.[k];
-      const observed=sample.peer[k],m0=cpuTransfers(observed),irqs=observed?.interrupts??[];
+      const bus=datapath?.[first+k],observed=sample.peer[k];
+      const m0=bus?.transfers??cpuTransfers(observed),irqs=observed?.interrupts??[];
       app.toggleAttribute("data-soc-m0-idle",Boolean(observed&&!m0.length));
       for(const {e,g} of graph.linkEls.values()){
         if(e.from===axiNode||e.to===axiNode)g.classList.add("soc-core-axi-edge");
@@ -401,10 +585,26 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
         return channel+" "+direction(channel,targetOf(entry,L));
       });
       const irq=irqs.filter(item=>item.delivered&&irqPins[item.source]).map(item=>irqPins[item.source]);
-      showBadge(href,[apb?.route,apb?.operation,apb?.state,apb&&!confirmedApb?apb.origin:null,
+      const badgeParts=bus?datapathBadge(bus,trace,k,L):[apb?.route,apb?.operation,apb?.state,apb&&!confirmedApb?apb.origin:null,
         channels.join(" / ")||(!apb&&L("M0 · 无 AXI 活动","M0 · No AXI activity")),
-        irq.length?"IRQ "+irq.join(" / "):null].filter(Boolean));
+        irq.length?"IRQ "+irq.join(" / "):null].filter(Boolean);
+      showBadge(href,badgeParts);
       detail.replaceChildren();
+      const route=storePath(bus,L);
+      if(route)append(detail,"p","socCoreRoute",route);
+      const cache=cacheFact(bus,L);
+      if(cache)append(detail,"p","socCoreCache",cache);
+      if(bus){
+        const evidence=app.querySelector(".si-evidence");
+        const summary=m0.length?badgeParts.join(" · "):
+          cache?cache+" · "+L("M0 无 AXI 活动","M0 AXI idle"):null;
+        const status=[summary,bus.write?L("SRAM 上升沿写入","SRAM write on rising edge"):null,
+          bus.pass?"PASS · SRAM[0x0f002000] = 1":null].filter(Boolean).join(" · ");
+        if(status){
+          evidence.textContent=status+" · "+player.program.transitionReason(k,true);
+          evidence.title=status+" · "+player.program.transitionReason(k);
+        }
+      }
       if(apb){
         const apbDetail=append(detail,"div","socCoreApb");
         apbDetail.dataset.phase=apb.phase;
@@ -440,14 +640,31 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
           (redirect?" · "+L("CSR 重定向请求","CSR redirect request")+" → 0x"+redirect.pc:"")+
           (saved!=null?" · mcause_r=0x"+saved:""));
       }
-      if(!m0.length)append(detail,"p",null,observed?
-        L("M0 · 本拍无通道记录","M0 · No channel record at this cycle"):L("SoC · 未采样","SoC · No sample"));
+      if(!m0.length)append(detail,"p",null,bus?L("M0 · 本拍无 AXI 活动","M0 · No AXI activity this cycle"):
+        observed?L("M0 · 本拍无通道记录","M0 · No channel record at this cycle"):L("SoC · 未采样","SoC · No sample"));
       const claim=irqs.find(item=>item.detail?.id&&item.detail.claimFire);
       for(const item of m0){
         const claimRead=claim&&channelOf(item)==="R"&&targetOf(item,L)==="PLIC"&&
           item.accepted===true&&item.detail?.rdata===claim.detail.id;
-        append(detail,"p",null,transferFact(item,L)+(claimRead?
+        const path=bus?readPath(item,trace,k,L):"";
+        const handshake=bus?" · "+channelOf(item)+"VALID=1 · "+channelOf(item)+"READY="+axiPin(item,"ready"):"";
+        const line=append(detail,"p",null,transferFact(item,L)+handshake+(path?" · "+path:"")+(claimRead?
           " · CLAIM "+claim.detail.id+" · claimFire=1":""));
+        line.dataset.channel=channelOf(item);
+        line.dataset.accepted=String(item.accepted);
+      }
+      if(bus){
+        const write=m0.find(item=>item.origin?.channel==="AW");
+        if(bus.write)append(detail,"p","socCoreSram",L("16 KiB SRAM · 上升沿写入","16 KiB SRAM · Write on rising edge")+
+          " · a_en=1 · a_we=1 · a_idx="+hex(bus.write.index,3)+" · a_ws="+hex(bus.write.lanes,2));
+        if(Number.isInteger(bus.memory))append(detail,"p","socCoreMemory",L("沿前","Pre-edge")+
+          " · SRAM["+hex(write.origin.address)+"] = "+hex(bus.memory));
+        if(bus.pass)append(detail,"p","socCorePass","PASS · SRAM[0x0f002000] = 1");
+        if(write){
+          const {cycle:aw,address,dataCycle}=write.origin;
+          earlier(aw,"M0 · AW → SRAM · "+hex(address));
+          if(dataCycle!=null)earlier(dataCycle,"M0 · W → SRAM · "+hex(address));
+        }
       }
       for(const item of irqs.filter(i=>i.pending||i.claimed||i.delivered||i.detail?.claimFire||i.detail?.level)){
         const states=["pending","enabled","claimed"].filter(key=>typeof item[key]==="boolean")
@@ -464,7 +681,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
       const priorAddress=claim&&cpuTransfers(sample.peer[k-1]).find(item=>
         channelOf(item)==="AR"&&item.accepted===true&&targetOf(item,L)==="PLIC");
       if(priorAddress)earlier(sample.absCycles[k-1],transferFact(priorAddress,L));
-      if(!m0.length&&observed&&!apb){
+      if(!bus&&!m0.length&&observed&&!apb){
         let shown=0;
         for(let k=player.k-1;k>=Math.max(0,player.k-8);k--){
           const prior=cpuTransfers(sample.peer[k]).find(item=>channelOf(item)&&item.accepted===true);
@@ -475,22 +692,13 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
           if(++shown===2)break;
         }
       }
-      syncQuery(true);
+      syncQuery();
     }
 
-    function syncQuery(active){
+    function syncQuery(){
       const current=new URL(location.href);
+      current.searchParams.set("socScene",scene);
       current.searchParams.set("t",cycle);
-      if(active)current.searchParams.delete("socTrace");
-      else if(player.source){
-        current.searchParams.set("socTrace",player.source);
-        if(player.source==="file"){
-          const hash=new URLSearchParams(current.hash.slice(1));
-          hash.set("t","file");
-          hash.set("c",player.k);
-          current.hash=hash;
-        }
-      }
       current.searchParams.set("lang",L("zh","en"));
       current.searchParams.set("theme",document.documentElement.dataset.theme);
       if(current.href!==location.href)history.replaceState(null,"",current);
@@ -498,11 +706,8 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=d
 
     player.onCycle=(frame,k)=>{oldCycle(frame,k);refresh();};
     const decorate=architecture.decorateNode;
-    architecture.decorateNode=(entry,g)=>{decorate(entry,g);if(entry.node.id===axiNode)queueMicrotask(refresh);};
-    window.addEventListener("workbench-language",()=>{
-      $("traceSelect").querySelector('[value="soc"]').textContent=L("SoC · 数据通路","SoC · Datapath");
-      refresh();
-    });
+    architecture.decorateNode=(entry,g)=>{decorate(entry,g);if(g.nodeEls.size===1)queueMicrotask(refresh);};
+    window.addEventListener("workbench-language",refresh);
     $("themeBtn").addEventListener("click",refresh);
     window.addEventListener("pageshow",refresh);
     refresh();

@@ -90,7 +90,7 @@ def core_columns(model):
     return selected, missing
 
 
-def probe(source, target, signals):
+def probe(source, target, signals, *, fields=replay.FIELDS, windows=replay.WINDOWS):
     edge = "        top->clk = 1; top->eval();"
     main = source.read_text()
     if main.count(edge) != 1 or main.count("    Verilated::commandArgs(argc, argv);") != 1:
@@ -98,7 +98,7 @@ def probe(source, target, signals):
     main = main.replace("    Verilated::commandArgs(argc, argv);",
                         "    Verilated::threadContextp()->threads(1);\n"
                         "    Verilated::commandArgs(argc, argv);")
-    words = list(replay.FIELDS.values())
+    words = list(fields.values())
     for signal in signals:
         expr, width = signal["expression"], signal["width"]
         if width <= 32:
@@ -111,7 +111,7 @@ def probe(source, target, signals):
     row = ",\n".join(f"static_cast<uint32_t>({word})" for word in words)
     bounds = ",\n".join(
         f'{{"{test}", {first}, {last}}}'
-        for test, windows in replay.WINDOWS.items() for first, last in windows
+        for test, ranges in windows.items() for first, last in ranges
     )
     statement = """
         if (top->rst_n) {
@@ -133,7 +133,7 @@ def probe(source, target, signals):
             }
             if (CPU(u_top__DOT__u_core__DOT__u_dispatch__DOT__dispatch_fire)) {
                 const bool issued[] = {
-""" + ",\n".join(f"CPU(u_top__DOT__u_core__DOT__{u}_valid)" for u in UNITS) + """
+""" + ",\n".join(f"CPU(u_top__DOT__u_core__DOT__{u}_valid) != 0" for u in UNITS) + """
                 };
                 for (unsigned i = 0; i < sizeof(issued) / sizeof(issued[0]); ++i) {
                     if (!issued[i]) continue;
@@ -158,7 +158,7 @@ def bounded(command, work, logfile, timeout, env=None):
     return args
 
 
-def setup_model(source, kit, work, evidence):
+def setup_model(source, kit, work, evidence, *, fields=replay.FIELDS, make_probe=probe):
     model = source / "soc/build/single-issue"
     signals, missing = core_columns(model)
     build_args = (model / (MODEL + "__verFiles.dat")).read_text().splitlines()[1]
@@ -169,7 +169,7 @@ def setup_model(source, kit, work, evidence):
     if options != ref["parameters"] or "PROTOSOC_PLAIN_CORE" not in build_args or str(rom) not in build_args:
         raise ValueError("Original generated model parameter or ROM path mismatch")
     entry = work / "replay.cpp"
-    probe(source / "soc/sim/main.cpp", entry, signals)
+    make_probe(source / "soc/sim/main.cpp", entry, signals, fields=fields)
     inc = kit / "include"
     cmd = ["g++", "-std=c++17", "-O1", "-DVERILATOR=1",
            "-DVM_TRACE=0", "-DVM_SC=0", "-DVM_TIMING=0", "-DVM_COVERAGE=0",
@@ -183,7 +183,7 @@ def setup_model(source, kit, work, evidence):
     link_args = bounded(["g++", work / "replay.o", *objects,
                          "-pthread", "-latomic", "-o", work / "Vsoc"],
                         work, evidence / "link.log", 15)
-    metadata = dict(signals=signals, missing=missing, boundary=list(replay.FIELDS),
+    metadata = dict(signals=signals, missing=missing, boundary=list(fields),
                     issueContext=dict(units=UNITS, fields=["cyclePlusOne", "pc", "word"]),
                     parameters=options, romSha256=sha(rom), harnessSha256=sha(entry),
                     headerSha256=sha(model / (MODEL + "___024root.h")),

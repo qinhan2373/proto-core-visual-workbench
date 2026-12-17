@@ -1,5 +1,5 @@
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=soc-core-1";
+import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=drill15-1";
 import {mountAtlas} from "./soc-atlas.js?v=soc-parity-02";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a1";
 import {panel,downsizerWidth} from "./soc-panels.js?v=soc-parity-01";
@@ -65,12 +65,12 @@ function selectPass(button,active) {
     description.append(pins);
   }
 }
-function paintGraph({metric,ids,edges,segments,captions,reverse,waiting,handshakes,coreDrilldown}) {
+function paintGraph({metric,ids,edges,segments,captions,reverse,forward,waiting,handshakes,coreDrilldown}) {
   const {mode,allWires}=state,primary=primaryNode();
   const sta=mode==="sta";
   const downCaption=sta?(state.view==="top"?L("顶层未实例化","Not instantiated"):L("独立","IP")+" · "+downsizerWidth(timing)+L(" 位"," bits")):null;
   const focused=document.activeElement?.id==="socCoreGraphLink";
-  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,handshakes,hidden,L,sta,allWires,downCaption,coreDrilldown});
+  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,forward,handshakes,hidden,L,sta,allWires,downCaption,coreDrilldown});
   if(focused)$("#socCoreGraphLink")?.focus({preventScroll:true});
   // The current drawer owns selection. Layer redraws retain it, a new report resets it.
   if(segments?.length)focusPass($('#socContent [data-pass][aria-pressed="true"]')?.dataset.pass);
@@ -416,7 +416,7 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=soc-core-3");
+  const {mountReplay}=await import("./soc-replay.js?v=drill15-1");
   return replay??=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
     onTraceLoaded(){atlas.render(primaryNode());},
     showLive(){drawer(true);choose("live");render();}

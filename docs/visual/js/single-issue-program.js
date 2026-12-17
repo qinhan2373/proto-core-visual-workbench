@@ -210,11 +210,18 @@ export function createPipelineProgram(raw, model, links) {
     }
   }
   frames.forEach((frame,k)=>projectCycleOwners(frame,trace,k,links));
-  const count=trace.column("top.u_core.retire_cnt");
+  // The SRAM run stops after clocking the last sampled edge. Its final
+  // pre-edge minstret does not yet include the retirement on that edge.
+  const datapath=trace.meta.socScene==="core-datapath";
+  const counts=trace.column("top.u_core.retire_cnt");
+  const count=datapath ? counts : counts?.slice(0,-1);
   const statistics={held:frames.filter(f=>f.gate.state==="HELD").length,
-    // The last sample has no following edge in this capture.
-    retired:count?.slice(0,-1).every(v=>/^[\da-f]+$/i.test(v)) ?
-      count.slice(0,-1).reduce((n,v)=>n+parseInt(v,16),0) : null};
+    retired:count?.every(v=>/^[\da-f]+$/i.test(v)) ?
+      count.reduce((n,v)=>n+parseInt(v,16),0) : null};
+  if(datapath){
+    statistics.staticInstructions=Object.keys(trace.disasm).length;
+    statistics.dispatched=rows.filter(row=>row.dispatch!=null).length;
+  }
   return {trace, rows, frames, execution, replay, statistics,
     detailText(step,k) {
       const card = detailText(step);

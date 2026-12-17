@@ -51,39 +51,62 @@ export function arrangeSingleShell(app) {
 
 export function mountArchitectureSwitch(session,config) {
   const {app,player}=session,brand=app.querySelector(".brand"),bar=document.createElement("nav");
+  if(!config.wide)app.id="app";
   brand.querySelector("h1").textContent="Proto-Core";
   bar.className="issue-switch";bar.setAttribute("aria-label","Pipeline architecture");brand.after(bar);
   for(const [key,title] of [["single","Single-Issue"],["dual","Dual-Issue"],["quad","Quad-Issue"]]) {
-    const a=addText(bar,"a",title),url=new URL("pipeline.html",location.href);
-    url.searchParams.set("arch",key);a.href=url.href;
+    const a=addText(bar,"a",title);
     if(key===config.key)a.setAttribute("aria-current","page");
-    a.addEventListener("click",event=>{
-      if(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
-      event.preventDefault();if(key===config.key)return;
-      const target=new URL(a.href), h=new URLSearchParams();
+    const update=()=>{
+      if(key===config.key){a.href=location.href;return;}
+      const target=new URL("pipeline.html",location.href), h=new URLSearchParams();
+      target.searchParams.set("arch",key);
       target.searchParams.set("lang",phrase("zh","en"));
       target.searchParams.set("theme",document.documentElement.dataset.theme ?? "light");
       target.searchParams.set("view",session.mode);
-      h.set("t",player.source==="trap"?"trap":"datapath");
-      if(!player.program.trace.meta.socScene)h.set("c",player.returnToProgram?.k ?? player.k);
+      // A normal switch into Single starts its own boot trace. Local trap,
+      // library and timing links keep their original independent context.
+      const linked=player.source==="soc";
+      if(key!=="single" || player.source==="trap" || session.timing?.active || player.replay.isOpen()){
+        h.set("t",player.source==="trap"?"trap":"datapath");
+        if(player.program && !linked && player.source!=="file")h.set("c",player.returnToProgram?.k ?? player.k);
+      }
       if(session.timing?.active)h.set("timing","global");
-      else if(player.replay.isOpen() && !player.program.trace.meta.socScene) {
+      else if(player.replay.isOpen() && !linked) {
         const row=player.replay.inst.record;
         const entry=player.replay.catalog?.flatMap(group=>group.entries).find(item=>item.id===row.id);
         const op=entry?.mnemonic ?? decodeRiscvWord(parseInt(row.inst,16)).assembly.split(" ")[0];
         h.set("lib","1");h.set("op",op);
       }
-      target.hash=h;location.assign(target);
+      target.hash=h;
+      a.href=target.href;
+    };
+    update();
+    onLanguage(update);
+    app.querySelector("#themeBtn").addEventListener("click",update);
+    a.addEventListener("contextmenu",update);
+    a.addEventListener("pointerdown",update);
+    a.addEventListener("click",event=>{
+      update();
+      if(key===config.key&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey)event.preventDefault();
     });
   }
   const soc=addText(bar,"a","Proto-SoC");
-  linkToSoc(soc);
+  const refreshSoc=linkToSoc(soc);
+  onLanguage(refreshSoc);
+  app.querySelector("#themeBtn").addEventListener("click",refreshSoc);
   const guide=addText(app.querySelector(".mc-canvas-nav"),"button","");
   guide.className="pipeline-guide";guide.type="button";
   const refresh=()=>{
-    const first=player.program?.frames.findIndex(f=>f.phase==="issue") ?? -1;
-    guide.hidden=Boolean(player.program?.trace.meta.socScene) || player.k!==0 || first<0 || session.timing?.active || player.replay.isOpen();
-    guide.textContent=phrase("看首次派发","First issue")+" · T"+first+" →";
+    const program=player.program;
+    guide.hidden=!program || player.k!==0 || session.timing?.active || player.replay.isOpen();
+    if(guide.hidden)return;
+    const linked=player.source==="soc";
+    const first=linked ? program.frames.findIndex((_,k)=>program.trace.eventsAt(k).some(e=>e.kind==="dispatch")) :
+      program.frames.findIndex(f=>f.phase==="issue");
+    guide.hidden=first<0 || (linked && program.trace.meta.socScene!=="core-datapath");
+    if(guide.hidden)return;
+    guide.textContent=phrase("看首次派发","First issue")+" · T"+program.trace.displayCycle(first)+" →";
     guide.onclick=()=>{player.stop();player.seek(first);};
   };
   const previous=session.reader?.onCycle;
@@ -169,13 +192,19 @@ export function mountCycleActivity(strip,jump) {
     summary.textContent=phrase("周期统计","Cycle stats");
     if(last!==p || stats.open) {
       card.replaceChildren();
-      const {retired,held}=p.statistics;
+      const {retired,held,staticInstructions,dispatched}=p.statistics;
       for(const [name,value] of [[phrase("采样周期","Sampled cycles"),p.frames.length],
-        [phrase("动态指令记录","Dynamic instruction records"),p.rows.length],
+        ...(staticInstructions==null ? [[phrase("动态指令记录","Dynamic instruction records"),p.rows.length]] :
+          [[phrase("静态指令","Static instructions"),staticInstructions],
+           [phrase("队首记录（含冲刷）","Queue heads incl. squashed"),p.rows.length],
+           [phrase("实际派发次数","Instructions dispatched"),dispatched]]),
         [phrase("已提交指令","Instructions retired"),retired ?? "—"],
         ["Dispatch Stall",held+" / "+p.frames.length+" · "+(held*100/p.frames.length).toFixed(1)+"%"]]) {
         const row=addText(card,"div","");addText(row,"span",name);addText(row,"strong",String(value));
       }
+      if(dispatched!=null)addText(card,"small",phrase(
+        "提交数包含末拍上升沿的回跳。该拍再次派发的 sw 仍在执行。",
+        "Retirements include the jump on the final edge. The store dispatched on that edge is still in flight."));
       if(p.config?.wide) {
         const row=addText(card,"div","");addText(row,"span",phrase("有效 IPC（至 tohost）","Effective IPC through tohost"));
         addText(row,"strong",p.statistics.ipc.toFixed(3));
@@ -238,13 +267,14 @@ export function mountReader(session) {
     }
   }
   app.querySelector("#skipWaitBtn").onclick=()=>{
+    if(!player.program)return;
     player.stop();
     let k=player.k+1;
     while(k+1<player.program.frames.length && tones[player.program.frames[k].phase]==="wait") k++;
     player.seek(k);
   };
   const onCycle=()=>{graph.readerWires?.paintTip();if(previous!==player.program) rebuild();if(player.replay.isOpen()) app.querySelector(".si-statistics").open=false;};
-  onLanguage(()=>{graph.moduleState.built.clear();session.workbench.setStats(); graph.gating?.update(true); rebuild();if(!session.timing?.active && player.program) player.seek(player.k,player.replay.isOpen());});
+  onLanguage(()=>{graph.moduleState?.built.clear();session.workbench.setStats(); graph.gating?.update(true); rebuild();if(!session.timing?.active && player.program) player.seek(player.k,player.replay.isOpen());});
   app.querySelector("#atlasToggle").addEventListener("click",()=>{if(graph.isFitView()) requestAnimationFrame(()=>graph.fit());});
   rebuild();
   return {onCycle};

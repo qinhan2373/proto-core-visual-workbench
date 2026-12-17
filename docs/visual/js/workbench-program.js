@@ -332,6 +332,9 @@ export class ProgramControls {
     $("sessionMenu").querySelector(".popover-note").textContent=result
       ? trace.cycles+phrase(" 拍 · "," cycles · ")+phrase(...result) : this.architecture.traceNote;
   }
+  traceOption() {
+    return this.source==="soc" ? this.program.trace.meta.socScene : this.source;
+  }
   async load(name, file, prefetched) {
     this.replayRequest++;
     const request = ++this.ticket;
@@ -362,7 +365,7 @@ export class ProgramControls {
       const select = $("traceSelect");
       select.querySelector('[value="file"]')?.remove();
       if (file) select.add(new Option(file.name, "file"));
-      select.value = name;
+      select.value = this.traceOption();
       $("sessionSummary").textContent = file?.name ?? name;
       this.updateTraceNote();
       $("instCount").textContent = program.rows.length;
@@ -374,7 +377,7 @@ export class ProgramControls {
       this.seek(this.architecture.initialCycles?.[name] ?? 0);
     } catch (e) {
       if (request === this.ticket) {
-        $("traceSelect").value = this.source ?? "";
+        if(!file)$("traceSelect").value = this.traceOption() ?? "";
         this.notice("轨迹加载失败 · " + e.message);
         if (prefetched) throw e;
       }

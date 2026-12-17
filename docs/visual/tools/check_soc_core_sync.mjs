@@ -5,8 +5,8 @@ import {readFile, stat} from "node:fs/promises";
 import {join} from "node:path";
 import {Model} from "../js/model.js";
 import {Trace} from "../js/data.js";
-import {apb, decodeFrames, describe, hex, transfers} from "../js/soc-transactions.js";
-import {coreApbPeers, decodeCompanion} from "../js/soc-core-apb.js?v=drill-perf-1";
+import {apb, decodeFrames, describe, hex, transfers} from "../js/soc-transactions.js?v=drill15-1";
+import {coreApbPeers, decodeCompanion} from "../js/soc-core-apb.js?v=drill15-1";
 import {buildInternalModel, internalType} from "../js/module-state.js";
 import {portDiagram} from "../js/single-internals.js";
 import {cacheActivity, cacheMachines} from "../js/multi-cache.js?v=5e832a8284d1e9ce";
@@ -29,12 +29,21 @@ const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const soc = "1b76001fa6293f4de9ac0cd3bb10e0ae4dc4e678";
 const core = "6347db3f710ded93924461f94d4d3d599018920a";
 const sample = "pre-rising-edge";
+const datapath = "core-datapath";
+const boot = 0x0f000000, report = boot + 0x2000;
+const datapathPins = [
+  "sram.w_fire", "sram.w_addr", "sram.w_hi", "sram.a_en", "sram.a_we", "sram.a_idx", "sram.a_ws",
+  "sram.a_wd", "sram.a_wd_hi", "sram.b_pend", "sram.mem_2000", "sram.mem_2004", "sram.mem_2008",
+  "icache.ibus_fire", "icache.ibus_addr", "icache.hit", "dcache.cacheable", "dcache.u_start"
+];
 const baselines = {
   "timer-uart": [352, 5, 6, "b49da8135f1910b396763cf96827bca04f2c8d3e5c83d1e3d9e408f2fba02b14"],
   "plic-irq": [320, 4, 5, "0235d6f894ff64509c94769dafe3d029b6113294f05ea3be3d68b3d5fee3caa0"],
   "dma-coherence": [387, 6, 6, "38f0c7a7560bade8138c62e1cdd9ec6e7487a93d6cdeb789acff5dd63f19795d"],
   "nor-sdram": [427, 4, 6, "81bd20055bc6078a6dde377eef260714cd5e5f7454c15ab766049a059ea6e016"]
 };
+const datapathBaseline = [214, 1, 6, "1d2101de76535d5507b7dfabefc466c42e063382b31aa59399fc2e219e65ac64"];
+const datapathCompanion = "cac6ea7e87413902ca6cff8e62153ce348c2cf199ba45783a666fe72aafc6225";
 // SHA-256 of JSON [path, native width, expanded hexadecimal samples] columns,
 // ordered by path and generated directly from the independent little-endian capture.
 const publicDigests = {
@@ -203,6 +212,7 @@ function checkApb(raw, {rows}) {
       m0Handshake:transfers(s).some(x => x.m === 0 && x.fire)};
   });
   const expected = {
+    [datapath]:{setup:0, wait:0, access:0, unconfirmed:[]},
     "timer-uart":{setup:5, wait:0, access:5, unconfirmed:[98888,98889]},
     "plic-irq":{setup:3, wait:0, access:3, unconfirmed:[]},
     "dma-coherence":{setup:20, wait:0, access:20, unconfirmed:[]},
@@ -212,11 +222,13 @@ function checkApb(raw, {rows}) {
   return {samples, counts};
 }
 
-async function readLegacy(id) {
-  const [cycles, windows, bookmarks, digest] = baselines[id];
+async function readReplay(id) {
   const bytes = await readFile(data("proto-soc/traces/" + id));
-  assert.equal(sha256(bytes), digest, id + " pinned SoC replay");
+  const digest = sha256(bytes);
+  const [cycles, windows, bookmarks, pinned] = id === datapath ? datapathBaseline : baselines[id];
+  assert.equal(digest, pinned, id + " pinned SoC replay");
   const old = JSON.parse(bytes);
+  assert.equal(old.schema, "proto-soc-replay/v1");
   assert.equal(old.id, id);
   assert.equal(old.soc, soc);
   assert.equal(old.core, core);
@@ -227,7 +239,20 @@ async function readLegacy(id) {
 
   const rows = decodeFrames(old);
   const keys = Object.keys(old.frames[0].delta).sort();
-  assert.equal(keys.length, 264);
+  if (id === datapath) {
+    assert.deepEqual(keys, [...legacy[0].keys, ...datapathPins].sort(), id + " extended boundary");
+    assert.deepEqual(old.windows, [[0, cycles - 1]], id + " continuous from reset");
+    assert.deepEqual([old.start_cycle, old.end_cycle, old.cycles], [0, cycles - 1, cycles]);
+    assert.deepEqual(old.parameters, legacy[0].old.parameters, id + " SoC configuration");
+    assert.equal(old.boot, "SRAM 0x0f000000");
+    assert.equal(old.result, "PASS");
+    assert.deepEqual(old.uart, []);
+    assert.equal(old.uartText, "");
+    const source = await readFile(new URL("../programs/multi-datapath.S", import.meta.url), "utf8");
+    assert.equal(old.source_sha256, sha256(source), id + " original program");
+    assert.equal(old.stimulus_sha256, sha256(source.replace("lui  s0, 0x80100", "lui  s0, 0x0f002")),
+      id + " only the SRAM base changes");
+  } else assert.equal(keys.length, 264);
   const times = new Map(rows.map(row => [row.t, row]));
   const windowOwners = [];
   let cursor = 0;
@@ -255,6 +280,7 @@ async function readLegacy(id) {
       for (const i of instructions) {
         assert.ok(i.issue <= t && (i.stage === "issue") === (i.issue === t), where);
         const origin = times.get(i.issue);
+        if (id === datapath) assert.equal(origin?.segment, segment, where + " in-window issue");
         if (origin?.segment !== segment) continue;
         atPins(origin.s, {"core.dispatch_fire": 1, ["core." + i.unit + "_valid"]: 1,
           "core.inst_addr": i.pc, "core.inst_bits": i.word}, where + " owner T" + i.issue);
@@ -435,6 +461,10 @@ function coreMapping(keys) {
     const [group, pin] = key.split(".");
     if (group === "m0") return [[key, "top.axi_" + pin]];
     if (group === "core") return [[key, debug[pin] ?? rtl + pin]];
+    if (key === "reset.rst_core") return [[key, "top.rst"]];
+    if (key === "reset.reset_vector" || (group === "tcm" && pin.startsWith("ext_")))
+      return [[key, "top." + pin]];
+    if (group === "icache" || group === "dcache") return [[key, "top.g_" + group + ".u_" + group + "." + pin]];
     return [];
   });
 }
@@ -443,6 +473,151 @@ function equalPin(trace, path, k, value, where) {
   const hex = trace.value(path, k);
   assert.ok(typeof hex === "string" && /^[0-9a-f]+$/.test(hex), where + " required sample " + path);
   assert.equal(BigInt("0x" + hex), BigInt(value), where + " " + path);
+}
+
+// With a contiguous capture from reset, the preceding issue for each unit
+// is known at every edge. Rebuild the native little-endian probe rows from
+// the SoC boundary and decoded core columns, including all wide limbs.
+function checkDatapathCapture(raw, rows, trace) {
+  const keys = Object.keys(raw.frames[0].delta);
+  const columns = raw.signals.map(({path,width}) => [trace.column(path), Math.ceil(width / 32)]);
+  const previous = new Map(units.map(unit => [unit, [0,0,0]]));
+  const words = 1 + keys.length + columns.reduce((n,[,count]) => n + count, 0) + 3 * units.length;
+  const buffer = Buffer.alloc(4 * words), hash = createHash("sha256");
+  for (const {t,s,instructions} of rows) {
+    let offset = 0;
+    const put = value => { offset = buffer.writeUInt32LE(value, offset); };
+    put(t);
+    for (const key of keys) {
+      if (key === "bridge.prdata" && !s["bridge.psel"]) {
+        assert.equal(s[key], null);
+        put(0);
+      } else {
+        assert.ok(Number.isInteger(s[key]), datapath + " T" + t + " " + key);
+        put(s[key]);
+      }
+    }
+    for (const [column, count] of columns) {
+      let bits = BigInt("0x" + column[t]);
+      for (let j = 0; j < count; j++, bits >>= 32n) put(Number(bits & 0xffffffffn));
+    }
+    for (const context of previous.values()) context.forEach(put);
+    hash.update(buffer);
+    for (const {unit,issue,pc,word,stage} of instructions) {
+      if (stage !== "issue") assert.deepEqual(previous.get(unit), [issue + 1, pc, word],
+        datapath + " T" + t + " prior " + unit + " issue");
+    }
+    for (const {unit,pc,word,stage} of instructions)
+      if (stage === "issue") previous.set(unit, [t + 1, pc, word]);
+  }
+  assert.equal(hash.digest("hex"), raw.meta.provenance.rawSha256, datapath + " full capture digest");
+}
+
+function checkDatapath(raw, rows, trace) {
+  checkDatapathCapture(raw, rows, trace);
+  const [fetch, word, loop, narrow, csr, pass] = raw.meta.bookmarks.map(mark => mark.cycle);
+  assert.deepEqual([fetch,word,loop,narrow,csr,pass], [4,61,115,147,198,210], "captured Datapath anchors");
+  atPins(rows[0].s, {"reset.rst":1, "reset.rst_core":1, "straps.rst_n":1, "straps.boot_vector":boot,
+    "reset.reset_vector":boot, "core.dbg_fetch_pc":boot, "core.dbg_mcycle":0, "core.dbg_minstret":0}, "T0 reset");
+  const fire = (s,ch) => s["m0." + ch + "valid"] === 1 && s["m0." + ch + "ready"] === 1;
+  assert.equal(rows.find(row => fire(row.s,"ar"))?.t, fetch, "first instruction refill");
+  atPins(rows[fetch].s, {"m0.araddr":boot, "m0.arid":1, "m0.arlen":7,
+    "xbar.ar_fire":1, "xbar.ar_g":0, "xbar.ar_t":2, "xbar.s0_art":2}, "SRAM boot fetch");
+  atPins(rows[loop].s, {"icache.ibus_fire":1, "icache.hit":1, "icache.ibus_addr":boot + 0x94,
+    "core.dispatch_fire":1, "core.bru_valid":1, "core.inst_addr":boot + 0xa0,
+    ...Object.fromEntries(channels.map(ch => ["m0." + ch + "valid", 0]))}, "loop I-cache hit");
+  assert.deepEqual([0,1,2].map(i => trace.int(unitPath("csr") + ".mscratch_r", csr + i)),
+    [126,127,126], "mscratch set and clear");
+  atPins(rows[csr].s, {"core.dispatch_fire":1, "core.csr_valid":1, "core.csr_retire":1,
+    "core.inst_addr":boot + 0x6c}, "CSR dispatch and retirement");
+  const issued = raw.instructions.filter(i => i.dispatch != null);
+  assert.deepEqual(Object.keys(raw.disasm).map(pc=>parseInt(pc,16)).sort((a,b)=>a-b),
+    Array.from({length:45},(_,i)=>boot+4*i), "45 static words including the speculative fail path");
+  assert.equal(issued[0].dispatch, 18, "first dispatch after initial refill");
+  assert.equal(issued.length, 53, "dispatch count excluding speculative fetches");
+  assert.equal(issued.filter(i => i.retired).length, 52, "retired instruction count");
+  assert.equal(issued.at(-1).dispatch, 213);
+  assert.equal(issued.at(-1).complete, null, "repeated report store still in flight");
+  atPins(rows[213].s, {"core.dbg_minstret":51,"core.retire_cnt":1,"core.bru_retire":1}, "final pre-edge state");
+  atPins(rows[narrow].s, {"m0.rvalid":1,"m0.rready":1,"m0.rid":1}, "refill returns during halfword write");
+  assert.deepEqual(["aw","w","b"].map(ch=>rows.filter(row=>fire(row.s,ch)).map(row=>row.t)),
+    [[60,139,209],[61,147,210],[62,148,211]], "separate SRAM address, data and response handshakes");
+  assert.equal(Number.parseInt(issued[0].pc,16), boot, "boot PC");
+  assert.ok(issued.every(i => Number.parseInt(i.pc,16) !== boot + 0xa8), "fail path never dispatched");
+  assert.ok(issued.some(i => Number.parseInt(i.pc,16) === boot + 16 && Number.parseInt(i.inst,16) === 0x0f002437),
+    "LUI s0,0x0f002 dispatched");
+  assert.deepEqual(issued.filter(i => i.unit === "lsu" && i.wb).map(i => Number.parseInt(i.wb.data,16)),
+    [21,0xffffff04,0xff04,0xffffffff,0xff], "word, signed and unsigned narrow loads");
+
+  // Each uncached store remains owned by the issuing LSU instruction until
+  // the B handshake. The final report-loop dispatch has no bus request yet.
+  const stores = [
+    {pc:boot + 0x14, inst:0x01c42223, addr:report + 4, data:21, mask:15, mark:word},
+    {pc:boot + 0x38, inst:0x00541423, addr:report + 8, data:0xffffff04, mask:3, mark:narrow},
+    {pc:boot + 0xac, inst:0x00a42023, addr:report, data:1, mask:15, mark:pass}
+  ];
+  const memory = {"sram.mem_2000":0, "sram.mem_2004":0, "sram.mem_2008":0};
+  let pending = null, completed = 0;
+  for (const {t,s,instructions} of rows) {
+    const where = datapath + " T" + t;
+    const aw = fire(s,"aw"), w = fire(s,"w"), b = fire(s,"b");
+    atPins(s, {...memory, "core.trap_valid":0, "xbar.aw_fire":+aw, "xbar.w_fire":+w,
+      "xbar.b_fire":+b, "sram.w_fire":+w, "core.lsu_store_retire":+b}, where);
+    assert.equal(Boolean(s["sram.a_en"] && s["sram.a_we"] && s["sram.a_ws"]), w, where + " array write");
+    equalPin(trace,"top.clk",t,0,where);
+    for (const ch of ["aw","w","b"])
+      equalPin(trace,"top.g_dcache.u_dcache." + ch + "_fire",t,+fire(s,ch),where);
+    if (s["dcache.u_start"] && s["core.dbus_write"]) {
+      assert.ok(!pending && completed < stores.length, where + " uncached store start");
+      const expected = stores[completed];
+      const owner = issued.find(i => i.unit === "lsu" && i.dispatch < t && i.complete >= t &&
+        Number.parseInt(i.pc,16) === expected.pc && Number.parseInt(i.inst,16) === expected.inst);
+      assert.ok(owner?.retired, where + " dispatched LSU owner");
+      assert.deepEqual([owner.rd,owner.wb,Number.parseInt(owner.addr,16)], [null,null,expected.addr],
+        where + " store address and no register writeback");
+      pending = {...expected, owner, start:t};
+    }
+    const active = Boolean(s["core.dbus_valid"] && s["core.dbus_write"]);
+    assert.equal(active, Boolean(pending), where + " DBus write lifetime");
+    if (!pending) {
+      atPins(s, {"m0.awvalid":0, "m0.wvalid":0, "m0.bvalid":0}, where);
+      continue;
+    }
+    const {pc,inst,addr,data,mask,mark,owner} = pending;
+    assert.ok(instructions.some(i => i.unit === "lsu" && i.issue === owner.dispatch &&
+      i.pc === pc && i.word === inst && i.stage === (b ? "retire" : "ex")), where + " current store");
+    atPins(s, {"dcache.cacheable":0, "core.dbus_cbo":0, "core.dbus_addr":addr, "core.dbus_ready":+b}, where);
+    equalPin(trace,unitPath("lsu") + ".dbus_wdata",t,data,where);
+    equalPin(trace,unitPath("lsu") + ".dbus_wmask",t,mask,where);
+    if (aw) {
+      assert.ok(pending.start < t && pending.aw == null, where + " single AW grant");
+      atPins(s, {"m0.awaddr":addr, "m0.awid":0, "m0.awlen":0, "xbar.s0_awt":2,
+        "xbar.w_g":0, "xbar.w_t":2, "xbar.wr_busy":0, "m0.wvalid":1, "m0.wready":0}, where);
+      pending.aw = t;
+    }
+    if (s["m0.wvalid"]) atPins(s, {"m0.wdata":data, "m0.wstrb":mask, "m0.wlast":1}, where);
+    if (w || b) atPins(s, {"xbar.wr_busy":1, "xbar.wr_g":0, "xbar.wr_t":2}, where);
+    if (w) {
+      assert.ok(pending.aw < t && pending.w == null, where + " W after AW");
+      assert.equal(t, mark, where + " store bookmark");
+      const off = addr - boot, hi = (off >> 2) & 1;
+      atPins(s, {"sram.w_busy":1, "sram.w_addr":off, "sram.w_hi":hi, "sram.a_idx":off >> 3,
+        "sram.a_ws":mask << (4 * hi), "sram.a_wd":data, "sram.a_wd_hi":data}, where);
+      // These are pre-edge samples. Only the following row sees the new bytes.
+      memory["sram.mem_" + off.toString(16)] = mask === 3 ? data & 0xffff : data;
+      pending.w = t;
+    }
+    if (b) {
+      assert.ok(pending.w < t, where + " B after last W");
+      atPins(s, {"sram.b_pend":1, "m0.bid":0, "m0.bresp":0}, where);
+      assert.equal(owner.complete, t, where + " B and store retirement");
+      completed++;
+      pending = null;
+    }
+  }
+  assert.equal(completed, stores.length, "word, halfword and report write responses");
+  assert.ok(rows.length > pass + 3 && rows.slice(pass + 1).every(row => row.s["sram.mem_2000"] === 1),
+    "PASS stable for at least three subsequent samples");
 }
 
 function checkLifecycle(raw, rows) {
@@ -634,7 +809,8 @@ function checkedDecode(input, id, publicMode) {
   assert.deepEqual(Object.keys(peer.deviceState), ["dma","nor","sdram"], id + " device tables");
   const raw = decodeCompanion(input);
   assert.ok(decodeCompanion(input) === raw && decodeCompanion(raw) === raw, id + " repeated decoding");
-  if (publicMode) assert.equal(sha256(JSON.stringify(raw)), companionDigests[id], id + " complete b031880a companion");
+  if (publicMode && id !== datapath)
+    assert.equal(sha256(JSON.stringify(raw)), companionDigests[id], id + " complete b031880a companion");
   const samples = raw.meta.peer;
   checkRecordTable(input.values, raw.values, id + " signal columns");
   checkRecordTable(frames.instructions, raw.frames.map(f => f.instructions), id + " owners", true);
@@ -761,6 +937,11 @@ function checkCompanion(raw, baseline, captureMap, observed) {
     const globalEnable = trace.bit(unitPath("csr") + ".mie_r", k);
     checkPeer(frame.peer, row.s, mie, globalEnable, where);
   }
+  if (id === datapath) {
+    assert.equal(meta.boot, old.boot, id + " boot vector");
+    assert.equal(meta.provenance.logSha256, old.log_sha256, id + " shared run");
+    checkDatapath(raw, rows, trace);
+  }
   return trace;
 }
 
@@ -801,8 +982,8 @@ function publicCaptureMap(raw, widths) {
 }
 
 const widths = await readAsset();
-const legacy = await Promise.all(Object.keys(baselines).map(readLegacy));
-const total = fn => legacy.reduce((n, item) => n + fn(item), 0);
+const legacy = await Promise.all(Object.keys(baselines).map(readReplay));
+const total = (fn, scenes = legacy) => scenes.reduce((n, item) => n + fn(item), 0);
 assert.equal(total(x => x.rows.length), 1486);
 assert.equal(total(x => x.old.windows.length), 19);
 assert.equal(total(x => x.old.bookmarks.length), 23);
@@ -822,6 +1003,7 @@ if (mode === "--capture" || mode === "--raw-only") {
   }
   if (mode === "--capture") {
     assert.ok(captureMap.issueContext, "capture has no independent prior-issue context");
+    if (companionDirectory) await checkPrograms(captureMap, companionDirectory);
     await checkPrograms(captureMap);
   }
 } else if (mode === "--public") {
@@ -901,8 +1083,14 @@ function mountPeer(drilldown, architecture, program) {
     const target = new URL(link.href, "http://localhost/docs/visual/pipeline.html");
     assert.equal(target.searchParams.get("t"), String(program.trace.meta.absCycles[k]));
     assert.equal(target.searchParams.get("scene"), program.trace.meta.socScene);
+    assert.equal(target.searchParams.get("mode"), "replay");
+    assert.equal(get("socCoreReturn").href, link.href);
+    assert.equal(get("socCoreInspectorReturn").href, link.href);
+    assert.equal(get("socCoreAxiBadge").getAttribute("href"), link.href);
     assert.equal(get("prevBtn").disabled, k === 0);
     assert.equal(get("nextBtn").disabled, k === program.trace.cycles - 1);
+    assert.equal(get("socCorePrev").disabled, k === 0);
+    assert.equal(get("socCoreNext").disabled, k === program.trace.cycles - 1);
     return get("socCorePeerSummary").children.map(el => el.textContent);
   };
   render.get = get;
@@ -938,6 +1126,59 @@ function checkRenderedPeer(t, text, issues) {
   } else if (t === 48105) {
     assert.match(joined,/M0 · R · APB Bridge · Handshake/);
     if (/\bM1\b/.test(joined)) issues.push("T48105 displays DMA M1 in core inspector");
+  }
+}
+
+function checkRenderedDatapath(render, rows, k, where) {
+  const {s,t,datapath:{aw}} = rows[k];
+  const panel = render.get("socCorePeerSummary");
+  const lines = panel.children.filter(el => el.dataset.channel);
+  const axi = transfers(s);
+  assert.equal(lines.length, axi.length, where + " current channels");
+  if (t===60 || t===61 || t===62) {
+    const channel = ["AW","W","B"][t-60];
+    const route = render.get("socCoreRoute").textContent;
+    assert.ok(route.startsWith(channel+" · "), where + " current write channel");
+    assert.ok(route.includes(t===62 ? "16 KiB SRAM → AXI4 Xbar → Core (M0)" :
+      "Core (M0) → AXI4 Xbar → 16 KiB SRAM"), where + " CPU write route");
+    const badge=render.get("socCoreAxiBadge").getAttribute("aria-label");
+    assert.match(badge,/sw t3,4\(s0\).*0x0f002004/);
+    if (t===60) assert.match(badge,/AW M0 → SRAM ✓.*W Wait/);
+    if (t===61) assert.match(badge,/W M0 → SRAM ✓.*AW T60.*WDATA 0x00000015.*WSTRB 0xf/);
+    if (t===62) assert.match(badge,/B SRAM → M0 ✓.*BRESP=0/);
+  }
+  for (const {ch,fire,target,value} of axi) {
+    const line = lines.find(el => el.dataset.channel === ch);
+    assert.equal(line?.dataset.accepted, String(fire), where + " " + ch + " handshake");
+    const text = line.textContent;
+    assert.ok(text.includes(fire ? "Handshake" : "Wait"), where + " " + ch + " status");
+    assert.equal(text.includes("SRAM"), target === 2, where + " " + ch + " target");
+    if (ch === "B") assert.ok(text.includes("BRESP=" + value), where + " response");
+    else assert.ok(text.includes(hex(value)), where + " " + ch + " value");
+    if (ch === "W") assert.ok(text.includes("WSTRB=" + hex(s["m0.wstrb"],1)), where + " strobes");
+    if (ch === "W" || ch === "B") {
+      if (aw) assert.ok(text.includes("AW T" + aw.t) && text.includes(hex(aw.address)), where + " accepted AW");
+      else assert.doesNotMatch(text, /AW T/, where + " W before grant");
+    }
+  }
+  const cache = render.get("socCoreCache")?.textContent ?? "";
+  assert.equal(cache.includes("I-Cache hit"), Boolean(s["icache.hit"] && s["icache.ibus_fire"]), where);
+  assert.equal(cache.includes("D-Cache uncached"), Boolean(s["dcache.u_start"] && !s["dcache.cacheable"] &&
+    s["core.dbus_valid"]), where);
+  assert.equal(Boolean(render.get("socCorePass")), s["sram.mem_2000"] === 1, where + " sampled PASS");
+  const array = render.get("socCoreSram");
+  assert.equal(Boolean(array), Boolean(s["sram.w_fire"]), where + " write edge");
+  if (array) assert.ok(array.textContent.includes("a_ws=" + hex(s["sram.a_ws"],2)), where + " SRAM lanes");
+  if (array || s["xbar.b_fire"]) {
+    const value = s["sram.mem_" + (aw.address - boot).toString(16)];
+    assert.ok(render.get("socCoreMemory")?.textContent.includes("SRAM[" + hex(aw.address) + "] = " + hex(value)),
+      where + " pre-edge SRAM word");
+    render.clickEarlier(t, aw.t);
+    if (s["xbar.b_fire"]) {
+      const beat = rows.find(row => row.t > aw.t && row.t < t && row.s["sram.w_fire"]);
+      assert.ok(beat, where + " earlier W handshake");
+      render.clickEarlier(t, beat.t);
+    }
   }
 }
 
@@ -990,12 +1231,14 @@ function checkRenderedApb(render, k, sample, where) {
   }
 }
 
-async function checkPrograms(captureMap) {
-  const publicMode = captureMap === null;
+async function checkPrograms(captureMap, archive = null) {
+  // The optional archived v1/v2 directory and original raw runs cover four
+  // scenes. Always exercise all five public files, even with --capture.
+  const scenes = archive ? legacy : [...legacy, await readReplay(datapath)];
   globalThis.location = new URL("http://localhost/?lang=en");
   const {createPipelineProgram} = await import("../js/single-issue-program.js");
   const {bindCacheTopology} = await import("../js/single-cache.js?v=split-cache-1");
-  const {openDrilldown} = await import("../js/soc-core-pipeline.js?v=drill-perf-1");
+  const {openDrilldown} = await import("../js/soc-core-pipeline.js?v=drill15-1");
   const topology = await load("single-issue/topology");
   assert.equal(topology.revision, core);
   const model = new Model(await load("structure"));
@@ -1015,26 +1258,40 @@ async function checkPrograms(captureMap) {
   globalThis.history = {replaceState() {}};
   const uiIssues = [];
   const apbTotals = {setup:0, wait:0, access:0, unconfirmed:0};
-  let companionBytes = 0;
-  for (const baseline of legacy) {
+  let companionBytes = 0, referenceSignals;
+  for (const baseline of scenes) {
     const id = baseline.old.id;
-    const file = companionDirectory ? join(companionDirectory, id + ".json") : data("proto-soc/core-traces/" + id);
+    const file = archive ? join(archive, id + ".json") : data("proto-soc/core-traces/" + id);
     assert.ok((await stat(file)).size <= 32 * 2 ** 20, id + " oversized companion");
     const bytes = await readFile(file);
+    if (id === datapath) assert.equal(sha256(bytes), datapathCompanion, id + " pinned compact companion");
     companionBytes += bytes.length;
     const input = JSON.parse(bytes);
-    const raw = checkedDecode(input, id, publicMode);
-    const activeMap = publicMode ? publicCaptureMap(raw, widths) : captureMap;
+    const raw = checkedDecode(input, id, !archive);
+    if (id === "timer-uart") referenceSignals = raw.signals;
+    if (id === datapath) assert.deepEqual(raw.signals, referenceSignals, id + " native paths and widths");
     const observed = baseline.observed;
+    const publishedMap = archive ? null : publicCaptureMap(raw, widths);
+    const activeMap = observed ? captureMap : publishedMap;
     const trace = checkCompanion(raw, baseline, activeMap, observed);
     const {samples:apbSamples, counts:apbCounts} = checkApb(raw, baseline);
     for (const phase of ["setup","wait","access"]) apbTotals[phase] += apbCounts[phase];
     apbTotals.unconfirmed += apbCounts.unconfirmed.length;
-    const rendered = publicMode ? new Map(raw.signals.map(({path,width}) => [path,[path,width,[]]])) : null;
-    if (publicMode) {
-      const digest = signalDigest(raw.signals.map(({path,width}) =>
+    const rendered = !archive ? new Map(raw.signals.map(({path,width}) => [path,[path,width,[]]])) : null;
+    let digest;
+    if (rendered) {
+      digest = signalDigest(raw.signals.map(({path,width}) =>
         [path,width,trace.column(path).map(normalizedSample)]));
-      assert.equal(digest, publicDigests[id], id + " independent run-03 signal digest");
+      if (id !== datapath) assert.equal(digest, publicDigests[id], id + " independent run-03 signal digest");
+    }
+    if (id === datapath) {
+      const url = new URL("http://localhost/docs/visual/pipeline.html?arch=single&socScene=" + id);
+      const entry = await openDrilldown(url, async () => input, english);
+      const arch = {traces:[],initialCycles:{}};
+      entry.configure(arch);
+      assert.equal(arch.initialCycles.soc, 0, "Datapath starts at reset before bookmark one");
+      assert.equal(url.searchParams.get("t"), "0", "default absolute cycle");
+      assert.equal(new URLSearchParams(url.hash.slice(1)).get("c"), "0", "default local cycle");
     }
     for (const [w, [first,last,firstCycle,lastCycle]] of raw.meta.windows.entries()) {
       const arch = {traces:[{id:"datapath"}, {id:"trap"}], initialCycles:{}};
@@ -1059,6 +1316,28 @@ async function checkPrograms(captureMap) {
         assert.equal(program.trace.width(path), pin.width, id + " pipeline width " + path);
       assert.equal(program.frames.length, last - first + 1, id + " pipeline window count");
       const renderPeer = mountPeer(drilldown, arch, program);
+      if (id === datapath) {
+        const {staticInstructions,dispatched,retired}=program.statistics;
+        assert.deepEqual([staticInstructions,dispatched,retired],[45,53,52],"Datapath statistics");
+        assert.equal(program.rows.length,54,"Datapath queue heads");
+        assert.deepEqual(program.rows.filter(row=>row.dispatch==null).map(row=>row.killed),[131]);
+        assert.equal(program.frames.findIndex((_,k)=>program.trace.eventsAt(k).some(e=>e.kind==="dispatch")),18);
+        assert.equal(program.frames[18].phase,"issue");
+        const buttons = renderPeer.get("socCoreEventCards").children.filter(el =>
+          el.type === "button" && el.dataset.window == null);
+        assert.deepEqual(buttons.map(el => Number(el.dataset.absCycle)), raw.meta.bookmarks.map(mark => mark.cycle),
+          id + " six event controls");
+        assert.deepEqual(buttons.map(el => el.dataset.bookmark), ["fetch","word","loop","narrow","csr","pass"]);
+        for (const mark of raw.meta.bookmarks)
+          renderPeer.clickEarlier(0, mark.cycle, "socCoreEventCards");
+        renderPeer(61);
+        for (const [button,t,ch] of [["socCorePrev",60,"AW"],["socCoreNext",61,"W"],["socCoreNext",62,"B"]]) {
+          renderPeer.get(button).onclick();
+          assert.ok(renderPeer.get("socCoreRoute").textContent.startsWith(ch+" · "));
+          for (const link of ["socCoreReturn","socCoreInspectorReturn"])
+            assert.equal(new URL(renderPeer.get(link).href,"http://localhost/").searchParams.get("t"),String(t));
+        }
+      }
       const startText = renderPeer(0).join("\n");
       assert.doesNotMatch(startText,/Earlier in this window/);
       for (const owner of baseline.windowOwners.filter(owner => owner.t === firstCycle)) {
@@ -1077,6 +1356,7 @@ async function checkPrograms(captureMap) {
       for (const [k, t] of view.meta.absCycles.entries()) {
         const where = id + " T" + t;
         checkRenderedApb(renderPeer, k, apbSamples[first + k], where);
+        if (id === datapath) checkRenderedDatapath(renderPeer, baseline.rows, first + k, where);
         const frame = program.frames[k];
         const boundary = baseline.rows[first + k].s;
         assert.ok(frame.gate && frame.byInstruction instanceof Map, where);
@@ -1124,11 +1404,12 @@ async function checkPrograms(captureMap) {
           assert.match(program.transitionReason(k, true), /\bAXI W\b/, where + " cycle summary retains AXI W handshake");
         }
         assert.equal(program.trace.meta.absCycles[k], t, where + " pipeline metadata absolute cycle");
+        assert.equal(program.trace.displayCycle(k), t, where + " pipeline display cycle");
         assert.equal(view.frames[k].t, first + k, where + " window frame index");
         assert.equal(view.frames[k].absCycle, t, where + " window frame absolute cycle");
         for (const [path, pin] of activeMap.pins) {
           if (observed) equalPin(program.trace, path, k, observed.value(first + k, pin), where + " pipeline trace");
-          else rendered.get(path)[2].push(normalizedSample(program.trace.value(path, k)));
+          if (rendered) rendered.get(path)[2].push(normalizedSample(program.trace.value(path, k)));
         }
         for (const [moduleId, node] of internalNodes) {
           const state = buildInternalModel(internalModel, program.trace, moduleId, k);
@@ -1174,20 +1455,20 @@ async function checkPrograms(captureMap) {
         assert.ok(0 <= replay.start && replay.end < view.cycles, id + " replay crosses capture gap");
       }
     }
-    if (rendered) assert.equal(signalDigest([...rendered.values()]), publicDigests[id], id + " rendered signal digest");
+    if (rendered) assert.equal(signalDigest([...rendered.values()]), digest, id + " rendered signal digest");
     console.log(JSON.stringify({scene:id, companionSha256:sha256(bytes),
-      rawSignalDigest:publicMode ? publicDigests[id] : undefined, pipelineRows:raw.cycles,
+      rawSignalDigest:digest, pipelineRows:raw.cycles,
       boundaryValues:raw.cycles * baseline.keys.length, anchors:raw.meta.bookmarks.length,
       windowOwners:baseline.windowOwners.length, widePins:raw.signals.filter(pin => pin.width > 32).length,
       pipelineWindows:raw.meta.windows.length, internalViewsPerRow:internalNodes.size,
       apb:apbCounts,
       independentlyCheckedCoreValues:raw.cycles * activeMap.pins.size}));
   }
-  if (publicMode) assert.ok(companionBytes <= 3000000, "combined companion size " + companionBytes);
+  if (!archive) assert.ok(companionBytes <= 3000000, "combined companion size " + companionBytes);
   assert.deepEqual(uiIssues, [], "SoC core inspector ownership and absolute cycle routing");
   assert.deepEqual(apbTotals, {setup:33, wait:0, access:32, unconfirmed:2}, "all APB observations");
-  console.log(JSON.stringify({status:"passed", scenes:legacy.length, frames:total(x => x.rows.length),
-    windows:total(x => x.old.windows.length), anchors:total(x => x.old.bookmarks.length),
+  console.log(JSON.stringify({status:"passed", scenes:scenes.length, frames:total(x => x.rows.length, scenes),
+    windows:total(x => x.old.windows.length, scenes), anchors:total(x => x.old.bookmarks.length, scenes),
     apb:{...apbTotals, samples:67, misattributed:0},
-    windowOwners:total(x => x.windowOwners.length)}));
+    windowOwners:total(x => x.windowOwners.length, scenes)}));
 }

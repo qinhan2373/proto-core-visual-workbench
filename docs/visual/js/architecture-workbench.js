@@ -220,13 +220,19 @@ class ArchitectureWorkbench {
   syncLocation() {
     const { graph, player, timing } = this;
     if (!graph) return;
+    const single=this.architecture.id==="single-issue";
+    // The file prompt still needs the original bookmark (including its signature).
+    if(single && !player?.program && new URLSearchParams(location.hash.slice(1)).get("t")==="file")return;
     const hash = new URLSearchParams();
     if (timing?.active) {
       hash.set("timing",timing.path?.id ?? timing.scenario.id);
       if (timing.moduleId) hash.set("tm",timing.moduleId);
       if (timing.fromReplay && player?.source !== "file") hash.set("tr","1");
     }
-    if (player?.program && player.source !== "file") {
+    if (single && player?.source==="file") {
+      hash.set("t","file");
+      hash.set("c",String(player.k));
+    } else if (player?.program && player.source !== "file") {
       hash.set("t", player.source);
       hash.set("c", String(player.returnToProgram?.k ?? player.k));
       if (player.returnToProgram) {
@@ -250,6 +256,9 @@ class ArchitectureWorkbench {
     if (action && player?.program && player.source !== "file" && Number(action.dataset.actionCycle) === player.k)
       hash.set("a", action.dataset.inst + ":" + player.k);
     const url = new URL(location.href);
+    if(single && player?.source && player.source!=="soc") {
+      for(const key of ["socScene","socTrace","t"])url.searchParams.delete(key);
+    }
     url.hash = hash.toString();
     if (url.href !== location.href) history.replaceState(null, "", url);
   }
@@ -634,17 +643,20 @@ class ArchitectureWorkbench {
     const token=this.restoreToken=(this.restoreToken ?? 0)+1;
     if (player && source==="file" && !imported && architecture.mountReader) {
       const prompt=addText(this.app,"aside",""); prompt.id="importBookmark";
+      if(architecture.id==="single-issue")$("playBtn").disabled=true;
       const name=bookmark.get("file") || "trace.json";
       const message=addText(prompt,"span",architecture.phrase("选择原轨迹以恢复视角：","Select the original trace to restore this view: ")+name+" ");
       const choose=addText(prompt,"button",architecture.phrase("选择 JSON","Choose JSON"));
       choose.onclick=()=>$("traceFile").click();
       const normal=$("traceFile").onchange;
       this.cancelImportBookmark=()=>{
+        if(architecture.id==="single-issue")$("playBtn").disabled=false;
         $("traceFile").onchange=normal; prompt.remove(); this.cancelImportBookmark=null;
         $("traceSelect").removeEventListener("change",cancel);
       };
       const cancel=this.cancelImportBookmark;
-      $("traceSelect").addEventListener("change",cancel);
+      // Single switches built-ins by navigation. Keep the chooser on Back.
+      if(architecture.id!=="single-issue")$("traceSelect").addEventListener("change",cancel);
       $("traceFile").onchange=async event=>{
         const file=event.target.files[0];event.target.value="";
         if(!file) return;
