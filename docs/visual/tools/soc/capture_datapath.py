@@ -38,8 +38,11 @@ def firmware(run):
     # Keep even the original comments unchanged. Only the LUI immediate moves.
     old = b"lui  s0, 0x80100"
     original = SOURCE.read_bytes()
-    require(original.count(old) == 1, "Unexpected Datapath source")
-    (run / f"{SCENE}.S").write_bytes(original.replace(old, b"lui  s0, 0x0f002"))
+    require(original.count(old) == 1, f"Expected exactly one {old!r} in {SOURCE.name}")
+    adapted = Path(__file__).with_name(f"{SCENE}.S").read_bytes()
+    require(adapted == original.replace(old, b"lui  s0, 0x0f002"),
+            "core-datapath.S must match multi-datapath.S with only the LUI immediate changed to 0x0f002")
+    (run / f"{SCENE}.S").write_bytes(adapted)
     (run / "sram.ld").write_text("""ENTRY(_start)
 SECTIONS {
   .text 0x0f000000 : { KEEP(*(.text.init)) *(.text .text.*) }
