@@ -1,7 +1,6 @@
 const source="soc";
 const $=id=>document.getElementById(id);
 const svg="http://www.w3.org/2000/svg";
-const axiNode="proto_core_nic400";
 const core="top.u_core.";
 
 function append(parent,tag,id,text){
@@ -603,6 +602,8 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
 
   function mount(session,topLink){
     const {app,player,architecture,graph}=session;
+    const axiNode=wide?"axi":"proto_core_nic400";
+    const arbiterNode=wide?"arbiter":"top.u_axi_arbiter";
     app.id="app";
     topLink.id="socCoreTopReturn";
     const nav=app.querySelector(".mc-canvas-nav");
@@ -623,6 +624,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       if(!graph.nodeEls.has(axiNode))return;
       if($("inspectorPanel").classList.contains("is-collapsed"))$("inspectorRail").click();
       graph.select("node",axiNode);
+      setCompact(false);
       graph.focusModule(axiNode,1.15);
     };
     const picker=append(app.querySelector(".si-cycle-band"),"details","socCoreEvents");
@@ -635,7 +637,41 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
     const panel=append($("inspectorPanel"),"section","socCorePeer");
     panel.setAttribute("aria-labelledby","socCorePeerTitle");
     $("inspector").before(panel);
-    const open=append(panel,"a","socPeerOpen");
+    const bar=append(panel,"div","socPeerBar");
+    const brief=append(bar,"span","socPeerBrief");
+    const toggle=append(bar,"button","socPeerToggle");
+    const open=append(bar,"a","socPeerOpen");
+    toggle.type="button";
+    toggle.setAttribute("aria-controls","socPeerMap");
+    toggle.addEventListener("keydown",keepSpace);
+    let compact=false;
+    toggle.onclick=()=>setCompact(!compact);
+
+    function setCompact(value){
+      compact=value;
+      panel.toggleAttribute("data-compact",compact);
+      panel.setAttribute("aria-labelledby",compact?brief.id:"socCorePeerTitle");
+      toggle.textContent=compact?L("展开","Expand"):L("收起","Collapse");
+      toggle.setAttribute("aria-expanded",String(!compact));
+      open.textContent=compact?"↗":open.title;
+    }
+
+    // Re-inspecting the same selection on a new cycle keeps the manual choice.
+    let previousSelection;
+    function syncPeer(){
+      const selection=graph.selected;
+      if(selection?.kind!==previousSelection?.kind||selection?.id!==previousSelection?.id){
+        previousSelection=selection;
+        const busNode=selection?.kind==="node"&&[axiNode,arbiterNode].includes(selection.id);
+        setCompact(Boolean(selection&&!busNode));
+        panel.scrollTop=0;
+      }
+    }
+    const oldSelect=graph.cb?.onSelect;
+    if(oldSelect)graph.cb.onSelect=(kind,id)=>{
+      syncPeer();
+      oldSelect(kind,id);
+    };
     const paintPeer=mountPeerMap(panel,pause,L,wide?meta.coreAxiDw:null,downsizerMode);
     const controls=append(panel,"div","socCorePeerNav");
     const prev=append(controls,"button","socCorePrev"),next=append(controls,"button","socCoreNext");
@@ -779,6 +815,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
         $("cycleSlider").removeAttribute("aria-valuetext");
         $("cycleLabel").removeAttribute("title");
         player.onCycle=oldCycle;
+        if(oldSelect)graph.cb.onSelect=oldSelect;
         architecture.decorateNode=decorate;
         delete architecture.socAxiSummary;
         window.removeEventListener("workbench-language",refresh);
@@ -803,7 +840,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       const win=L("窗口 ","Win ")+(w+1)+"/"+windows.length;
       const timing="T"+cycle+" · "+win;
       const gap=windows.length>1?" · "+L("∥ 窗口间未采样","∥ Unsampled between windows"):"";
-      label.textContent=(datapath?L("书签","Bookmarks"):win)+" ▾";
+      label.textContent=(datapath||wide?L("书签","Bookmarks"):win)+" ▾";
       label.title=bounds+gap;
       range.textContent=win+" · "+bounds+gap;
       $("cycleSlider").setAttribute("aria-valuetext",timing+" · "+bounds);
@@ -824,7 +861,10 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       inspectAxi.title=L("检视 External AXI","Inspect External AXI");
       inspectAxi.setAttribute("aria-label",inspectAxi.title);
       inspectAxi.hidden=!graph.nodeEls.has(axiNode);
-      open.textContent=L("↗ 全屏查看 Proto-SoC (T"+cycle+")","Open Proto-SoC · T"+cycle+" ↗");
+      open.title=L("↗ 全屏查看 Proto-SoC (T"+cycle+")","Open Proto-SoC · T"+cycle+" ↗");
+      open.setAttribute("aria-label",open.title);
+      syncPeer();
+      setCompact(compact);
       hint.textContent=L("✓ 表示握手，橙色虚线表示等待。选择模块或连线查看本拍信号。",
         "✓ marks a handshake. Amber dashes indicate a wait. Select a module or wire to inspect signals.");
       cards();
@@ -843,6 +883,15 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       const apb=currentApb&&apbDisplay(currentApb,confirmedApb,trace.json.frames,k,L);
       stamp.textContent=(apb?"M0 / APB":"M0")+" · "+L("上升沿前采样","Pre-edge sample")+" · T"+cycle;
       const wideFact=paintPeer(trace,k,observed,m0,currentApb,apb,href,float.textContent);
+      const transfer=m0[0]??masterTransfers(observed,"M1")[0];
+      let summary=apb?.operation||wideFact||(observed?L("总线静默","Bus idle"):L("未采样","No sample"));
+      if(transfer){
+        const channel=channelOf(transfer),state=channelState(transfer);
+        const prefix=masterOf(transfer)==="M1"?"M1 ":wide?meta.coreAxiDw+"→32 ":"";
+        const mark=state==="handshake"?"✓":state==="wait"?L("等待"," Wait"):L("请求"," Request");
+        summary=prefix+channel+mark+(returning(channel)?" ← ":" → ")+targetOf(transfer,L);
+      }
+      brief.textContent=brief.title="Proto-SoC · T"+cycle+" · "+summary;
       const channels=m0.map(entry=>{
         const channel=channelOf(entry),state=channelState(entry);
         if(state!=="handshake")return "M0 "+channel+" "+(state==="wait"?L("等待","Wait"):L("请求","Request"));
@@ -852,7 +901,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       const badgeParts=bus?datapathBadge(bus,trace,k,L):[apb?.route,apb?.operation,apb?.state,apb&&!confirmedApb?apb.origin:null,
         ...channels,wideFact,!m0.length&&!apb&&!wideFact&&L("M0 · 无 AXI 活动","M0 · No AXI activity"),
         irq.length?"IRQ "+irq.join(" / "):null].filter(Boolean);
-      showBadge(href,badgeParts,Boolean(m0.length||confirmedApb||wideFact));
+      if(!wide)showBadge(href,badgeParts,Boolean(m0.length||confirmedApb||wideFact));
       detail.replaceChildren();
       const route=storePath(bus,L);
       if(route)append(detail,"p","socCoreRoute",route);

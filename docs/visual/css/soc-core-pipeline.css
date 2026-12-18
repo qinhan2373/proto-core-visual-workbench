@@ -21,7 +21,7 @@
     &:is(:hover,:focus-visible) {text-decoration:underline;text-underline-offset:2px}
   }
   & #socCoreTrailActions > :is(a,button) {white-space:nowrap;min-height:0;height:auto}
-  & :is(#socCoreInspectAxi,#socCorePeerSummary button) {
+  & :is(#socCoreInspectAxi,#socPeerToggle,#socCorePeerSummary button) {
     color:var(--focus-ink,var(--accent-ink));font:inherit;
     text-align:start;cursor:pointer;pointer-events:auto;
     padding:2px 4px;border:1px solid var(--line);border-radius:4px;background:var(--surface);
@@ -46,9 +46,20 @@
     min-height:0;max-height:100%;overflow:auto;scrollbar-width:thin;
   }
   & #socCorePeer:not([hidden]) {display:flex;flex-direction:column;align-items:stretch}
-  & #socPeerOpen {
-    display:flex;align-items:center;flex:none;min-height:25px;margin:0 70px 6px auto;
-    width:fit-content;max-width:calc(100% - 74px);font-size:12px;font-variant-numeric:tabular-nums;
+  & #socPeerBar {
+    display:flex;align-items:center;gap:6px;flex:none;height:26px;margin:0 70px 6px 0;
+    font:600 11px/1.3 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap;
+  }
+  & #socPeerToggle {flex:none;margin-left:auto;min-height:24px;height:24px;padding:2px 5px}
+  & #socPeerBrief {display:none;color:var(--text)}
+  & :is(#socPeerBrief,#socPeerOpen) {min-width:0;overflow:hidden;text-overflow:ellipsis}
+  & #socPeerOpen {font-size:12px}
+  & #socCorePeer[data-compact] {
+    box-sizing:border-box;height:36px;flex:none;padding-block:5px;overflow:hidden;
+    & > :not(#socPeerBar) {display:none}
+    & #socPeerBar {margin-bottom:0}
+    & #socPeerBrief {display:block}
+    & #socPeerOpen {flex:none;font-size:15px;padding:2px}
   }
   & #socCorePeer [data-tone="M0"] {--peer-ink:var(--bus)}
   & #socCorePeer [data-tone="M1"] {--peer-ink:var(--accent)}
