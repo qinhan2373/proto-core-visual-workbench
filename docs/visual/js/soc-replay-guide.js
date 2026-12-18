@@ -1,12 +1,12 @@
-import {apb,command,hex,pair,sramWord} from "./soc-transactions.js?v=uxm1";
+import {apb,command,hex,pair,sramWord} from "./soc-transactions.js?v=uxm2";
 
 // Bookmark keys come from the capture. A sampling window can span several
 // phases or provide additional context without a bookmark of its own.
 const guides={
   "core-datapath":{
-    intro:["SRAM 取指 → 整字存取 → 循环求和 → 窄访存 → mscratch → 报告字",
+    intro:["SRAM 取指 → 整字存取 → 循环求和 → 窄访存 → mscratch → 结果字 (PASS)",
       "Fetch from SRAM → Store & load → Sum loop → Narrow accesses → mscratch → Report"],
-    windows:[["复位至报告字稳定","Reset through stable report"]],
+    windows:[["全程连续回放（启动至 PASS）","Reset through stable report"]],
     // Both views use the titles from the same ordered capture bookmarks.
     explanations:[
       ["从 0x0f000000 启动。AR 请求一行指令，R 分拍返回。取指后还要等核内派发。",
@@ -19,7 +19,7 @@ const guides={
         "sh stores the low 16 bits of −252 at 0x0f002008. lh and lb sign-extend, while lhu and lbu zero-extend."],
       ["csrrsi 和 csrrci 先后置位、清零 mscratch 的最低位，并将各自读到的旧值写回寄存器。",
         "csrrsi sets the low bit of mscratch and csrrci clears it. Each returns the previous value to a register."],
-      ["sw a0,0(s0) 向 0x0f002000 写入 1 表示 PASS。以 SRAM 报告字的实测值判定结果。",
+      ["sw a0,0(s0) 向 0x0f002000 写入 1 表示 PASS。以 SRAM PASS 结果字的实测值判定结果。",
         "sw a0,0(s0) writes 1 to 0x0f002000 for PASS. The sampled SRAM report word confirms the result."]
     ]
   },
@@ -156,7 +156,7 @@ function evidence(id,frame,d,prev,next,L){
     if(d.axi.some(x=>!x.m&&x.ch==="W"&&!x.fire))return {
       why:L("WVALID 有效，WREADY 为 0。写数据仍在等待，SRAM 尚未写入。",
         "WVALID is high and WREADY is low. Write data is pending and SRAM has not been written.")};
-    if(s["reset.rst_core"])return {why:L("内核仍处于复位。复位撤销后从 SRAM 的 0x0f000000 启动。",
+    if(s["reset.rst_core"])return {why:L("内核仍处于复位。复位释放后从 SRAM 的 0x0f000000 启动。",
       "The core is in reset. Execution starts at SRAM address 0x0f000000 after reset releases.")};
     if(s["dcache.u_start"]&&!s["dcache.cacheable"]&&s["core.dbus_valid"])
       return {why:L("SRAM 数据访问走非缓存路径。用 M0 的 VALID 和 READY 判断 AXI 各通道是否握手。",
@@ -165,7 +165,7 @@ function evidence(id,frame,d,prev,next,L){
     if(read&&read.id==="sram")return {why:L("SRAM 数据访问不缓存。AR 接收读地址，读数从 R 通道返回。",
       "SRAM data reads are uncached. AR accepts the address and R returns the data.")};
     if(s["sram.mem_2000"]===1)return {fact:"SRAM[0x0f002000]=1 · PASS",
-      why:L("报告字已为 1。回跳后再次派发 sw，仍需独立的 AW 和 W 握手才能写入。",
+      why:L("PASS 结果字已为 1。回跳后再次派发 sw，仍需独立的 AW 和 W 握手才能写入。",
         "The report word is 1. A store issued after the loop back needs fresh AW and W handshakes to write again.")};
     if(fetch?.hit&&d.axi.length)return {fact:L("I-Cache 命中 ","I-Cache hit ")+hex(fetch.address)};
   }
@@ -276,8 +276,8 @@ export function replayGuide(trace,frames,L){
     const {t,segment}=frame;
     const cursor=position(t),{i,current,exact,next}=cursor,window=windows[segment];
     const count=L("阶段 ","Phase ")+(i+1)+"/"+phases.length;
-    const title=!current?L("尚未到达第一阶段","Before phase 1"):
-      current.title+" · "+(exact?count:L(count+" 后","After phase "+(i+1)+"/"+phases.length));
+    const title=!current?L("启动准备中","Before phase 1"):
+      current.title+" · "+(exact?count:L(count+" · 后续拍","After phase "+(i+1)+"/"+phases.length));
     // Unmarked windows (DMA setup, UART CR/LF) have their own context.
     // A phase explains the mechanism, never the activity of a nearby frame.
     const crossWindow=!!next&&next.t>window.last;

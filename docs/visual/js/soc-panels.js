@@ -1,6 +1,6 @@
 import {nodes,links,windows,slots,aliases,ipNodes,ruleNodes,pathNodes,route,timingSegments} from "./soc-map.js?v=soc-sta-5";
 import {lessons,registers,irqSources,boot,bootPaths,addressValue,hexAddress,lookupLabel,
-  addressConfig,romCapacity,romSummary,memorySize,registerAccess} from "./soc-lessons.js?v=soc-address-a1";
+  addressConfig,romCapacity,romSummary,memorySize,registerAccess} from "./soc-lessons.js?v=soc-address-a2";
 
 export const num=value=>value.toLocaleString("en-US",{maximumFractionDigits:0});
 const fixed=x=>x==null?"—":x.toFixed(3);
@@ -80,7 +80,7 @@ function delayChart(parts,L){
   return `<div class="delay-share"><h3>${L("模块延迟占比","Module delay share")}</h3>
     <div class="mc-delay-bar">${keys.filter(k=>k.v>0).map(k=>`<span style="flex:${k.v};background:${k.color}" title="${k.label}"></span>`).join("")}</div>
     <div class="mc-delay-legend">${keys.map(k=>`<span style="--segment:${k.color}">${k.label}</span>`).join("")}</div>
-    ${keys.some(k=>k.v<0)?`<small>${L("条形图按正增量归一，负增量单列。","Bar normalized to positive increments. Negative increments listed separately.")}</small>`:""}</div>`;
+    ${keys.some(k=>k.v<0)?`<small>${L("条形图按正向延迟占比绘制，负延迟单独列出。","Bar normalized to positive increments. Negative increments listed separately.")}</small>`:""}</div>`;
 }
 
 export function panel(state,timing,rules,L) {
@@ -182,7 +182,7 @@ export function panel(state,timing,rules,L) {
     } else {
       const inst=summary.by_instance[n.instance];
       result+=section(L("顶层实例","Top instance")+" · "+n.instance,
-        (id==="rom"&&romCapacity(top.parameters)?`<p>STA · ${memorySize(romCapacity(top.parameters))} ${L("停放接口。下列统计不含启动固件。","parked interface. Counts exclude boot firmware.")}</p>`:"")+
+        (id==="rom"&&romCapacity(top.parameters)?`<p>STA · ${memorySize(romCapacity(top.parameters))} ${L("占位接口（无固件）。下列统计不含启动固件。","parked interface. Counts exclude boot firmware.")}</p>`:"")+
         row("Cells / FF",num(inst.combinational+inst.sequential)+" / "+num(inst.sequential))+
         jump("protosoc",L("查看顶层时序","Inspect top-level STA")));
     }
@@ -251,7 +251,7 @@ export function panel(state,timing,rules,L) {
     return heading(L("默认启动流程","Default boot sequence"),source("soc/docs/nor-boot.md",null,"Boot"))+
       lessonActions()+
       bootConfig()+
-      `<p>${L("这里展示默认固件流程。STA 单独使用未载入固件的停放接口。","This is the default firmware flow. STA uses a separate parked interface without firmware.")}</p>`+
+      `<p>${L("这里展示默认固件流程。STA 单独使用占位接口（无固件）。","This is the default firmware flow. STA uses a separate parked interface without firmware.")}</p>`+
       boot.map(([id,zh,en],i)=>`<button class="boot-step" data-step="${i}" aria-pressed="${step===i}"><strong>0${i+1} · ${nodes[id].title}</strong><code>${addr(id)}</code><span>${L(zh,en)}</span></button>`).join("")+
       `<div class="stepper"><button data-step="${step-1}" ${step===0?"disabled":""}>← ${L("上一步","Previous")}</button>
       <button data-step="${(step+1)%4}">${step===3?L("重新开始","Restart"):L("下一步","Next")} →</button></div>`;
@@ -383,7 +383,7 @@ export function panel(state,timing,rules,L) {
       section(L("综合规模","Synthesis"),row("Cells / FF",num(stats.standard_cells)+" / "+num(stats.ff))+
         row(L("总面积","Total area"),num(stats.area_um2.total)+" µm²")+row(L("最大扇出","Max fanout"),stats.max_fanout))+
       (view==="top"?`<p>${L(
-        `STA 仅保留 ${2**top.parameters.BOOTROM_AW} B Boot ROM 停放接口，未载入回放固件，也未评估 ROM 宏。SRAM 包括两组缓存 Tag / Data 和主存。`,
+        `STA 仅保留 ${2**top.parameters.BOOTROM_AW} B Boot ROM 占位接口（无固件），未评估 ROM 宏。SRAM 包括两组缓存 Tag / Data 和主存。`,
         `STA parks a ${2**top.parameters.BOOTROM_AW} B Boot ROM interface without replay firmware or a timed ROM macro. SRAM covers both cache tag/data pairs and main memory.`)}</p>`+fingerprints():"")+
       details(L("报告指纹","Report fingerprints"),`<code>Netlist · SHA-256<br>${design.netlist_sha256}</code><code>OpenSTA · SHA-256<br>${path.report_sha256}</code>`);
   }
@@ -395,7 +395,7 @@ export function panel(state,timing,rules,L) {
     const auditItem=(name,value)=>`<span class="sdc-count">${name} <b>${value}</b></span>`;
     band=`<strong>SDC</strong>`+
       auditItem(L("端口位已归类","Port bits classified"),n+"/"+rules.port_bits)+
-      auditItem(L("有意豁免输出端点","Exempt output endpoints"),exempt.length)+
+      auditItem(L("已显式豁免输出端点","Exempt output endpoints"),exempt.length)+
       auditItem(L("受约束常量输出","Constrained constant outputs"),constants.length)+
       auditItem(L("意外未约束端点","Unexpected unconstrained endpoints"),audit.unexpected.length)+
       `<span class="tail">${mhz} MHz · ${corner.toUpperCase()}</span>`;
@@ -410,7 +410,7 @@ export function panel(state,timing,rules,L) {
     const resetCounts=row("rst / rst_core · Setup",num(setup.rst.endpoints)+" / "+num(setup.rst_core.endpoints)+" "+L("端点","endpoints"));
     if(view==="index")return heading(L("约束审计","Constraint audit"))+controls+
       `<p>${classes}</p>${details(L("豁免与常量明细","Exemptions and constants"),
-        `<p>${L("有意豁免输出端点","Exempt output endpoints")} · ${exempt.length}</p><code>${busNames(exempt).join(" · ")}</code>
+        `<p>${L("已显式豁免输出端点","Exempt output endpoints")} · ${exempt.length}</p><code>${busNames(exempt).join(" · ")}</code>
         <p>${L("受约束常量输出","Constrained constant outputs")} · ${constants.length}</p><code>${busNames(constants).join(" · ")}</code>`+resetCounts)}
         <p>${sharedNote}</p>`+
       `<p>${mhz} MHz · ${corner.toUpperCase()} · Setup / Hold (ns)</p>`+groups.map(([zh,en,keys])=>section(L(zh,en),keys.map(id=>{

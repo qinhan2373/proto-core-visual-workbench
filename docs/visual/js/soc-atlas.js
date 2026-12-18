@@ -1,5 +1,5 @@
 import {nodes,regions} from "./soc-map.js?v=soc-sta-5";
-import {resolveLookup,lookupLabel} from "./soc-lessons.js?v=soc-address-a1";
+import {resolveLookup,lookupLabel} from "./soc-lessons.js?v=soc-address-a2";
 
 const entries={
   core:["CPU","处理器 核心"],dma:["DMA","直接存储器访问 搬运"],reset:["RST","复位同步"],

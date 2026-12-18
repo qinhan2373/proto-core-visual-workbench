@@ -438,7 +438,7 @@ function transferFact(entry,L,moduleSummary=false){
     Number.isInteger(address)?hex(address):null,
     Number.isInteger(data)?channel+"DATA="+hex(data):null,
     channel==="W"&&Number.isInteger(pins.wstrb)?"WSTRB="+hex(pins.wstrb,1):null,
-    channel==="W"&&pins.wlast===1?(accepted?L("末次写数据","Last write beat"):"WLAST=1"):null,
+    channel==="W"&&pins.wlast===1?(accepted?L("末拍写数据 (WLAST)","Last write beat"):"WLAST=1"):null,
     channel==="B"?L("写响应","Write response"):null,
     channel==="B"&&Number.isInteger(pins.bresp)?"BRESP="+pins.bresp+" "+(responses[pins.bresp]??""):null].filter(Boolean).join(" · ");
 }
@@ -528,7 +528,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       if(!transfers.length)return sample?L("M0 · 本拍无 AXI 活动","M0 · No AXI activity this cycle"):
         L("SoC · 未采样","SoC · No sample");
       return transfers.map(item=>transferFact(item,L,true)).join(" / ")+" · "+
-        L("该总线活动未绑定单条指令","Bus activity is not tied to an individual instruction");
+        L("此总线传输未归属到单条指令","Bus activity is not tied to an individual instruction");
     };
   }
 
@@ -638,7 +638,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
     }
 
     function earlier(t,text,parent=detail){
-      const control=append(parent,"button",null,L("同窗较早采样","Earlier in this window")+" · T"+t+" · "+text);
+      const control=append(parent,"button",null,L("本窗口早先传输","Earlier in this window")+" · T"+t+" · "+text);
       control.type="button";
       control.addEventListener("keydown",keepSpace);
       control.dataset.absCycle=t;
@@ -825,7 +825,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
         const clean=inst.stage==="retire"&&inst.unit==="lsu"&&trace.value(core+"dbus_cbo",k)==="2"&&
           trace.bit(core+"dbus_ready",k)&&trace.bit(core+"lsu_store_retire",k);
         append(detail,"p",null,fact+(clean?" · "+L("清理完成","Clean complete"):"")+(carry?
-          " · "+L("窗前派发证据 ","Issue before this window ")+"T"+inst.issue:""));
+          " · "+L("早于本窗口派发 ","Issue before this window ")+"T"+inst.issue:""));
       }
       const trap=trace.eventsAt(k).find(event=>event.kind==="trap");
       const redirect=trace.eventsAt(k).find(event=>event.kind==="redirect"&&event.source==="csr");
@@ -836,7 +836,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
           (saved!=null?" · mcause_r=0x"+saved:""));
       }
       if(!m0.length)append(detail,"p",null,bus?L("M0 · 本拍无 AXI 活动","M0 · No AXI activity this cycle"):
-        observed?L("M0 · 本拍无通道记录","M0 · No channel record at this cycle"):L("SoC · 未采样","SoC · No sample"));
+        observed?L("M0 · 本拍无 AXI 传输","M0 · No channel record at this cycle"):L("SoC · 未采样","SoC · No sample"));
       const claim=irqs.find(item=>item.detail?.id&&item.detail.claimFire);
       for(const item of m0){
         const claimRead=claim&&channelOf(item)==="R"&&targetOf(item,L)==="PLIC"&&
@@ -852,7 +852,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
         const write=m0.find(item=>item.origin?.channel==="AW");
         if(bus.write)append(detail,"p","socCoreSram",L("16 KiB SRAM · 上升沿写入","16 KiB SRAM · Write on rising edge")+
           " · a_en=1 · a_we=1 · a_idx="+hex(bus.write.index,3)+" · a_ws="+hex(bus.write.lanes,2));
-        if(Number.isInteger(bus.memory))append(detail,"p","socCoreMemory",L("沿前","Pre-edge")+
+        if(Number.isInteger(bus.memory))append(detail,"p","socCoreMemory",L("写前原值","Pre-edge")+
           " · SRAM["+hex(write.origin.address)+"] = "+hex(bus.memory));
         if(bus.pass)append(detail,"p","socCorePass","PASS · SRAM[0x0f002000] = 1");
         if(write){
@@ -869,7 +869,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
           pin&&item.delivered?L("核端有效","Core input asserted"):null].filter(Boolean).join(" · "));
       }
       const claimed=claim&&sample.peer[k+1]?.interrupts?.find(i=>i.claimed&&i.source===claim.source);
-      if(claimed)append(detail,"p",null,L("下一实采拍","Next captured cycle")+" · T"+sample.absCycles[k+1]+
+      if(claimed)append(detail,"p",null,L("下一拍","Next captured cycle")+" · T"+sample.absCycles[k+1]+
         " · IRQ "+claimed.source.toUpperCase()+" · claimed=1"+
         (trace.bit(core+"lsu_wb_valid",k+1)?" · "+L("LSU 写回","LSU writeback"):"")+
         (claimed.pending===false?" · pending=0":""));
@@ -883,7 +883,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
           if(!prior)continue;
           earlier(sample.absCycles[k],["M0",channelOf(prior),targetOf(prior,L),L("握手","Handshake"),
             channelOf(prior)==="B"?L("写响应","Write response"):
-              prior.detail?.wlast===1?L("末次写数据","Last write beat"):null].filter(Boolean).join(" · "));
+              prior.detail?.wlast===1?L("末拍写数据 (WLAST)","Last write beat"):null].filter(Boolean).join(" · "));
           if(++shown===2)break;
         }
       }

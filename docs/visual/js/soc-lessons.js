@@ -15,7 +15,7 @@ export const lessons = {
   rom:["AXI4 · RX","从 Boot ROM 启动时，固件读取并校验 NOR 中的二级引导镜像。","When booting from ROM, firmware reads and verifies the second-stage image in NOR."],
   nor:["AXI4 XIP · RX / APB 1","取指或读取数据时，控制器将 AXI 突发读转成串行 Flash 访问。XIP 窗口只读。擦写使用同一控制器的 APB 命令口。","The controller converts AXI burst reads into serial flash transactions. Its 16 MiB XIP window is read-only. Erase and program operations use the APB command port of the same controller."],
   sdram:["AXI4 · RWX / DQ16","控制器将 32 位 AXI 请求转换为 16 位 SDRAM 访问。64 MiB 地址窗口可执行，数据侧可写回缓存。STA 只评估片上控制器和引脚预算。","The controller converts 32-bit AXI requests to a 16-bit SDRAM interface. The 64 MiB window supports execution and write-back caching. STA covers the on-chip controller and pin budgets."],
-  tcm:["AXI4 → ext_*","DMA 经此端口利用 CPU 空闲周期访问紧耦合存储。低、高各 1 MiB 分别为 ITCM 与 DTCM 槽位，本配置各仅停放 64 B。核内访问走本地端口。","DMA borrows idle core cycles through this external TCM port. The lower and upper 1 MiB slots select ITCM and DTCM. Each holds only 64 B here. CPU accesses use local ports."],
+  tcm:["AXI4 → ext_*","DMA 经此端口利用 CPU 空闲周期访问紧耦合存储。低、高各 1 MiB 分别为 ITCM 与 DTCM 槽位，本配置各仅保留 64 B 占位。核内访问走本地端口。","DMA borrows idle core cycles through this external TCM port. The lower and upper 1 MiB slots select ITCM and DTCM. Each holds only 64 B here. CPU accesses use local ports."],
   uart:["APB4 · 8N1","收发各有 16 字节 FIFO，每位占用 16 × 分频值个时钟。LCR.DLAB=0 时，+00 读 RBR、写 THR，+01 读写 IER。LCR.DLAB=1 时，+00 和 +01 分别读写分频值的低字节 DLL 和高字节 DLM。","Separate 16-byte TX and RX FIFOs use 16 × divisor clocks per bit. With LCR.DLAB=0, read RBR or write THR at +00 and access IER at +01. With LCR.DLAB=1, +00 and +01 access the low (DLL) and high (DLM) bytes of the divisor."],
   norctl:["APB4 → axi_nor","与 NOR XIP 共用控制器。执行间接命令前先从 ROM 或 RAM 运行驱动并持有 LOCK，使用 256 字节缓冲区收发数据。","Shares the XIP controller. Run the driver from ROM or RAM and hold LOCK before indirect commands. A 256-byte buffer stages the data."],
   gpio:["APB4 · GPIO","开关输入的上升沿置位 pending。与中断使能按位相与后，任一有效位即可请求中断。写 1 清除相应挂起位。","Rising switch inputs set pending bits. Any enabled pending bit requests an interrupt. Write a one to clear the matching bit."],
@@ -24,7 +24,7 @@ export const lessons = {
   dmactl:["APB4 → DMA","这是 DMA 主设备的编程端口。源地址、目的地址与长度必须按字对齐。控制器在忙时不接收新启动请求。","Programming port of the DMA master. Source, destination and length must be word-aligned. New start requests are ignored while busy."],
   sys:["APB4 → rst_core","复位时从 boot_vector 取启动向量。软件能单独复位 CPU，并读取地址图版本、实际存储容量与系统时钟。","Samples boot_vector at reset. Software can hold the CPU in reset and read the map version, effective memory sizes and system clock."],
   clock:["clk / rst_n","系统时钟约束同步路径，异步复位只在进入复位同步器之前豁免。","The system clock constrains synchronous paths. Only the asynchronous input to the reset synchronizer is exempt."],
-  straps:["boot_vector[31:0]","板级在复位时给出启动地址。启动绑带在正常运行时保持稳定。","The board supplies the reset vector. Boot straps remain stable during normal operation."],
+  straps:["boot_vector[31:0]","板级在复位时给出启动地址。启动配置引脚 (Boot Straps) 在正常运行时保持稳定。","The board supplies the reset vector. Boot straps remain stable during normal operation."],
   mem:["mem_*","此评估启用片上 SDRAM 控制器，外部 AXI 存储器接口停用。","The on-chip SDRAM controller is enabled. The external AXI memory interface is inactive."],
   dramio:["sdram_*","读数据送入 DQ 输入端，命令、地址和写数据经输出端送往片外 SDRAM。","DQ inputs return read data. Commands, addresses and write data leave the chip through the SDRAM outputs."],
   flash:["nor_*","16 MiB 串行 Flash。XIP 与间接命令共用同一组片选、时钟和数据线。","16 MiB serial flash. XIP and indirect commands share the chip select, clock and data pins."],
@@ -154,7 +154,7 @@ export function romSummary(params,L){
     rtl:L("RTL 默认","RTL default"),
     inherited:L("仿真沿用 RTL 默认","Sim · RTL default"),
     trace:L("Trace 参数","Trace parameter"),
-    sta:params.BOOTROM_INIT==="none"?L("STA 停放","STA parked"):"STA"
+    sta:params.BOOTROM_INIT==="none"?L("STA 占位","STA parked"):"STA"
   }[params.romSource];
   return [window, memorySize(bytes)+" ROM",origin].filter(Boolean).join(" · ");
 }

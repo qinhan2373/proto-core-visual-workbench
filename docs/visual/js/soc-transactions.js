@@ -206,7 +206,7 @@ export function describe(frame,L){
       record("level",L("核内复位有效","Core reset asserted"));
     }else if(changed.has("reset.rst_core")){
       line("reset-core");
-      record("level",L("核内复位撤销","Core reset released")+" · "+hex(s["reset.reset_vector"]));
+      record("level",L("核内复位释放","Core reset released")+" · "+hex(s["reset.reset_vector"]));
     }
     if(fetch){
       ids.add("core");

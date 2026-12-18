@@ -1,7 +1,7 @@
 import {nodes,aliases} from "./soc-map.js?v=soc-sta-5";
-import {addressConfig,romSummary} from "./soc-lessons.js?v=soc-address-a1";
-import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=uxm1";
-import {scenarios,decodeFrames,describe,command,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=uxm1";
+import {addressConfig,romSummary} from "./soc-lessons.js?v=soc-address-a2";
+import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=uxm2";
+import {scenarios,decodeFrames,describe,command,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=uxm2";
 import {hasIfuRequest} from "./soc-core-focus.js?v=drill15-1";
 
 const eventKey=L=>Object.entries(eventNames).map(([kind,label])=>
@@ -53,7 +53,7 @@ function coreStages(scene,{s,t,datapath,instructions},d,L){
   const m0=d.axi.filter(x=>x.m===0);
   const request=hasIfuRequest(scene,t);
   if(reset)add("ifu","IFU","reset",L("复位","Reset"),"reset.rst_core=1");
-  else if(datapath)add("ifu","IFU",fetch?"fire":"no-fire",fetch?L("握手","Fetch ✓"):L("未握手","No fire"),
+  else if(datapath)add("ifu","IFU",fetch?"fire":"no-fire",fetch?L("握手","Fetch ✓"):L("无取指","No fire"),
     fetch?"icache.ibus_fire=1 · "+hex(fetch.address):"icache.ibus_fire=0 · "+L("未采集请求电平","Request level not sampled"));
   else add("ifu","IFU",request?"request":"idle",request?L("请求","Req"):quiet,
     "top.u_core.ibus_valid="+Number(request)+" · "+L("仅采集请求电平","Only the request level is available"));
@@ -78,7 +78,7 @@ function coreStages(scene,{s,t,datapath,instructions},d,L){
     if(active)ex("ex",active.unit.toUpperCase(),L("执行","Executing")+" · "+active.asm);
     else if(retired)ex("retire",L("提交","Retire"),retired.asm+" · retire_cnt="+s["core.retire_cnt"]);
     else if(s["core.trap_pending"])ex("wait",L("待处理","Pending"),"trap_pending=1 · trap_valid=0");
-    else ex("idle",quiet,L("未见执行、提交、D-Bus 请求或陷阱","No observed execution, retirement, D-bus request or trap"));
+    else ex("idle",quiet,L("本拍无执行、提交、访存或异常","No observed execution, retirement, D-bus request or trap"));
   }
 
   // A cacheability bit qualifies the current request. It cannot prove a hit.
@@ -193,7 +193,7 @@ function dma(s,L){
   return group("DMA · "+state,
     kv("SRC → DST",hex(s["dma.src_r"])+" → "+hex(s["dma.dst_r"]))+
     kv(L("已确认搬运","Acknowledged"),moved/4+" / "+len/4+L(" 字"," words"))+bar(len?moved/len:0)+
-    kv(L("配置 LEN · 剩余 left","LEN · Remaining (left)"),len+" B · "+(loaded?left+" B":L("未装载","Not loaded")))+
+    kv(L("配置长度 (LEN) · 剩余字节","LEN · Remaining (left)"),len+" B · "+(loaded?left+" B":L("未装载","Not loaded")))+
     kv(L("当前突发","Current burst"),pending?L("待计算","Pending"):busy?chunk+L(" 字"," words"):"—")+
     `<div class="sr-line">${lamp(s["dma.busy_r"],"BUSY")}${lamp(s["dma.done_r"],"DONE")}
       ${lamp(s["dma.err_r"],"ERR")}${lamp(s["plic.dma_irq"],"IRQ6")}</div>`+
@@ -206,7 +206,7 @@ function busMonitor(detail,L){
       const ts=detail.axi.filter(x=>x.m===m);
       const channels=ts.map(x=>`<div class="sr-event ${x.kind}">${x.ch} ${x.fire?"✓":"WAIT"}${x.target==null?"":" · S"+x.target}
         ${hex(x.value,x.ch==="B"?1:8)}${x.beats?" ×"+x.beats:""}</div>`).join("");
-      return `<div class="sr-master">${lamp(ts.some(x=>x.fire),m?"M1 · DMA":"M0 · Core")}<div>${channels||L("无 VALID","No VALID")}</div></div>`;
+      return `<div class="sr-master">${lamp(ts.some(x=>x.fire),m?"M1 · DMA":"M0 · Core")}<div>${channels||L("总线空闲","No VALID")}</div></div>`;
     }).join("")+`<small>${L("✓ 表示通道握手，WAIT 表示 VALID 有效但 READY 未就绪。读事务在 RLAST 握手时结束，写事务在 B 握手时结束。","✓ marks a channel handshake. WAIT means VALID without READY. Reads end on an RLAST handshake, writes on a B handshake.")}</small>`);
 }
 
@@ -253,7 +253,7 @@ function datapathMonitors({s,datapath},d,core,link,L){
       x.ch==="B"&&x.value===0?" · OKAY":x.ch==="R"&&x.last?" · RLAST":"";
     return kv(`<span class="sr-event ${x.kind}">${label}</span>`,value+suffix);
   }).join("");
-  const bus=(channels||kv("M0",L("无 AXI VALID","No AXI VALID")))+
+  const bus=(channels||kv("M0",L("总线空闲","No AXI VALID")))+
     (aw?kv(L("已接收 AW","Accepted AW")+" · T"+aw.t,hex(aw.address)):"");
   const access=d.axi.find(x=>x.id==="sram"&&x.fire&&(x.ch==="AW"||x.ch==="AR"));
   const target=write?.address??aw?.address??access?.value;
@@ -261,12 +261,12 @@ function datapathMonitors({s,datapath},d,core,link,L){
     s["sram.a_en"]&&!s["sram.a_we"]?kv(L("读取 SRAM 行","SRAM read row"),hex(s["sram.a_idx"],3)):"";
   const words=[0x0f002004,0x0f002008,0x0f002000].map(address=>{
     const value=sramWord(s,address),report=address===0x0f002000;
-    const label=hex(address)+(report?" · "+L("报告","Report"):"");
+    const label=hex(address)+(report?" · "+L("PASS 结果字","Report"):"");
     return `<div class="kv" data-target="${address===target}"><span>${label}</span>
       <strong>${hex(value)}${report&&value===1?" · PASS":""}</strong></div>`;
   }).join("");
   return monitor("core",core,link)+monitor("xbar",bus)+monitor("sram",port+words,
-    " · S2 · "+L("沿前值","Pre-edge values"));
+    " · S2 · "+L("写前原值","Pre-edge values"));
 }
 
 export function replayMonitors(trace,frames,index,d,L,drilldown){
@@ -285,7 +285,7 @@ export function replayMonitors(trace,frames,index,d,L,drilldown){
   const b=d.bus;
   const apb=b?group("APB4 · P"+b.slot+" · "+L(...eventNames[b.kind]),
     kv("PENABLE · PREADY["+b.slot+"]",+b.access+" · "+(+b.ready))+kv("PADDR",hex(b.offset,4))+
-    kv(b.write?"PWDATA":"PRDATA",b.value===null?L("尚未采纳","Not accepted"):hex(b.value))):"";
+    kv(b.write?"PWDATA":"PRDATA",b.value===null?L("尚未就绪","Not accepted"):hex(b.value))):"";
   const link=drilldown?`<a id="socCoreMonitorLink" href="${esc(drilldown.href)}">${drilldown.label}</a>`:"";
   if(f.datapath)return datapathMonitors(f,d,core,link,L);
   return group("Proto-Core · Single-Issue",core,link)+board[trace.id]()+apb+
@@ -296,7 +296,7 @@ function provenance(trace,windows,L){
   const config=addressConfig("replay",null,trace);
   const datapath=trace.id==="core-datapath";
   return `${replayHeading(trace.source)}<p>${captureScope(trace,L)}</p>
-    <p>${datapath?L("采样点位于上升沿前。程序仅将数据基址移至 0x0f002000。报告字写入 1 后，下一拍可见 PASS。",
+    <p>${datapath?L("采样点位于上升沿前。程序仅将数据基址移至 0x0f002000。PASS 结果字写入 1 后，下一拍可见 PASS。",
       "Samples precede the rising edge. Only the data base changes to 0x0f002000. PASS is visible one sample after writing 1 to the report word."):
       L("采样点位于时钟上升沿前。每个窗口连续回放至末拍。串口输出按完整仿真中非回环模式的 THR 写入顺序还原。","Samples precede the rising edge. Playback stops at the end of each window. UART output follows non-loopback THR writes from the full run.")}</p>
     ${trace.dmaAudit?`<p>${L("原测试以轮询检查结果。演示程序只把 DMA CTRL 从 1 改为 3，额外使能 IRQ6。两次运行均通过。","The polling test and its IRQ6-enabled variant both passed. Only DMA CTRL changed from 1 to 3.")}</p>`:""}
@@ -417,8 +417,8 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       </div>
       <div class="sr-marks">${marks}</div>
       <div class="sr-hints">
-        <b>${L("本拍","Now")}<small>${L("上升沿前","Pre-edge")}</small></b><span id="srAction"></span>
-        <b id="srFollowLabel">${L("下一拍实测","Next sample")}</b><span id="srFollow"></span>
+        <b>${L("当前","Now")}<small>${L("沿前采样","Pre-edge")}</small></b><span id="srAction"></span>
+        <b id="srFollowLabel">${L("下一拍变化","Next sample")}</b><span id="srFollow"></span>
         <b>${L("为什么","Why")}</b><span id="srContext"></span>
         <b>${L("下一关键拍","Next event")}</b><span id="srWatch"></span>
         <b id="srGapLabel">${L("采样断点","Capture gap")}</b><span id="srGap"></span>
@@ -443,7 +443,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     $("#srContext").textContent=cursor.context;
     $("#srWatch").textContent=cursor.watch+(jump?" · "+jump:"");
     $("#srPosition").hidden=!!reference;
-    $("#srPosition").textContent=current?cursor.count:L("首阶段前","Before phase 1");
+    $("#srPosition").textContent=current?cursor.count:L("启动准备中","Before phase 1");
     $("[data-replay=back]").disabled=!previous;
     $("#srReturn").hidden=!reference;
     for(const b of content.querySelectorAll(".sr-marks button")){
@@ -512,8 +512,8 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       timeline.querySelectorAll(".sr-segments button").forEach((b,i)=>b.setAttribute("aria-pressed",i===segment));
     }
     const pos=`${segment+1}/${guide.windows.length}`,count=`${index-start+1}/${end-start+1}`;
-    range.innerHTML=(guide.windows.length===1?L(`采样 ${count}`,`Sample ${count}`):L(`窗口 ${pos} · 第 ${count} 拍`,`Win ${pos} · ${count}`))+
-      `<small>${trace.id==="core-datapath"?"T"+t+" · "+L("上升沿前","Pre-edge"):cycleLabel(t,L)}</small>`;
+    range.innerHTML=(guide.windows.length===1?L(`第 ${count} 拍`,`Sample ${count}`):L(`窗口 ${pos} · 第 ${count} 拍`,`Win ${pos} · ${count}`))+
+      `<small>${L(`T${t}`,trace.id==="core-datapath"?"T"+t+" · Pre-edge":cycleLabel(t,L))}</small>`;
     range.title=title+" · "+cycleLabel(t,L)+"\n"+captureScope(trace,L);
     slider.value=index;
     slider.setAttribute("aria-valuetext",range.innerText.replace(/\n/g," · "));

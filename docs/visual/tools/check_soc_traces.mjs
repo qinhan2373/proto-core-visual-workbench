@@ -158,7 +158,9 @@ function checkSampling(trace,frames,index,p,detail,L){
       if(t===62)assert.match(p.now,/\(B\) ✓ ← 16 KiB SRAM.*SRAM\[0x0f002004\]=0x00000015/);
     }
     assert.deepEqual(fetch,s["icache.ibus_fire"]?{address:s["icache.ibus_addr"],hit:!!s["icache.hit"]}:null);
-    assert.equal(text.includes("PASS"),s["sram.mem_2000"]===1,"pre-edge report T"+t);
+    const reportLabel=L("0x0f002000 · PASS 结果字","0x0f002000 · Report");
+    assert(text.includes(reportLabel));
+    assert.equal(text.replace(reportLabel,"").includes("PASS"),s["sram.mem_2000"]===1,"pre-edge report T"+t);
     assert.equal(!!write,!!(s["sram.a_en"]&&s["sram.a_we"]&&s["sram.a_ws"]));
     for(const x of detail.axi){
       if(x.ch!=="W"&&x.ch!=="B")continue;
@@ -329,7 +331,7 @@ for(const [index,trace] of traces.entries()){
       assert.equal(frames[start].t,first);
       assert.equal(frames[end].t,last);
       assert.equal(Boolean(p.jump),expected>last);
-      assert(p.title.startsWith(p.current?.title??lang("尚未到达第一阶段","Before phase 1")));
+      assert(p.title.startsWith(p.current?.title??lang("启动准备中","Before phase 1")));
       assert.doesNotMatch(p.title,/T[\d,]+|微调|undefined/);
       assert(p.context&&p.now&&detail.notes.some(note=>p.now.startsWith(note)));
       if(expected!=null){
