@@ -247,3 +247,28 @@ html[data-theme=dark] body.soc #socGraph {--sr-dma:#51ddd6}
   body.soc #socGraph .sr-flow-bead {display:none}
   body.soc #socGraph .sr-flow.waiting .sr-flow-path {animation:none}
 }
+
+body.soc {
+  & #app[data-scenario=gpio-led-irq] #socGraph .sr-flow[data-channels=IRQ] .sr-flow-path {stroke-dasharray:7 5}
+  & #app:is([data-scenario=gpio-led-irq],[data-scenario=uart-hello]) #socGraph {
+    & .device.pins.lit .outline {stroke:var(--wire-writeback);stroke-width:2.6;fill:color-mix(in srgb,var(--wire-writeback) 12%,var(--sheet))}
+    & .sr-flow:is([data-channels=UART],[data-channels=GPIO]) {color:var(--wire-writeback)}
+    & .sr-flow.background:is([data-channels=UART],[data-channels=GPIO]) .sr-flow-path {stroke-width:2.8;opacity:.85}
+  }
+  & #app[data-scenario=gpio-led-irq] #socGraph .trace.hot[data-link=pads-gpio] {stroke:var(--wire-writeback);stroke-width:2.5}
+  & #app #socGraph .device.sr-error .outline, & #socGraph .soc-packet.sr-error .packet-face {
+    stroke:var(--bad);stroke-width:2.8;fill:color-mix(in srgb,var(--bad) 11%,var(--surface))
+  }
+  & #socGraph .sr-error :is(.packet-text,.sr-strobe,.title,.number) {fill:var(--bad)}
+  & #socBand #srSummary.sr-error, & #socContent .sr-responses.sr-error strong {color:var(--bad);--event:var(--bad)}
+  & #app[data-scenario=uart-hello] .sr-console {height:54px;font-size:15px}
+  & #app[data-scenario=gpio-led-irq] #socContent .sr-line {font-family:var(--sans);font-size:12px}
+  & .sr-leds {display:flex;gap:4px;margin-block:8px 12px}
+  & .sr-leds i {flex:1;aspect-ratio:1;border-radius:50%;border:1px solid var(--line-dark);background:var(--surface-2)}
+  & .sr-leds i:nth-child(4n+5) {margin-left:5px}
+  & .sr-leds i.on {border-color:var(--active-ink);background:var(--wire-writeback);box-shadow:0 0 0 2px color-mix(in srgb,var(--wire-writeback) 18%,transparent)}
+  & .sr-digits {display:flex;gap:7px;background:#152832;border-radius:6px;padding:6px 10px}
+  & .sr-digits svg {height:30px;stroke:#91ebc1;stroke-width:2.5;stroke-linecap:round}
+  & #socContent .sr-responses {border-left:3px solid var(--bus);padding:1px 9px;background:var(--bus-soft);border-radius:4px}
+  & #socContent .sr-responses.sr-error {border-color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,var(--surface))}
+}

@@ -1,8 +1,9 @@
 import {nodes,aliases} from "./soc-map.js?v=soc-sta-5";
 import {addressConfig,romSummary} from "./soc-lessons.js?v=soc-address-a2";
-import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=wide-ds-2";
-import {downsizerMode,scenarios,decodeFrames,describe,command,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=wide-ds-2";
+import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=single-programs-1";
+import {downsizerMode,scenarios,decodeFrames,describe,command,byte,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=single-programs-1";
 import {hasIfuRequest} from "./soc-core-focus.js?v=drill15-1";
+import {isSingleProgram,accessFault,responses} from "./soc-single-programs.js?v=single-programs-1";
 
 const eventKey=L=>Object.entries(eventNames).map(([kind,label])=>
   `<span class="sr-event ${kind}">${L(...label)}</span>`).join("");
@@ -19,7 +20,7 @@ const kv=(label,value)=>`<div class="kv"><span>${label}</span><strong>${value}</
 const group=(name,body,action="")=>`<section><h3>${name}${action}</h3>${body}</section>`;
 const bits=(value,start=1)=>Array.from({length:6},(_,i)=>value&(1<<i)?i+start:null).filter(Boolean).join(", ")||"—";
 const bar=ratio=>`<progress max="1" value="${Math.min(1,ratio)}"></progress>`;
-const primary={"timer-uart":"clint","plic-irq":"plic","dma-coherence":"dma","nor-sdram":"nor","core-datapath":"core","core-datapath-dual":"core","core-datapath-quad":"core"};
+const primary={"uart-hello":"uart","gpio-led-irq":"gpio","bus-fault-trap":"xbar","timer-uart":"clint","plic-irq":"plic","dma-coherence":"dma","nor-sdram":"nor","core-datapath":"core","core-datapath-dual":"core","core-datapath-quad":"core"};
 const snapshotGroup={clock:"reset",dramio:"sdram",flash:"nor",pads:"gpio",sd:"spi",twi:"i2c",serial:"uart"};
 const numeric=new Intl.NumberFormat("en-US");
 const cycleLabel=(t,L)=>L("仿真周期 ","Sim cycle ")+numeric.format(t);
@@ -36,7 +37,7 @@ function coreFocus(scene,{s,instructions,t}){
     if(store)return "LSU · "+esc(store.asm);
   }
   if(s["core.dbus_valid"]||instructions.some(i=>i.unit==="lsu"))return "LSU";
-  if(scene.startsWith("core-datapath")){
+  if(isSingleProgram(scene)||scene.startsWith("core-datapath")){
     if(instructions.some(i=>i.unit==="csr"))return "CSR";
     if(s["icache.ibus_fire"]||s["m0.arvalid"]&&s["m0.arid"]===1||s["m0.rvalid"]&&s["m0.rid"]===1)return "IFU";
   }else if(hasIfuRequest(scene,t))return "IFU";
@@ -181,12 +182,12 @@ function clint(s,detail,L){
     kv("msip",s["clint.msip"])+`<small>${note}</small>`);
 }
 
-function plic(s,L){
+function plic(s,L,gpio=false){
   const rows=sources.map((key,i)=>`<tr><td>${i+1} · ${key.toUpperCase()}</td><td>${s["plic.prio"+(i+1)]}</td>
     <td>${lamp(s["plic."+key+"_irq"],"")}</td>${["pending","enable","claimed"].map(k=>
       `<td>${lamp(s["plic."+k]&(1<<i),"")}</td>`).join("")}</tr>`).join("");
   return group("PLIC · "+L("中断仲裁","IRQ arbitration"),
-    kv("RX FIFO · IRQ1 · Claim",[s["uart.rx_cnt"],s["plic.uart_irq"],s["plic.claimed"]&1].join(" · "))+
+    (gpio?"":kv("RX FIFO · IRQ1 · Claim",[s["uart.rx_cnt"],s["plic.uart_irq"],s["plic.claimed"]&1].join(" · ")))+
     `<div class="sr-line">${lamp(s["core.irq_external"],"MEIP · irq_external")}<b>threshold ${s["plic.threshold"]}</b></div>
       <table class="sr-irq"><thead><tr><th>${L("来源","Source")}</th><th>Prio</th><th>IRQ</th><th>Pend</th><th>En</th><th>Claim</th></tr></thead>
       <tbody>${rows}</tbody></table>`+kv("Best ID · Claimed",(s["plic.best_id"]||"—")+" · "+bits(s["plic.claimed"]))+
@@ -214,13 +215,13 @@ function busMonitor(detail,L){
   return group("AXI4 Xbar · "+L("主控通道","Master channels"),
     [0,1].map(m=>{
       const ts=detail.axi.filter(x=>x.m===m);
-      const channels=ts.map(x=>`<div class="sr-event ${x.kind}">${x.ch} ${x.fire?"✓":"WAIT"}${x.target==null?"":" · S"+x.target}
-        ${hex(x.value,x.ch==="B"?1:8)}${x.beats?" ×"+x.beats:""}</div>`).join("");
+      const channels=ts.map(x=>`<div class="sr-event ${x.kind}">${x.ch} ${x.fire?"✓":"WAIT"}${x.target==null?"":x.target===8&&!x.id?" · Xbar":" · S"+x.target}
+        ${x.response&&x.response!=="OKAY"?x.response:hex(x.value,x.ch==="B"?1:8)}${x.beats?" ×"+x.beats:""}</div>`).join("");
       return `<div class="sr-master">${lamp(ts.some(x=>x.fire),m?"M1 · DMA":"M0 · Core")}<div>${channels||L("总线空闲","No VALID")}</div></div>`;
     }).join("")+`<small>${L("✓ 表示通道握手，WAIT 表示 VALID 有效但 READY 未就绪。读事务在 RLAST 握手时结束，写事务在 B 握手时结束。","✓ marks a channel handshake. WAIT means VALID without READY. Reads end on an RLAST handshake, writes on a B handshake.")}</small>`);
 }
 
-function pins(frames,index,L,showDramFirst){
+function waveStrip(frames,index,L){
   const {s}=frames[index],recent=[s];
   for(let back=1;back<16;back++){
     const sample=adjacentSample(frames,index,-back);
@@ -231,6 +232,11 @@ function pins(frames,index,L,showDramFirst){
     <span>−15</span><span>−10</span><span>−5</span><strong>${L("本拍","Now")}</strong></div></div>`;
   const wave=(signal,label)=>`<div class="sr-wave"><b>${label}${label.endsWith("_N")?L(" 低有效"," active low"):""}</b><svg viewBox="0 0 192 18" preserveAspectRatio="none"><path d="${recent.map((s,i)=>
     (i?"V":"M"+12*(16-recent.length)+" ")+(s[signal]?3:15)+"h12").join("")}"/></svg></div>`;
+  return {recent,axis,wave};
+}
+
+function pins(frames,index,L,showDramFirst){
+  const {s}=frames[index],{recent,axis,wave}=waveStrip(frames,index,L);
   const cmd=command(s),open=s["sdram.open_rb"];
   const cmds=recent.map(command).filter(c=>c!=="NOP");
   const nor=group("NOR · "+norPhase(s,L).title,
@@ -245,6 +251,62 @@ function pins(frames,index,L,showDramFirst){
     axis+wave("sdram.sdram_ras_n","RAS_N")+wave("sdram.sdram_cas_n","CAS_N")+wave("sdram.sdram_we_n","WE_N")+
     kv(L("近 "+recent.length+" 拍命令","CMD · "+recent.length+" cyc"),cmds.join(" › ")||"NOP"));
   return showDramFirst?dram+nor:nor+dram;
+}
+
+function uartMonitor(frames,index,L){
+  const {s,tx,consoleText}=frames[index],{axis,wave}=waveStrip(frames,index,L);
+  const divisor=s["uart.dll"]+256*s["uart.dlm"];
+  const phase=tx?(tx.bit===0?L("起始位","Start bit"):tx.bit===9?L("停止位","Stop bit"):"D"+(tx.bit-1)):
+    s["uart.tx_busy"]?L("装载中","Loading"):L("空闲","Idle");
+  const serial=(tx?byte(tx.byte)+" · ":"")+phase;
+  return group("UART16550 · "+L("串口发送","Serial transmission"),
+    kv("LCR · DLL · DLM",["lcr","dll","dlm"].map(k=>hex(s["uart."+k],2)).join(" · "))+
+    `<div class="sr-line"><b>${L("分频","Divisor")} ${divisor}${s["uart.lcr"]===3?" · 8N1":""}</b>
+      <b>TX FIFO ${s["uart.tx_cnt"]}</b>${lamp(s["uart.tx_busy"],"TX BUSY")}</div>`+
+    kv(L("控制台 · THR 已接收","Console · accepted by THR"),consoleText.length+" B")+
+    `<div class="sr-console">${esc(consoleText)}<i></i></div>`+
+    kv("TXD · "+L("引脚","Pin"),serial)+axis+wave("uart.uart_txd","uart_txd = "+s["uart.uart_txd"]));
+}
+
+function gpioMonitor(s,L){
+  const led=s["gpio.led"],digits=hex(s["gpio.seg"],4).slice(2).toUpperCase();
+  const lamps=Array.from({length:16},(_,i)=>{
+    const bit=15-i,on=(led>>bit)&1;
+    return `<i class="${on?"on":""}" title="LED[${bit}] = ${on}"></i>`;
+  }).join("");
+  // Standard hexadecimal glyphs, segments a..g in bits 0..6.
+  const masks=[0x3f,6,0x5b,0x4f,0x66,0x6d,0x7d,7,0x7f,0x6f,0x77,0x7c,0x39,0x5e,0x79,0x71];
+  const segments=["M3 1h8","M13 3v8","M13 15v8","M3 25h8","M1 15v8","M1 3v8","M3 13h8"];
+  const display=[...digits].map(digit=>`<svg viewBox="-1 -1 16 28" aria-hidden="true">${segments.map((d,i)=>
+    `<path d="${d}" opacity="${masks[parseInt(digit,16)]&(1<<i)?1:0.13}"/>`).join("")}</svg>`).join("");
+  const claim=s["plic.claim_fire"]?"CLAIM="+s["plic.best_id"]:"";
+  return group(L("GPIO · LED / 数码管 / 按键","GPIO · LEDs / 7-seg / Button"),
+    kv("LED [15:0]",hex(led,4))+`<div class="sr-leds">${lamps}</div>
+    <div class="sr-line"><span>${L("数码管","7-seg")} · ${digits}</span><span class="sr-digits">${display}</span></div>
+    <div class="sr-line">${lamp(s["gpio.gpio_in"]&1,"gpio_in[0]="+(s["gpio.gpio_in"]&1))}
+      <b>PENDING=${s["gpio.pending"]}</b><b>ENABLE=${s["gpio.enable"]}</b></div>
+    <div class="sr-line">${lamp(s["plic.gpio_irq"],"IRQ3 · GPIO")}${lamp(s["core.irq_external"],"MEIP")}<b>${claim}</b></div>`);
+}
+
+function faultMonitor(s,fault,L){
+  const response=ch=>{
+    const key="m0."+ch;
+    if(!s[key+"valid"])return "—";
+    const code=s[key+"resp"];
+    return code+" "+responses[code]+(s[key+"ready"]?" ✓":" WAIT");
+  };
+  const valid=s["core.trap_valid"],prefix=valid?"core.trap_":"core.dbg_",cause=s[prefix+"mcause"];
+  const source=valid?"Trap":L("CSR 已保存","Saved CSR");
+  const words=[["2004","mcause ①"],["2008","mtval ①"],["200c","mcause ②"],["2010","mtval ②"],["2014",L("读写校验","Readback")]];
+  return group(L("总线异常与精确 Trap","Bus faults & precise traps"),
+    `<div class="sr-responses${fault?" sr-error":""}">${kv("RRESP",response("r"))+kv("BRESP",response("b"))}</div>`+
+    kv("bridge.p_err",s["bridge.p_err"]+(s["bridge.penable"]?" · present="+s["bridge.present"]+" · PSEL="+s["bridge.psel"]:
+      s["bridge.p_err"]&&!fault?L(" · 桥已空闲"," · bridge idle"):""))+
+    kv("Fault Ctrl · trap_valid",valid+(valid?" · TRAP":""))+
+    kv(source+" · mcause",cause+(accessFault(cause)?" · "+accessFault(cause):""))+
+    kv(source+" · mepc",hex(s[prefix+"mepc"]))+
+    `<h3>SRAM · ${L("记录字（写前原值）","Log words (pre-edge)")}</h3>`+
+    words.map(([offset,label])=>kv("0x0f00"+offset+" · "+label,hex(s["sram.mem_"+offset]))).join(""));
 }
 
 function datapathMonitors({s,datapath,ds},d,core,link,L,trace){
@@ -295,6 +357,9 @@ function datapathMonitors({s,datapath,ds},d,core,link,L,trace){
 export function replayMonitors(trace,frames,index,d,L,drilldown){
   const f=frames[index],s=f.s;
   const board={
+    "uart-hello":()=>uartMonitor(frames,index,L),
+    "gpio-led-irq":()=>gpioMonitor(s,L)+plic(s,L,true),
+    "bus-fault-trap":()=>faultMonitor(s,d.fault,L),
     "timer-uart":()=>clint(s,d,L)+terminal(trace,f,L),
     "plic-irq":()=>plic(s,L)+terminal(trace,f,L),
     "dma-coherence":()=>dma(s,L)+busMonitor(d,L),
@@ -310,6 +375,8 @@ export function replayMonitors(trace,frames,index,d,L,drilldown){
     kv("PENABLE · PREADY["+b.slot+"]",+b.access+" · "+(+b.ready))+kv("PADDR",hex(b.offset,4))+
     kv(b.write?"PWDATA":"PRDATA",b.value===null?L("尚未就绪","Not accepted"):hex(b.value))):"";
   const link=drilldown?`<a id="socCoreMonitorLink" href="${esc(drilldown.href)}">${drilldown.label}</a>`:"";
+  if(f.program)return board[f.program]()+group("Proto-Core · Single-Issue",core+
+    kv(L("结果字 (PASS)","Result word (PASS)"),hex(s["sram.mem_2000"])),link)+apb+busMonitor(d,L);
   if(f.datapath)return datapathMonitors(f,d,core,link,L,trace);
   return group("Proto-Core · "+(trace.meta?.coreArch==="dual"?"Dual-Issue · 64-bit AXI":trace.meta?.coreArch==="quad"?"Quad-Issue · 128-bit AXI":"Single-Issue"),core,link)+(board[trace.id]?.()??"")+apb+
     (trace.id==="dma-coherence"?"":busMonitor(d,L));
@@ -317,20 +384,21 @@ export function replayMonitors(trace,frames,index,d,L,drilldown){
 
 function provenance(trace,windows,L){
   const config=addressConfig("replay",null,trace);
-  const datapath=trace.id.startsWith("core-datapath");
+  const program=isSingleProgram(trace.id),datapath=trace.id.startsWith("core-datapath");
   return `${replayHeading(trace.source)}<p>${captureScope(trace,L)}</p>
-    <p>${datapath?L("采样点位于上升沿前。程序仅将数据基址移至 0x0f002000。PASS 结果字写入 1 后，下一拍可见 PASS。",
+    <p>${program?L("上升沿前采样。程序从 SRAM 启动，向 0x0f002000 写入 1 表示 PASS。",
+      "Pre-edge samples. The program boots from SRAM and writes 1 to 0x0f002000 for PASS."):datapath?L("采样点位于上升沿前。程序仅将数据基址移至 0x0f002000。PASS 结果字写入 1 后，下一拍可见 PASS。",
       "Samples precede the rising edge. Only the data base changes to 0x0f002000. PASS is visible one sample after writing 1 to the report word."):
       L("采样点位于时钟上升沿前。每个窗口连续回放至末拍。串口输出按完整仿真中非回环模式的 THR 写入顺序还原。","Samples precede the rising edge. Playback stops at the end of each window. UART output follows non-loopback THR writes from the full run.")}</p>
     ${trace.dmaAudit?`<p>${L("原测试以轮询检查结果。演示程序只把 DMA CTRL 从 1 改为 3，额外使能 IRQ6。两次运行均通过。","The polling test and its IRQ6-enabled variant both passed. Only DMA CTRL changed from 1 to 3.")}</p>`:""}
     ${kv(L("仿真总周期数","Full run"),numeric.format(trace.cycles))}${kv(L("已采集周期数","Captured cycles"),numeric.format(trace.frames.length))}
     <div class="sr-windows">${windows.map((w,i)=>`<div><span>${windowLabel(i,L)} · ${w.title}</span><small>${cycleRange(w,L)}</small></div>`).join("")}</div>
     ${kv("Boot",trace.boot)}${kv("proto-soc",trace.soc.slice(0,12))}${kv("proto-core",trace.core.slice(0,12))}
-    ${datapath?kv("SRAM_CACHED",trace.parameters.SRAM_CACHED):`<p>${romSummary(config,L)}${config.romSource==="inherited"?"<br>"+L(
+    ${datapath||program?kv("SRAM_CACHED",trace.parameters.SRAM_CACHED):`<p>${romSummary(config,L)}${config.romSource==="inherited"?"<br>"+L(
       "仿真加载 rom.hex。Trace 未列出 BOOTROM_AW，锁定版本的 sim/Makefile 未覆盖 protosoc.v:54 的默认值 13。",
       "Simulation loads rom.hex. The Trace omits BOOTROM_AW. The pinned sim/Makefile leaves the default of 13 in protosoc.v:54 unchanged."):""}</p>`}
     <p>${esc(trace.verilator)}</p><pre>${esc(trace.flags)}\n${esc(JSON.stringify(trace.parameters,null,2))}</pre>
-    ${datapath?kv(L("仿真结果","Run result"),esc(trace.result)):`<h3>${L("完整串口日志","Full UART log")}</h3><pre>${esc(trace.uartText)}</pre>`}`;
+    ${datapath||program?kv(L("仿真结果","Run result"),esc(trace.result)):`<h3>${L("完整串口日志","Full UART log")}</h3><pre>${esc(trace.uartText)}</pre>`}`;
 }
 
 // Lit routes also include arbitration, waits, IRQs and both faces of some IPs.
@@ -350,16 +418,15 @@ export function handshakeEndpoints({axi,bus}){
   return ends;
 }
 
-function replayFlows({s,changed},{edges,axi,bus}){
+function replayFlows({s,changed,program},{edges,axi,bus,fault}){
   const flows=[];
-  const add=(links,channel,{reverse=false,wait=false,m,background=false}={})=>
-    flows.push({links,channel,reverse,wait,m,background});
+  const add=(links,channel,options={})=>flows.push({links,channel,reverse:false,wait:false,background:false,...options});
   const covered=new Set();
   for(const {m,id,ch,returning,fire} of axi){
     const links=[m===0?"core-xbar":"dma-xbar"];
     if(id)links.push("xbar-"+id);
     links.forEach(link=>covered.add(link));
-    add(links,ch,{m,reverse:returning,wait:!fire});
+    add(links,ch,{m,reverse:returning,wait:!fire,fault:fault?.channel===ch&&m===0});
   }
   if(bus?.id){
     const link="bridge-"+bus.id;
@@ -388,7 +455,7 @@ function replayFlows({s,changed},{edges,axi,bus}){
     if(id==="twi-i2c"&&changed.has("i2c.i2c_sda_oe"))add([id],"SDA",{reverse:true,background:true});
     if(id==="serial-uart")add([id],"UART",{reverse:true,background:true});
     if(id==="pads-gpio"){
-      if(changed.has("gpio.gpio_out"))add([id],"GPIO",{reverse:true,background:true});
+      if(changed.has("gpio.gpio_out")||program==="gpio-led-irq"&&changed.has("gpio.seg_out"))add([id],"GPIO",{reverse:true,background:true});
       if(changed.has("gpio.gpio_in"))add([id],"GPIO",{background:true});
     }
   }
@@ -421,8 +488,12 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   let initialCycle=Object.hasOwn(scenarios,requested)&&/^\d+$/.test(rawCycle)&&Number.isSafeInteger(Number(rawCycle))
     ? Number(rawCycle) : null;
   let timer=null,speed=1,expanded=false,guide,cursor,details,detailsLang;
-  const options=()=>Object.entries(scenarios).map(([key,names])=>
-    `<option value="${key}" ${name===key?"selected":""}>${L(...names)}</option>`).join("");
+  const options=()=>[
+    [L("Single-Issue · 连续教学程序","Single-Issue · Continuous programs"),isSingleProgram],
+    [L("核心指令流","Core instruction streams"),id=>id.startsWith("core-datapath")],
+    [L("系统交互 · 分段回放","System interactions · Capture windows"),id=>!isSingleProgram(id)&&!id.startsWith("core-datapath")]
+  ].map(([label,include])=>`<optgroup label="${label}">`+Object.entries(scenarios).filter(([key])=>include(key))
+    .map(([key,names])=>`<option value="${key}" ${name===key?"selected":""}>${L(...names)}</option>`).join("")+"</optgroup>").join("");
   const eventButton=(action,title,label)=>`<button data-replay="${action}" aria-label="${title}" title="${title}">${label}</button>`;
   const nextLabel=()=>L("下一阶段","Next phase");
   const timelineLabel=()=>L("事件时间轴","Events")+(expanded?" ▾":" ▴");
@@ -469,6 +540,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     $("#srPosition").textContent=current?cursor.count:L("启动准备中","Before phase 1");
     $("[data-replay=back]").disabled=!previous;
     $("#srReturn").hidden=!reference;
+    if(reference&&isSingleProgram(name))$("#srReturn").textContent=L("↩ 跳回 T","↩ Back to T")+reference.t;
     for(const b of content.querySelectorAll(".sr-marks button")){
       const reached=Number(b.dataset.tick)===current?.t;
       b.setAttribute("aria-pressed",reached);
@@ -554,7 +626,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     updateGuide();
     updateTransport(f);
     const summary=$("#srSummary");
-    summary.className="sr-event "+d.kind;
+    summary.className="sr-event "+d.kind+(d.fault?" sr-error":"");
     summary.textContent=d.summary;
     summary.title=L(...eventNames[d.kind])+" · "+d.notes.join(" · ");
     $("#srDetails").textContent=L("本拍详情","Details")+" ("+d.events.length+")";
@@ -639,7 +711,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     stop();name=scene;trace=null;details=null;index=null;
     state.view="live";state.node=primary[name];
     url.searchParams.set("scene",name);
-    initialCycle=requestedCycle??(name.startsWith("core-datapath")?0:null);
+    initialCycle=requestedCycle??(isSingleProgram(name)||name.startsWith("core-datapath")?0:null);
     if(initialCycle===null)url.searchParams.delete("t");
     else url.searchParams.set("t",initialCycle);
     history.replaceState(null,"",url);

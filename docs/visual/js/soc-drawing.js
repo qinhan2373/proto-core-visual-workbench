@@ -216,7 +216,7 @@ function drawFlows(flows,links){
     const first=reverse?edges.at(-1).b:edges[0].a,last=reverse?edges[0].a:edges.at(-1).b;
     const length=points.slice(1).reduce((sum,p,j)=>sum+Math.hypot(p[0]-points[j][0],p[1]-points[j][1]),0);
     const duration=Math.min(2600,Math.max(850,length*3.4)),count=background?2:inside?Math.max(3,Math.ceil(length/115)):Math.max(1,Math.ceil(length/115));
-    const ink=m===1?"var(--sr-dma)":inks[edges[0].kind],id="sr-flow-"+i;
+    const ink=flow.fault?"var(--bad)":m===1?"var(--sr-dma)":inks[edges[0].kind],id="sr-flow-"+i;
     const beads=wait?"":Array.from({length:count},(_,j)=>
       '<g class="sr-flow-bead"><circle class="sr-bead-rim" r="5"/><circle class="sr-bead-center" r="2.3"/>'+
       '<animateMotion dur="'+duration+'ms" begin="'+(-(j+.28)*duration/count).toFixed(1)+'ms" repeatCount="indefinite"><mpath href="#'+id+'"/></animateMotion></g>').join("");
@@ -280,7 +280,7 @@ export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiti
     if(wide&&link==="core-xbar"){
       x=172;y=305;link="down-xbar";
     }
-    return `<g class="soc-packet" data-x="${x}" data-y="${y}" data-width="${maxWidth}"${link?` data-link="${link}"`:""} style="--ink:${inks[kind]}">
+    return `<g class="soc-packet${kind==="fault"?" sr-error":""}" data-x="${x}" data-y="${y}" data-width="${maxWidth}"${link?` data-link="${link}"`:""} style="--ink:${kind==="fault"?"var(--bad)":inks[kind]}">
       ${rect(0,0,0,0,"packet-face",6)}${text(0,0,label.replaceAll("&","&amp;").replaceAll("<","&lt;"),"packet-text")}</g>`;
   }).join("");
   const pairLink=paired?`<g class="sta-pair" data-instance="u_nor"><path d="M${links.find(e=>e.id==="norctl-nor").points.join("L")}"/>

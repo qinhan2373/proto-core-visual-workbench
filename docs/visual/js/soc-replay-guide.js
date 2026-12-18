@@ -1,8 +1,68 @@
-import {apb,command,hex,pair,sramWord} from "./soc-transactions.js?v=wide-ds-2";
+import {apb,byte,command,hex,pair,sramWord} from "./soc-transactions.js?v=single-programs-1";
+import {busFault} from "./soc-single-programs.js?v=single-programs-1";
+
+const continuous=[["全程连续回放（启动至 PASS）","Continuous replay (reset to PASS)"]];
+const programs={
+  "uart-hello":{
+    windows:continuous,
+    intro:["配置 8N1 → 写入 THR → 观察 TXD → 结果字 (PASS)","Set 8N1 → Write THR → Watch TXD → PASS"],
+    lessons:[
+      [49,"配置串口","Configure UART","T33 和 T40 分别写入 DLL、DLM。T49 可见分频为 1，LCR=3 选择 8 位数据、无校验、1 位停止位。",
+        "DLL and DLM are written at T33 and T40. At T49 the divisor is 1 and LCR=3 selects 8 data bits, no parity and one stop bit."],
+      [90,"THR 接收 H","THR accepts H","T90 的 APB 写入把 H 交给发送队列。控制台立即显示 H，引脚还要等移位寄存器装载。",
+        "The APB write queues H at T90. The console updates immediately while the shift register loads."],
+      [93,"H 起始位","H start bit","T93 起始位拉低 TXD，每位占 16 拍。T123 接收 I 时，H 仍在发送。",
+        "The start bit drives TXD low at T93. Each bit lasts 16 cycles. H is still on the wire when THR accepts I at T123."],
+      [255,"发送 I","Transmit I","H 的停止位从 T237 开始。T255 开始发送 I，T275 接收的换行符要在队列中等待。",
+        "The stop bit of H starts at T237. I starts at T255. The line feed accepted at T275 waits in the FIFO."],
+      [417,"换行起始位","LF start bit","T417 开始发送换行符。FIFO 已空，移位寄存器仍在逐位输出。",
+        "LF starts at T417. The FIFO is empty while the shift register continues driving the pin."],
+      [432,"写入结果字 (PASS)","Store PASS","程序检查 FIFO 空标志后写入结果字。采样结束时，换行符还没发完。",
+        "The program checks for an empty FIFO before storing PASS. The capture ends before LF finishes."]
+    ]
+  },
+  "gpio-led-irq":{
+    windows:continuous,
+    intro:["点灯与显示 → 按键 → PLIC 仲裁 → 中断返回 → 结果字 (PASS)","LEDs & display → Button → PLIC → Return → PASS"],
+    lessons:[
+      [26,"点亮 LED","Light LEDs","CPU 经 APB 写 GPIO。T26 可见 LED 变为 0x00a5，最低 8 位中有 4 位点亮。",
+        "The CPU writes GPIO over APB. At T26 the LED register reads 0x00a5, lighting four of the low eight LEDs."],
+      [35,"显示 2026","Display 2026","数码管和 LED 有各自的寄存器。T35 数码管显示 2026，LED 保持原值。",
+        "The display and LEDs have separate registers. At T35 the display reads 2026 and the LEDs keep their pattern."],
+      [108,"按键上升沿","Button rises","T108 按键输入变高，T109 GPIO 拉高 IRQ3。T110 PLIC 拉高 MEIP，T112 核心进入外部中断处理程序。",
+        "The button rises at T108. GPIO asserts IRQ3 at T109, the PLIC asserts MEIP at T110, and the core takes the interrupt at T112."],
+      [118,"认领 IRQ3","Claim IRQ3","T118 读 CLAIM 得到 3。下一拍 PLIC 撤销 MEIP，GPIO 的挂起位仍需软件清除。",
+        "CLAIM returns 3 at T118. The PLIC drops MEIP next cycle. Software still needs to clear the GPIO pending bit."],
+      [138,"清除中断源","Clear source","T138 可见 IRQ3 拉低。T142 写 COMPLETE 释放中断源，T145 派发 mret。",
+        "IRQ3 is low at T138. COMPLETE releases the source at T142. The core issues mret at T145."],
+      [164,"更新显示","Refresh display","中断返回后，T157 可见 LED 变为 0x00ff，T164 数码管变为 0001。程序在 T169 写入结果字。",
+        "After return, the LEDs read 0x00ff at T157 and the display reads 0001 at T164. The program stores PASS at T169."]
+    ]
+  },
+  "bus-fault-trap":{
+    windows:continuous,
+    intro:["越界读 → 读异常 → 保留槽写入 → 写异常 → SRAM 校验 → 结果字 (PASS)","Unmapped read → Load fault → Reserved slot → Store fault → SRAM check → PASS"],
+    lessons:[
+      [36,"读返回 DECERR","Read DECERR","T27 的读地址 0x90000000 未命中任何从端。T36 由 Xbar 直接返回 DECERR，读数据无效。",
+        "The read of 0x90000000 at T27 matches no slave. At T36 the Xbar returns DECERR itself. The read data is invalid."],
+      [37,"读异常 · 原因 5","Load fault · 5","T37 核心进入 Trap。mepc 指向出错的 lw，mtval 保存访问地址。处理程序记录两项故障信息，T82 派发 mret。",
+        "At T37 mepc identifies the faulting lw and mtval holds its address. The handler logs the cause and address, then issues mret at T82."],
+      [91,"写返回 SLVERR","Write SLVERR","0x10006000 指向 APB 保留槽。T90 桥内检测到错误，PSEL 为 0。T91 经 B 通道返回 SLVERR。",
+        "0x10006000 selects a reserved APB slot. The bridge detects the error at T90 with PSEL low and returns SLVERR on B at T91."],
+      [92,"写异常 · 原因 7","Store fault · 7","T92 的 mepc 指向出错的 sw。处理程序保存原因 7 和访问地址，将 mepc 加 4，T111 派发 mret。",
+        "At T92 mepc points to the faulting sw. The handler logs cause 7 and the address, advances mepc by 4 and issues mret at T111."],
+      [170,"正常读回 SRAM","SRAM readback","T156 读回第二个故障地址。T170 正常读回 0x000005a5，确认异常返回后仍可访问 SRAM。",
+        "The program checks the second fault address at T156. Reading 0x000005a5 at T170 confirms SRAM works after the faults."],
+      [177,"写入结果字 (PASS)","Store PASS","两组原因和地址都通过校验后，程序向 0x0f002000 写入 1。下一拍可见新值。",
+        "After checking both causes and addresses, the program writes 1 to 0x0f002000. The new value appears in the next sample."]
+    ]
+  }
+};
 
 // Bookmark keys come from the capture. A sampling window can span several
 // phases or provide additional context without a bookmark of its own.
 const guides={
+  ...programs,
   "core-datapath":{
     intro:["SRAM 取指 → 整字存取 → 循环求和 → 窄访存 → mscratch → 结果字 (PASS)",
       "Fetch from SRAM → Store & load → Sum loop → Narrow accesses → mscratch → Report"],
@@ -131,6 +191,60 @@ const rxLevels=s=>`RX FIFO=${s["uart.rx_cnt"]} · IRQ1=${s["plic.uart_irq"]} · 
 const bridgeRead=d=>d.axi.find(x=>!x.m&&x.ch==="R"&&x.id==="bridge"&&x.fire);
 const rbrRead=(bus,s)=>bus?.id==="uart"&&bus.fire&&!bus.write&&bus.offset===0&&!(s["uart.lcr"]&128);
 const statusRead=bus=>bus?.id==="dmactl"&&bus.fire&&!bus.write&&bus.offset===16;
+
+// Compare adjacent pre-edge samples only. Bookmarks label the lesson,
+// while the two samples determine what has actually changed.
+function programEvidence(frame,d,next,L){
+  const {program,s,t,tx}=frame;
+  const uart=program==="uart-hello",gpio=program==="gpio-led-irq";
+  const fields=uart?["uart.uart_txd","uart.tx_cnt","uart.tx_busy","uart.lcr","uart.thr_push"]:
+    gpio?["gpio.gpio_in","gpio.led","gpio.seg","gpio.pending","gpio.enable","plic.gpio_irq","core.irq_external","plic.claimed"]:
+    ["core.dbg_mcause","core.dbg_mepc","core.dbg_mtval","sram.mem_2004","sram.mem_2008","sram.mem_200c","sram.mem_2010","sram.mem_2014"];
+  const labels={"uart.tx_cnt":"TX FIFO","plic.gpio_irq":"IRQ3","core.irq_external":"MEIP","sram.mem_2000":L("结果字","Result")};
+  const trap=sample=>{
+    const cause=sample["core.trap_mcause"];
+    return "Trap · mcause="+(cause>9?hex(cause):cause)+" · mepc="+hex(sample["core.trap_mepc"]);
+  };
+  const {fault,signal,bus}=d;
+  let now=d.summary;
+  if(s["reset.rst_core"]||frame.changed.has("reset.rst_core"))
+    now=s["reset.rst_core"]?L("核心复位中","Core in reset"):L("复位释放","Reset released");
+  else if(s["core.trap_valid"])now=trap(s);
+  else if(fault?.channel)now="M0 · "+fault.channel+" ← "+(fault.node==="bridge"?"APB Bridge":"Xbar")+" · "+fault.code;
+  else if(fault)now="P"+s["bridge.win"]+" · present="+s["bridge.present"]+" · PSEL="+s["bridge.psel"]+" · p_err="+s["bridge.p_err"];
+  else if(s["plic.claim_fire"])now="PLIC · CLAIM="+s["plic.best_id"]+" · MEIP="+s["core.irq_external"];
+  else if(frame.datapath.write){
+    const {address,data}=frame.datapath.write;
+    now="SRAM["+hex(address)+"] ← "+hex(data)+(address===0x0f002000&&data===1?" · PASS":"");
+  }else if(s["sram.mem_2000"]===1)now=L("结果字 (PASS)","Result word (PASS)")+" · 0x0f002000 = 1";
+  else if(uart&&bus?.id==="uart"&&bus.fire&&bus.write&&s["uart.thr_push"])
+    now="THR ← "+byte(s["uart.wbyte"])+(tx?" · "+signal.text:"");
+  else if(uart&&frame.changed.has("uart.lcr"))
+    now="LCR="+hex(s["uart.lcr"],2)+(s["uart.lcr"]===3?" · 8N1":" · DLAB="+(s["uart.lcr"]>>7));
+  else if(signal)now=signal.text;
+  else if(gpio&&(frame.changed.has("gpio.led")||frame.changed.has("gpio.seg")))
+    now="LED="+hex(s["gpio.led"],4)+" · SEG="+hex(s["gpio.seg"],4);
+  else if(gpio&&s["plic.gpio_irq"])now="IRQ3 → PLIC · MEIP="+s["core.irq_external"];
+  else if(gpio&&frame.changed.has("plic.gpio_irq"))now="PENDING="+s["gpio.pending"]+" · IRQ3="+s["plic.gpio_irq"];
+  if(!next)return {now,follow:L("已到采样末拍","End of capture")};
+  let follow;
+  const error=program==="bus-fault-trap"&&busFault(next);
+  if(next["core.trap_valid"])follow=trap(next);
+  else if(gpio&&s["plic.claim_fire"]&&(next["plic.claimed"]&4))follow=L("IRQ3 已认领","IRQ3 claimed")+" · MEIP="+next["core.irq_external"];
+  else if(error)follow=error.channel?error.channel+" · "+error.code:"APB · p_err="+next["bridge.p_err"];
+  else if(next["plic.claim_fire"])follow="CLAIM="+next["plic.best_id"];
+  else if(next["uart.thr_push"]&&apb(next)?.fire)follow="THR ← "+byte(next["uart.wbyte"]);
+  else{
+    const changes=["reset.rst_core","sram.mem_2000",...fields,"core.csr_redirect_pc"]
+      .filter(key=>s[key]!==next[key]&&(key!=="core.csr_redirect_pc"||next["core.csr_redirect_valid"]));
+    follow=changes.slice(0,3).map(key=>{
+      const v=next[key],label=labels[key]??key.split(".")[1];
+      return label+"="+(v>9?hex(v,key.startsWith("gpio.")?4:8):v);
+    }).join(" · ");
+  }
+  if(!follow&&tx)follow=L("TXD 保持为 ","TXD stays at ")+next["uart.uart_txd"];
+  return {now,follow:"T"+(t+1)+" · "+(follow||L("关键状态保持不变","Key state unchanged"))};
+}
 
 // Separate the sampled transfer, any confirmed change at t+1 and the
 // explanation from firmware/RTL. Never infer completion from a bookmark.
@@ -290,7 +404,11 @@ export function wideBookmarks(frames){
 
 export function replayGuide(trace,frames,L){
   const guide=guides[trace.id]??guides[trace.id.startsWith("core-datapath")?"core-datapath":trace.id];
-  const phases=trace.meta?.downsizerActive===true?wideBookmarks(frames).map(({cycle:t,labelZh,labelEn,why})=>
+  const phases=guide.lessons?guide.lessons.map(([t,zh,en,whyZh,whyEn])=>{
+    const index=frames.findIndex(f=>f.t===t);
+    if(index<0||!trace.bookmarks.some(([mark])=>mark===t))throw Error("Missing lesson bookmark T"+t);
+    return {t,index,title:L(zh,en),why:L(whyZh,whyEn)};
+  }):trace.meta?.downsizerActive===true?wideBookmarks(frames).map(({cycle:t,labelZh,labelEn,why})=>
     ({t,index:frames.findIndex(f=>f.t===t),title:L(labelZh,labelEn),why:L(...why)})):trace.bookmarks.map(([t,zh,key],order)=>{
     const [title,why]=guide.explanations?[[zh,key],guide.explanations[order]]:guide.phases[key];
     const index=frames.findIndex(f=>f.t===t);
@@ -337,6 +455,14 @@ export function replayGuide(trace,frames,L){
     // A phase explains the mechanism, never the activity of a nearby frame.
     const crossWindow=!!next&&next.t>window.last;
     const index=window.start+t-window.first;
+    if(guide.lessons){
+      const mark=trace.bookmarks.find(([cycle])=>cycle>t);
+      const watch=mark?"T"+mark[0]+" · "+L(mark[1],mark[2]):L("已到达最后一个关键事件。","Last key event reached.");
+      const sample=programEvidence(frame,detail,adjacentSample(frames,index,1),L);
+      const phase=detail.fault&&!detail.fault.channel?next:current;
+      const context=phase?.why??L("复位释放后，核心从 SRAM 取指并执行程序。","After reset the core fetches the program from SRAM.");
+      return {...cursor,title,count,context,...sample,watch,jump:"",gap:""};
+    }
     const {fact,follow,why}=evidence(trace.id,frame,detail,adjacentSample(frames,index,-1),adjacentSample(frames,index,1),L);
     const phase=frame.datapath?(current??next):(exact||!next||crossWindow?current:next);
     const context=frame.ds&&exact?current.why:why??window.why??phase?.why;

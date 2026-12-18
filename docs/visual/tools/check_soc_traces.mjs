@@ -10,15 +10,20 @@ import {placePacket} from "../js/soc-drawing.js?v=drill15-1";
 import {adjacentSample,replayGuide} from "../js/soc-replay-guide.js?v=drill15-1";
 import {handshakeEndpoints,replayMonitors} from "../js/soc-replay.js?v=drill15-1";
 
+const programs = {
+  "uart-hello": {cycles:436, issued:123, marks:[49,90,93,123,255,275,417,432]},
+  "gpio-led-irq": {cycles:173, issued:41, marks:[26,35,108,109,110,112,118,138,142,145,164,169]},
+  "bus-fault-trap": {cycles:181, issued:45, marks:[36,37,82,91,92,111,156,170,177]}
+};
 const paths=Object.keys(scenarios);
-assert.deepEqual(new Set(paths),new Set(["timer-uart","plic-irq","dma-coherence","nor-sdram","core-datapath","core-datapath-dual","core-datapath-quad"]));
+assert.deepEqual(new Set(paths),new Set([...Object.keys(programs),"timer-uart","plic-irq","dma-coherence","nor-sdram","core-datapath","core-datapath-dual","core-datapath-quad"]));
 assert.deepEqual(scenarios["core-datapath"],["核心指令流（Single · 32-bit · 214 拍）","Core stream (Single · 32-bit · 214 cycles)"]);
-const legacyPaths=paths.filter(name=>!name.endsWith("-dual")&&!name.endsWith("-quad"));
+const legacyPaths=paths.filter(name=>!Object.hasOwn(programs,name)&&!name.endsWith("-dual")&&!name.endsWith("-quad"));
 const traces=await Promise.all(legacyPaths.map(async name=>{
   const file=new URL("../data/proto-soc/traces/"+name+".json",import.meta.url);
   return JSON.parse(await readFile(file,"utf8"));
 }));
-const original=new Set(Object.keys(traces[paths.indexOf("timer-uart")].frames[0].delta));
+const original=new Set(Object.keys(traces[legacyPaths.indexOf("timer-uart")].frames[0].delta));
 assert.equal(original.size,264);
 const hash=/^[0-9a-f]{64}$/;
 function checkPackets(items){
@@ -516,12 +521,6 @@ for(const arch of ["dual","quad"]){
   console.log(id,marks.map(m=>m.t),"loop",hex(hit.datapath.fetch.address));
 }
 
-// Standalone SRAM lessons are intentionally independent of the UI scenario list.
-const programs = {
-  "uart-hello": {cycles:436, issued:123, marks:[49,90,93,123,255,275,417,432]},
-  "gpio-led-irq": {cycles:173, issued:41, marks:[26,35,108,109,110,112,118,138,142,145,164,169]},
-  "bus-fault-trap": {cycles:181, issued:45, marks:[36,37,82,91,92,111,156,170,177]}
-};
 const reference = traces.find(trace => trace.id === "core-datapath");
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const fire = (s, ch) => s["m0."+ch+"valid"] && s["m0."+ch+"ready"];
@@ -544,7 +543,23 @@ for (const [id,{cycles,issued,marks}] of Object.entries(programs)) {
     assert.match(h,hash);
   sharedSimulator.add(trace.simulator_sha256);
 
-  const states = decodeFrames(trace).map(({t,s,segment},i)=>{
+  const frames=decodeFrames(trace);
+  for(const lang of [zh=>zh,(_,en)=>en]){
+    const guide=replayGuide(trace,frames,lang);
+    assert.equal(guide.phases.length,6);
+    assert(guide.phases.every(p=>marks.includes(p.t)));
+    for(const [index,frame] of frames.entries()){
+      const detail=describe(frame,lang);
+      const {now,follow,context,watch}=guide.reading(frame,detail);
+      assert(now&&follow&&context&&watch);
+      const panel=replayMonitors(trace,frames,index,detail,lang);
+      assert.doesNotMatch(panel,/undefined|NaN/);
+      if(id==="uart-hello")assert.equal(frame.consoleText,String.fromCharCode(...trace.uart.filter(([t])=>t<=index).map(([,v])=>v)));
+      if(id==="gpio-led-irq")assert.equal(detail.edges.some(e=>e.id==="plic-core"),!!frame.s["core.irq_external"]);
+      if(id==="bus-fault-trap")assert.equal(detail.fault?.code,({36:"DECERR",90:"SLVERR",91:"SLVERR"})[index]);
+    }
+  }
+  const states = frames.map(({t,s,segment},i)=>{
     assert.equal(t,i);
     assert.equal(segment,0);
     assert.equal(Object.keys(s).length,291);

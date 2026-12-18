@@ -17,12 +17,14 @@ import { bindMachine, busMachines, faultPending, singleDivider, lsuMachine, syst
 import { bindCacheTopology } from "./single-cache.js?v=split-cache-1";
 import { cacheMachines, cacheActivity, cacheConfiguration } from "./multi-cache.js?v=5e832a8284d1e9ce";
 
+import {singlePrograms} from "./soc-single-programs.js?v=single-programs-1";
 import {pipelineConfig} from "./pipeline-config.js";
 
 const config=pipelineConfig(document.documentElement.dataset.arch);
 const directory=config.directory, timing=pipelineTiming(config);
 const drillDataVersion="?v=wide-ds-2";
 const scenes={
+  ...singlePrograms,
   "core-datapath":["核心指令流（Datapath）","Core instruction stream (Datapath)"],
   "core-datapath-dual":["核心指令流（Dual · 64-bit · 165 拍）","Core stream (Dual · 64-bit · 165 cycles)"],
   "core-datapath-quad":["核心指令流（Quad · 128-bit · 147 拍）","Core stream (Quad · 128-bit · 147 cycles)"],
@@ -259,14 +261,14 @@ function isRetireRoute(key) {
 async function loadDrilldown(url,scene) {
   const style=document.createElement("link");
   style.rel="stylesheet";
-  style.href="css/soc-core-pipeline.css?v=wide-ds-3";
+  style.href="css/soc-core-pipeline.css?v=single-programs-1";
   const styled=new Promise((resolve,reject)=>{
     style.onload=resolve;
     style.onerror=()=>reject(Error("Stylesheet · "+style.href));
   });
   document.head.append(style);
   const opened=Promise.all([
-    import("./soc-core-pipeline.js?v=wide-ds-3"),
+    import("./soc-core-pipeline.js?v=single-programs-1"),
     import("./soc-core-apb.js?v=uxm1"),
     loadJson("data/proto-soc/core-traces/"+scene+".json"+drillDataVersion),
     config.wide?loadJson("data/proto-soc/traces/"+scene+".json"+drillDataVersion):null

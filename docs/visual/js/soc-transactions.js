@@ -1,7 +1,9 @@
 // Each segment starts with a full pre-edge sample. Never diff across a gap.
 import {nodes,links,windows,slots} from "./soc-map.js?v=soc-sta-5";
+import {singlePrograms,isSingleProgram,busFault,accessFault,responses} from "./soc-single-programs.js?v=single-programs-1";
 
 export const scenarios={
+  ...singlePrograms,
   "timer-uart":["定时中断与串口","Timer & UART"],
   "plic-irq":["外设中断与 PLIC","Peripheral IRQ & PLIC"],
   "dma-coherence":["DMA 与缓存一致性","DMA & cache coherence"],
@@ -91,8 +93,9 @@ export function downsizerMode({size,len},L){
 }
 
 export function decodeFrames(trace){
+  const program=isSingleProgram(trace.id)?trace.id:null;
   let inflight;
-  let last,segment=-1,aw;
+  let last,segment=-1,aw,consoleText="";
   return trace.frames.map(({t,delta,instructions})=>{
     const start=last?.t!==t-1;
     if(start)segment++;
@@ -102,7 +105,23 @@ export function decodeFrames(trace){
       if(start||s["ds.rst"])inflight={};
       frame.ds=sampleDownsizer(s,t,inflight);
     }
-    if(trace.id.startsWith("core-datapath")){
+    if(program)frame.program=program;
+    if(program==="uart-hello"){
+      const bus=apb(s);
+      if(start)consoleText="";
+      if(bus?.id==="uart"&&bus.fire&&bus.write&&s["uart.thr_wr"]&&s["uart.thr_push"]&&!s["uart.loopback"])
+        consoleText+=String.fromCharCode(s["uart.wbyte"]);
+      frame.consoleText=consoleText;
+      // A FIFO pop precedes the first low bit. Do not reuse the previous
+      // byte while TX is loading the next frame.
+      if(s["uart.tx_busy"]&&!s["uart.loopback"]){
+        const tx=trace.txdFrames.findLast(row=>row.start<=t);
+        const ticks=16*(s["uart.dll"]+256*s["uart.dlm"]);
+        const bit=tx&&ticks?Math.floor((t-tx.start)/ticks):null;
+        if(bit!=null&&bit<=9&&s["uart.lcr"]===3)frame.tx={byte:tx.byte,bit};
+      }
+    }
+    if(program||trace.id.startsWith("core-datapath")){
       // This Xbar serializes writes. Retain only an accepted, single-beat
       // CPU address for the lifetime of the matching write grant.
       if(start||!s["xbar.wr_busy"]||s["xbar.wr_g"]!==0||s["xbar.wr_t"]!==aw?.target)aw=null;
@@ -151,7 +170,7 @@ export function apb(s){
 const axiValue=x=>hex(x.value,x.ch==="B"?1:8);
 
 function axiEvent(x,s,L){
-  const master=x.m?"DMA(M1)":"CPU(M0)",value=axiValue(x);
+  const master=x.m?"DMA(M1)":"CPU(M0)",value=x.response&&x.response!=="OKAY"?x.response:axiValue(x);
   const name=windows[x.target]?.[3],arrow=x.returning?" ← ":" → ";
   // W may already be valid on the AW handshake. Until the write owner is
   // latched, do not attach a destination or imply that data was accepted.
@@ -195,9 +214,16 @@ function apbEvent(bus,s,L){
 }
 
 export function describe(frame,L){
-  const {s,instructions,changed,datapath}=frame,axi=transfers(s),bus=apb(s);
+  const {s,instructions,changed,datapath,program}=frame,axi=transfers(s),bus=apb(s);
+  const fault=program==="bus-fault-trap"?busFault(s):null;
+  const gpio=program==="gpio-led-irq";
   const ids=new Set(),wires=new Set(),captions=[],events=[];
-  const record=(kind,text,brief=text,evidence)=>events.push({kind,text,brief,evidence});
+  let signal;
+  const record=(kind,text,brief=text,evidence)=>{
+    const event={kind,text,brief,evidence};
+    events.push(event);
+    return event;
+  };
   const line=id=>wires.add(id);
   const chip=(x,y,kind,label,maxWidth,link)=>captions.push({x,y,kind,label,maxWidth,link});
   const irq=sources.flatMap((name,i)=>s["plic."+name+"_irq"]?[i+1]:[]);
@@ -212,6 +238,12 @@ export function describe(frame,L){
     chip(427,67,"irq",[timer?"MTIP":"",soft?"MSIP":""].filter(Boolean).join(" + ")+" → Core");
   }
   if(ext)line("plic-core");
+  if(gpio&&ext)chip(524,49,"irq","MEIP → Core");
+  if(fault&&!fault.channel){
+    ids.add("bridge");
+    chip(121,525,"fault","APB · "+fault.code);
+    signal=record("level",L("APB 保留槽","Reserved APB slot")+" P"+s["bridge.win"]+" · PSEL="+s["bridge.psel"]+" · "+fault.code);
+  }
   for(const n of irq)line(slots[n-1][0]+"-plic");
   if(irq.length)chip(865,463,"irq","IRQ"+irq.join("/")+" → PLIC");
   if(claim||complete){
@@ -219,12 +251,12 @@ export function describe(frame,L){
     record("irq",claim?L("读取 PLIC CLAIM，上升沿后中断源 "+id+" 从挂起转为已认领","PLIC CLAIM · IRQ"+id+" goes from pending to claimed"):
       L("写入 PLIC COMPLETE，上升沿后释放中断源 "+id,"PLIC COMPLETE · IRQ"+id+" is released on the rising edge"),"PLIC "+op+" · IRQ"+id);
     const port=nodes.plic,left=nodes.xbar.x+nodes.xbar.w;
-    chip((left+port.x)/2,port.y+port.h/2,"irq",op+" "+id,port.x-left-12);
+    chip((left+port.x)/2,port.y+port.h/2,"irq",op+(gpio?"=":" ")+id,port.x-left-12);
   }
   if(s["core.trap_valid"]){
     const cause=s["core.trap_mcause"];
-    const reason=({2147483655:L("定时中断","timer interrupt"),2147483651:L("软件中断","software interrupt"),
-      2147483659:L("外部中断","external interrupt")})[cause]??hex(cause);
+    const reason=(program&&accessFault(cause))||({2147483655:L("定时中断","timer interrupt"),2147483651:L("软件中断","software interrupt"),
+      2147483659:L("外部中断","external interrupt")})[cause]||hex(cause);
     record("irq",L("CPU 响应"+reason+"，进入 Trap","CPU takes "+reason));
   }
   if(changed.has("plic.uart_irq")&&!s["plic.uart_irq"])record("irq",L("UART 撤销 IRQ1","UART deasserts IRQ1"));
@@ -267,11 +299,28 @@ export function describe(frame,L){
   }
   if(s["uart.tx_busy"]&&!s["uart.loopback"]){
     line("serial-uart");
+    if(frame.tx){
+      const {byte:value,bit}=frame.tx;
+      const phase=bit===0?L("起始位","Start"):bit===9?L("停止位","Stop"):"D"+(bit-1);
+      const label="TXD · "+byte(value)+" "+phase+" = "+s["uart.uart_txd"];
+      chip(nodes.serial.x+nodes.serial.w/2,716,"apb",label);
+      signal=record("pin",label);
+    }
     record("level",L("UART 正在发送","UART TX busy"));
   }
   if(s["spi.busy"])line("sd-spi");
   if(s["i2c.tip"])line("twi-i2c");
-  if(changed.has("gpio.gpio_out")||changed.has("gpio.gpio_in"))line("pads-gpio");
+  if(changed.has("gpio.gpio_out")||changed.has("gpio.gpio_in")||gpio&&changed.has("gpio.seg_out"))line("pads-gpio");
+  if(gpio){
+    // A driven output keeps the wire lit. Only changes animate the pins.
+    if(s["gpio.gpio_out"]||s["gpio.seg_out"])line("pads-gpio");
+    if(changed.has("gpio.gpio_in")){
+      const level=s["gpio.gpio_in"]&1;
+      const label="gpio_in[0] "+(level?"↑ 1":"↓ 0");
+      chip(nodes.pads.x+nodes.pads.w/2,716,"pin",label);
+      signal=record("pin",label);
+    }
+  }
   if(irq.includes(6)&&changed.has("plic.dma_irq"))record("irq",L("DMA 搬运完成，拉高 IRQ6","DMA completed · IRQ6 asserted"));
   const reverse=new Set(),forward=new Set(),waiting=new Set();
   if(bus?.id&&!bus.fire)waiting.add("bridge-"+bus.id);
@@ -281,6 +330,8 @@ export function describe(frame,L){
       if(x.ch==="W")x.strb=s["m0.wstrb"];
       if((x.ch==="W"||x.ch==="B")&&datapath.aw)x.aw=datapath.aw;
     }
+    if(program==="bus-fault-trap"&&x.returning&&!x.m)
+      x.response=responses[s["m0."+x.ch.toLowerCase()+"resp"]];
     events.push(axiEvent(x,s,L));
     const upstream=x.m?"dma-xbar":"core-xbar";
     line(upstream);
@@ -301,11 +352,12 @@ export function describe(frame,L){
     const label=channels.map(x=>{
       const status=x.ch+(x.fire?"✓":" WAIT");
       if(write&&x!==write)return status;
-      const response=x.ch==="B"&&x.fire&&x.value===0?" · OKAY":"";
+      if(x.response&&x.response!=="OKAY")return status+" · "+x.response;
+      const response=(x.response==="OKAY"||x.ch==="B"&&x.value===0)&&x.fire?" · OKAY":"";
       return status+" "+(x===write?hex(x.aw.address)+" · ":"")+axiValue(x)+response;
     }).join(" ");
     const master=m?nodes.dma:nodes.core,below=m?nodes.reset:nodes.dma;
-    chip(master.x+master.w/2,(master.y+master.h+below.y)/2,"axi","M"+m+" "+label,322,master.id+"-xbar");
+    chip(master.x+master.w/2,(master.y+master.h+below.y)/2,fault?.channel&&m===0?"fault":"axi","M"+m+" "+label,322,master.id+"-xbar");
   }
   if(serial){
     line("flash-norctl");line("norctl-nor");
@@ -344,7 +396,7 @@ export function describe(frame,L){
   // prioritise the same event in the header, reader, preview and dialog.
   const writeEvent=datapath&&events.find(e=>e.channel?.ch==="W"&&e.channel.m===0&&e.channel.fire);
   const csr=datapath&&kind==="idle"&&ops.find(e=>e.instruction.unit==="csr");
-  const main=writeEvent||csr||events.find(e=>e.kind===kind)||events.find(e=>e.kind==="core")||events[0];
+  const main=writeEvent||signal||csr||events.find(e=>e.kind===kind)||events.find(e=>e.kind==="core")||events[0];
   const headline=[main,...events.filter(e=>e.channel&&e!==main)];
   const rest=events.filter(e=>!headline.includes(e));
   const ordered=[...headline,...rest];
@@ -361,6 +413,6 @@ export function describe(frame,L){
   const notes=ordered.map(e=>e.text);
   const edges=links.filter(x=>wires.has(x.id));
   for(const e of edges){ids.add(e.a);ids.add(e.b);}
-  const metric=n=>writeEvent&&n.id==="xbar"?"WSTRB="+hex(writeEvent.channel.strb,1):"";
-  return {ids:[...ids],edges,reverse,forward,waiting,metric,captions,axi,bus,irq,notes,kind,events:ordered,summary,now};
+  const metric=n=>fault?.node===n.id?fault.code:writeEvent&&n.id==="xbar"?"WSTRB="+hex(writeEvent.channel.strb,1):"";
+  return {ids:[...ids],fault,signal,edges,reverse,forward,waiting,metric,captions,axi,bus,irq,notes,kind,events:ordered,summary,now};
 }

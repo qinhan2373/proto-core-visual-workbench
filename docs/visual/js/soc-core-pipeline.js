@@ -1,3 +1,5 @@
+import {isSingleProgram,accessFault,responses} from "./soc-single-programs.js?v=single-programs-1";
+
 const source="soc";
 const $=id=>document.getElementById(id);
 const svg="http://www.w3.org/2000/svg";
@@ -31,8 +33,8 @@ async function wideCompanion(raw,soc){
   if(!soc?.meta?.downsizerActive||soc.id!==meta.socScene||soc.meta.coreArch!==meta.coreArch||
     soc.meta.coreAxiDw!==meta.coreAxiDw||soc.cycles!==cycles||soc.frames.length!==cycles||
     !soc.frames.every((frame,i)=>frame.t===meta.absCycles[i]))throw Error("Wide SoC capture mismatch");
-  const {decodeFrames,transfers,downsizerMode}=await import("./soc-transactions.js?v=wide-ds-2");
-  const {wideBookmarks}=await import("./soc-replay-guide.js?v=wide-ds-2");
+  const {decodeFrames,transfers,downsizerMode}=await import("./soc-transactions.js?v=single-programs-1");
+  const {wideBookmarks}=await import("./soc-replay-guide.js?v=single-programs-1");
   const samples=decodeFrames(soc);
   const peer=samples.map(({s,ds})=>{
     const peripherals=transfers(s).map(({m,ch,id,target,fire})=>{
@@ -109,6 +111,7 @@ const targets={plic:"PLIC",clint:"CLINT",apb:"APB Bridge",sdram:"SDRAM",sram:"SR
   "boot-rom":"Boot ROM",uart:"UART","dma-control":"DMA"};
 const targetOf=(entry,L)=>{
   const target=entry.target??entry.detail?.target??entry.name;
+  if(target==="unmapped")return "Xbar";
   return target==="unresolved"?L("目标未确认","Unresolved target"):targets[target]??target.toUpperCase();
 };
 const active=entry=>entry.request===true||entry.accepted===true||entry.wait===true||entry.completion===true;
@@ -127,7 +130,6 @@ function masterTransfers(sample,master){
   });
 }
 const cpuTransfers=sample=>masterTransfers(sample,"M0");
-const responses=["OKAY","EXOKAY","SLVERR","DECERR"];
 
 function channelState(entry){
   const valid=axiPin(entry,"valid"),ready=axiPin(entry,"ready");
@@ -149,6 +151,7 @@ function peerTransfer(entry,L){
   let op=channel,info="";
   if(Number.isInteger(value)){
     if(channel==="B")op+=" "+(responses[value]??value);
+    else if(channel==="R"&&axiPin(entry,"resp")===3)op+=" DECERR";
     else if(channel==="R")op+="="+(value<10?value:hex(value));
     else info=" · "+hex(value,address?8:1);
   }
@@ -499,7 +502,7 @@ function transferFact(entry,L,moduleSummary=false){
   return [...route,
     entry.origin?entry.origin.channel+" T"+entry.origin.cycle:null,
     Number.isInteger(address)?hex(address):null,
-    Number.isInteger(data)?channel+"DATA="+hex(data):null,
+    channel==="R"&&pins.rresp===3?"RRESP=3 DECERR":Number.isInteger(data)?channel+"DATA="+hex(data):null,
     channel==="W"&&Number.isInteger(pins.wstrb)?"WSTRB="+hex(pins.wstrb,1):null,
     channel==="W"&&pins.wlast===1?(accepted?L("末拍写数据 (WLAST)","Last write beat"):"WLAST=1"):null,
     channel==="B"?L("写响应","Write response"):null,
@@ -561,7 +564,8 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
   const bookmarks=(meta.bookmarks??[]).filter(mark=>abs.includes(mark.cycle));
   const input=url.searchParams.get("t");
   const requested=/^\d+$/.test(input)&&Number.isSafeInteger(Number(input))?Number(input):null;
-  const start=scene.startsWith("core-datapath")?abs[0]:bookmarks[0]?.cycle??abs[0];
+  const program=isSingleProgram(scene);
+  const start=program||scene.startsWith("core-datapath")?abs[0]:bookmarks[0]?.cycle??abs[0];
   let cycle=requested===null?start:abs.reduce((nearest,t)=>
     Math.abs(t-requested)<Math.abs(nearest-requested)?t:nearest);
   const containing=t=>windows.findIndex(([, ,a,b])=>t>=a&&t<=b);
@@ -733,12 +737,14 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       for(const [i,[,,a,b]] of windows.entries()){
         if(i&&a>windows[i-1][3]+1)append(list,"small",null,"∥ "+L("未采样","Capture gap")+
           " · T"+(windows[i-1][3]+1)+"–T"+(a-1));
-        const card=button(list,L("窗口 ","Window ")+(i+1)+" · T"+a+"–T"+b,a,i);
+        const caption=program?L("全程连续回放（启动至 PASS）","Continuous replay (reset to PASS)"):L("窗口 ","Window ")+(i+1);
+        const card=button(list,caption+" · T"+a+"–T"+b,a,i);
         card.setAttribute("aria-current",i===w?"true":"false");
       }
       for(const [i,{cycle:t,labelZh,labelEn}] of bookmarks.entries()){
         const mark=button(list,"T"+t+" · "+L(labelZh,labelEn),t);
-        if(datapath||wide)mark.dataset.bookmark=["fetch","word","loop","narrow","csr","pass"][i];
+        if(program)mark.dataset.bookmark=String(t);
+        else if(datapath||wide)mark.dataset.bookmark=["fetch","word","loop","narrow","csr","pass"][i];
       }
     }
 
@@ -840,7 +846,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       const win=L("窗口 ","Win ")+(w+1)+"/"+windows.length;
       const timing="T"+cycle+" · "+win;
       const gap=windows.length>1?" · "+L("∥ 窗口间未采样","∥ Unsampled between windows"):"";
-      label.textContent=(datapath||wide?L("书签","Bookmarks"):win)+" ▾";
+      label.textContent=(program||datapath||wide?L("书签","Bookmarks"):win)+" ▾";
       label.title=bounds+gap;
       range.textContent=win+" · "+bounds+gap;
       $("cycleSlider").setAttribute("aria-valuetext",timing+" · "+bounds);
@@ -895,7 +901,8 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       const channels=m0.map(entry=>{
         const channel=channelOf(entry),state=channelState(entry);
         if(state!=="handshake")return "M0 "+channel+" "+(state==="wait"?L("等待","Wait"):L("请求","Request"));
-        return channel+" "+direction(channel,targetOf(entry,L))+" ✓";
+        const code=program&&returning(channel)&&axiPin(entry,"resp");
+        return channel+" "+direction(channel,targetOf(entry,L))+" ✓"+(code?" · "+responses[code]:"");
       });
       const irq=irqs.filter(item=>item.delivered&&irqPins[item.source]).map(item=>irqPins[item.source]);
       const badgeParts=bus?datapathBadge(bus,trace,k,L):[apb?.route,apb?.operation,apb?.state,apb&&!confirmedApb?apb.origin:null,
@@ -947,6 +954,12 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       }
       const trap=trace.eventsAt(k).find(event=>event.kind==="trap");
       const redirect=trace.eventsAt(k).find(event=>event.kind==="redirect"&&event.source==="csr");
+      if(scene==="bus-fault-trap"&&trap){
+        const cause=parseInt(trap.mcause,16);
+        const evidence=app.querySelector(".si-evidence");
+        evidence.textContent="Fault Ctrl · TRAP · mcause="+cause+" · "+accessFault(cause)+" · mepc=0x"+trap.mepc;
+        evidence.title=evidence.textContent+" · mtval=0x"+trap.mtval;
+      }
       if(trap){
         const saved=trace.value(core+"u_csr.mcause_r",k);
         append(detail,"p",null,"Fault Ctrl · TRAP · mcause=0x"+trap.mcause+" · mepc=0x"+trap.mepc+

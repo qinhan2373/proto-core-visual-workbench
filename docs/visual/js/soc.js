@@ -1,5 +1,5 @@
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=wide-ds-2";
+import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=single-programs-1";
 import {mountAtlas} from "./soc-atlas.js?v=soc-parity-03";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a2";
 import {panel,downsizerWidth} from "./soc-panels.js?v=soc-parity-02";
@@ -97,7 +97,7 @@ function syncCoreLink(coreDrilldown){
   }
   coreLink.setAttribute("href","pipeline.html?"+query);
 }
-function paintGraph({metric,ids,edges,segments,captions,reverse,forward,waiting,bus,handshakes,coreDrilldown,flows,meta}) {
+function paintGraph({metric,ids,edges,fault,segments,captions,reverse,forward,waiting,bus,handshakes,coreDrilldown,flows,meta}) {
   const {mode,allWires}=state,primary=primaryNode();
   const active=mode==="replay"&&meta?.downsizerActive===true;
   $("#socFoot>span").textContent=`${L("RTL 拓扑","RTL topology")} · ${Object.keys(nodes).length} ${L("节点","nodes")} · ${links.length+Number(active)} ${L("连接","links")}`;
@@ -122,6 +122,7 @@ function paintGraph({metric,ids,edges,segments,captions,reverse,forward,waiting,
     const id=device.dataset.node;
     device.classList.toggle("muted-out",id!==primary&&(mode==="replay"||!!lit.size)&&!lit.has(id));
     device.classList.toggle("lit",lit.has(id));
+    device.classList.toggle("sr-error",fault?.node===id);
     device.classList.toggle("primary",id===primary);
     device.classList.toggle("preview",id===atlas.previewId);
   }
@@ -465,7 +466,7 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=wide-ds-2");
+  const {mountReplay}=await import("./soc-replay.js?v=single-programs-1");
   if(state.mode!=="replay")return;
   replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
     onTraceLoaded(){atlas.render(primaryNode());},
