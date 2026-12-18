@@ -1,3 +1,4 @@
+import {checkWideCoreSync} from "./check_soc_wide_datapath.mjs";
 // Node-only audit of the pinned SoC and Single-Issue companion traces.
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
@@ -1008,6 +1009,7 @@ if (mode === "--capture" || mode === "--raw-only") {
   }
 } else if (mode === "--public") {
   await checkPrograms(null);
+  await checkWideCoreSync();
 }
 
 // Only the DOM calls made by the peer inspector are provided. Each assertion

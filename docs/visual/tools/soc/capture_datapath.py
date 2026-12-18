@@ -96,9 +96,9 @@ def boundary_fields():
     return fields
 
 
-def make_probe(source, target, signals, *, fields):
+def make_probe(source, target, signals, *, fields, core_probe=capture.probe, soc_words=None):
     # Preserve the upstream reset, clock, models, and Stage 1 sample site.
-    capture.probe(source, target, signals, fields=fields, windows={SCENE: [(0, LIMIT-1)]})
+    core_probe(source, target, signals, fields=fields, windows={SCENE: [(0, LIMIT-1)]})
     main = target.read_text()
 
     def replace(start, end, value):
@@ -123,7 +123,9 @@ def make_probe(source, target, signals, *, fields):
     # and the previous dispatch for each unit, from capture.probe above.
     edge = "        top->clk = 1; top->eval();"
     require(main.count(edge) == 1, "Unknown clock site")
-    words = ",\n".join(f"static_cast<uint32_t>({expr})" for expr in fields.values())
+    if soc_words is None:
+        soc_words = fields.values()
+    words = ",\n".join(f"static_cast<uint32_t>({expr})" for expr in soc_words)
     main = main.replace(edge, """
         if (top->rst_n) {
             static FILE *soc = fopen("soc.raw", "wb");

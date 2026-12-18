@@ -1,3 +1,4 @@
+import {checkWideSocTraces} from "./check_soc_wide_datapath.mjs";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
@@ -482,3 +483,5 @@ for(const slot of [0,14]){
   }
 }
 console.log("APB P0/P14 · isolated setup, wait and completion checks passed (zh/en)");
+
+await checkWideSocTraces();

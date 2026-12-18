@@ -61,7 +61,7 @@ def decode_stall(v, lane, lanes):
     return reasons
 
 
-def reconstruct(snaps, codes, lanes, disasm):
+def reconstruct(snaps, codes, lanes, disasm, *, mailbox_addr=0x80100000):
     queue, rows, orders, fetches, events = [], [], {}, [], []
     buffered = []
     total = 0
@@ -283,7 +283,7 @@ def reconstruct(snaps, codes, lanes, disasm):
         if retired != v("retire_cnt"):
             raise ValueError(f"T{k}: {retired} RVFI completions vs retire_cnt={v('retire_cnt')}")
         total += retired
-        if v("dbus_valid") and v("dbus_ready") and v("dbus_write") and v("dbus_addr") == 0x80100000:
+        if v("dbus_valid") and v("dbus_ready") and v("dbus_write") and v("dbus_addr") == mailbox_addr:
             mailbox.append((k, v("dbus_wdata")))
     if not mailbox or any(value != 1 for _, value in mailbox):
         raise ValueError(f"Expected tohost pass: {mailbox}")
