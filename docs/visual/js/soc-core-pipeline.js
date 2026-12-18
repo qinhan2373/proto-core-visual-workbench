@@ -638,7 +638,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
     }
 
     function earlier(t,text,parent=detail){
-      const control=append(parent,"button",null,L("本窗口早先传输","Earlier in this window")+" · T"+t+" · "+text);
+      const control=append(parent,"button",null,L("↩ 跳回 T","Earlier in this window · T")+t+" · "+text);
       control.type="button";
       control.addEventListener("keydown",keepSpace);
       control.dataset.absCycle=t;
@@ -825,7 +825,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
         const clean=inst.stage==="retire"&&inst.unit==="lsu"&&trace.value(core+"dbus_cbo",k)==="2"&&
           trace.bit(core+"dbus_ready",k)&&trace.bit(core+"lsu_store_retire",k);
         append(detail,"p",null,fact+(clean?" · "+L("清理完成","Clean complete"):"")+(carry?
-          " · "+L("早于本窗口派发 ","Issue before this window ")+"T"+inst.issue:""));
+          " · "+L("已在 T"+inst.issue+" 派发","Issue before this window T"+inst.issue):""));
       }
       const trap=trace.eventsAt(k).find(event=>event.kind==="trap");
       const redirect=trace.eventsAt(k).find(event=>event.kind==="redirect"&&event.source==="csr");

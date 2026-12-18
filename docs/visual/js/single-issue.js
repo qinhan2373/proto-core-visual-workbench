@@ -263,7 +263,7 @@ async function loadDrilldown(url,scene) {
   });
   document.head.append(style);
   const opened=Promise.all([
-    import("./soc-core-pipeline.js?v=uxm2"),
+    import("./soc-core-pipeline.js?v=uxm3"),
     import("./soc-core-apb.js?v=uxm1"),
     loadJson("data/proto-soc/core-traces/"+scene+".json"+drillDataVersion)
   ]).then(([{openDrilldown},apb,data])=>openDrilldown(url,()=>data,phrase,apb));
