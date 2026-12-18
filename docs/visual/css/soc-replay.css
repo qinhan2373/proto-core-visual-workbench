@@ -4,6 +4,30 @@ body.soc {
   & #atlasMap .map-core {fill:color-mix(in srgb,var(--bus) 42%,var(--surface))}
   & #socGraph .soc-packet {pointer-events:none}
   & #socGraph .trace.hot.sr-waiting {stroke-dasharray:7 4}
+
+  & #socGraph {
+    --sr-dma:#087e85;
+  }
+  & #socGraph .sr-flow {pointer-events:none;color:var(--flow-ink)}
+  & #socGraph .sr-flow-path {
+    fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round;
+  }
+  & #socGraph .sr-flow.moving .sr-flow-path {opacity:.72}
+  & #socGraph .sr-flow.background .sr-flow-path {stroke-width:1.55;opacity:.55}
+  & #socGraph .sr-flow.waiting .sr-flow-path {
+    stroke:color-mix(in srgb,var(--flow-ink) 44%,var(--stall));
+    stroke-width:2.5;stroke-dasharray:7 6;animation:sr-wait-pulse 2s ease-in-out infinite alternate;
+  }
+  & #socGraph .sr-flow-arrow {
+    fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;
+    paint-order:stroke;opacity:.92;
+  }
+  & #socGraph .sr-flow.background .sr-flow-arrow {stroke-width:1.5;opacity:.65}
+  & #socGraph .sr-bead-rim {fill:currentColor;stroke:var(--sheet);stroke-width:1.15}
+  & #socGraph .sr-bead-center {fill:color-mix(in srgb,white 90%,currentColor)}
+  & #socGraph .sr-flow.background .sr-flow-bead {opacity:.67}
+  & #socGraph .sr-flow.background .sr-bead-rim {r:3.1}
+  & #socGraph .sr-flow.background .sr-bead-center {r:1.25}
   & .sr-handshake, & .sr-endpoint-key path {
     fill:none;stroke:var(--active);stroke-width:var(--handshake-width,2px);vector-effect:non-scaling-stroke;
     stroke-linecap:round;stroke-linejoin:round;pointer-events:none;
@@ -212,4 +236,14 @@ body.soc {
     content:"";display:inline-block;width:3px;height:10px;margin-right:5px;background:var(--bus);border-radius:2px;
   }
   & #srMonitors [data-target=true] {background:color-mix(in srgb,var(--bus) 9%,var(--surface));color:var(--focus-ink)}
+}
+
+html[data-theme=dark] body.soc #socGraph {--sr-dma:#51ddd6}
+@keyframes sr-wait-pulse {
+  from {opacity:.95;stroke-dashoffset:0}
+  to {opacity:.55;stroke-dashoffset:6}
+}
+@media (prefers-reduced-motion: reduce) {
+  body.soc #socGraph .sr-flow-bead {display:none}
+  body.soc #socGraph .sr-flow.waiting .sr-flow-path {animation:none}
 }

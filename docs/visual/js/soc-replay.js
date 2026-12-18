@@ -327,6 +327,64 @@ export function handshakeEndpoints({axi,bus}){
   return ends;
 }
 
+function replayFlows({s,changed},{edges,axi,bus}){
+  const flows=[];
+  const add=(links,channel,{reverse=false,wait=false,m,background=false}={})=>
+    flows.push({links,channel,reverse,wait,m,background});
+  const covered=new Set();
+  for(const {m,id,ch,returning,fire} of axi){
+    const links=[m===0?"core-xbar":"dma-xbar"];
+    if(id)links.push("xbar-"+id);
+    links.forEach(link=>covered.add(link));
+    add(links,ch,{m,reverse:returning,wait:!fire});
+  }
+  if(bus?.id){
+    const link="bridge-"+bus.id;
+    covered.add(link);
+    add([link],"APB",{reverse:!bus.write,wait:!bus.fire});
+  }
+  const norData=s["nor.state"]===2;
+  const norRead=norData&&!s["nor.nor_io_oe"];
+  for(const {id,kind} of edges){
+    if(covered.has(id))continue;
+    if(kind==="irq")add([id],"IRQ");
+    if(id==="flash-norctl"||id==="norctl-nor"){
+      // The pin link is drawn flash → control face, while the internal IP
+      // connection is drawn control face → XIP face.
+      if(s["nor.nor_cs_n"]||s["nor.state"]!==1&&!norData)continue;
+      if(id==="norctl-nor"&&!s["nor.owner_xip"])continue;
+      add([id],"NOR",{reverse:!norRead,background:true});
+    }
+    if(id==="dramio-sdram")add([id],"SDRAM",{reverse:true,background:true}); // Command or controller DQ drive.
+    if(id==="tcm-core")add([id],"TCM",{reverse:!s["tcm.ext_write"],wait:!s["tcm.ext_grant"]});
+    if(id==="dmactl-dma"&&bus?.fire)add([id],"APB",{reverse:!bus.write});
+    if(id==="sd-spi"&&changed.has("spi.spi_sck")){
+      add([id],"MOSI",{reverse:true,background:true});
+      add([id],"MISO",{background:true});
+    }
+    if(id==="twi-i2c"&&changed.has("i2c.i2c_sda_oe"))add([id],"SDA",{reverse:true,background:true});
+    if(id==="serial-uart")add([id],"UART",{reverse:true,background:true});
+    if(id==="pads-gpio"){
+      if(changed.has("gpio.gpio_out"))add([id],"GPIO",{reverse:true,background:true});
+      if(changed.has("gpio.gpio_in"))add([id],"GPIO",{background:true});
+    }
+  }
+  // While reading, an observed input change is evidence on the DQ pins.
+  // The capture has no read-data-valid pin, so an idle DQ sample stays still.
+  if(s["sdram.rd_busy"]&&!s["sdram.sdram_dq_oe"]&&changed.has("sdram.sdram_dq_in"))
+    add(["dramio-sdram"],"SDRAM DQ",{background:true});
+  return flows;
+}
+
+function quietCore({datapath,instructions},{axi,bus,edges},L){
+  if(axi.length||bus||edges.some(edge=>["irq","pin","tcm","control"].includes(edge.kind)))return "";
+  const executing=instructions.find(i=>i.stage==="ex");
+  if(executing?.unit==="dvu")return "DVU · "+executing.asm.split(/\s+/,1)[0];
+  if(datapath?.fetch?.hit)return L("I-Cache 命中","I-Cache hit");
+  if(executing)return executing.unit.toUpperCase()+" · "+executing.asm.split(/\s+/,1)[0];
+  return "";
+}
+
 export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLive,onTraceLoaded,revealActivity}){
   const $=s=>app.querySelector(s),transport=$("#socTransport"),content=$("#socContent");
   const timeline=$(".sr-timeline"),controls=$(".sr-controls");
@@ -477,9 +535,9 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     summary.textContent=d.summary;
     summary.title=L(...eventNames[d.kind])+" · "+d.notes.join(" · ");
     $("#srDetails").textContent=L("本拍详情","Details")+" ("+d.events.length+")";
-    const cycle=String(t),lang=L("zh","en"),theme=document.documentElement.dataset.theme;
+    const cycle=String(t),lang=L("zh","en"),theme=document.documentElement.dataset.theme,flows=replayFlows(f,d);
     const query=new URLSearchParams({arch:"single",socScene:name,t:cycle,lang,theme});
-    const coreDrilldown={href:"pipeline.html?"+query,label:L("查看核内 T","Inspect core · T")+cycle+" ↘",focus:coreFocus(name,f)};
+    const coreDrilldown={href:"pipeline.html?"+query,label:L("查看核内 T","Inspect core · T")+cycle+" ↘",focus:coreFocus(name,f),quiet:flows.length?"":quietCore(f,d,L)};
     url.searchParams.set("t",cycle);
     url.searchParams.set("lang",lang);
     url.searchParams.set("theme",theme);
@@ -494,7 +552,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L);
       $("#srSampleCycle").textContent=cycleLabel(t,L);
     }
-    paintGraph({...d,handshakes:handshakeEndpoints(d),coreDrilldown});
+    paintGraph({...d,handshakes:handshakeEndpoints(d),coreDrilldown,flows});
     app.dataset.cycle=t;app.dataset.scenario=name;
   }
   function render(){
