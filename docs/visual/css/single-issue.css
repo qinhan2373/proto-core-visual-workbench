@@ -204,11 +204,16 @@ body.single-issue {
   & #graph.si-gate-focus :is(.edge,.mc-caption,.node):is(.selected,.touches) {opacity:1 !important}
   & #graph.si-instruction-focus :is(.node,.logic-block,.edge,.mc-caption,[data-flow-link]):not(.si-instruction-member) {opacity:.12 !important}
   & #graph.si-instruction-focus :is(.node,.edge,.mc-caption,.flow-chip).si-instruction-member {opacity:1 !important}
-  & .app:not(.mc-timing) #graph .edge.cycle-active .wire-halo {stroke:var(--bundle-color);stroke-opacity:.22}
+  --si-wait-halo:#e29622;--si-wait-wire:#cf821b;
+  & .app:not(.mc-timing) #graph .edge.cycle-active .wire-halo {stroke:var(--bundle-color);stroke-opacity:.2}
   & .app:not(.mc-timing) #graph .edge.cycle-active:not(.cycle-wait) .line {stroke:var(--bundle-color)}
-  & .app:not(.mc-timing) #graph .edge.cycle-wait .line {stroke:var(--stall)}
-  & .app:not(.mc-timing) #graph .node.cycle-active :is(.module-outline,.box) {stroke:var(--accent);stroke-width:2.2px}
-  & .app:not(.mc-timing) #graph .node.cycle-wait :is(.module-outline,.box) {stroke:var(--stall)}
+  & .app:not(.mc-timing) #graph .edge.cycle-wait .line {stroke:var(--si-wait-wire);stroke-dasharray:7 4}
+  & .app:not(.mc-timing) #graph .edge.cycle-wait .wire-halo {stroke:var(--si-wait-halo);stroke-opacity:.16}
+  & .app:not(.mc-timing) #graph .node.cycle-active:not(.cycle-wait,.selected) :is(.module-outline,.box,.face-surface) {stroke:color-mix(in srgb,var(--module-accent) 88%,var(--text));stroke-width:2.3px;stroke-dasharray:none}
+  & .app:not(.mc-timing) #graph .node.cycle-active:not(.cycle-wait,.selected) .halo {stroke:var(--module-accent);stroke-width:6px;stroke-opacity:.18}
+  & .app:not(.mc-timing) #graph .node.cycle-wait:not(.selected) :is(.module-outline,.box,.face-surface) {stroke:var(--module-accent);stroke-width:2.2px;stroke-dasharray:6 3.5}
+  & .app:not(.mc-timing) #graph .node.cycle-wait:not(.selected) .halo {stroke:var(--si-wait-halo);stroke-width:6.5px;stroke-opacity:.17}
+  & .app:not(.mc-timing) #graph .node.selected :is(.module-outline,.box,.face-surface) {stroke-dasharray:none}
   & .app:not(.mc-timing) #graph.mc-replay-footprint .node:not(.mc-visited,.mc-cursor,.selected,.hover-focus) {opacity:.24}
   & .app:not(.mc-timing) #graph.mc-replay-footprint :is(.edge,.mc-caption):not(.mc-visited,.mc-cursor,.selected,.hover-focus) {opacity:.14}
   & .app:not(.mc-timing) #graph.mc-replay-footprint.replay-focus-on .node.mc-visited {opacity:.85}
@@ -229,7 +234,11 @@ body.single-issue {
   & :is(#graph,#graph [tabindex]):focus:not(:focus-visible) {outline:none}
 }
 [data-theme=dark] body.single-issue {
-  --wire-valid:#a98ce0;--wire-ready:#a98ce0;--wire-writeback:#68c884;--si-idle-wire:.22;--si-idle-label:.49;
+  --wire-valid:#a98ce0;--wire-ready:#a98ce0;--wire-writeback:#68c884;--si-idle-wire:.22;--si-idle-label:.49;--si-wait-halo:#f0b156;--si-wait-wire:#e6a84f;
+  & .app:not(.mc-timing) #graph .node.cycle-active:not(.cycle-wait,.selected) :is(.module-outline,.box,.face-surface) {stroke:color-mix(in srgb,var(--module-accent) 76%,#fff)}
+  & .app:not(.mc-timing) #graph .node.cycle-active:not(.cycle-wait,.selected) .halo {stroke:color-mix(in srgb,var(--module-accent) 82%,#fff);stroke-opacity:.22}
+  & .app:not(.mc-timing) #graph .node.cycle-wait:not(.selected) :is(.module-outline,.box,.face-surface) {stroke:color-mix(in srgb,var(--module-accent) 72%,#fff)}
+  & .app:not(.mc-timing) #graph .node.cycle-wait:not(.selected) .halo {stroke:var(--si-wait-halo);stroke-opacity:.2}
   & .topbar .mode-switch .mode-button.on, & button[aria-pressed=true] {background:#334957;color:#f1f6f8}
   & .mc-canvas-nav .camera-switch button.on {background:#334957;color:#f1f6f8}
   & .si-history button[aria-current=step] {background:#70cbb5;color:#122a28}
