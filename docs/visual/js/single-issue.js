@@ -21,9 +21,11 @@ import {pipelineConfig} from "./pipeline-config.js";
 
 const config=pipelineConfig(document.documentElement.dataset.arch);
 const directory=config.directory, timing=pipelineTiming(config);
-const drillDataVersion="?v=drill15-1";
+const drillDataVersion="?v=wide-downsizer-1";
 const scenes={
   "core-datapath":["核心指令流（Datapath）","Core instruction stream (Datapath)"],
+  "core-datapath-dual":["核心指令流（Dual · 64-bit · 165 拍）","Core stream (Dual · 64-bit · 165 cycles)"],
+  "core-datapath-quad":["核心指令流（Quad · 128-bit · 147 拍）","Core stream (Quad · 128-bit · 147 cycles)"],
   "timer-uart":["定时中断与串口","Timer & UART"],
   "plic-irq":["外设中断与 PLIC","Peripheral IRQ & PLIC"],
   "dma-coherence":["DMA 与缓存一致性","DMA & cache coherence"],
@@ -256,14 +258,14 @@ function isRetireRoute(key) {
 async function loadDrilldown(url,scene) {
   const style=document.createElement("link");
   style.rel="stylesheet";
-  style.href="css/soc-core-pipeline.css?v=uxm1";
+  style.href="css/soc-core-pipeline.css?v=wide-downsizer-1";
   const styled=new Promise((resolve,reject)=>{
     style.onload=resolve;
     style.onerror=()=>reject(Error("Stylesheet · "+style.href));
   });
   document.head.append(style);
   const opened=Promise.all([
-    import("./soc-core-pipeline.js?v=uxm3"),
+    import("./soc-core-pipeline.js?v=wide-downsizer-1"),
     import("./soc-core-apb.js?v=uxm1"),
     loadJson("data/proto-soc/core-traces/"+scene+".json"+drillDataVersion)
   ]).then(([{openDrilldown},apb,data])=>openDrilldown(url,()=>data,phrase,apb));
@@ -280,10 +282,8 @@ function pipelineEntry(url) {
   const independent=hash.has("t") ? hash.get("t")!=="soc" :
     ["c","r","op","lib","a","timing"].some(key=>hash.has(key));
   let scene=null;
-  if(!config.wide) {
-    if(Object.hasOwn(scenes,explicit)) scene=explicit;
-    else if(explicit===null && !independent) scene="core-datapath";
-  }
+  if(Object.hasOwn(scenes,explicit) && (!config.wide || explicit===`core-datapath-${config.key}`)) scene=explicit;
+  else if(explicit===null && !independent) scene=config.wide?`core-datapath-${config.key}`:"core-datapath";
   query.set("arch",config.key);
   if(!config.wide){
     query.set("lang",phrase("zh","en"));

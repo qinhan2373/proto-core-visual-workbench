@@ -6,7 +6,9 @@ export const scenarios={
   "plic-irq":["外设中断与 PLIC","Peripheral IRQ & PLIC"],
   "dma-coherence":["DMA 与缓存一致性","DMA & cache coherence"],
   "nor-sdram":["NOR 启动与 SDRAM","NOR XIP & SDRAM"],
-  "core-datapath":["核心指令流（Datapath）","Core instruction stream (Datapath)"]
+  "core-datapath":["核心指令流（Single · 32-bit · 214 拍）","Core stream (Single · 32-bit · 214 cycles)"],
+  "core-datapath-dual":["核心指令流（Dual · 64-bit · 165 拍）","Core stream (Dual · 64-bit · 165 cycles)"],
+  "core-datapath-quad":["核心指令流（Quad · 128-bit · 147 拍）","Core stream (Quad · 128-bit · 147 cycles)"]
 };
 export const hex=(v,n=8)=>"0x"+v.toString(16).padStart(n,"0");
 export const pair=(s,key)=>BigInt(s[key+"_hi"])<<32n|BigInt(s[key]);
@@ -66,7 +68,7 @@ export function decodeFrames(trace){
     if(start)segment++;
     const s={...(start?{}:last.s),...delta};
     const frame={t,s,instructions,segment,start,changed:new Set(start?[]:Object.keys(delta))};
-    if(trace.id==="core-datapath"){
+    if(trace.id.startsWith("core-datapath")){
       // This Xbar serializes writes. Retain only an accepted, single-beat
       // CPU address for the lifetime of the matching write grant.
       if(start||!s["xbar.wr_busy"]||s["xbar.wr_g"]!==0||s["xbar.wr_t"]!==aw?.target)aw=null;

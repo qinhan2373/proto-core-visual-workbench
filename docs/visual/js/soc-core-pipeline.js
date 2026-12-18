@@ -27,6 +27,31 @@ function sliceColumn(column,first,last){
 
 // Build each RTL program from one contiguous window. The original row ids
 // are retained as captureId while Trace's dense instruction references are remapped.
+function prepareWideCompanion(raw){
+  if(!raw.meta?.downsizerActive||raw.schema)return raw;
+  const signals=raw.signals.map(signal=>({...signal}));
+  const values=raw.values.map(column=>column.map(run=>[...run]));
+  for(const [path,{width,runs}] of Object.entries(raw.meta.boundary??{})){
+    signals.push({path,width});
+    values.push(runs.map(run=>[...run]));
+  }
+  const expanded=values.map((runs,index)=>{
+    const width=signals[index].width, out=[];
+    for(const [count,hex] of runs){
+      const value=width>32?hex:parseInt(hex,16);
+      for(let i=0;i<count;i++)out.push(value);
+    }
+    if(out.length!==raw.cycles)throw Error("Invalid wide core signal column");
+    return out;
+  });
+  const names=signals.map(signal=>signal.path.startsWith("top.u_core.")?
+    signal.path.slice("top.u_core.".length).replace(/^/,"core."):signal.path);
+  const frames=Array.from({length:raw.cycles},(_,t)=>({t,delta:Object.fromEntries(names.map((name,i)=>[name,expanded[i][t]]))}));
+  const abs=raw.meta.absCycles;
+  const windows=[[0,raw.cycles-1,abs[0],abs.at(-1)]];
+  return {...raw,schema:"proto-soc-core/v1",signals,values,frames,meta:{...raw.meta,windows}};
+}
+
 function sliceTrace(raw,w,peer){
   const [first,last]=raw.meta.windows[w];
   const within=k=>Number.isInteger(k)&&k>=first&&k<=last;
@@ -35,7 +60,7 @@ function sliceTrace(raw,w,peer){
   const stages=["fetch","data","head","dispatch","issue","complete","retire","killed"];
   const events=raw.events.filter(event=>within(event.cycle));
   const fetches=(raw.fetches??[]).filter(fetch=>within(fetch.cycle)||within(fetch.data));
-  const occupancy=Object.fromEntries(Object.entries(raw.occupancy??{})
+  const occupancy=Array.isArray(raw.occupancy)?raw.occupancy.slice(first,last+1):Object.fromEntries(Object.entries(raw.occupancy??{})
     .map(([path,rows])=>[path,rows.slice(first,last+1)]));
   const owners=new Map();
   const mark=(id,k)=>{
@@ -43,7 +68,7 @@ function sliceTrace(raw,w,peer){
   };
   for(const event of events)mark(event.inst,event.cycle);
   for(const fetch of fetches){mark(fetch.inst,fetch.cycle);mark(fetch.inst,fetch.data);}
-  for(const rows of Object.values(occupancy))
+  if(!Array.isArray(occupancy))for(const rows of Object.values(occupancy))
     rows.forEach((entries,k)=>entries?.forEach(entry=>mark(entry.inst,first+k)));
   for(const row of raw.instructions){
     for(const key of stages)mark(row.id,row[key]);
@@ -67,7 +92,7 @@ function sliceTrace(raw,w,peer){
     frames:raw.frames?.slice(first,last+1),
     events:events.map(event=>reference(offset(event,["cycle"]))),
     fetches:fetches.map(fetch=>reference(offset(fetch,["cycle","data","dropped"]))),
-    occupancy:Object.fromEntries(Object.entries(occupancy).map(([path,rows])=>
+    occupancy:Array.isArray(occupancy)?occupancy:Object.fromEntries(Object.entries(occupancy).map(([path,rows])=>
       [path,rows.map(entries=>entries?.map(reference)??[])])),
     values:raw.values.map(column=>sliceColumn(column,first,last)),
     meta:{...raw.meta,absCycles,peer:peer.slice(first,last+1),window:w}};
@@ -149,7 +174,7 @@ function svgChild(parent,tag,attributes,text){
 
 // Keep the sheet and its links mounted across ticks. Only the sampled paths
 // and their captions change, so a focused slave stays usable during playback.
-function mountPeerMap(panel,pause,L){
+function mountPeerMap(panel,pause,L,downsizerActive){
   const map=svgChild(panel,"svg",{id:"socPeerMap",viewBox:"0 0 352 162",role:"group"});
   const live=svgChild(map,"g",{"aria-hidden":true});
   const activity=append(panel,"div","socPeerActivity");
@@ -168,8 +193,15 @@ function mountPeerMap(panel,pause,L){
     }
     return node;
   }
-  const cpu=device("M0","frontend",4,26,94,50,"Proto-Core");
-  const focus=label(cpu,51,65,"","peer-focus");
+  const cpu=device("M0","frontend",4,26,downsizerActive?72:94,50,"Proto-Core");
+  const focus=label(cpu,downsizerActive?40:51,65,"","peer-focus");
+  let down=null;
+  if(downsizerActive){
+    down=device("down","compute",87,26,54,50,"");
+    label(down,114,42,"AXI");
+    label(down,114,54,"DS");
+    label(down,114,66,"128→32","peer-focus");
+  }
   const dma=device("M1","frontend",4,101,94,40,"DMA");
   label(dma,51,133,"M1","peer-focus");
   // The key sits below the masters, outside the paths that carry samples.
@@ -204,6 +236,7 @@ function mountPeerMap(panel,pause,L){
   }
 
   return function paint(trace,k,observed,m0,apb,display,href,action){
+    let downsizerFact="";
     const m1=masterTransfers(observed,"M1");
     const transfers=[...m0,...m1];
     const hot=new Map();
@@ -218,7 +251,12 @@ function mountPeerMap(panel,pause,L){
       return item;
     }
     for(const [id,{y}] of Object.entries(masters)){
-      if(!transfers.some(item=>masterOf(item)===id))path(live,"M98 "+y+"H146","peer-idle");
+      if(!transfers.some(item=>masterOf(item)===id)){
+        if(id==="M0"&&downsizerActive){
+          path(live,"M76 "+y+"H87","peer-idle");
+          path(live,"M141 "+y+"H146","peer-idle");
+        }else path(live,"M98 "+y+"H146","peer-idle");
+      }
     }
     for(const [id,{y}] of ports){
       if(!transfers.some(item=>item.name===id))path(live,"M206 "+y+"H"+endpoint(id),"peer-idle");
@@ -233,8 +271,12 @@ function mountPeerMap(panel,pause,L){
       const peers=master==="M0"?m0:m1;
       const lane=peers.length===1?0:peers.indexOf(entry)===0?-4:4;
       const y=masters[master].y+lane;
-      leg(group,98,146,y,inbound,fire);
-      label(group,122,y+(lane>0?13:-4),channel,"peer-channel");
+      if(master==="M0"&&downsizerActive){
+        leg(group,76,87,y,inbound,fire);
+        leg(group,141,146,y,inbound,fire);
+        down.dataset.tone=fire?"M0":state==="wait"?"wait":"";
+      }else leg(group,98,146,y,inbound,fire);
+      label(group,downsizerActive&&master==="M0"?111:122,y+(lane>0?13:-4),channel,"peer-channel");
       if(port){
         const row=port.y+(peers.every(item=>item.name===entry.name)?lane:0);
         leg(group,206,endpoint(entry.name),row,inbound,fire);
@@ -246,6 +288,48 @@ function mountPeerMap(panel,pause,L){
     }
     for(const [master,{node}] of Object.entries(masters))node.dataset.tone=hot.get(master)??"";
     xbar.dataset.tone=hot.get("M0")==="M0"?"M0":hot.get("M1")??hot.get("M0")??"";
+    if(down){
+      const frames=trace.json.frames;
+      const pin=name=>{
+        const path=name.startsWith("ds.s_")?"top.axi_":name.startsWith("ds.m_")?"xbar.s0_":null;
+        return capturedPin(frames,k,path?path+name.slice(5):name);
+      };
+      const wideRead=(pin("ds.s_arvalid")===1&&pin("ds.s_arready")===1)||
+        (pin("ds.s_rvalid")===1&&pin("ds.s_rready")===1);
+      const wideWrite=(pin("ds.s_awvalid")===1&&pin("ds.s_awready")===1)||
+        (pin("ds.s_wvalid")===1&&pin("ds.s_wready")===1)||
+        (pin("ds.s_bvalid")===1&&pin("ds.s_bready")===1);
+      const narrowRead=(pin("ds.m_arvalid")===1&&pin("ds.m_arready")===1)||
+        (pin("ds.m_rvalid")===1&&pin("ds.m_rready")===1);
+      const narrowWrite=(pin("ds.m_awvalid")===1&&pin("ds.m_awready")===1)||
+        (pin("ds.m_wvalid")===1&&pin("ds.m_wready")===1)||
+        (pin("ds.m_bvalid")===1&&pin("ds.m_bready")===1);
+      const narrowStrobe=pin("ds.m_wstrb"),wideStrobe=pin("ds.s_wstrb");
+      const writeBeat=(pin("ds.m_wvalid")===1&&pin("ds.m_wready")===1)||
+        (pin("ds.s_wvalid")===1&&pin("ds.s_wready")===1);
+      const mapping=writeBeat&&Number.isInteger(narrowStrobe)&&Number.isInteger(wideStrobe)?
+        " · WSTRB 0x"+wideStrobe.toString(16)+"→0x"+narrowStrobe.toString(16):"";
+      down.dataset.tone=wideRead||wideWrite||narrowRead||narrowWrite?"M0":"";
+      if(wideRead||wideWrite||narrowRead||narrowWrite){
+        const arSize=pin("ds.s_arsize"),arLen=pin("ds.s_arlen");
+        const ratio=Number.isInteger(arSize)?1<<Math.max(0,arSize-2):null;
+        let remaining=null;
+        for(let t=0,beats=null;t<=k;t++){
+          const at=name=>capturedPin(frames,t,name.startsWith("ds.s_")?"top.axi_"+name.slice(5):
+            name.startsWith("ds.m_")?"xbar.s0_"+name.slice(5):name);
+          if(at("ds.m_arvalid")===1&&at("ds.m_arready")===1)beats=(at("ds.m_arlen")??0)+1;
+          if(at("ds.m_rvalid")===1&&at("ds.m_rready")===1&&beats!==null)beats=Math.max(0,beats-1);
+          if(t===k)remaining=beats;
+        }
+        const axiWidth=trace.json.meta.coreAxiDw??64;
+        const flow=[arSize>2?axiWidth+"→32 (1:"+ratio+")":null,
+          wideRead?L("宽端读握手","Wide read handshake"):wideWrite?L("宽端写握手","Wide write handshake"):null,
+          narrowRead?L("窄端读握手","Narrow read handshake"):narrowWrite?L("窄端写握手","Narrow write handshake"):null,
+          Number.isInteger(remaining)&&remaining>0?L("剩余 "+remaining+" 拍",""+remaining+" beats remaining"):null].filter(Boolean).join(" · ");
+        downsizerFact=flow+mapping;
+        note(downsizerFact,"M0");
+      }
+    }
 
     bridge.toggleAttribute("data-peripheral",Boolean(apb));
     apbWire.replaceChildren();
@@ -275,7 +359,7 @@ function mountPeerMap(panel,pause,L){
     const icache="top.g_icache.u_icache.";
     const hit=trace.int(core+"rst",k)===0&&trace.bit(icache+"ibus_fire",k)&&trace.bit(icache+"hit",k);
     if(hit)note(L("I-Cache 命中","I-Cache hit"),"hit").title="icache.ibus_fire=1 · icache.hit=1";
-    if(!transfers.length&&!apb){
+    if(!transfers.length&&!apb&&!downsizerFact){
       const held=trace.bit(core+"dbus_valid",k)&&trace.int(core+"dbus_ready",k)===0;
       if(held)note(L("D-Bus 等待","D-Bus wait"),"wait");
       const status=!hit&&!held&&unit?unit:"";
@@ -293,6 +377,7 @@ function mountPeerMap(panel,pause,L){
       }
     }
     map.setAttribute("aria-label",L("SoC 本拍拓扑","SoC topology")+" · T"+trace.displayCycle(k));
+    return downsizerFact;
   };
 }
 
@@ -473,8 +558,10 @@ function apbDisplay(entry,confirmed,frames,k,L){
 export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=uxm1")){
   const scene=url.searchParams.get("socScene");
   const {decodeCompanion,coreApbPeers}=await apb;
-  const raw=decodeCompanion(await read("data/proto-soc/core-traces/"+scene+".json"));
-  const {meta}=raw, abs=meta?.absCycles, windows=meta?.windows;
+  const raw=prepareWideCompanion(decodeCompanion(await read("data/proto-soc/core-traces/"+scene+".json")));
+  const {meta}=raw, abs=meta?.absCycles;
+  const windows=meta?.windows??(meta?.downsizerActive&&Array.isArray(abs)&&abs.length&&
+    abs.every((cycle,i)=>i===0||cycle===abs[i-1]+1)?[[0,abs.length-1,abs[0],abs.at(-1)]]:null);
   let next=0;
   if(raw.schema!=="proto-soc-core/v1" || meta?.socScene!==scene || !Array.isArray(abs) ||
     abs.length!==raw.cycles || !Array.isArray(windows) || !windows.length ||
@@ -487,6 +574,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       return true;
     }) || next!==abs.length)
     throw Error(L("SoC 核内轨迹或窗口无效","Invalid SoC core trace or capture windows"));
+  raw.meta={...meta,windows};
   const datapath=scene==="core-datapath"?datapathSamples(raw):null;
   const apbPeers=coreApbPeers(raw);
   const peer=meta.peer??raw.frames?.map(frame=>frame.peer)??[];
@@ -567,7 +655,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
     panel.setAttribute("aria-labelledby","socCorePeerTitle");
     $("inspector").before(panel);
     const open=append(panel,"a","socPeerOpen");
-    const paintPeer=mountPeerMap(panel,pause,L);
+    const paintPeer=mountPeerMap(panel,pause,L,meta.downsizerActive===true);
     const controls=append(panel,"div","socCorePeerNav");
     const prev=append(controls,"button","socCorePrev"),next=append(controls,"button","socCoreNext");
     for(const [button,delta] of [[prev,-1],[next,1]]){
@@ -773,7 +861,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       const currentApb=confirmedApb??observed?.peripherals?.find(entry=>entry.detail?.bus==="apb");
       const apb=currentApb&&apbDisplay(currentApb,confirmedApb,trace.json.frames,k,L);
       stamp.textContent=(apb?"M0 / APB":"M0")+" · "+L("上升沿前采样","Pre-edge sample")+" · T"+cycle;
-      paintPeer(trace,k,observed,m0,currentApb,apb,href,float.textContent);
+      const wideFact=paintPeer(trace,k,observed,m0,currentApb,apb,href,float.textContent);
       const channels=m0.map(entry=>{
         const channel=channelOf(entry),state=channelState(entry);
         if(state!=="handshake")return "M0 "+channel+" "+(state==="wait"?L("等待","Wait"):L("请求","Request"));
@@ -781,9 +869,9 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       });
       const irq=irqs.filter(item=>item.delivered&&irqPins[item.source]).map(item=>irqPins[item.source]);
       const badgeParts=bus?datapathBadge(bus,trace,k,L):[apb?.route,apb?.operation,apb?.state,apb&&!confirmedApb?apb.origin:null,
-        ...channels,!m0.length&&!apb&&L("M0 · 无 AXI 活动","M0 · No AXI activity"),
+        ...channels,wideFact,!m0.length&&!apb&&!wideFact&&L("M0 · 无 AXI 活动","M0 · No AXI activity"),
         irq.length?"IRQ "+irq.join(" / "):null].filter(Boolean);
-      showBadge(href,badgeParts,Boolean(m0.length||confirmedApb));
+      showBadge(href,badgeParts,Boolean(m0.length||confirmedApb||wideFact));
       detail.replaceChildren();
       const route=storePath(bus,L);
       if(route)append(detail,"p","socCoreRoute",route);
@@ -835,7 +923,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
           (redirect?" · "+L("CSR 重定向请求","CSR redirect request")+" → 0x"+redirect.pc:"")+
           (saved!=null?" · mcause_r=0x"+saved:""));
       }
-      if(!m0.length)append(detail,"p",null,bus?L("M0 · 本拍无 AXI 活动","M0 · No AXI activity this cycle"):
+      if(!m0.length&&!wideFact)append(detail,"p",null,bus?L("M0 · 本拍无 AXI 活动","M0 · No AXI activity this cycle"):
         observed?L("M0 · 本拍无 AXI 传输","M0 · No channel record at this cycle"):L("SoC · 未采样","SoC · No sample"));
       const claim=irqs.find(item=>item.detail?.id&&item.detail.claimFire);
       for(const item of m0){

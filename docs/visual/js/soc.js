@@ -8,6 +8,18 @@ const $=selector=>document.querySelector(selector);
 const root=document.documentElement, app=$("#app"), modal=$("#socModal");
 const url=new URL(location.href);
 const L=(zh,en)=>root.lang==="en"?en:zh;
+const baseCore={...nodes.core},baseDown={...nodes.down},baseLinks=links.slice();
+function replayTopology(active,arch){
+  Object.assign(nodes.core,baseCore);Object.assign(nodes.down,baseDown);
+  links.splice(0,links.length,...baseLinks);
+  if(!active)return;
+  const width=arch==="quad"?128:64;
+  Object.assign(nodes.core,{w:164,sub:(arch==="quad"?"Quad-Issue":"Dual-Issue")+" · "+width+"-bit AXI"});
+  Object.assign(nodes.down,{x:230,y:124,w:104,h:72,sub:width+" → 32 bits"});
+  links.splice(0,links.length,...baseLinks.filter(w=>w.id!=="core-xbar"),
+    {a:"core",b:"down",kind:"axi",points:[[216,160],[230,160]],id:"core-down",folded:false},
+    {a:"down",b:"xbar",kind:"axi",points:[[334,160],[348,160]],id:"down-xbar",folded:false});
+}
 const initial=url.searchParams.get("mode");
 const defaults={replay:"live",arch:"modules",sta:"top",sdc:"rules"};
 const mode=Object.hasOwn(defaults,initial)?initial:"arch";
@@ -99,11 +111,15 @@ function syncCoreLink(coreDrilldown){
 }
 function paintGraph({metric,ids,edges,segments,captions,reverse,forward,waiting,bus,handshakes,coreDrilldown,flows}) {
   const {mode,allWires}=state,primary=primaryNode();
+  const scenario=app.dataset.scenario??url.searchParams.get("scene")??"";
+  const active=scenario==="core-datapath-dual"||scenario==="core-datapath-quad";
+  replayTopology(active,scenario.endsWith("quad")?"quad":"dual");
   syncCoreLink(coreDrilldown);
   const sta=mode==="sta";
   const downCaption=sta?(state.view==="top"?L("顶层未实例化","Not instantiated"):L("独立","IP")+" · "+downsizerWidth(timing)+L(" 位"," bits")):null;
   const focused=document.activeElement?.id==="socCoreGraphLink";
-  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,forward,waiting,bus,handshakes,hidden,L,sta,allWires,downCaption,coreDrilldown,flows});
+  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,forward,waiting,bus,handshakes,hidden,L,sta,allWires,downCaption:active?(scenario.endsWith("quad")?"Quad · 128 → 32 bits":"Dual · 64 → 32 bits"):downCaption,coreDrilldown,flows});
+  scene.querySelector('[data-node="down"]')?.classList.toggle("active-downsizer",active);
   if(mode!=="replay")scene.querySelector('[data-node="core"] a')?.setAttribute("href",coreLink.getAttribute("href"));
   if(focused)$("#socCoreGraphLink")?.focus({preventScroll:true});
   // The current drawer owns selection. Layer redraws retain it, a new report resets it.
@@ -462,7 +478,7 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=soc-flow-2");
+  const {mountReplay}=await import("./soc-replay.js?v=wide-downsizer-1");
   if(state.mode!=="replay")return;
   replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
     onTraceLoaded(){atlas.render(primaryNode());},

@@ -11,9 +11,10 @@ import {adjacentSample,replayGuide} from "../js/soc-replay-guide.js?v=drill15-1"
 import {handshakeEndpoints,replayMonitors} from "../js/soc-replay.js?v=drill15-1";
 
 const paths=Object.keys(scenarios);
-assert.deepEqual(new Set(paths),new Set(["timer-uart","plic-irq","dma-coherence","nor-sdram","core-datapath"]));
-assert.deepEqual(scenarios["core-datapath"],["核心指令流（Datapath）","Core instruction stream (Datapath)"]);
-const traces=await Promise.all(paths.map(async name=>{
+assert.deepEqual(new Set(paths),new Set(["timer-uart","plic-irq","dma-coherence","nor-sdram","core-datapath","core-datapath-dual","core-datapath-quad"]));
+assert.deepEqual(scenarios["core-datapath"],["核心指令流（Single · 32-bit · 214 拍）","Core stream (Single · 32-bit · 214 cycles)"]);
+const legacyPaths=paths.filter(name=>!name.endsWith("-dual")&&!name.endsWith("-quad"));
+const traces=await Promise.all(legacyPaths.map(async name=>{
   const file=new URL("../data/proto-soc/traces/"+name+".json",import.meta.url);
   return JSON.parse(await readFile(file,"utf8"));
 }));
@@ -261,7 +262,7 @@ for(const [index,trace] of traces.entries()){
     assert.deepEqual(trace.windows,[[0,trace.cycles-1]]);
     assert.deepEqual([trace.parameters.SRAM_AW,trace.parameters.SRAM_CACHED],[14,0]);
   }
-  assert.equal(trace.id,paths[index]);
+  assert.equal(trace.id,legacyPaths[index]);
   assert.equal(trace.schema,"proto-soc-replay/v1");
   assert.equal(trace.soc,"1b76001fa6293f4de9ac0cd3bb10e0ae4dc4e678");
   assert.equal(trace.core,"6347db3f710ded93924461f94d4d3d599018920a");

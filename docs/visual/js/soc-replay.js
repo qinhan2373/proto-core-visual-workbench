@@ -1,4 +1,4 @@
-import {nodes,aliases} from "./soc-map.js?v=soc-sta-5";
+import {nodes,aliases,links} from "./soc-map.js?v=soc-sta-5";
 import {addressConfig,romSummary} from "./soc-lessons.js?v=soc-address-a2";
 import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=uxm2";
 import {scenarios,decodeFrames,describe,command,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=uxm2";
@@ -19,7 +19,7 @@ const kv=(label,value)=>`<div class="kv"><span>${label}</span><strong>${value}</
 const group=(name,body,action="")=>`<section><h3>${name}${action}</h3>${body}</section>`;
 const bits=(value,start=1)=>Array.from({length:6},(_,i)=>value&(1<<i)?i+start:null).filter(Boolean).join(", ")||"—";
 const bar=ratio=>`<progress max="1" value="${Math.min(1,ratio)}"></progress>`;
-const primary={"timer-uart":"clint","plic-irq":"plic","dma-coherence":"dma","nor-sdram":"nor","core-datapath":"core"};
+const primary={"timer-uart":"clint","plic-irq":"plic","dma-coherence":"dma","nor-sdram":"nor","core-datapath":"core","core-datapath-dual":"core","core-datapath-quad":"core"};
 const snapshotGroup={clock:"reset",dramio:"sdram",flash:"nor",pads:"gpio",sd:"spi",twi:"i2c",serial:"uart"};
 const numeric=new Intl.NumberFormat("en-US");
 const cycleLabel=(t,L)=>L("仿真周期 ","Sim cycle ")+numeric.format(t);
@@ -31,12 +31,12 @@ function coreFocus(scene,{s,instructions,t}){
   if(s["core.trap_valid"])return "TRAP";
   if(s["core.dbus_valid"]&&s["core.dbus_cbo"])
     return ["","cbo.inval","cbo.clean","cbo.flush"][s["core.dbus_cbo"]];
-  if(scene==="core-datapath"&&s["core.dbus_valid"]&&s["core.dbus_write"]){
+  if(scene.startsWith("core-datapath")&&s["core.dbus_valid"]&&s["core.dbus_write"]){
     const store=instructions.find(i=>i.unit==="lsu"&&i.stage!=="issue");
     if(store)return "LSU · "+esc(store.asm);
   }
   if(s["core.dbus_valid"]||instructions.some(i=>i.unit==="lsu"))return "LSU";
-  if(scene==="core-datapath"){
+  if(scene.startsWith("core-datapath")){
     if(instructions.some(i=>i.unit==="csr"))return "CSR";
     if(s["icache.ibus_fire"]||s["m0.arvalid"]&&s["m0.arid"]===1||s["m0.rvalid"]&&s["m0.rid"]===1)return "IFU";
   }else if(hasIfuRequest(scene,t))return "IFU";
@@ -59,9 +59,10 @@ function coreStages(scene,{s,t,datapath,instructions},d,L){
     "top.u_core.ibus_valid="+Number(request)+" · "+L("仅采集请求电平","Only the request level is available"));
 
   const issued=s["core.dispatch_fire"],valid=s["core.inst_valid"],ready=s["core.inst_ready"];
+  const dispatchCount=typeof issued==="number"?issued.toString(2).replaceAll("0","").length:Number(!!issued);
   const held=valid&&!ready&&!s["core.csr_redirect_valid"]&&!s["core.trap_valid"];
   add("dispatch","Dispatch",issued?"issue":held?"wait":valid?"valid":"idle",
-    issued?L("派发","Issue"):held?wait:valid?L("有效","Valid"):quiet,
+    issued?L("派发 ×"+dispatchCount,"Issue ×"+dispatchCount):held?wait:valid?L("有效","Valid"):quiet,
     `inst_valid=${valid} · inst_ready=${ready} · dispatch_fire=${issued}`);
 
   const dbus=s["core.dbus_valid"],accepted=s["core.dbus_ready"];
@@ -237,11 +238,12 @@ function pins(frames,index,L,showDramFirst){
   return showDramFirst?dram+nor:nor+dram;
 }
 
-function datapathMonitors({s,datapath},d,core,link,L){
+function datapathMonitors({s,datapath},d,core,link,L,trace){
   const {aw,fetch,write}=datapath;
   const active=new Set(d.ids);
+  const coreTitle=trace.meta?.coreArch==="dual"?"Proto-Core · Dual-Issue · 64-bit AXI":trace.meta?.coreArch==="quad"?"Proto-Core · Quad-Issue · 128-bit AXI":"Proto-Core · Single-Issue";
   const monitor=(id,body,action="")=>`<section data-monitor="${id}" data-active="${active.has(id)}">
-    <h3>${id==="core"?"Proto-Core · Single-Issue":nodes[id].title}${action}</h3>${body}</section>`;
+    <h3>${id==="core"?coreTitle:nodes[id].title}${action}</h3>${body}</section>`;
   if(fetch)core+=kv("I-Cache",hex(fetch.address)+" · "+(fetch.hit?L("命中","Hit"):L("未命中","Miss")));
   if(s["core.dbus_valid"])core+=kv("LSU · "+(s["dcache.cacheable"]?L("可缓存","Cacheable"):L("非缓存","Uncached")),
     (s["core.dbus_write"]?L("写请求 ","Store "):L("读请求 ","Load "))+hex(s["core.dbus_addr"]));
@@ -265,7 +267,27 @@ function datapathMonitors({s,datapath},d,core,link,L){
     return `<div class="kv" data-target="${address===target}"><span>${label}</span>
       <strong>${hex(value)}${report&&value===1?" · PASS":""}</strong></div>`;
   }).join("");
-  return monitor("core",core,link)+monitor("xbar",bus)+monitor("sram",port+words,
+  let downsizer="";
+  if(trace.meta?.downsizerActive){
+    const width=trace.meta.coreAxiDw;
+    const readLeft=s["ds.rd_busy"]?Math.max(0,(s["ds.ar_nlen"]||0)-s["ds.rd_idx"]):0;
+    const aw=s["ds.s_awvalid"]&&s["ds.s_awready"],w=s["ds.s_wvalid"]&&s["ds.s_wready"];
+    const activeSize=s["ds.s_arsize"]??s["ds.rd_size"]??s["ds.w_size"]??s["ds.s_awsize"];
+    const ratio=Math.max(1,(2**activeSize)/4);
+    const writeActive=!!(s["ds.s_awvalid"]||s["ds.s_wvalid"]||s["ds.wr_busy"]);
+    const narrow=writeActive&&(s["ds.s_awsize"]===2||s["ds.w_size"]===2)&&
+      (s["ds.s_awlen"]===0||s["ds.w_nlen"]===0);
+    const dsRows=narrow?kv(L("模式","Mode"),L("32 位单拍透传","32-bit single-beat pass-through"))+
+      kv("AWSIZE · AWLEN",s["ds.s_awsize"]+" · "+s["ds.s_awlen"])+
+      kv("WSTRB",hex(s["ds.s_wstrb"]??0,Math.ceil(width/32))+" → "+hex(s["ds.m_wstrb"]??0,1)):
+      kv(L("突发拆拍","Burst split"),width+" → 32 (1:"+ratio+")")+
+      kv("AxSIZE · AxLEN",s["ds.s_arsize"]+" · "+s["ds.s_arlen"])+
+      kv(L("窄端剩余拍数","Narrow beats remaining"),readLeft);
+    downsizer=monitor("down",dsRows+
+      kv(L("宽端通道","Wide side"),["AR","R","AW","W","B"].filter(ch=>s[`ds.s_${ch.toLowerCase()}valid`]).map(ch=>ch+" "+(s[`ds.s_${ch.toLowerCase()}ready`]?"✓":"WAIT")).join(" · ")||"—")+
+      kv(L("窄端通道","Narrow side"),["AR","R","AW","W","B"].filter(ch=>s[`ds.m_${ch.toLowerCase()}valid`]).map(ch=>ch+" "+(s[`ds.m_${ch.toLowerCase()}ready`]?"✓":"WAIT")).join(" · ")||"—"));
+  }
+  return monitor("core",core,link)+monitor("xbar",bus)+downsizer+monitor("sram",port+words,
     " · S2 · "+L("写前原值","Pre-edge values"));
 }
 
@@ -287,14 +309,14 @@ export function replayMonitors(trace,frames,index,d,L,drilldown){
     kv("PENABLE · PREADY["+b.slot+"]",+b.access+" · "+(+b.ready))+kv("PADDR",hex(b.offset,4))+
     kv(b.write?"PWDATA":"PRDATA",b.value===null?L("尚未就绪","Not accepted"):hex(b.value))):"";
   const link=drilldown?`<a id="socCoreMonitorLink" href="${esc(drilldown.href)}">${drilldown.label}</a>`:"";
-  if(f.datapath)return datapathMonitors(f,d,core,link,L);
-  return group("Proto-Core · Single-Issue",core,link)+board[trace.id]()+apb+
+  if(f.datapath)return datapathMonitors(f,d,core,link,L,trace);
+  return group("Proto-Core · "+(trace.meta?.coreArch==="dual"?"Dual-Issue · 64-bit AXI":trace.meta?.coreArch==="quad"?"Quad-Issue · 128-bit AXI":"Single-Issue"),core,link)+(board[trace.id]?.()??"")+apb+
     (trace.id==="dma-coherence"?"":busMonitor(d,L));
 }
 
 function provenance(trace,windows,L){
   const config=addressConfig("replay",null,trace);
-  const datapath=trace.id==="core-datapath";
+  const datapath=trace.id.startsWith("core-datapath");
   return `${replayHeading(trace.source)}<p>${captureScope(trace,L)}</p>
     <p>${datapath?L("采样点位于上升沿前。程序仅将数据基址移至 0x0f002000。PASS 结果字写入 1 后，下一拍可见 PASS。",
       "Samples precede the rising edge. Only the data base changes to 0x0f002000. PASS is visible one sample after writing 1 to the report word."):
@@ -513,7 +535,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     }
     const pos=`${segment+1}/${guide.windows.length}`,count=`${index-start+1}/${end-start+1}`;
     range.innerHTML=(guide.windows.length===1?L(`第 ${count} 拍`,`Sample ${count}`):L(`窗口 ${pos} · 第 ${count} 拍`,`Win ${pos} · ${count}`))+
-      `<small>${L(`T${t}`,trace.id==="core-datapath"?"T"+t+" · Pre-edge":cycleLabel(t,L))}</small>`;
+      `<small>${L(`T${t}`,trace.id.startsWith("core-datapath")?"T"+t+" · Pre-edge":cycleLabel(t,L))}</small>`;
     range.title=title+" · "+cycleLabel(t,L)+"\n"+captureScope(trace,L);
     slider.value=index;
     slider.setAttribute("aria-valuetext",range.innerText.replace(/\n/g," · "));
@@ -536,7 +558,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     summary.title=L(...eventNames[d.kind])+" · "+d.notes.join(" · ");
     $("#srDetails").textContent=L("本拍详情","Details")+" ("+d.events.length+")";
     const cycle=String(t),lang=L("zh","en"),theme=document.documentElement.dataset.theme,flows=replayFlows(f,d);
-    const query=new URLSearchParams({arch:"single",socScene:name,t:cycle,lang,theme});
+    const query=new URLSearchParams({arch:trace.meta?.coreArch??"single",socScene:name,t:cycle,lang,theme});
     const coreDrilldown={href:"pipeline.html?"+query,label:L("查看核内 T","Inspect core · T")+cycle+" ↘",focus:coreFocus(name,f),quiet:flows.length?"":quietCore(f,d,L)};
     url.searchParams.set("t",cycle);
     url.searchParams.set("lang",lang);
@@ -552,7 +574,29 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L);
       $("#srSampleCycle").textContent=cycleLabel(t,L);
     }
-    paintGraph({...d,handshakes:handshakeEndpoints(d),coreDrilldown,flows});
+    const activeDown=!!trace.meta?.downsizerActive;
+    const dsSides=activeDown?[["s","core-down"],["m","down-xbar"]].map(([side,link])=>{
+      const channels=["ar","r","aw","w","b"].filter(ch=>f.s[`ds.${side}_${ch}valid`]);
+      return {link,channels,reverse:channels.some(ch=>ch==="r"||ch==="b"),wait:channels.some(ch=>!f.s[`ds.${side}_${ch}ready`])};
+    }):[];
+    const graphDetail=activeDown?{...d,
+      ids:[...new Set([...d.ids,"down"])],
+      edges:[...d.edges.filter(e=>e.id!=="core-xbar"),...links.filter(e=>e.id==="core-down"||e.id==="down-xbar")],
+      reverse:new Set([...d.reverse].filter(id=>id!=="core-xbar")),
+      forward:new Set([...d.forward].filter(id=>id!=="core-xbar")),
+      waiting:new Set([...d.waiting].filter(id=>id!=="core-xbar"))}:d;
+    if(activeDown)for(const side of dsSides){
+      if(!side.channels.length)continue;
+      if(side.reverse)graphDetail.reverse.add(side.link);
+      if(side.channels.some(ch=>ch!=="r"&&ch!=="b"))graphDetail.forward.add(side.link);
+      if(side.wait)graphDetail.waiting.add(side.link);
+    }
+    const routedFlows=activeDown?[
+      ...flows.map(flow=>({...flow,links:flow.links.flatMap(id=>id==="core-xbar"?["down-xbar"]:[id])})),
+      ...dsSides.filter(side=>side.link==="core-down"&&side.channels.length)
+        .map(side=>({links:[side.link],channel:side.channels.join("/"),m:0,reverse:side.reverse,wait:side.wait}))
+    ]:flows;
+    paintGraph({...graphDetail,handshakes:handshakeEndpoints(d),coreDrilldown,flows:routedFlows});
     app.dataset.cycle=t;app.dataset.scenario=name;
   }
   function render(){
@@ -603,7 +647,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     stop();name=scene;trace=null;details=null;index=null;
     state.view="live";state.node=primary[name];
     url.searchParams.set("scene",name);
-    initialCycle=requestedCycle??(name==="core-datapath"?0:null);
+    initialCycle=requestedCycle??(name.startsWith("core-datapath")?0:null);
     if(initialCycle===null)url.searchParams.delete("t");
     else url.searchParams.set("t",initialCycle);
     history.replaceState(null,"",url);

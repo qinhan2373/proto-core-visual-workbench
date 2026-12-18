@@ -22,11 +22,11 @@ function symbol(n,tag,L,active,downCaption,handshake,drilldown) {
   const pins=group==="pins";
   const cut=id==="bridge"?`M0 0H${w-12}L${w} 10V${h-12}L0 ${h}Z`:
     `M0 8L11 0H${w-11}L${w} 8V${h-8}L${w-11} ${h}H11L0 ${h-8}Z`;
-  const shell=cls=>pins||id==="down"?rect(0,0,w,h,cls,4):`<path class="${cls}" d="${cut}"/>`;
+  const shell=cls=>pins||id==="down"&&!active.has("down")?rect(0,0,w,h,cls,4):`<path class="${cls}" d="${cut}"/>`;
   const caption=(v,yy)=>text(c,yy,v,"detail");
   let body=text(c,m-3,title,"title")+caption(sub,m+15),pads="";
   if(id==="core"){
-    body=text(c,34,title,"title")+caption("Single-Issue · 4 KiB Cache · 4 SRAM",56)+
+    body=text(c,34,title,"title")+caption(n.sub,56)+
       (drilldown?
         `<a id="socCoreGraphLink" tabindex="0" href="${drilldown.href.replaceAll("&","&amp;")}">${text(c,81,drilldown.label,"jump")}</a>`+
         ((drilldown.quiet||drilldown.focus)?text(c,99,drilldown.quiet||drilldown.focus,"sr-core-focus"):""):
@@ -121,7 +121,7 @@ function timingOverlay(segments){
   }).join("");
 }
 
-const replayLinks=new Map(links.map(edge=>[edge.id,edge]));
+const replayLinks=()=>new Map(links.map(edge=>[edge.id,edge]));
 
 function xbarPoints(entry,exit,m,lane){
   const [left,y0]=entry,[right,y1]=exit;
@@ -179,7 +179,7 @@ function drawFlows(flows){
   const ordered=[...routes.values()].sort((a,b)=>Number(!!b.background)-Number(!!a.background)||Number(b.wait)-Number(a.wait));
   return ordered.map((flow,i)=>{
     const {links:ids,reverse,wait,m,background,channels}=flow;
-    const edges=ids.map(id=>replayLinks.get(id));
+    const edges=ids.map(id=>replayLinks().get(id));
     const runs=edges.map(edge=>passPoints({edge,lane:lane(edge.id,flow)*.58,reverse:false}));
     const inside=runs.length===2?[runs[0].at(-1),...xbarPoints(runs[0].at(-1),runs[1][0],m,lane(ids[0],flow)),runs[1][0]]:null;
     const directed=points=>reverse?points.toReversed():points;

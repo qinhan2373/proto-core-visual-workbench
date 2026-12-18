@@ -23,6 +23,16 @@ const guides={
         "sw a0,0(s0) writes 1 to 0x0f002000 for PASS. The sampled SRAM report word confirms the result."]
     ]
   },
+  "core-datapath-dual":{
+    intro:["首次 64-bit 取指 → Downsizer 1:2 → SRAM 写入 → I-Cache 命中 → 窄访存 → mscratch → 结果字 (PASS)","64-bit fetch → Downsizer 1:2 → SRAM store → I-Cache hit → narrow access → mscratch → PASS"],
+    windows:[["全程连续回放（启动至 PASS）","Reset through PASS"]],
+    explanations:[["Dual-Issue 首次宽取指由 64-bit AXI 经 Downsizer 拆为两拍 32-bit 返回。","Dual-Issue fetches 64-bit lines through the Downsizer as two 32-bit beats."],["字写入保持 AxSIZE=2、WSTRB 按实际字节映射透传至 SRAM。","Word stores retain AxSIZE=2 and map WSTRB through to SRAM."],["循环指令由 I-Cache 命中提供。","The loop instruction is supplied by an I-Cache hit."],["窄访存按实际 AxSIZE 透传。","Narrow accesses pass through with their sampled AxSIZE."],["CSR 指令读取和更新 mscratch。","CSR instructions read and update mscratch."],["结果字写入 PASS。","The report word is written for PASS."]]
+  },
+  "core-datapath-quad":{
+    intro:["首次 128-bit 取指 → Downsizer 1:4 → SRAM 写入 → I-Cache 命中 → 窄访存 → mscratch → 结果字 (PASS)","128-bit fetch → Downsizer 1:4 → SRAM store → I-Cache hit → narrow access → mscratch → PASS"],
+    windows:[["全程连续回放（启动至 PASS）","Reset through PASS"]],
+    explanations:[["Quad-Issue 首次宽取指由 128-bit AXI 经 Downsizer 拆为四拍 32-bit 返回。","Quad-Issue fetches 128-bit lines through the Downsizer as four 32-bit beats."],["字写入保持 AxSIZE=2、WSTRB 按实际字节映射透传至 SRAM。","Word stores retain AxSIZE=2 and map WSTRB through to SRAM."],["循环指令由 I-Cache 命中提供。","The loop instruction is supplied by an I-Cache hit."],["窄访存按实际 AxSIZE 透传。","Narrow accesses pass through with their sampled AxSIZE."],["CSR 指令读取和更新 mscratch。","CSR instructions read and update mscratch."],["结果字写入 PASS。","The report word is written for PASS."]]
+  },
   "timer-uart":{
     intro:["设置 mtimecmp → 处理 3 次定时中断 → 软件中断 → 向 UART 写入 PASS",
       "Set mtimecmp → Handle 3 timer IRQs → Software IRQ → Write PASS to UART"],
@@ -128,7 +138,7 @@ const statusRead=bus=>bus?.id==="dmactl"&&bus.fire&&!bus.write&&bus.offset===16;
 // explanation from firmware/RTL. Never infer completion from a bookmark.
 function evidence(id,frame,d,prev,next,L){
   const {s,instructions}=frame,{bus}=d;
-  if(id==="core-datapath"){
+  if(id.startsWith("core-datapath")){
     const {write,fetch}=frame.datapath;
     const accepted=ch=>d.axi.find(x=>!x.m&&x.ch===ch&&x.fire);
     const response=accepted("B"),address=accepted("AW"),read=accepted("AR");
@@ -235,13 +245,30 @@ function evidence(id,frame,d,prev,next,L){
 }
 
 export function replayGuide(trace,frames,L){
-  const guide=guides[trace.id];
+  const guide=guides[trace.id]??guides[trace.id.startsWith("core-datapath")?"core-datapath":trace.id];
   const phases=trace.bookmarks.map(([t,zh,key],order)=>{
     const [title,why]=guide.explanations?[[zh,key],guide.explanations[order]]:guide.phases[key];
     const index=frames.findIndex(f=>f.t===t);
     if(index<0)throw Error(L("阶段采样缺失","Missing phase sample")+" · "+key);
     return {t,index,title:L(...title),why:L(...why)};
   });
+  if(trace.meta?.downsizerActive){
+    const arch=trace.meta.coreArch,width=trace.meta.coreAxiDw,ratio=width/32;
+    const add=(predicate,title,why)=>{
+      const frame=frames.find(predicate);
+      if(frame&&!phases.some(p=>p.t===frame.t))phases.push({t:frame.t,index:frames.indexOf(frame),title:L(...title),why:L(...why)});
+    };
+    add(f=>f.s["ds.s_arvalid"]&&f.s["ds.s_arready"],
+      ["宽取指握手与拆拍","Wide fetch handshake and split"],
+      [`${width}-bit 读地址已握手。Downsizer 按实测 AxSIZE 和 AxLEN 将窄端拆为 ${ratio} 拍。`,`${width}-bit read address was accepted. The Downsizer uses sampled AxSIZE and AxLEN to issue ${ratio} narrow beats.`]);
+    add(f=>f.s["icache.ibus_fire"]&&f.s["icache.hit"],
+      ["循环取指命中","Loop fetch hit"],["I-Cache 命中，本拍没有新的宽端取指请求。","I-Cache hit. No new wide fetch request was issued this cycle."]);
+    add(f=>f.s["core.dbus_addr"]===0x0f002008,
+      ["窄访存","Narrow memory access"],["访问 0x0f002008，Downsizer 按本拍 AxSIZE 和通道状态处理。","Access to 0x0f002008 follows this sample's AxSIZE and channel handshakes."]);
+    add(f=>f.instructions.some(i=>i.asm.includes("mscratch")),
+      ["更新 mscratch","Update mscratch"],["CSR 指令读取或更新 mscratch，寄存器写回保留原指令时序。","CSR instructions read or update mscratch with the sampled writeback timing."]);
+    phases.sort((a,b)=>a.t-b.t);
+  }
   if(!phases.length||phases.some((p,i)=>i&&phases[i-1].t>=p.t))
     throw Error(L("阶段周期必须严格递增","Phase cycles must increase strictly"));
   // Keep absolute RTL cycles for provenance and contiguous frame indices for playback.

@@ -116,6 +116,7 @@ body.soc {
   & #socGraph .device .halo {pointer-events:none;fill:none;stroke:transparent;stroke-linejoin:round;stroke-width:10}
   & #socGraph .symbol-node .outline {stroke:var(--module-border);stroke-width:1.55;fill:var(--module-fill)}
   & #socGraph [data-node=down] .outline {stroke-dasharray:5 4;fill:var(--surface-2)}
+  & #socGraph .active-downsizer .outline {stroke-dasharray:none;fill:var(--module-fill)}
   & #socGraph .interface .box {stroke-width:1.35}
   & #socGraph .title {font:660 max(16px,var(--name-size)) var(--sans);letter-spacing:-.15px}
   & #socGraph .detail {font:500 12px var(--mono);fill:var(--module-ink)}
