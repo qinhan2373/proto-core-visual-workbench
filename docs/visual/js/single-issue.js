@@ -369,8 +369,6 @@ async function start() {
   };
   const architecture={
     id:config.id,config,lazyViews:true,maxZoom:14,compactReader:true,showStateWindow:true,arrangeShell:arrangeSingleShell,
-    // Reserve the peer panel before the first Fit, without selecting a module.
-    defaultInspector:player=>Boolean(scene)&&(!player?.source||player.source==="soc"),
     async prepareProgram() {
       if (config.wide) {
         const [{createWideProgram}, {mountWideDispatch, wideFocus}] = await Promise.all([
