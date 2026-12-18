@@ -515,3 +515,167 @@ for(const arch of ["dual","quad"]){
   }
   console.log(id,marks.map(m=>m.t),"loop",hex(hit.datapath.fetch.address));
 }
+
+// Standalone SRAM lessons are intentionally independent of the UI scenario list.
+const programs = {
+  "uart-hello": {cycles:436, issued:123, marks:[49,90,93,123,255,275,417,432]},
+  "gpio-led-irq": {cycles:173, issued:41, marks:[26,35,108,109,110,112,118,138,142,145,164,169]},
+  "bus-fault-trap": {cycles:181, issued:45, marks:[36,37,82,91,92,111,156,170,177]}
+};
+const reference = traces.find(trace => trace.id === "core-datapath");
+const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
+const fire = (s, ch) => s["m0."+ch+"valid"] && s["m0."+ch+"ready"];
+const sharedSimulator = new Set();
+
+for (const [id,{cycles,issued,marks}] of Object.entries(programs)) {
+  const trace = JSON.parse(await readFile(new URL("../data/proto-soc/traces/"+id+".json",import.meta.url)));
+  assert.equal(trace.id,id);
+  for (const k of ["schema","parameters","soc","core","flags","boot","sample","result"])
+    assert.deepEqual(trace[k],reference[k],id+" "+k);
+  assert.deepEqual([trace.start_cycle,trace.end_cycle,trace.cycles,trace.frames.length],[0,cycles-1,cycles,cycles]);
+  assert.deepEqual(trace.windows,[[0,cycles-1]]);
+  assert.deepEqual(trace.bookmarks.map(([t])=>t),marks);
+  for (const [,zh,en] of trace.bookmarks) assert(zh && en && zh!==en);
+  assert.equal(trace.source,"tools/soc/"+id+".S");
+  assert.equal(trace.source_sha256,sha256(await readFile(new URL("./soc/"+id+".S",import.meta.url))));
+  assert.equal(trace.stimulus_sha256,trace.source_sha256);
+  assert.deepEqual(Object.keys(trace.elf),[id+".elf"]);
+  for (const h of [trace.elf[id+".elf"],trace.image_sha256,trace.log_sha256,trace.raw_sha256,trace.simulator_sha256])
+    assert.match(h,hash);
+  sharedSimulator.add(trace.simulator_sha256);
+
+  const states = decodeFrames(trace).map(({t,s,segment},i)=>{
+    assert.equal(t,i);
+    assert.equal(segment,0);
+    assert.equal(Object.keys(s).length,291);
+    assert.equal(s["straps.boot_vector"],0x0f000000);
+    assert.equal(s["reset.reset_vector"],0x0f000000);
+    assert.equal(s["reset.rst_core"],Number(t<2));
+    assert.equal(s["reset.rst"],Number(t<2));
+    assert.equal(s["straps.rst_n"],1);
+    assert.equal(s["sram.mem_2000"],Number(t>=cycles-3),id+" PASS T"+t);
+    if (id!=="gpio-led-irq") assert.equal(s["gpio.gpio_in"],0);
+    return s;
+  });
+  const times = test => states.flatMap((s,t)=>test(s,t)?[t]:[]);
+  const pins = (t,expected) => {
+    for (const [key,value] of Object.entries(expected))
+      assert.equal(states[t][key],value,id+" T"+t+" "+key);
+  };
+  const handshake = (t,ch,expected) => {
+    assert(fire(states[t],ch),id+" T"+t+" "+ch);
+    pins(t,expected);
+  };
+  assert.equal(times(s=>s["core.dispatch_fire"]).length,issued);
+  handshake(4,"ar",{"m0.araddr":0x0f000000,"m0.arid":1,"xbar.s0_art":2});
+  handshake(cycles-5,"aw",{"m0.awaddr":0x0f002000,"xbar.s0_awt":2});
+  handshake(cycles-4,"w",{"m0.wdata":1,"m0.wstrb":15,"sram.w_fire":1,"sram.w_addr":0x2000,
+    "sram.a_en":1,"sram.a_we":1,"sram.a_idx":0x400,"sram.a_ws":15,"sram.a_wd":1});
+  handshake(cycles-3,"b",{"m0.bresp":0,"core.lsu_store_retire":1});
+  const faults = id==="bus-fault-trap", gpio = id==="gpio-led-irq";
+  assert.deepEqual(times(s=>s["core.trap_valid"]),faults?[37,92]:gpio?[112]:[]);
+  assert.deepEqual(times(s=>fire(s,"r")&&s["m0.rresp"]),faults?[36]:[]);
+  assert.deepEqual(times(s=>fire(s,"b")&&s["m0.bresp"]),faults?[91]:[]);
+  assert.deepEqual(times(s=>s["core.dispatch_fire"]&&s["core.inst_bits"]===0x30200073),
+    faults?[82,111]:gpio?[145]:[]);
+  const writes = times(s=>s["uart.thr_wr"]).map(t=>[t,states[t]["uart.wbyte"]]);
+  assert.deepEqual(trace.uart,writes);
+  assert.equal(trace.uartText,String.fromCharCode(...writes.map(([,v])=>v)));
+  assert.equal(trace.uartText,id==="uart-hello"?"HI\n":"");
+  assert.equal(trace.uart_sha256,sha256(trace.uartText));
+
+  if (id==="uart-hello") {
+    assert.deepEqual(writes,[[90,72],[123,73],[275,10]]);
+    const accesses = times(s=>s["bridge.psel"]===1 && s["bridge.penable"] && (s["bridge.pready"]&1));
+    const stores = accesses.filter(t=>states[t]["bridge.pwrite"]);
+    assert.deepEqual(stores,[25,33,40,48,90,123,275]);
+    for (const [t,offset,value] of [[25,3,128],[33,0,1],[40,1,0],[48,3,3],...writes.map(([t,v])=>[t,0,v])])
+      pins(t,{"bridge.paddr":offset,"bridge.pwdata":value*2**(8*offset),"bridge.pstrb":1<<offset});
+    for (const t of [33,40,48]) pins(t,{"uart.lcr":128});
+    pins(49,{"uart.dll":1,"uart.dlm":0,"uart.lcr":3});
+    for (const [t] of writes) {
+      pins(t,{"uart.thr_push":1,"uart.loopback":0,"uart.lcr":3,"uart.dll":1,"uart.dlm":0});
+      const poll = accesses[accesses.indexOf(t)-1];
+      pins(poll,{"bridge.paddr":5,"bridge.pwrite":0});
+      assert(states[poll]["uart.lsr"]&32);
+      assert(states[poll]["bridge.prdata"]&0x2000);
+    }
+    // Independently check every sampled clock of the 8N1 wire, LSB first.
+    // The last frame is partial. No stop bit is asserted outside the window.
+    assert.deepEqual(trace.txdFrames,[
+      {byte:72,start:93,stop:237,complete:true},
+      {byte:73,start:255,stop:399,complete:true},
+      {byte:10,start:417,stop:null,complete:false}
+    ]);
+    const wire = new Array(cycles).fill(1);
+    for (const {byte,start,complete} of trace.txdFrames) {
+      pins(start-1,{"uart.uart_txd":1});
+      for (let i=0;i<160 && start+i<cycles;i++) {
+        const bit = Math.floor(i/16);
+        wire[start+i] = bit===0 ? 0 : bit===9 ? 1 : (byte >> (bit-1)) & 1;
+        pins(start+i,{"uart.tx_busy":1});
+      }
+      if (complete) pins(start+160,{"uart.tx_busy":0});
+    }
+    assert.deepEqual(states.map(s=>s["uart.uart_txd"]),wire);
+  } else if (gpio) {
+    assert.deepEqual(trace.gpioStimulus,{pin:"gpio_in[0]",waitDispatch:105,rise:108,fall:116});
+    for (const [t,s] of states.entries()) {
+      assert.equal(s["gpio.gpio_in"],Number(t>=108 && t<116));
+      assert.equal(s["gpio.gpio_out"],t<26?0:t<157?0xa5:255);
+      assert.equal(s["gpio.seg_out"],t<35?0:t<164?0x2026:1);
+      assert.equal(s["gpio.pending"],Number(t>=109 && t<138));
+      assert.equal(s["plic.gpio_irq"],s["gpio.pending"]);
+      assert.equal(s["core.irq_external"],Number(t>=110 && t<119));
+    }
+    for (const [aw,addr,value] of [[53,0x0c00000c,1],[59,0x0c200000,0],[66,0x0c002000,8],
+                                   [141,0x0c200004,3]]) {
+      handshake(aw,"aw",{"m0.awaddr":addr,"xbar.s0_awt":1});
+      handshake(aw+1,"w",{"m0.wdata":value,"m0.wstrb":15,"plic.w_fire":1});
+    }
+    for (const [t,offset] of [[74,16],[81,20],[137,16]]) {
+      pins(t,{"bridge.psel":4,"bridge.penable":1,"bridge.pwrite":1,"bridge.paddr":offset,"bridge.pwdata":1});
+      assert(states[t]["bridge.pready"]&4);
+    }
+    pins(105,{"core.dispatch_fire":1,"core.inst_bits":0x00098063,"gpio.enable":1});
+    pins(110,{"plic.prio3":1,"plic.threshold":0,"plic.enable":4,"plic.pending":4,"plic.best_id":3});
+    pins(112,{"core.trap_mcause":0x8000000b,"core.trap_mepc":0x0f000060,
+      "core.csr_redirect_valid":1,"core.csr_redirect_pc":0x0f00007c});
+    handshake(117,"ar",{"m0.araddr":0x0c200004,"xbar.s0_art":1});
+    handshake(118,"r",{"plic.claim_fire":1,"m0.rdata":3,"m0.rresp":0});
+    pins(119,{"plic.claimed":4,"plic.pending":0});
+    pins(142,{"plic.wr_complete":1,"plic.claimed":4,"gpio.pending":0});
+    pins(143,{"plic.claimed":0});
+    pins(146,{"core.csr_redirect_valid":1,"core.csr_redirect_pc":0x0f000060});
+    pins(149,{"core.dispatch_fire":1,"core.inst_addr":0x0f000060});
+  } else {
+    handshake(27,"ar",{"m0.araddr":0x90000000,"m0.arid":0,"xbar.s0_art":8});
+    handshake(36,"r",{"m0.rresp":3,"m0.rid":0,"xbar.r_sel0":8});
+    handshake(88,"aw",{"m0.awaddr":0x10006000,"xbar.s0_awt":3});
+    handshake(89,"w",{"m0.wdata":0x90000000,"m0.wstrb":15});
+    // The absent APB slot generates an error locally. No PSEL is asserted.
+    pins(90,{"bridge.addr":0x10006000,"bridge.win":6,"bridge.present":0,"bridge.p_err":1,
+      "bridge.pwrite":1,"bridge.penable":1,"bridge.psel":0});
+    handshake(91,"b",{"m0.bresp":2,"xbar.wr_t":3});
+    for (const [issue,t,cause,addr,pc,ret,resume] of [
+      [25,37,5,0x90000000,0x0f00001c,83,86],[86,92,7,0x10006000,0x0f000020,112,115]]) {
+      pins(issue,{"core.dispatch_fire":1,"core.inst_addr":pc,"core.lsu_valid":1});
+      pins(t,{"core.trap_mcause":cause,"core.trap_mtval":addr,"core.trap_mepc":pc,
+        "core.csr_redirect_valid":1,"core.csr_redirect_pc":0x0f000068});
+      pins(t+1,{"core.dbg_mcause":cause,"core.dbg_mtval":addr,"core.dbg_mepc":pc});
+      pins(ret,{"core.csr_redirect_valid":1,"core.csr_redirect_pc":pc+4});
+      pins(resume,{"core.dispatch_fire":1,"core.inst_addr":pc+4});
+    }
+    for (const [i,[w,r,value]] of [[58,120,5],[63,129,0x90000000],[100,147,7],
+                                   [105,156,0x10006000],[163,170,0x5a5]].entries()) {
+      const offset = 0x2004+4*i, key = "sram.mem_"+offset.toString(16);
+      handshake(w-1,"aw",{"m0.awaddr":0x0f000000+offset,"xbar.s0_awt":2});
+      handshake(w,"w",{"sram.w_fire":1,"sram.w_addr":offset,"m0.wdata":value,"m0.wstrb":15});
+      for (const [t,s] of states.entries()) assert.equal(s[key],t<=w?0:value,key+" T"+t);
+      handshake(r-3,"ar",{"m0.araddr":0x0f000000+offset,"m0.arid":0,"xbar.s0_art":2});
+      handshake(r,"r",{"m0.rdata":value,"m0.rresp":0,"m0.rid":0});
+    }
+  }
+  console.log(id,cycles,"continuous cycles ·",issued,"dispatches · PASS");
+}
+assert.equal(sharedSimulator.size,1);

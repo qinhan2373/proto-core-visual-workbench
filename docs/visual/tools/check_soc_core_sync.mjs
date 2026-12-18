@@ -37,6 +37,16 @@ const datapathPins = [
   "sram.a_wd", "sram.a_wd_hi", "sram.b_pend", "sram.mem_2000", "sram.mem_2004", "sram.mem_2008",
   "icache.ibus_fire", "icache.ibus_addr", "icache.hit", "dcache.cacheable", "dcache.u_start"
 ];
+const singlePrograms = {
+  "uart-hello": [436, 1, 8, "84510618d649e4b30096009b372028af657ef71b1186357f5f1086bc090014f6",
+    "f804b7d22dcc087383015887aae41e8a0eb30f3e3f2f2d06d14fd1f4a367f476"],
+  "gpio-led-irq": [173, 1, 12, "44b832e323b2ac503dd545e92cc9bd3f42407d739d2520b2da0b0573c94d4524",
+    "52c531c091549d1eadb9ab382e40900baccd4afbf23eee857a1a8aacac046978"],
+  "bus-fault-trap": [181, 1, 9, "ef7ddf97be79d51c62b39a8cb49d7111ddbfd608e9c9cb1f95458801c4d93c3e",
+    "6e8f52a5b2b5dfe6f91010990ee4036cc9bda780f88ddfd9df98eaf4667bcf4e"]
+};
+const programPins = ["sram.mem_200c","sram.mem_2010","sram.mem_2014","core.trap_mtval",
+  "core.dbg_mtval","uart.dll","uart.dlm","bridge.present","bridge.p_err"];
 const baselines = {
   "timer-uart": [352, 5, 6, "b49da8135f1910b396763cf96827bca04f2c8d3e5c83d1e3d9e408f2fba02b14"],
   "plic-irq": [320, 4, 5, "0235d6f894ff64509c94769dafe3d029b6113294f05ea3be3d68b3d5fee3caa0"],
@@ -189,7 +199,7 @@ function checkApb(raw, {rows}) {
       assert.equal(peers[k], null, where + " no APB attribution");
       return null;
     }
-    const target = {0:"UART16550", 14:"DMA Control"}[sample.slot];
+    const target = {0:"UART16550", 2:"GPIO", 14:"DMA Control"}[sample.slot];
     assert.ok(target, where + " observed APB slot");
     const phase = !sample.access ? "setup" : sample.fire ? "access" : "wait";
     const origin = apbOrigin(rows, k, sample, where);
@@ -213,6 +223,9 @@ function checkApb(raw, {rows}) {
       m0Handshake:transfers(s).some(x => x.m === 0 && x.fire)};
   });
   const expected = {
+    "uart-hello":{setup:40, wait:0, access:40, unconfirmed:[]},
+    "gpio-led-irq":{setup:7, wait:0, access:7, unconfirmed:[]},
+    "bus-fault-trap":{setup:0, wait:0, access:0, unconfirmed:[]},
     [datapath]:{setup:0, wait:0, access:0, unconfirmed:[]},
     "timer-uart":{setup:5, wait:0, access:5, unconfirmed:[98888,98889]},
     "plic-irq":{setup:3, wait:0, access:3, unconfirmed:[]},
@@ -226,7 +239,7 @@ function checkApb(raw, {rows}) {
 async function readReplay(id) {
   const bytes = await readFile(data("proto-soc/traces/" + id));
   const digest = sha256(bytes);
-  const [cycles, windows, bookmarks, pinned] = id === datapath ? datapathBaseline : baselines[id];
+  const [cycles, windows, bookmarks, pinned] = id === datapath ? datapathBaseline : singlePrograms[id] ?? baselines[id];
   assert.equal(digest, pinned, id + " pinned SoC replay");
   const old = JSON.parse(bytes);
   assert.equal(old.schema, "proto-soc-replay/v1");
@@ -253,6 +266,12 @@ async function readReplay(id) {
     assert.equal(old.source_sha256, sha256(source), id + " original program");
     assert.equal(old.stimulus_sha256, sha256(source.replace("lui  s0, 0x80100", "lui  s0, 0x0f002")),
       id + " only the SRAM base changes");
+  } else if (singlePrograms[id]) {
+    assert.deepEqual(keys, [...legacy[0].keys, ...datapathPins, ...programPins].sort(), id + " boundary");
+    assert.deepEqual(old.windows, [[0, cycles-1]]);
+    assert.deepEqual([old.start_cycle,old.end_cycle,old.cycles], [0,cycles-1,cycles]);
+    assert.deepEqual(old.parameters, legacy[0].old.parameters);
+    assert.equal(old.result, "PASS");
   } else assert.equal(keys.length, 264);
   const times = new Map(rows.map(row => [row.t, row]));
   const windowOwners = [];
@@ -281,7 +300,7 @@ async function readReplay(id) {
       for (const i of instructions) {
         assert.ok(i.issue <= t && (i.stage === "issue") === (i.issue === t), where);
         const origin = times.get(i.issue);
-        if (id === datapath) assert.equal(origin?.segment, segment, where + " in-window issue");
+        if (id === datapath || singlePrograms[id]) assert.equal(origin?.segment, segment, where + " in-window issue");
         if (origin?.segment !== segment) continue;
         atPins(origin.s, {"core.dispatch_fire": 1, ["core." + i.unit + "_valid"]: 1,
           "core.inst_addr": i.pc, "core.inst_bits": i.word}, where + " owner T" + i.issue);
@@ -452,6 +471,7 @@ function checkedColumns(raw, captureMap) {
 function coreMapping(keys) {
   const debug = {
     dbg_fetch_pc: unitPath("ifu") + ".fetch_pc",
+    dbg_mtval: unitPath("csr") + ".mtval_r",
     dbg_mcause: unitPath("csr") + ".mcause_r",
     dbg_mepc: unitPath("csr") + ".mepc_r",
     dbg_mcycle: unitPath("csr") + ".mcycle_r",
@@ -479,7 +499,8 @@ function equalPin(trace, path, k, value, where) {
 // With a contiguous capture from reset, the preceding issue for each unit
 // is known at every edge. Rebuild the native little-endian probe rows from
 // the SoC boundary and decoded core columns, including all wide limbs.
-function checkDatapathCapture(raw, rows, trace) {
+function checkContinuousCapture(raw, rows, trace, socDigest) {
+  const socHash = createHash("sha256");
   const keys = Object.keys(raw.frames[0].delta);
   const columns = raw.signals.map(({path,width}) => [trace.column(path), Math.ceil(width / 32)]);
   const previous = new Map(units.map(unit => [unit, [0,0,0]]));
@@ -494,10 +515,11 @@ function checkDatapathCapture(raw, rows, trace) {
         assert.equal(s[key], null);
         put(0);
       } else {
-        assert.ok(Number.isInteger(s[key]), datapath + " T" + t + " " + key);
+        assert.ok(Number.isInteger(s[key]), raw.id + " T" + t + " " + key);
         put(s[key]);
       }
     }
+    if (socDigest) socHash.update(buffer.subarray(0,offset));
     for (const [column, count] of columns) {
       let bits = BigInt("0x" + column[t]);
       for (let j = 0; j < count; j++, bits >>= 32n) put(Number(bits & 0xffffffffn));
@@ -506,16 +528,17 @@ function checkDatapathCapture(raw, rows, trace) {
     hash.update(buffer);
     for (const {unit,issue,pc,word,stage} of instructions) {
       if (stage !== "issue") assert.deepEqual(previous.get(unit), [issue + 1, pc, word],
-        datapath + " T" + t + " prior " + unit + " issue");
+        raw.id + " T" + t + " prior " + unit + " issue");
     }
     for (const {unit,pc,word,stage} of instructions)
       if (stage === "issue") previous.set(unit, [t + 1, pc, word]);
   }
-  assert.equal(hash.digest("hex"), raw.meta.provenance.rawSha256, datapath + " full capture digest");
+  assert.equal(hash.digest("hex"), raw.meta.provenance.rawSha256, raw.id + " full capture digest");
+  if (socDigest) assert.equal(socHash.digest("hex"), socDigest, raw.id + " SoC capture digest");
 }
 
 function checkDatapath(raw, rows, trace) {
-  checkDatapathCapture(raw, rows, trace);
+  checkContinuousCapture(raw, rows, trace);
   const [fetch, word, loop, narrow, csr, pass] = raw.meta.bookmarks.map(mark => mark.cycle);
   assert.deepEqual([fetch,word,loop,narrow,csr,pass], [4,61,115,147,198,210], "captured Datapath anchors");
   atPins(rows[0].s, {"reset.rst":1, "reset.rst_core":1, "straps.rst_n":1, "straps.boot_vector":boot,
@@ -761,7 +784,7 @@ function checkPeer(peer, state, mie, globalEnable, where) {
       state["core.trap_mcause"] === 0x80000000 + cause),where + " IRQ trap " + name);
   }
   atPins(irq("external").detail,{bestId:state["plic.best_id"], threshold:state["plic.threshold"],
-    claimFire:Boolean(state["plic.claim_fire"]), completeWrite:Boolean(state["plic.wr_complete"])},where + " PLIC detail");
+    claimFire:Boolean(state["plic.claim_fire"]), completeWrite:Boolean(state["plic.wr_complete"] && state["plic.w_fire"])},where + " PLIC detail");
   for (const [index,name] of deviceIrqs.entries()) {
     const entry = irq(name), mask = 1 << index, number = index + 1;
     const selected = state["plic.best_id"] === number;
@@ -810,7 +833,7 @@ function checkedDecode(input, id, publicMode) {
   assert.deepEqual(Object.keys(peer.deviceState), ["dma","nor","sdram"], id + " device tables");
   const raw = decodeCompanion(input);
   assert.ok(decodeCompanion(input) === raw && decodeCompanion(raw) === raw, id + " repeated decoding");
-  if (publicMode && id !== datapath)
+  if (publicMode && baselines[id])
     assert.equal(sha256(JSON.stringify(raw)), companionDigests[id], id + " complete b031880a companion");
   const samples = raw.meta.peer;
   checkRecordTable(input.values, raw.values, id + " signal columns");
@@ -1010,6 +1033,7 @@ if (mode === "--capture" || mode === "--raw-only") {
 } else if (mode === "--public") {
   await checkPrograms(null);
   await checkWideCoreSync();
+  await checkSinglePrograms();
 }
 
 // Only the DOM calls made by the peer inspector are provided. Each assertion
@@ -1474,4 +1498,48 @@ async function checkPrograms(captureMap, archive = null) {
     windows:total(x => x.old.windows.length, scenes), anchors:total(x => x.old.bookmarks.length, scenes),
     apb:{...apbTotals, samples:67, misattributed:0},
     windowOwners:total(x => x.windowOwners.length, scenes)}));
+}
+
+
+// The three SRAM programs have no frontend registration. Exercise the same
+// compact decoder, instruction lifecycle, native pins and peer checks directly.
+async function checkSinglePrograms() {
+  const reference = await load("proto-soc/core-traces/" + datapath);
+  const simulators = new Set();
+  let frames = 0, compared = 0;
+  for (const [id, spec] of Object.entries(singlePrograms)) {
+    const baseline = await readReplay(id);
+    const {old, rows, keys} = baseline;
+    const bytes = await readFile(data("proto-soc/core-traces/" + id));
+    assert.equal(sha256(bytes), spec[4], id + " pinned compact companion");
+    const raw = checkedDecode(JSON.parse(bytes), id, true);
+    const {meta, summary} = raw;
+    assert.deepEqual(raw.signals, reference.signals, id + " native paths and widths");
+    assert.equal(summary.boundaryFields, keys.length);
+    assert.equal(summary.completionsFromBeforeWindow, 0);
+    assert.deepEqual(summary.retire_mismatch_cycles, []);
+    assert.deepEqual(summary.problems, []);
+    assert.equal(summary.colour_overflow, 0);
+    assert.equal(meta.boot, old.boot);
+    for (const k of ["modelArchiveSha256","bootRomSha256"])
+      assert.equal(meta.provenance[k], reference.meta.provenance[k], id + " " + k);
+    assert.equal(meta.provenance.logSha256, old.log_sha256);
+    assert.equal(meta.provenance.simulatorSha256, old.simulator_sha256);
+    simulators.add(old.simulator_sha256);
+    const trace = checkCompanion(raw, baseline, publicCaptureMap(raw, widths), null);
+    checkContinuousCapture(raw, rows, trace, old.raw_sha256);
+    checkApb(raw, baseline);
+    assert.deepEqual(raw.instructions.filter(i => i.fault).map(i => [i.dispatch,i.complete,i.fault,i.retired]),
+      id === "bus-fault-trap" ? [[25,36,"access_load",false],[86,91,"access_store",false]] : []);
+    if (id === "gpio-led-irq") {
+      for (const pin of ["mie_r","meie_r"]) equalPin(trace, unitPath("csr")+"."+pin, 108, 1, id);
+    }
+    frames += rows.length;
+    compared += keys.length * rows.length;
+    console.log(JSON.stringify({scene:id, frames:rows.length, boundaryFields:keys.length,
+      checkedValues:keys.length * rows.length, mismatches:0, companionBytes:bytes.length}));
+  }
+  assert.equal(simulators.size, 1);
+  console.log(JSON.stringify({singlePrograms:Object.keys(singlePrograms).length,
+    frames, compared, mismatches:0}));
 }
