@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {nodes,links,regions,route,ruleNodes,ipNodes,windows,slots} from "../js/soc-map.js?v=soc-sta-5";
-import {drawing,frameTarget,layoutView} from "../js/soc-drawing.js?v=drill15-1";
+import {replaySheet,drawing,frameTarget,layoutView} from "../js/soc-drawing.js?v=drill15-1";
 import {decodeFrames,describe} from "../js/soc-transactions.js?v=drill15-1";
 import {lessons,resolveLookup,lookupLabel,selectLesson,bootPaths,addressConfig,romCapacity,
   decodeRegister,registerAccess} from "../js/soc-lessons.js?v=soc-address-a1";
@@ -291,33 +291,45 @@ for(const en of [false,true]){
   for(const id of ["dma","dmactl","nor","norctl"])assert.doesNotMatch(html(id),/Other interface of/);
   assert.doesNotMatch(html("clint")+html("spi")+nodes.down.sub,/\d+ bit\b/);
 }
-for(const n of boxes){
-  assert.equal(lessons[n.id]?.length,3,n.id);
-  for(const b of boxes)if(b!==n)assert(n.x+n.w<=b.x||b.x+b.w<=n.x||n.y+n.h<=b.y||b.y+b.h<=n.y,n.id+" / "+b.id);
-}
 function edge([x,y],b) {
   return ((x===b.x||x===b.x+b.w)&&y>=b.y&&y<=b.y+b.h)||
     ((y===b.y||y===b.y+b.h)&&x>=b.x&&x<=b.x+b.w);
 }
-const segments=[];
-for(const link of links){
-  const {a,b,points,id}=link;
-  assert(edge(points[0],nodes[a])&&edge(points.at(-1),nodes[b]),"Detached "+id);
-  for(let i=1;i<points.length;i++) {
-    const [x,y]=points[i-1],[u,v]=points[i];
-    assert((x===u)!==(y===v),id);
-    const axis=x===u?"v":"h",rail=x===u?x:y;
-    const [lo,hi]=[x===u?y:x,x===u?v:u].sort((a,b)=>a-b);
-    for(const s of segments) {
-      if(s.axis!==axis||s.rail!==rail||Math.min(s.hi,hi)<=Math.max(s.lo,lo))continue;
-      const commonBus=link.kind==="apb"&&a==="bridge"&&s.link.a===a;
-      const commonIrq=link.kind==="irq"&&b==="plic"&&s.link.b===b;
-      assert(link!==s.link&&link.kind===s.link.kind&&(commonBus||commonIrq),id+" overlaps "+s.link.id);
-    }
-    segments.push({axis,rail,lo,hi,link});
-    for(const n of boxes)assert(Math.min(x,u)>=n.x+n.w||Math.max(x,u)<=n.x||
-      Math.min(y,v)>=n.y+n.h||Math.max(y,v)<=n.y,id+" crosses "+n.id);
+function validateSheet({nodes,links}){
+  const boxes=Object.values(nodes);
+  for(const n of boxes){
+    assert.equal(lessons[n.id]?.length,3,n.id);
+    for(const b of boxes)if(b!==n)assert(n.x+n.w<=b.x||b.x+b.w<=n.x||n.y+n.h<=b.y||b.y+b.h<=n.y,n.id+" / "+b.id);
   }
+  const segments=[];
+  for(const link of links){
+    const {a,b,points,id}=link;
+    assert(edge(points[0],nodes[a])&&edge(points.at(-1),nodes[b]),"Detached "+id);
+    for(let i=1;i<points.length;i++) {
+      const [x,y]=points[i-1],[u,v]=points[i];
+      assert((x===u)!==(y===v),id);
+      const axis=x===u?"v":"h",rail=x===u?x:y;
+      const [lo,hi]=[x===u?y:x,x===u?v:u].sort((a,b)=>a-b);
+      for(const s of segments) {
+        if(s.axis!==axis||s.rail!==rail||Math.min(s.hi,hi)<=Math.max(s.lo,lo))continue;
+        const commonBus=link.kind==="apb"&&a==="bridge"&&s.link.a===a;
+        const commonIrq=link.kind==="irq"&&b==="plic"&&s.link.b===b;
+        assert(link!==s.link&&link.kind===s.link.kind&&(commonBus||commonIrq),id+" overlaps "+s.link.id);
+      }
+      segments.push({axis,rail,lo,hi,link});
+      for(const n of boxes)assert(Math.min(x,u)>=n.x+n.w||Math.max(x,u)<=n.x||
+        Math.min(y,v)>=n.y+n.h||Math.max(y,v)<=n.y,id+" crosses "+n.id);
+    }
+  }
+}
+validateSheet({nodes,links});
+for(const [coreArch,coreAxiDw] of [["dual",64],["quad",128]]){
+  const sheet=replaySheet({coreArch,coreAxiDw,downsizerActive:true});
+  assert.equal(sheet.nodes.xbar,nodes.xbar);
+  assert(sheet.links.some(w=>w.id==="core-down"));
+  assert(sheet.links.some(w=>w.id==="down-xbar"));
+  assert(!sheet.links.some(w=>w.id==="core-xbar"));
+  validateSheet(sheet);
 }
 const counts={top:0,ip:0,mapped:0,exempt:0,repeat:0,triple:0};
 const formatted=x=>x.toLocaleString("en-US",{maximumFractionDigits:0});

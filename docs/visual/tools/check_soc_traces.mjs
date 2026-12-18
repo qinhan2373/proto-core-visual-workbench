@@ -486,3 +486,32 @@ for(const slot of [0,14]){
 console.log("APB P0/P14 · isolated setup, wait and completion checks passed (zh/en)");
 
 await checkWideSocTraces();
+
+// Check the presentation against the native program's retired branch,
+// independently of the B-immediate decoder used for the replay guide.
+for(const arch of ["dual","quad"]){
+  const id="core-datapath-"+arch;
+  const load=async dir=>JSON.parse(await readFile(new URL("../data/proto-soc/"+dir+"/"+id+".json",import.meta.url)));
+  const soc=await load("traces"),core=await load("core-traces");
+  const frames=decodeFrames(soc);
+  const branch=core.instructions.find(i=>i.retired&&i.asm.startsWith("bne ")&&parseInt(i.nextPc,16)<parseInt(i.pc,16));
+  const zh=(zh,en)=>zh;
+  const marks=replayGuide(soc,frames,zh).phases;
+  assert.equal(marks.length,6);
+  const hit=frames[marks[2].index];
+  assert(hit.t>=branch.dispatch&&hit.t<=branch.complete);
+  assert.equal(hit.datapath.fetch.address,parseInt(branch.nextPc,16));
+  assert(hit.datapath.fetch.hit);
+  const word=frames[marks[1].index];
+  assert.equal(word.ds.mask,"0xf0 → 0xf");
+  assert(word.ds.requests.some(r=>r.ch==="AW"&&r.t<word.t&&r.size===2&&r.len===0&&r.address===0x0f002004));
+  for(const frame of frames){
+    for(const [prefix,side] of [["s","wide"],["m","narrow"]]){
+      for(const ch of ["AR","R","AW","W","B"]){
+        const key="ds."+prefix+"_"+ch.toLowerCase();
+        assert.equal(frame.ds[side].some(c=>c.ch===ch&&c.fire),!!(frame.s[key+"valid"]&&frame.s[key+"ready"]));
+      }
+    }
+  }
+  console.log(id,marks.map(m=>m.t),"loop",hex(hit.datapath.fetch.address));
+}

@@ -61,13 +61,47 @@ function arrayWrite(s){
     data:s[high?"sram.a_wd_hi":"sram.a_wd"]};
 }
 
+// Address pins may change immediately after acceptance. Keep independent
+// read and write contexts until the last R beat or the B response.
+function sampleDownsizer(s,t,inflight){
+  const side=prefix=>["AR","AW","R","W","B"].flatMap(ch=>{
+    const key="ds."+prefix+"_"+ch.toLowerCase();
+    return s[key+"valid"]?[{ch,fire:!!s[key+"ready"],returning:ch==="R"||ch==="B"}]:[];
+  });
+  const wide=side("s"),narrow=side("m");
+  const accepted=ch=>wide.some(c=>c.ch===ch&&c.fire);
+  for(const ch of ["AR","AW"]){
+    if(!accepted(ch))continue;
+    const pin="ds.s_"+ch.toLowerCase();
+    inflight[ch]={ch,t,size:s[pin+"size"],len:s[pin+"len"],address:s[pin+"addr"]};
+  }
+  const requests=Object.values(inflight).map(req=>({...req,
+    remaining:s[req.ch==="AR"?"dsProgress.readRemaining":"dsProgress.writeRemaining"]}));
+  const mask=wide.some(c=>c.ch==="W")&&narrow.some(c=>c.ch==="W")?
+    hex(s["ds.s_wstrb"],1)+" → "+hex(s["ds.m_wstrb"],1):"";
+  if(accepted("R")&&s["ds.s_rlast"])delete inflight.AR;
+  if(accepted("B"))delete inflight.AW;
+  return {wide,narrow,requests,mask};
+}
+
+export function downsizerMode({size,len},L){
+  const bits=8*2**size;
+  if(bits>32)return bits+" → 32 (1:"+bits/32+")";
+  return bits+L(" 位","-bit")+(len===0?L("单拍透传"," single-beat pass-through"):L("突发透传"," burst pass-through"));
+}
+
 export function decodeFrames(trace){
+  let inflight;
   let last,segment=-1,aw;
   return trace.frames.map(({t,delta,instructions})=>{
     const start=last?.t!==t-1;
     if(start)segment++;
     const s={...(start?{}:last.s),...delta};
     const frame={t,s,instructions,segment,start,changed:new Set(start?[]:Object.keys(delta))};
+    if(trace.meta?.downsizerActive===true){
+      if(start||s["ds.rst"])inflight={};
+      frame.ds=sampleDownsizer(s,t,inflight);
+    }
     if(trace.id.startsWith("core-datapath")){
       // This Xbar serializes writes. Retain only an accepted, single-beat
       // CPU address for the lifetime of the matching write grant.

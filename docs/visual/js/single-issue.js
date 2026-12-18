@@ -21,7 +21,7 @@ import {pipelineConfig} from "./pipeline-config.js";
 
 const config=pipelineConfig(document.documentElement.dataset.arch);
 const directory=config.directory, timing=pipelineTiming(config);
-const drillDataVersion="?v=wide-downsizer-1";
+const drillDataVersion="?v=wide-ds-2";
 const scenes={
   "core-datapath":["核心指令流（Datapath）","Core instruction stream (Datapath)"],
   "core-datapath-dual":["核心指令流（Dual · 64-bit · 165 拍）","Core stream (Dual · 64-bit · 165 cycles)"],
@@ -31,6 +31,7 @@ const scenes={
   "dma-coherence":["DMA 与缓存一致性","DMA & cache coherence"],
   "nor-sdram":["NOR 启动与 SDRAM","NOR XIP & SDRAM"]
 };
+const supportsScene=id=>config.wide?id==="core-datapath-"+config.key:!id.startsWith("core-datapath-");
 const sceneLabel=id=>phrase(...scenes[id]);
 const core=id=>config.wide ? !["irouter","drouter","icache","dcache","arbiter","axi","system"].includes(id) : id.startsWith("top.u_core.") || Object.hasOwn(operators,id) && id!=="i_request_gate";
 const operators={
@@ -258,17 +259,18 @@ function isRetireRoute(key) {
 async function loadDrilldown(url,scene) {
   const style=document.createElement("link");
   style.rel="stylesheet";
-  style.href="css/soc-core-pipeline.css?v=wide-downsizer-1";
+  style.href="css/soc-core-pipeline.css?v=wide-ds-2";
   const styled=new Promise((resolve,reject)=>{
     style.onload=resolve;
     style.onerror=()=>reject(Error("Stylesheet · "+style.href));
   });
   document.head.append(style);
   const opened=Promise.all([
-    import("./soc-core-pipeline.js?v=wide-downsizer-1"),
+    import("./soc-core-pipeline.js?v=wide-ds-2"),
     import("./soc-core-apb.js?v=uxm1"),
-    loadJson("data/proto-soc/core-traces/"+scene+".json"+drillDataVersion)
-  ]).then(([{openDrilldown},apb,data])=>openDrilldown(url,()=>data,phrase,apb));
+    loadJson("data/proto-soc/core-traces/"+scene+".json"+drillDataVersion),
+    config.wide?loadJson("data/proto-soc/traces/"+scene+".json"+drillDataVersion):null
+  ]).then(([{openDrilldown},apb,data,soc])=>openDrilldown(url,()=>data,phrase,apb,soc));
   const [drilldown]=await Promise.all([opened,styled]);
   return drilldown;
 }
@@ -282,7 +284,7 @@ function pipelineEntry(url) {
   const independent=hash.has("t") ? hash.get("t")!=="soc" :
     ["c","r","op","lib","a","timing"].some(key=>hash.has(key));
   let scene=null;
-  if(Object.hasOwn(scenes,explicit) && (!config.wide || explicit===`core-datapath-${config.key}`)) scene=explicit;
+  if(Object.hasOwn(scenes,explicit)&&supportsScene(explicit)) scene=explicit;
   else if(explicit===null && !independent) scene=config.wide?`core-datapath-${config.key}`:"core-datapath";
   query.set("arch",config.key);
   if(!config.wide){
@@ -307,7 +309,7 @@ function pipelineEntry(url) {
 function mountSingleTraces(session) {
   const {app,player}=session, select=app.querySelector("#traceSelect");
   const menu=app.querySelector("#sessionMenu");
-  const linked=Object.keys(scenes).map(id=>{
+  const linked=Object.keys(scenes).filter(supportsScene).map(id=>{
     const option=new Option("",id);
     option.dataset.socScene=id;
     return option;
@@ -453,7 +455,7 @@ async function start() {
   const session=await startArchitectureWorkbench(architecture,traceReady);
   const socLink=mountArchitectureSwitch(session,config);
   if(drilldown) (await drilldown).mount(session,socLink);
-  if(!config.wide)mountSingleTraces(session);
+  mountSingleTraces(session);
   session.app.inert = false;
   session.app.dataset.ready = "true";
   const boot = document.getElementById("boot");

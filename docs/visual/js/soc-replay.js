@@ -1,7 +1,7 @@
-import {nodes,aliases,links} from "./soc-map.js?v=soc-sta-5";
+import {nodes,aliases} from "./soc-map.js?v=soc-sta-5";
 import {addressConfig,romSummary} from "./soc-lessons.js?v=soc-address-a2";
-import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=uxm2";
-import {scenarios,decodeFrames,describe,command,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=uxm2";
+import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=wide-ds-2";
+import {downsizerMode,scenarios,decodeFrames,describe,command,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=wide-ds-2";
 import {hasIfuRequest} from "./soc-core-focus.js?v=drill15-1";
 
 const eventKey=L=>Object.entries(eventNames).map(([kind,label])=>
@@ -65,6 +65,15 @@ function coreStages(scene,{s,t,datapath,instructions},d,L){
     issued?L("派发 ×"+dispatchCount,"Issue ×"+dispatchCount):held?wait:valid?L("有效","Valid"):quiet,
     `inst_valid=${valid} · inst_ready=${ready} · dispatch_fire=${issued}`);
 
+  const retiredCount=s["core.retire_cnt"];
+  if(scene.startsWith("core-datapath-")&&retiredCount){
+    const stage=stages.at(-1);
+    const commit=L("提交 ×","Retire ×")+retiredCount;
+    if(issued)stage.name=stage.label;
+    stage.label=commit;
+    stage.detail+=" · retire_cnt="+retiredCount;
+    if(!issued)stage.state="retire";
+  }
   const dbus=s["core.dbus_valid"],accepted=s["core.dbus_ready"];
   const cbo=dbus&&["","cbo.inval","cbo.clean","cbo.flush"][s["core.dbus_cbo"]];
   const irq=[s["core.irq_timer"]&&"MTIP",s["core.irq_software"]&&"MSIP",s["core.irq_external"]&&"MEIP"].filter(Boolean);
@@ -238,9 +247,10 @@ function pins(frames,index,L,showDramFirst){
   return showDramFirst?dram+nor:nor+dram;
 }
 
-function datapathMonitors({s,datapath},d,core,link,L,trace){
+function datapathMonitors({s,datapath,ds},d,core,link,L,trace){
   const {aw,fetch,write}=datapath;
   const active=new Set(d.ids);
+  if(ds&&(ds.wide.length||ds.narrow.length))active.add("down");
   const coreTitle=trace.meta?.coreArch==="dual"?"Proto-Core · Dual-Issue · 64-bit AXI":trace.meta?.coreArch==="quad"?"Proto-Core · Quad-Issue · 128-bit AXI":"Proto-Core · Single-Issue";
   const monitor=(id,body,action="")=>`<section data-monitor="${id}" data-active="${active.has(id)}">
     <h3>${id==="core"?coreTitle:nodes[id].title}${action}</h3>${body}</section>`;
@@ -263,29 +273,20 @@ function datapathMonitors({s,datapath},d,core,link,L,trace){
     s["sram.a_en"]&&!s["sram.a_we"]?kv(L("读取 SRAM 行","SRAM read row"),hex(s["sram.a_idx"],3)):"";
   const words=[0x0f002004,0x0f002008,0x0f002000].map(address=>{
     const value=sramWord(s,address),report=address===0x0f002000;
-    const label=hex(address)+(report?" · "+L("PASS 结果字","Report"):"");
+    const label=hex(address)+(report?" · "+(ds?L("结果字 (PASS)","Result (PASS)"):L("PASS 结果字","Report")):"");
     return `<div class="kv" data-target="${address===target}"><span>${label}</span>
       <strong>${hex(value)}${report&&value===1?" · PASS":""}</strong></div>`;
   }).join("");
   let downsizer="";
-  if(trace.meta?.downsizerActive){
-    const width=trace.meta.coreAxiDw;
-    const readLeft=s["ds.rd_busy"]?Math.max(0,(s["ds.ar_nlen"]||0)-s["ds.rd_idx"]):0;
-    const aw=s["ds.s_awvalid"]&&s["ds.s_awready"],w=s["ds.s_wvalid"]&&s["ds.s_wready"];
-    const activeSize=s["ds.s_arsize"]??s["ds.rd_size"]??s["ds.w_size"]??s["ds.s_awsize"];
-    const ratio=Math.max(1,(2**activeSize)/4);
-    const writeActive=!!(s["ds.s_awvalid"]||s["ds.s_wvalid"]||s["ds.wr_busy"]);
-    const narrow=writeActive&&(s["ds.s_awsize"]===2||s["ds.w_size"]===2)&&
-      (s["ds.s_awlen"]===0||s["ds.w_nlen"]===0);
-    const dsRows=narrow?kv(L("模式","Mode"),L("32 位单拍透传","32-bit single-beat pass-through"))+
-      kv("AWSIZE · AWLEN",s["ds.s_awsize"]+" · "+s["ds.s_awlen"])+
-      kv("WSTRB",hex(s["ds.s_wstrb"]??0,Math.ceil(width/32))+" → "+hex(s["ds.m_wstrb"]??0,1)):
-      kv(L("突发拆拍","Burst split"),width+" → 32 (1:"+ratio+")")+
-      kv("AxSIZE · AxLEN",s["ds.s_arsize"]+" · "+s["ds.s_arlen"])+
-      kv(L("窄端剩余拍数","Narrow beats remaining"),readLeft);
-    downsizer=monitor("down",dsRows+
-      kv(L("宽端通道","Wide side"),["AR","R","AW","W","B"].filter(ch=>s[`ds.s_${ch.toLowerCase()}valid`]).map(ch=>ch+" "+(s[`ds.s_${ch.toLowerCase()}ready`]?"✓":"WAIT")).join(" · ")||"—")+
-      kv(L("窄端通道","Narrow side"),["AR","R","AW","W","B"].filter(ch=>s[`ds.m_${ch.toLowerCase()}valid`]).map(ch=>ch+" "+(s[`ds.m_${ch.toLowerCase()}ready`]?"✓":"WAIT")).join(" · ")||"—"));
+  if(ds){
+    const channels=side=>side.map(c=>c.ch+(c.fire?" ✓":" WAIT")).join(" · ")||"—";
+    const modes=ds.requests.map(r=>
+      kv(r.size>2?L("突发拆拍","Burst split"):L("模式","Mode"),downsizerMode(r,L))+
+      kv(r.ch+"SIZE · "+r.ch+"LEN",r.size+" · "+r.len)+
+      (r.size>2?kv(L("窄端剩余拍数","Narrow beats remaining"),r.remaining):"")).join("");
+    const sides=ds.mask?kv(L("宽端 ","Wide ")+channels(ds.wide),L("窄端 ","Narrow ")+channels(ds.narrow)):
+      kv(L("宽端通道","Wide side"),channels(ds.wide))+kv(L("窄端通道","Narrow side"),channels(ds.narrow));
+    downsizer=monitor("down",modes+(ds.mask?kv("WSTRB",ds.mask):"")+sides);
   }
   return monitor("core",core,link)+monitor("xbar",bus)+downsizer+monitor("sram",port+words,
     " · S2 · "+L("写前原值","Pre-edge values"));
@@ -574,29 +575,20 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L);
       $("#srSampleCycle").textContent=cycleLabel(t,L);
     }
-    const activeDown=!!trace.meta?.downsizerActive;
-    const dsSides=activeDown?[["s","core-down"],["m","down-xbar"]].map(([side,link])=>{
-      const channels=["ar","r","aw","w","b"].filter(ch=>f.s[`ds.${side}_${ch}valid`]);
-      return {link,channels,reverse:channels.some(ch=>ch==="r"||ch==="b"),wait:channels.some(ch=>!f.s[`ds.${side}_${ch}ready`])};
-    }):[];
-    const graphDetail=activeDown?{...d,
-      ids:[...new Set([...d.ids,"down"])],
-      edges:[...d.edges.filter(e=>e.id!=="core-xbar"),...links.filter(e=>e.id==="core-down"||e.id==="down-xbar")],
-      reverse:new Set([...d.reverse].filter(id=>id!=="core-xbar")),
-      forward:new Set([...d.forward].filter(id=>id!=="core-xbar")),
-      waiting:new Set([...d.waiting].filter(id=>id!=="core-xbar"))}:d;
-    if(activeDown)for(const side of dsSides){
-      if(!side.channels.length)continue;
-      if(side.reverse)graphDetail.reverse.add(side.link);
-      if(side.channels.some(ch=>ch!=="r"&&ch!=="b"))graphDetail.forward.add(side.link);
-      if(side.wait)graphDetail.waiting.add(side.link);
+    const handshakes=handshakeEndpoints(d),lit=new Set(d.ids);
+    if(f.ds){
+      const {wide,narrow}=f.ds;
+      const fired=c=>c.fire;
+      if(!wide.some(fired))handshakes.delete("core");
+      else handshakes.add("core");
+      if(wide.some(fired)||narrow.some(fired))handshakes.add("down");
+      for(const flow of flows)if(flow.links[0]==="core-xbar")flow.links[0]="down-xbar";
+      for(const {ch,returning,fire} of wide)
+        flows.push({links:["core-down"],channel:ch,reverse:returning,wait:!fire,m:0});
+      if(wide.length||narrow.length)lit.add("down");
+      if(wide.length)lit.add("core");
     }
-    const routedFlows=activeDown?[
-      ...flows.map(flow=>({...flow,links:flow.links.flatMap(id=>id==="core-xbar"?["down-xbar"]:[id])})),
-      ...dsSides.filter(side=>side.link==="core-down"&&side.channels.length)
-        .map(side=>({links:[side.link],channel:side.channels.join("/"),m:0,reverse:side.reverse,wait:side.wait}))
-    ]:flows;
-    paintGraph({...graphDetail,handshakes:handshakeEndpoints(d),coreDrilldown,flows:routedFlows});
+    paintGraph({...d,ids:[...lit],handshakes,coreDrilldown,flows,meta:trace.meta});
     app.dataset.cycle=t;app.dataset.scenario=name;
   }
   function render(){

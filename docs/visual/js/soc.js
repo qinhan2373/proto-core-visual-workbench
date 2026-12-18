@@ -1,5 +1,5 @@
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=soc-flow-1";
+import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=wide-ds-2";
 import {mountAtlas} from "./soc-atlas.js?v=soc-parity-03";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a2";
 import {panel,downsizerWidth} from "./soc-panels.js?v=soc-parity-02";
@@ -8,18 +8,6 @@ const $=selector=>document.querySelector(selector);
 const root=document.documentElement, app=$("#app"), modal=$("#socModal");
 const url=new URL(location.href);
 const L=(zh,en)=>root.lang==="en"?en:zh;
-const baseCore={...nodes.core},baseDown={...nodes.down},baseLinks=links.slice();
-function replayTopology(active,arch){
-  Object.assign(nodes.core,baseCore);Object.assign(nodes.down,baseDown);
-  links.splice(0,links.length,...baseLinks);
-  if(!active)return;
-  const width=arch==="quad"?128:64;
-  Object.assign(nodes.core,{w:164,sub:(arch==="quad"?"Quad-Issue":"Dual-Issue")+" · "+width+"-bit AXI"});
-  Object.assign(nodes.down,{x:230,y:124,w:104,h:72,sub:width+" → 32 bits"});
-  links.splice(0,links.length,...baseLinks.filter(w=>w.id!=="core-xbar"),
-    {a:"core",b:"down",kind:"axi",points:[[216,160],[230,160]],id:"core-down",folded:false},
-    {a:"down",b:"xbar",kind:"axi",points:[[334,160],[348,160]],id:"down-xbar",folded:false});
-}
 const initial=url.searchParams.get("mode");
 const defaults={replay:"live",arch:"modules",sta:"top",sdc:"rules"};
 const mode=Object.hasOwn(defaults,initial)?initial:"arch";
@@ -109,16 +97,15 @@ function syncCoreLink(coreDrilldown){
   }
   coreLink.setAttribute("href","pipeline.html?"+query);
 }
-function paintGraph({metric,ids,edges,segments,captions,reverse,forward,waiting,bus,handshakes,coreDrilldown,flows}) {
+function paintGraph({metric,ids,edges,segments,captions,reverse,forward,waiting,bus,handshakes,coreDrilldown,flows,meta}) {
   const {mode,allWires}=state,primary=primaryNode();
-  const scenario=app.dataset.scenario??url.searchParams.get("scene")??"";
-  const active=scenario==="core-datapath-dual"||scenario==="core-datapath-quad";
-  replayTopology(active,scenario.endsWith("quad")?"quad":"dual");
+  const active=mode==="replay"&&meta?.downsizerActive===true;
+  $("#socFoot>span").textContent=`${L("RTL 拓扑","RTL topology")} · ${Object.keys(nodes).length} ${L("节点","nodes")} · ${links.length+Number(active)} ${L("连接","links")}`;
   syncCoreLink(coreDrilldown);
   const sta=mode==="sta";
   const downCaption=sta?(state.view==="top"?L("顶层未实例化","Not instantiated"):L("独立","IP")+" · "+downsizerWidth(timing)+L(" 位"," bits")):null;
   const focused=document.activeElement?.id==="socCoreGraphLink";
-  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,forward,waiting,bus,handshakes,hidden,L,sta,allWires,downCaption:active?(scenario.endsWith("quad")?"Quad · 128 → 32 bits":"Dual · 64 → 32 bits"):downCaption,coreDrilldown,flows});
+  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,forward,waiting,bus,handshakes,hidden,L,sta,allWires,downCaption,meta:active?meta:null,coreDrilldown,flows,meta});
   scene.querySelector('[data-node="down"]')?.classList.toggle("active-downsizer",active);
   if(mode!=="replay")scene.querySelector('[data-node="core"] a')?.setAttribute("href",coreLink.getAttribute("href"));
   if(focused)$("#socCoreGraphLink")?.focus({preventScroll:true});
@@ -225,7 +212,7 @@ function render(keepInspection=false) {
   atlas.render(primaryNode());
   if(!live)paintGraph(app.classList.contains("closed")?{metric:()=>"",ids:[],edges:[]}:{metric,ids,edges,segments});
   const terms={axi:"AXI4",apb:"APB4",irq:L("中断","IRQ"),tcm:L("TCM 旁路","TCM bypass"),control:L("控制","Control"),pin:L("引脚","Pins")};
-  $("#socFoot>span").textContent=`${L("RTL 拓扑","RTL topology")} · ${Object.keys(nodes).length} ${L("节点","nodes")} · ${links.length} ${L("连接","links")}`;
+
   $("#socDisplay").innerHTML=`
     <button id="allWiresBtn" aria-pressed="${state.allWires}">${L("完整连线","All wires")}</button>
     <button id="socLegend" aria-expanded="${!legend.hidden}">${L("图例","Legend")}</button>`;
@@ -478,7 +465,7 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=wide-downsizer-1");
+  const {mountReplay}=await import("./soc-replay.js?v=wide-ds-2");
   if(state.mode!=="replay")return;
   replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
     onTraceLoaded(){atlas.render(primaryNode());},

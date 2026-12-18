@@ -17,22 +17,22 @@ function handshakeCorner({id,group,w,h}){
   if(group==="island")return `M8 ${h-10}l6 4H25`;
   return `M7 ${h-19}V${h-11}l6 4H24`;
 }
-function symbol(n,tag,L,active,downCaption,handshake,drilldown) {
+function symbol(n,tag,L,active,downCaption,handshake,drilldown,wide) {
   const {x,y,w,h,id,group,title,sub}=n,c=w/2,m=h/2-(tag&&h<=54?3:0);
   const pins=group==="pins";
   const cut=id==="bridge"?`M0 0H${w-12}L${w} 10V${h-12}L0 ${h}Z`:
     `M0 8L11 0H${w-11}L${w} 8V${h-8}L${w-11} ${h}H11L0 ${h-8}Z`;
-  const shell=cls=>pins||id==="down"&&!active.has("down")?rect(0,0,w,h,cls,4):`<path class="${cls}" d="${cut}"/>`;
+  const shell=cls=>pins||id==="down"&&!wide?rect(0,0,w,h,cls,4):`<path class="${cls}" d="${cut}"/>`;
   const caption=(v,yy)=>text(c,yy,v,"detail");
   let body=text(c,m-3,title,"title")+caption(sub,m+15),pads="";
   if(id==="core"){
     body=text(c,34,title,"title")+caption(n.sub,56)+
       (drilldown?
-        `<a id="socCoreGraphLink" tabindex="0" href="${drilldown.href.replaceAll("&","&amp;")}">${text(c,81,drilldown.label,"jump")}</a>`+
+        `<a id="socCoreGraphLink" tabindex="0" href="${drilldown.href.replaceAll("&","&amp;")}">${text(wide?c-13:c,wide?78:81,drilldown.label,"jump")}</a>`+
         ((drilldown.quiet||drilldown.focus)?text(c,99,drilldown.quiet||drilldown.focus,"sr-core-focus"):""):
         drilldown===null?"":`<a href="pipeline.html?arch=single">${text(c,84,L("打开流水线 ↗","Open pipeline ↗"),"jump")}</a>`);
     pads=terminal(31,0,"RST",active.has("reset-core"))+terminal(w-40,0,"IRQ",active.has("plic-core")||active.has("clint-core"))+
-      terminal(w-12,85,"TCM",active.has("tcm-core"));
+      terminal(wide?w:w-12,85,"TCM",active.has("tcm-core"));
   } else if(id==="xbar"){
     body=text(c,m-16,title,"title")+caption(sub,m+7)+caption("RR / DECERR",m+26);
   } else if(id==="bridge"){
@@ -40,7 +40,7 @@ function symbol(n,tag,L,active,downCaption,handshake,drilldown) {
   } else if(id==="nor"||id==="sdram"){
     body=text(c,m-13,title,"title")+caption(n.ip,m+7)+caption((id==="nor"?"XIP ":"")+sub,m+25);
   } else if(id==="sram")body=text(c,m-3,title,"title")+caption(sub+" · 1 SRAM",m+15);
-  else if(id==="down")body=text(c,m-3,title,"title")+caption(downCaption??L("宽核 · 64/128 → 32",sub),m+14);
+  else if(id==="down")body=text(c,m-3,title,"title")+caption(wide?sub:downCaption??L("宽核 · 64/128 → 32",sub),m+14);
   if(id==="nor"||id==="dma")pads=terminal(c,0,id==="nor"?"APB +0x1000":"APB +0xe000",active.has(id+"ctl-"+id));
   if(n.irq)pads=terminal(w-21,0,"IRQ"+n.irq,active.has(id+"-plic"));
   if(id==="plic")pads=terminal(w-23,0,"IRQ",slots.some(([key])=>active.has(key+"-plic")));
@@ -121,12 +121,40 @@ function timingOverlay(segments){
   }).join("");
 }
 
-const replayLinks=()=>new Map(links.map(edge=>[edge.id,edge]));
+// The wide replay sheet is local to the render. The base sheet is also
+// used by timing paths and address decoding, including while switching tabs.
+export function replaySheet(meta){
+  if(meta?.downsizerActive!==true)return {nodes,links};
+  const arch=meta.coreArch==="quad"?"Quad":"Dual",bits=meta.coreAxiDw;
+  const devices={...nodes,
+    core:{...nodes.core,y:88,sub:arch+"-Issue · "+bits+"-bit AXI"},
+    down:{...nodes.down,x:102,y:216,w:180,h:64,sub:bits+" → 32 bits"},
+    dma:{...nodes.dma,y:338,h:54},
+    reset:{...nodes.reset,y:414,h:46}};
+  const paths={
+    "dma-xbar":[[282,365],[348,365]],
+    "clint-core":[[681,86],[681,67],[250,67],[250,88]],
+    "plic-core":[[816,181],[835,181],[835,50],[213,50],[213,88]],
+    "tcm-core":[[622,409],[606,409],[606,464],[325,464],[325,173],[282,173]],
+    "dmactl-dma":[[875,597],[875,494],[308,494],[308,380],[282,380]],
+    "reset-core":[[52,437],[36,437],[36,159],[52,159]],
+    "reset-tcm":[[282,437],[294,437],[294,481],[598,481],[598,431],[622,431]],
+    "clock-reset":[[66,750],[66,736],[14,736],[14,470],[82,470],[82,460]]
+  };
+  const wires=links.filter(w=>w.id!=="core-xbar").map(w=>paths[w.id]?{...w,points:paths[w.id]}:w);
+  wires.push({id:"core-down",kind:"axi",a:"core",b:"down",points:[[67,194],[67,248],[102,248]]},
+    {id:"down-xbar",kind:"axi",a:"down",b:"xbar",points:[[282,248],[348,248]]});
+  return {nodes:devices,links:wires};
+}
 
-function xbarPoints(entry,exit,m,lane){
+function xbarPoints(entry,exit,m,lane,wide){
   const [left,y0]=entry,[right,y1]=exit;
   // Keep the center runs below the captions. The sides reach the upper ports
   // without passing through the title.
+  if(wide){
+    const y=300+lane*9,x=left+10+lane*4,u=right-10+lane*4;
+    return [[x,y0],[x,y],[u,y],[u,y1]];
+  }
   const rail=(m===0?283:326)+lane*6;
   const a=left+(m===0?24:37)+lane*3,b=right-(m===0?21:32)+lane*3;
   return [[a,y0],[a,rail],[b,rail],[b,y1]];
@@ -157,7 +185,8 @@ function flowArrow(points){
   return '<path class="sr-flow-arrow" transform="translate('+x+' '+y+') rotate('+angle+')" d="M-4 -4L2 0L-4 4"/>';
 }
 
-function drawFlows(flows){
+function drawFlows(flows,links){
+  const byId=new Map(links.map(edge=>[edge.id,edge]));
   const routes=new Map(),uses=new Map();
   for(const flow of flows){
     const key=JSON.stringify([flow.links,flow.reverse,flow.wait]);
@@ -179,9 +208,9 @@ function drawFlows(flows){
   const ordered=[...routes.values()].sort((a,b)=>Number(!!b.background)-Number(!!a.background)||Number(b.wait)-Number(a.wait));
   return ordered.map((flow,i)=>{
     const {links:ids,reverse,wait,m,background,channels}=flow;
-    const edges=ids.map(id=>replayLinks().get(id));
+    const edges=ids.map(id=>byId.get(id));
     const runs=edges.map(edge=>passPoints({edge,lane:lane(edge.id,flow)*.58,reverse:false}));
-    const inside=runs.length===2?[runs[0].at(-1),...xbarPoints(runs[0].at(-1),runs[1][0],m,lane(ids[0],flow)),runs[1][0]]:null;
+    const inside=runs.length===2?[runs[0].at(-1),...xbarPoints(runs[0].at(-1),runs[1][0],m,lane(ids[0],flow),ids[0]==="down-xbar"),runs[1][0]]:null;
     const directed=points=>reverse?points.toReversed():points;
     const points=directed(inside?[...runs[0],...inside.slice(1,-1),...runs[1]]:runs[0]);
     const first=reverse?edges.at(-1).b:edges[0].a,last=reverse?edges[0].a:edges.at(-1).b;
@@ -197,7 +226,8 @@ function drawFlows(flows){
   }).join("");
 }
 
-export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiting,bus,handshakes,hidden,L,sta,allWires,segments,downCaption,coreDrilldown,flows=[]}) {
+export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiting,bus,handshakes,hidden,L,sta,allWires,segments,downCaption,coreDrilldown,flows=[],meta}) {
+  const {nodes,links}=replaySheet(meta),wide=meta?.downsizerActive===true;
   const active=new Set(edges.map(e=>e.id)),flowLinks=new Set(flows.flatMap(flow=>flow.links)),focused=!!captions||ids.length>0;
   segments??=sta?timingSegments(ids,edges):[];
   const paired=segments.some(s=>s.edge.a==="flash");
@@ -234,8 +264,9 @@ export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiti
     return `<circle cx="${x}" cy="${y}" r="4" fill="${color}"/>`;
   }).join("");
   const notes=shown.filter(w=>w.kind==="axi").map(w=>{
+    if(w.id==="core-down")return "";
     const fromMaster=w.b==="xbar",n=nodes[fromMaster?w.a:w.b];
-    const label=fromMaster?(w.a==="core"?"M0":"M1"):n.port;
+    const label=fromMaster?(w.a==="dma"?"M1":"M0"):n.port;
     const hot=active.has(w.id)||flowLinks.has(w.id);
     const repeated=hot&&sta&&segments.some(s=>s.edge===w&&s.lane!==0);
     if(repeated&&w.b==="bridge")return text(573,385,label,"wire-note sta");
@@ -246,15 +277,18 @@ export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiti
     return text(fromMaster?312:532,w.points[0][1]-lift,label,"wire-note "+(hot&&sta?"sta":focused&&!hot?"dimmed":"axi"));
   }).join("");
   const chips=(captions??[]).map(({x,y,kind,label,maxWidth=322,link})=>{
+    if(wide&&link==="core-xbar"){
+      x=172;y=305;link="down-xbar";
+    }
     return `<g class="soc-packet" data-x="${x}" data-y="${y}" data-width="${maxWidth}"${link?` data-link="${link}"`:""} style="--ink:${inks[kind]}">
       ${rect(0,0,0,0,"packet-face",6)}${text(0,0,label.replaceAll("&","&amp;").replaceAll("<","&lt;"),"packet-text")}</g>`;
   }).join("");
   const pairLink=paired?`<g class="sta-pair" data-instance="u_nor"><path d="M${links.find(e=>e.id==="norctl-nor").points.join("L")}"/>
     ${text(898,242,"u_nor","wire-note sta")}</g>`:"";
-  const flowOverlay=flows.length?'<g aria-hidden="true" class="sr-flows">'+drawFlows(flows)+'</g>':"";
+  const flowOverlay=flows.length?'<g aria-hidden="true" class="sr-flows">'+drawFlows(flows,links)+'</g>':"";
   return `<defs>${defs}</defs>${groups}${wires}${dots}${pairLink}${timingOverlay(segments)}${flowOverlay?"":notes}
     ${text(243,524,"0x1000_0000 · 16 × 4 KiB","island-label")}
-    ${Object.values(nodes).map(n=>symbol(n,metric(n),L,active,downCaption,handshakes?.has(n.id),coreDrilldown)).join("")}${flowOverlay}${flowOverlay?notes:""}${chips}`;
+    ${Object.values(nodes).map(n=>symbol(n,metric(n),L,active,downCaption,handshakes?.has(n.id),coreDrilldown,wide)).join("")}${flowOverlay}${flowOverlay?notes:""}${chips}`;
 }
 
 const frames={all:[0,0,1246,825],axi:[0,0,1246,489],apb:[0,491,1118,199],pins:[0,575,1246,250]};
@@ -282,7 +316,7 @@ export function placePacket({x,y,w,h},obstacles){
 // The master-to-Xbar run is shorter than even a single data word. Park
 // the caption below its master and join its right rim to the middle of
 // that run, clear of both arrowheads. Leave breaks at wire crossings.
-function masterPacket(edge,{x,y,w,h},obstacles,wires){
+function masterPacket(edge,{x,y,w,h},obstacles,wires,nodes){
   const master=nodes[edge.a],top=master.y+master.h;
   const [[start,portY],[end]]=edge.points,portX=(start+end)/2;
   let bottom=2*y-top;
@@ -303,7 +337,7 @@ function masterPacket(edge,{x,y,w,h},obstacles,wires){
   return {x:right-w,y:cy-h/2,w,h,leader:tracePath({points,kind:"leader"},wires,new Set())};
 }
 
-function layoutPackets(scene,fontSize){
+function layoutPackets(scene,fontSize,{nodes,links}){
   const packets=[...scene.querySelectorAll(".soc-packet")];
   if(!packets.length)return;
   for(const line of scene.querySelectorAll(".packet-leader"))line.remove();
@@ -315,6 +349,7 @@ function layoutPackets(scene,fontSize){
     if(b.width)obstacles.push({x:(b.left-e)/k,y:(b.top-f)/k,w:b.width/k,h:b.height/k});
   }
   const visible=new Set([...scene.querySelectorAll(".trace")].map(g=>g.dataset.link));
+  if(scene.querySelector('.sr-flow[data-links~="down-xbar"]'))visible.add("down-xbar");
   const wires=links.filter(edge=>visible.has(edge.id));
   const sizes=packets.map(p=>{
     const label=p.querySelector("text"),box=label.getBBox();
@@ -326,7 +361,7 @@ function layoutPackets(scene,fontSize){
     const x=Number(p.dataset.x),y=Number(p.dataset.y);
     const size={x,y,w:Math.min(Number(p.dataset.width),sizes[i]+16),h};
     const edge=p.dataset.link&&wires.find(e=>e.id===p.dataset.link);
-    const b=edge?masterPacket(edge,size,obstacles,wires):placePacket(size,obstacles);
+    const b=edge?masterPacket(edge,size,obstacles,wires,nodes):placePacket(size,obstacles);
     if(!b){p.setAttribute("visibility","hidden");return;}
     p.removeAttribute("visibility");
     obstacles.push(b);
@@ -351,6 +386,8 @@ function layoutPackets(scene,fontSize){
 
 // Keep useful screen sizes at Fit without enlarging the underlying modules.
 export function layoutLabels(scene,k){
+  const sheet=replaySheet({downsizerActive:!!scene.querySelector(".active-downsizer")});
+  const {nodes}=sheet;
   const compact=k<.75;
   const eventSize=Math.min(18,9.5/k);
   scene.classList.toggle("overview",compact);
@@ -389,7 +426,7 @@ export function layoutLabels(scene,k){
       el.setAttribute("textLength",w);
     }
   });
-  layoutPackets(scene,eventSize);
+  layoutPackets(scene,eventSize,sheet);
 }
 
 // Presets fit the new space. Manual views retain their world-space centre.
