@@ -1,6 +1,6 @@
 import {nodes,aliases} from "./soc-map.js?v=soc-sta-5";
 import {addressConfig,romSummary} from "./soc-lessons.js?v=soc-address-a2";
-import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=perip-tcm-1";
+import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=guide-story-1";
 import {downsizerMode,scenarios,decodeFrames,describe,command,byte,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=perip-tcm-1";
 import {hasIfuRequest} from "./soc-core-focus.js?v=drill15-1";
 import {isSingleProgram,accessFault,responses,i2cPhase,tcmAction} from "./soc-single-programs.js?v=perip-tcm-1";
