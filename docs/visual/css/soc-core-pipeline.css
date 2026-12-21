@@ -186,3 +186,44 @@
   .single-issue .app[data-soc-cycle] #cycleLabel {display:none}
   .single-issue .app[data-soc-cycle] #cycleSlider {width:clamp(48px,12vw,100px)}
 }
+
+.single-issue .app[data-soc-scene] {
+  & #socCoreHud {
+    position:absolute;z-index:2;bottom:8px;right:12px;box-sizing:border-box;
+    display:flex;align-items:center;gap:11px;height:38px;max-width:calc(100% - 24px);
+    padding:5px 10px 5px 6px;border:1px solid var(--line-dark);border-radius:10px;
+    background:var(--surface);color:var(--text);box-shadow:0 2px 6px #10243212;
+    font:650 12px/1.35 var(--sans);white-space:nowrap;text-decoration:none;
+    &:is(:hover,:focus-visible) {border-color:var(--bus);outline:2px solid var(--bus-soft)}
+    & .io-terminal,& .io-digits {
+      font:700 14px/26px var(--mono);padding:0 9px;border-radius:5px;
+      color:#95f5c4;background:#122a31;
+    }
+    & .io-terminal {min-width:12ch}
+    & .io-digits {letter-spacing:2px;color:#ffbc83}
+    & .io-label {font:650 12px var(--mono);padding-left:4px;overflow:hidden;text-overflow:ellipsis}
+    & .io-leds {display:grid;grid-template-columns:repeat(8,6px);gap:3px}
+    & .io-leds i,& .io-lamp::before {border-radius:50%;background:var(--line-dark)}
+    & .io-leds i {height:6px}
+    & .io-leds i[data-lit],& .io-lamp[data-on]::before {background:#10ae7a;box-shadow:0 0 0 2px #10ae7a24}
+    & .io-lamp {display:inline-flex;align-items:center;gap:6px}
+    & .io-lamp::before {content:"";width:8px;height:8px}
+    & .io-lamp[data-on=irq]::before {background:#f06a32;box-shadow:0 0 0 3px #f06a3226}
+    & .io-link {color:var(--bus);font:700 15px var(--sans)}
+  }
+  &.mc-timing #socCoreHud,&.single-mode #socCoreHud {display:none}
+  & .graph-wrap:has(#inspectorPanel.is-collapsed:not([hidden])) #socCoreHud {right:56px}
+  @media (min-width:761px) {
+    & .graph-wrap:has(#inspectorPanel:not([hidden],.is-collapsed)) #socCoreHud {
+      right:calc(var(--si-panel) + 12px);margin-right:8px;max-width:calc(100% - var(--si-panel) - 32px);
+    }
+  }
+}
+
+/* Keep the MMIO caption legible while the AXI module itself is idle. */
+.single-issue .app[data-soc-scene]:not(.mc-timing,.atlas-spotlight)
+#graph.mc-cycle-focus:not(.mc-replay-footprint,.si-instruction-focus,.si-gate-focus)
+.node:not(.cycle-active,.cycle-wait,.selected,.hover-focus,.camera-dim):has(> #socCoreAxiBadge[data-mmio]) {
+  opacity:1!important;
+  & > :not(#socCoreAxiBadge) {opacity:var(--reader-muted-node)}
+}

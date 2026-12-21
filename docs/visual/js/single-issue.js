@@ -261,14 +261,14 @@ function isRetireRoute(key) {
 async function loadDrilldown(url,scene) {
   const style=document.createElement("link");
   style.rel="stylesheet";
-  style.href="css/soc-core-pipeline.css?v=perip-tcm-1";
+  style.href="css/soc-core-pipeline.css?v=mmio-hud-1";
   const styled=new Promise((resolve,reject)=>{
     style.onload=resolve;
     style.onerror=()=>reject(Error("Stylesheet · "+style.href));
   });
   document.head.append(style);
   const opened=Promise.all([
-    import("./soc-core-pipeline.js?v=perip-tcm-1"),
+    import("./soc-core-pipeline.js?v=mmio-hud-1"),
     import("./soc-core-apb.js?v=uxm1"),
     loadJson("data/proto-soc/core-traces/"+scene+".json"+drillDataVersion),
     config.wide?loadJson("data/proto-soc/traces/"+scene+".json"+drillDataVersion):null

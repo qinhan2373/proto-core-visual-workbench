@@ -536,6 +536,148 @@ function apbDisplay(entry,confirmed,frames,k,L){
   };
 }
 
+const peripheralScenes=new Set(["uart-hello","gpio-led-irq","spi-i2c"]);
+const uartChar=value=>value===10?"LF":"'"+String.fromCharCode(value)+"'";
+const digits=value=>hex(value&0xffff,4).slice(2);
+
+// Fold only confirmed transfers into the display history. A seek can then
+// render any sample without depending on playback order or looking ahead.
+function peripheralHistory(scene,ports,apbPeers){
+  let text="",tx,device="sysctrl",id,spiByte;
+  const fifo=[];
+  return ports.map((s,k)=>{
+    const prev=ports[k-1],peer=apbPeers[k];
+    const access=peer?.accepted&&!s["bridge.p_err"]?peer.detail:null;
+    if(scene==="uart-hello"){
+      if(access?.write&&access.bridgeAddress===0x10000000&&(access.wstrb&1)&&
+        !(s["uart.lcr"]&128)&&s["uart.thr_wr"]&&s["uart.thr_push"]&&!s["uart.loopback"]){
+        const byte=s["uart.wbyte"];
+        text+=byte===10?"↵":String.fromCharCode(byte);
+        fifo.push(byte);
+      }
+      // BUSY includes a load cycle. The first falling edge starts 8N1,
+      // with 16 divisor ticks per bit. Check the sampled wire as we go.
+      if(!s["uart.tx_busy"]||s["uart.loopback"])tx=null;
+      else if(!tx&&fifo.length&&prev?.["uart.uart_txd"]===1&&s["uart.uart_txd"]===0){
+        tx={start:k,byte:fifo.shift(),ticks:16*(s["uart.dll"]+256*s["uart.dlm"])};
+      }
+      if(!tx||!tx.ticks||s["uart.lcr"]!==3)return {text};
+      const bit=Math.floor((k-tx.start)/tx.ticks);
+      const level=bit===0?0:bit===9?1:(tx.byte>>>(bit-1))&1;
+      return bit<=9&&level===s["uart.uart_txd"]?{text,byte:tx.byte,bit}:{text};
+    }
+    if(peer)device=peer.name;
+    if(access?.bridgeAddress===0x1000f010&&!access.write)id=access.rdata;
+    if(access?.bridgeAddress===0x10003000&&access.write&&(access.wstrb&1))spiByte=access.wdata&255;
+    return {device,id,spiByte,condition:serialSample(s,prev).condition};
+  });
+}
+
+const registers={
+  0x10000003:"UART.LCR",0x10000005:"UART.LSR",
+  0x10002000:"GPIO.LED",0x10002008:"GPIO.SEG",0x10002010:"GPIO.PENDING",0x10002014:"GPIO.ENABLE",
+  0x1000f010:"SYSCTRL.ID",0x1000f00c:"SYSCTRL.SCRATCH",
+  0x10003010:"SPI.CTRL",0x10003014:"SPI.DIVIDER",0x10003018:"SPI.SS",
+  0x10004000:"I²C.PRER",0x10004004:"I²C.CTR",
+  0x0c00000c:"PLIC.PRIORITY3",0x0c001000:"PLIC.PENDING",0x0c002000:"PLIC.ENABLE",0x0c200000:"PLIC.THRESHOLD"
+};
+
+function registerName(address,write,s){
+  const dlab=s["uart.lcr"]&128;
+  switch(address){
+    case 0x10000000:return dlab?"UART.DLL":write?"UART.THR":"UART.RBR";
+    case 0x10000001:return dlab?"UART.DLM":"UART.IER";
+    case 0x10003000:return write?"SPI.TX0":"SPI.RX0";
+    case 0x10004008:return write?"I²C.TXR":"I²C.RXR";
+    case 0x1000400c:return write?"I²C.CR":"I²C.SR";
+    case 0x0c200004:return write?"PLIC.COMPLETE":"PLIC.CLAIM";
+    default:return registers[address];
+  }
+}
+
+function registerFact(name,value,write,L){
+  if(name==="UART.LSR")return [L("轮询 UART.LSR","Poll UART.LSR"),L("检查发送空闲","Check TX readiness")];
+  if(value==null)return [name];
+  switch(name){
+    case "UART.THR":return [name+" ← "+uartChar(value),hex(value,2)];
+    case "UART.LCR":return [name+" = "+hex(value,2),value&128?L("开启分频锁存","Enable DLAB"):value===3?"8N1":""];
+    case "UART.DLL":case "UART.DLM":return [name+" = "+value,L("分频","Divisor")];
+    case "GPIO.LED":return [name+" = "+hex(value,4)];
+    case "GPIO.SEG":return [name+" = "+digits(value)];
+    case "GPIO.PENDING":if(write)return [name,L("清除挂起","Clear pending")];break;
+    case "GPIO.ENABLE":if(write&&value)return [name,L("使能按键中断","Enable button IRQ")];break;
+    case "PLIC.CLAIM":case "PLIC.COMPLETE":return [name+" = "+value,value?"IRQ"+value:""];
+    case "SYSCTRL.ID":if(value===0x50534f43)return [name+' = "PSOC"'];break;
+    case "SPI.RX0":return [name+" = "+hex(value,4),L("低字节 ","Low byte ")+hex(value&255,2)];
+  }
+  return [name+" = "+hex(value,2)];
+}
+
+function mmioFact(s,apb,m0,trace,k,L){
+  const d=apb?.detail;
+  if(!d&&!(s["core.dbus_valid"]===1&&s["dcache.cacheable"]===0))return;
+  const address=d?.bridgeAddress??s["core.dbus_addr"],write=d?.write??Boolean(s["core.dbus_write"]);
+  const name=registerName(address,write,s);
+  if(!name)return;
+  const target=name.startsWith("PLIC.")?"plic":"apb";
+  const read=!write&&m0.find(e=>e.accepted&&channelOf(e)==="R"&&e.name===target&&e.detail.rresp===0);
+  let value;
+  if(write){
+    const data=d?d.wdata:trace.int(core+"dbus_wdata",k);
+    const mask=d?d.wstrb:trace.int(core+"dbus_wmask",k);
+    if(data!=null&&mask===15)value=data;
+    if(data!=null&&mask===(1<<(address&3)))value=data>>>((address&3)*8)&255;
+  }else if(apb?.accepted&&!s["bridge.p_err"])value=d.rdata;
+  else if(read&&(name!=="PLIC.CLAIM"||s["plic.claim_fire"]))value=read.detail.rdata;
+  const [operation,note]=registerFact(name,value,write,L);
+  const phase=apb?("APB "+(apb.accepted?"✓":apb.wait?L("等待","Wait"):L("建立","Setup"))):
+    read?"AXI R ✓":s["plic.wr_complete"]&&s["plic.w_fire"]&&name==="PLIC.COMPLETE"?"AXI W ✓":
+      write?L("D-Bus 写","D-Bus write"):L("D-Bus 读","D-Bus read");
+  const label=L("MMIO 非缓存","Uncached MMIO");
+  return {summary:label+" → "+operation+(note?" ("+note+")":"")+" · "+phase,
+    rows:[label,operation,[note,phase].filter(Boolean).join(" · ")]};
+}
+
+function paintPeripheral(hud,scene,s,io,L){
+  hud.replaceChildren();
+  const item=(kind,text)=>{
+    const el=append(hud,"span",null,text);
+    el.className=kind;
+    return el;
+  };
+  function lamp(label,on,alarm=false){
+    const el=item("io-lamp",label);
+    if(on)el.dataset.on=alarm?"irq":"tx";
+    el.setAttribute("aria-label",label+(on?L("，亮"," on"):L("，灭"," off")));
+  }
+  if(scene==="uart-hello"){
+    item("io-terminal","UART ▸ "+io.text+"▌");
+    const phase=io.bit===0?L("起始位","Start"):io.bit===9?L("停止位","Stop"):"D"+(io.bit-1);
+    const state=io.byte!=null?L("发送 ","Sending ")+uartChar(io.byte)+" · "+phase:
+      s["uart.tx_busy"]?L("装载中","Loading"):L("空闲","Idle");
+    lamp("TXD "+state,io.byte!=null);
+  }else if(scene==="gpio-led-irq"){
+    const led=s["gpio.gpio_out"];
+    item("io-label","LED "+hex(led,4));
+    const grid=item("io-leds");
+    for(let i=15;i>=0;i--)append(grid,"i").toggleAttribute("data-lit",Boolean(led&(1<<i)));
+    item("io-digits",digits(s["gpio.seg_out"]));
+    lamp("IRQ3",s["plic.gpio_irq"],true);
+  }else{
+    if(io.device==="spi"){
+      item("io-label",["SPI",io.spiByte!=null&&hex(io.spiByte,2),"SCK "+s["spi.spi_sck"]].filter(Boolean).join(" · "));
+    }else if(io.device==="i2c"){
+      const phase=io.condition||(s["i2c.rxack"]?"RxACK=1 · NACK":i2cPhase(s,"",L));
+      item("io-label","I²C "+hex(s["i2c.txr"],2)+" · "+phase);
+    }else item("io-label",io.id===0x50534f43?'SYSCTRL "PSOC"':"SYSCTRL");
+    for(const n of [4,5]){
+      const pending=s["plic.pending"]&(1<<(n-1)),source=s[n===4?"plic.spi_irq":"plic.i2c_irq"];
+      lamp("IRQ"+n+(pending?L(" 挂起"," pending"):source?L(" 源"," source"):""),pending,true);
+    }
+  }
+  item("io-link","↗");
+}
+
 // The companion carries the same port deltas as the SoC replay. Read only
 // this window, without borrowing a later bookmark or an idle data value.
 function programActivity(scene,s,prev,instructions,events,L){
@@ -580,12 +722,14 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
   const datapath=scene==="core-datapath"?datapathSamples(raw):null;
   const apbPeers=wide?[]:coreApbPeers(raw);
   const ports=[];
-  if(scene==="dma-tcm"||scene==="spi-i2c"){
+  const peripheral=peripheralScenes.has(scene);
+  if(scene==="dma-tcm"||peripheral){
     for(const [k,{delta}] of raw.frames.entries()){
       const prev=abs[k]===abs[k-1]+1?ports[k-1]:null;
       ports.push({...prev,...delta});
     }
   }
+  const ioHistory=peripheral&&scene!=="gpio-led-irq"?peripheralHistory(scene,ports,apbPeers):null;
   const peer=meta.peer??raw.frames?.map(frame=>frame.peer)??[];
   const bookmarks=(meta.bookmarks??[]).filter(mark=>abs.includes(mark.cycle));
   const input=url.searchParams.get("t");
@@ -636,6 +780,8 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
     const arbiterNode=wide?"arbiter":"top.u_axi_arbiter";
     app.id="app";
     topLink.id="socCoreTopReturn";
+    const hud=peripheral?append(app.querySelector(".graph-wrap"),"a","socCoreHud"):null;
+    hud?.addEventListener("pointerdown",pause);
     const nav=app.querySelector(".mc-canvas-nav");
     const crumb=append(nav,"div","socCoreTrail");
     const title=append(crumb,"span","socCoreBreadcrumb");
@@ -840,6 +986,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
         delete topLink.dataset.socCycle;
         topLink.removeAttribute("id");
         topLink.href="soc.html?"+new URLSearchParams({lang:L("zh","en"),theme:document.documentElement.dataset.theme});
+        hud?.remove();
         badge?.remove();
         badge=null;
         for(const element of [crumb,picker,range,panel])element.remove();
@@ -931,12 +1078,26 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
         return channel+" "+direction(channel,targetOf(entry,L))+" ✓"+(code?" · "+responses[code]:"");
       });
       const irq=irqs.filter(item=>item.delivered&&irqPins[item.source]).map(item=>irqPins[item.source]);
+      const pins=ports[first+k];
+      const mmio=hud&&mmioFact(pins,confirmedApb,m0,trace,k,L);
+      if(hud){
+        hud.href=href;
+        hud.title=float.textContent;
+        paintPeripheral(hud,scene,pins,ioHistory?.[first+k],L);
+      }
       const badgeParts=bus?datapathBadge(bus,trace,k,L):[apb?.route,apb?.operation,apb?.state,apb&&!confirmedApb?apb.origin:null,
         ...channels,wideFact,!m0.length&&!apb&&!wideFact&&L("M0 · 无 AXI 活动","M0 · No AXI activity"),
         irq.length?"IRQ "+irq.join(" / "):null].filter(Boolean);
-      if(!wide)showBadge(href,badgeParts,Boolean(m0.length||confirmedApb||wideFact));
+      if(!wide){
+        const rows=mmio?mmio.rows.concat(channels.length?channels:L("AXI 静默","AXI quiet")):badgeParts;
+        showBadge(href,rows,Boolean(m0.length||confirmedApb||wideFact));
+        badge?.toggleAttribute("data-mmio",Boolean(mmio));
+      }
       detail.replaceChildren();
-      const activity=ports[first+k]&&programActivity(scene,ports[first+k],k?ports[first+k-1]:null,coreSample.instructions,trace.eventsAt(k),L);
+      const portActivity=pins&&(scene==="dma-tcm"||scene==="spi-i2c")&&
+        programActivity(scene,pins,k?ports[first+k-1]:null,coreSample.instructions,trace.eventsAt(k),L);
+      const instruction=mmio&&coreSample.instructions.find(i=>i.unit==="lsu"&&i.stage==="ex");
+      const activity=[instruction?.asm,mmio?.summary,portActivity].filter(Boolean).join(" · ");
       if(activity){
         const evidence=app.querySelector(".si-evidence");
         const status=activity+(!m0.length&&!masterTransfers(observed,"M1").length?L(" · AXI 静默"," · AXI quiet"):"");
