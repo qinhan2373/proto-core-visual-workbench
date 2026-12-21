@@ -268,7 +268,7 @@ async function loadDrilldown(url,scene) {
   });
   document.head.append(style);
   const opened=Promise.all([
-    import("./soc-core-pipeline.js?v=mmio-hud-1"),
+    import("./soc-core-pipeline.js?v=smooth-scrub-1"),
     import("./soc-core-apb.js?v=uxm1"),
     loadJson("data/proto-soc/core-traces/"+scene+".json"+drillDataVersion),
     config.wide?loadJson("data/proto-soc/traces/"+scene+".json"+drillDataVersion):null

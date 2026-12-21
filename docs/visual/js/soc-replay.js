@@ -561,7 +561,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   const rawCycle=url.searchParams.get("t");
   let initialCycle=Object.hasOwn(scenarios,requested)&&/^\d+$/.test(rawCycle)&&Number.isSafeInteger(Number(rawCycle))
     ? Number(rawCycle) : null;
-  let timer=null,speed=1,expanded=false,guide,cursor,details,detailsLang;
+  let timer=null,speed=1,expanded=false,guide,cursor,details,detailsLang,scrubFrame=0,pendingScrub=null,urlTimer=null;
   const options=()=>[
     [L("Single-Issue · 连续教学程序","Single-Issue · Continuous programs"),isSingleProgram],
     [L("核心指令流","Core instruction streams"),id=>id.startsWith("core-datapath")],
@@ -635,6 +635,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   // centre without seeking or interrupting playback.
   controls.addEventListener("pointermove",e=>{
     if(e.target.id!=="srSlider"||!trace)return;
+    if(e.buttons){preview.hidden=true;return;}
     const {start,end}=currentWindow(),track=$(".sr-track").getBoundingClientRect();
     const fraction=Math.max(0,Math.min(1,(e.clientX-track.left)/track.width));
     const i=start+Math.round(fraction*(end-start));
@@ -658,8 +659,22 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     button.title=timer?L("暂停","Pause"):ended?L("重播当前窗口","Replay this window"):L("播放当前窗口","Play this window");
     button.setAttribute("aria-label",button.title);
   }
+  let lastUrlAt=0;
+  function flushUrl(){
+    clearTimeout(urlTimer);urlTimer=null;
+    if(state.mode==="replay"&&trace&&url.href!==location.href){
+      lastUrlAt=performance.now();
+      history.replaceState(null,"",url);
+    }
+  }
+  function scheduleUrl(){
+    if(timer||performance.now()-lastUrlAt<400){
+      if(!urlTimer)urlTimer=setTimeout(flushUrl,400);
+    }else flushUrl();
+  }
   function stop(){
-    clearInterval(timer);timer=null;
+    clearTimeout(timer);timer=null;
+    flushUrl();
     updatePlay();
   }
   function play(){
@@ -667,7 +682,12 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     const {start,end}=currentWindow();
     if(start===end)return;
     if(index===end)seek(start);
-    timer=setInterval(()=>scrub(index+1),250/speed);
+    const step=()=>{
+      if(!timer)return;
+      scrub(index+1);
+      if(timer&&index<currentWindow().end)timer=setTimeout(step,Math.max(16,250/speed));
+    };
+    timer=setTimeout(step,Math.max(16,250/speed));
     updatePlay();
   }
   // Only phase and window navigation can cross a gap in the capture.
@@ -685,11 +705,12 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       timeline.querySelectorAll(".sr-segments button").forEach((b,i)=>b.setAttribute("aria-pressed",i===segment));
     }
     const pos=`${segment+1}/${guide.windows.length}`,count=`${index-start+1}/${end-start+1}`;
-    range.innerHTML=(guide.windows.length===1?L(`第 ${count} 拍`,`Sample ${count}`):L(`窗口 ${pos} · 第 ${count} 拍`,`Win ${pos} · ${count}`))+
-      `<small>${L(`T${t}`,trace.id.startsWith("core-datapath")?"T"+t+" · Pre-edge":cycleLabel(t,L))}</small>`;
+    const mainText=guide.windows.length===1?L(`第 ${count} 拍`,`Sample ${count}`):L(`窗口 ${pos} · 第 ${count} 拍`,`Win ${pos} · ${count}`);
+    const subText=L(`T${t}`,trace.id.startsWith("core-datapath")?"T"+t+" · Pre-edge":cycleLabel(t,L));
+    range.innerHTML=`${mainText}<small>${subText}</small>`;
     range.title=title+" · "+cycleLabel(t,L)+"\n"+captureScope(trace,L);
     slider.value=index;
-    slider.setAttribute("aria-valuetext",range.innerText.replace(/\n/g," · "));
+    slider.setAttribute("aria-valuetext",`${mainText} · ${subText}`);
     $("[data-replay=prev]").disabled=index===start;
     $("[data-replay=next]").disabled=index===end;
     if(index===end)stop();
@@ -716,7 +737,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     url.searchParams.set("t",cycle);
     url.searchParams.set("lang",lang);
     url.searchParams.set("theme",theme);
-    if(url.href!==location.href)history.replaceState(null,"",url);
+    scheduleUrl();
     if(state.view==="live"){
       const focused=document.activeElement?.id;
       $("#srMonitors").innerHTML=replayMonitors(trace,frames,index,d,L,coreDrilldown);
@@ -863,7 +884,8 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   }
   // Keep both the link and the history entry on the sample the user chose.
   app.addEventListener("pointerdown",e=>{
-    if(e.target.closest("#socCoreGraphLink,#socCoreMonitorLink,#socCoreStages"))stop();
+    if(e.target.id==="srSlider"){stop();preview.hidden=true;}
+    else if(e.target.closest("#socCoreGraphLink,#socCoreMonitorLink,#socCoreStages"))stop();
   });
   window.addEventListener("pagehide",stop);
   window.addEventListener("pageshow",e=>{
@@ -876,9 +898,26 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     else move(b.dataset.replay);
   });
   app.addEventListener("input",e=>{
-    if(e.target.id==="srSlider"){stop();scrub(e.target.valueAsNumber);}
+    if(e.target.id==="srSlider"){
+      if(timer)stop();
+      preview.hidden=true;
+      pendingScrub=e.target.valueAsNumber;
+      if(!scrubFrame)scrubFrame=requestAnimationFrame(()=>{
+        scrubFrame=0;
+        const target=pendingScrub;
+        pendingScrub=null;
+        if(target!=null)scrub(target);
+      });
+    }
   });
   app.addEventListener("change",e=>{
+    if(e.target.id==="srSlider"){
+      if(scrubFrame){cancelAnimationFrame(scrubFrame);scrubFrame=0;}
+      const target=pendingScrub??e.target.valueAsNumber;
+      pendingScrub=null;
+      scrub(target);
+      flushUrl();
+    }
     if(e.target.id==="srSpeed"){speed=Number(e.target.value);if(timer){stop();play();}}
     if(e.target.id==="srScene")load(e.target.value,showLive);
     if(e.target.id==="srBookmark"&&e.target.value){

@@ -154,9 +154,26 @@ export class ProgramControls {
         this.stop();
         this.seek(this.k + delta);
       };
+    let sliderRaf = 0, pendingCycle = null;
+    const flushSlider = () => {
+      sliderRaf = 0;
+      const target = pendingCycle;
+      pendingCycle = null;
+      if (target != null) this.seek(target);
+    };
+    $("cycleSlider").addEventListener("pointerdown", () => this.stop());
     $("cycleSlider").oninput = (e) => {
-      this.stop();
-      this.seek(+e.target.value);
+      if (this.timer) this.stop();
+      pendingCycle = +e.target.value;
+      if (typeof requestAnimationFrame === "function") {
+        if (!sliderRaf) sliderRaf = requestAnimationFrame(flushSlider);
+      } else flushSlider();
+    };
+    $("cycleSlider").onchange = (e) => {
+      if (sliderRaf && typeof cancelAnimationFrame === "function") { cancelAnimationFrame(sliderRaf); sliderRaf = 0; }
+      const target = pendingCycle ?? +e.target.value;
+      pendingCycle = null;
+      this.seek(target);
     };
     $("playBtn").onclick = () => this.toggle();
     $("speedSelect").onchange = () => {

@@ -864,6 +864,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
     const hint=append(panel,"p","socPeerHint");
     function pause(){
       player.stop();
+      commitQuery();
       player.replay.pause();
     }
     for(const link of [topLink,back,float,open])link.addEventListener("pointerdown",pause);
@@ -1216,13 +1217,24 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       syncQuery();
     }
 
-    function syncQuery(){
+    let queryTimer=null,lastQueryAt=0;
+    function commitQuery(){
+      clearTimeout(queryTimer);queryTimer=null;
       const current=new URL(location.href);
       current.searchParams.set("socScene",scene);
       current.searchParams.set("t",cycle);
       current.searchParams.set("lang",L("zh","en"));
       current.searchParams.set("theme",document.documentElement.dataset.theme);
-      if(current.href!==location.href)history.replaceState(null,"",current);
+      if(current.href!==location.href){
+        lastQueryAt=typeof performance!=="undefined"?performance.now():0;
+        history.replaceState(null,"",current);
+      }
+    }
+    function syncQuery(){
+      const now=typeof performance!=="undefined"?performance.now():1e9;
+      if(player.timer||(lastQueryAt&&now-lastQueryAt<400)){
+        if(!queryTimer)queryTimer=setTimeout(commitQuery,400);
+      }else commitQuery();
     }
 
     player.onCycle=(frame,k)=>{oldCycle(frame,k);refresh();};
