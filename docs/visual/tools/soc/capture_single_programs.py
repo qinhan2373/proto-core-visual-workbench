@@ -59,6 +59,12 @@ def make_probe(source, target, signals, *, fields, group):
                       windows={name: [(0, dp.LIMIT - 1)] for name in GROUPS[group]})
 
     dp.make_probe(source, target, signals, fields=fields, core_probe=core_probe)
+    loopback = "top->spi_miso = top->spi_mosi;" if group == "peripherals" else None
+    stimulate(target, loopback, """CPU(u_top__DOT__u_core__DOT__u_dispatch__DOT__dispatch_fire) &&
+            CPU(u_top__DOT__u_core__DOT__inst_bits) == 0x00098063u""")
+
+
+def stimulate(target, loopback, wait):
     main = target.read_text()
 
     def replace(old, new):
@@ -80,17 +86,16 @@ def make_probe(source, target, signals, *, fields, group):
     # dispatches the wait loop's self-branch after enabling the input.
     replace("    top->gpio_in = top->gpio_out | (force_recovery ? 0x8000 : 0);", """
         if (button && !rise && top->rst_n && CPU(u_gpio__DOT__enable) == 1 &&
-            CPU(u_top__DOT__u_core__DOT__u_dispatch__DOT__dispatch_fire) &&
-            CPU(u_top__DOT__u_core__DOT__inst_bits) == 0x00098063u) // beq s3,zero,.
+            """ + wait + """) // beq s3,zero,.
             rise = cycles + 3;
         top->gpio_in = rise && cycles >= rise && cycles < rise + 8;
         top->eval();""")
-    if group == "peripherals":
+    if loopback:
         # Settle all external inputs together before either pre-edge snapshot.
         pullups = """        top->i2c_scl_in = !top->i2c_scl_oe;
         top->i2c_sda_in = !top->i2c_sda_oe;"""
         replace(pullups, pullups + """
-        top->spi_miso = top->spi_mosi;
+        """ + loopback + """
         top->eval();""")
     target.write_text(main)
 
@@ -109,7 +114,7 @@ def build(source, kit, work, run, group):
     return binary, capture.sha(binary), mapping
 
 
-def simulate(binary, digest, scene):
+def simulate(binary, digest, scene, *, wide=False):
     scene.mkdir()
     name = scene.name
     src = name + ".S"
@@ -140,7 +145,8 @@ SECTIONS {
     require(capture.sha(binary) == digest, "Simulator changed between runs")
     capture.bounded([binary, "-b", hex(BASE), name + ".bin", "-p", "0", "-m", str(dp.LIMIT)],
                     scene, scene / "run.log", 10, dict(os.environ, SOC_CORE_TEST=name))
-    (scene / "sample.raw").rename(scene / "samples.raw")
+    if not wide:
+        (scene / "sample.raw").rename(scene / "samples.raw")
 
 
 def serial_bookmarks(rows, first, changes):
@@ -177,7 +183,7 @@ def serial_bookmarks(rows, first, changes):
     ]
 
 
-def tcm_bookmarks(rows, first):
+def tcm_bookmarks(rows, first, dispatch):
     grants = [r for r in rows if r["tcm.ext_valid"] and r["tcm.ext_grant"]]
     code = [0x00151293, 0x00550533, 0x00550513, 0x00008067]
     itcm, dtcm = 0x80000000, 0x80100000
@@ -193,10 +199,10 @@ def tcm_bookmarks(rows, first):
         [grants[0]["t"], "ITCM 旁路写入首字", "First ITCM external write grant"],
         [first({"dma.done_r": 1}), "代码搬运完成", "Code DMA done"],
         [first({"core.iflush": 1}), "执行指令屏障", "Execute fence.i"],
-        [first({"core.dispatch_fire": 1, "core.inst_bits": 0x000980e7}),
+        [dispatch("inst_bits", 0x000980e7)[0],
          "跳入 ITCM", "Dispatch jalr to ITCM"],
         [first({"tcm.itcm_enable": 1}), "本地 ITCM 取指", "Local ITCM fetch"],
-        [first({"core.dispatch_fire": 1, "core.inst_addr": 0x80000000}),
+        [dispatch("inst_addr", 0x80000000)[0],
          "派发移位指令", "Dispatch slli from ITCM"],
         [first({"sram.mem_2004": 26}), "返回值 26 已写入", "Return value 26 in SRAM"],
         [grants[4]["t"], "DTCM 旁路写入首字", "First DTCM external write grant"],
@@ -216,10 +222,15 @@ def events(name, rows):
     def changes(key):
         return [b["t"] for a, b in zip(rows, rows[1:]) if a[key] != b[key]]
 
+    def dispatch(field, value):
+        return [r["t"] for r in rows for lane in range(r["core.dispatch_fire"].bit_length())
+                if r["core.dispatch_fire"] & (1 << lane) and
+                (r["core." + field] >> (32 * lane)) & 0xffffffff == value]
+
     marks = []
     metadata = {}
     traps = [r for r in rows if r["core.trap_valid"]]
-    returns = [r["t"] for r in rows if r["core.dispatch_fire"] and r["core.inst_bits"] == 0x30200073]
+    returns = dispatch("inst_bits", 0x30200073)
     uart = [[r["t"], r["uart.wbyte"]] for r in rows if r["uart.thr_wr"]]
     payload = bytes(v for _, v in uart)
     require(payload == (b"HI\n" if name == "uart-hello" else b""), "Unexpected THR writes")
@@ -247,7 +258,7 @@ def events(name, rows):
         metadata["txdFrames"] = frames
     elif name == "gpio-led-irq":
         rise, fall = changes("gpio.gpio_in")
-        wait = first({"core.dispatch_fire": 1, "core.inst_bits": 0x00098063})
+        wait = dispatch("inst_bits", 0x00098063)[0]
         require(rise == wait + 3 and fall == rise + 8 and rows[wait]["gpio.enable"] and
                 all(r["gpio.gpio_in"] == int(rise <= r["t"] < fall) for r in rows), "Button pulse")
         metadata["gpioStimulus"] = dict(pin="gpio_in[0]", waitDispatch=wait, rise=rise, fall=fall)
@@ -276,7 +287,7 @@ def events(name, rows):
             require(r["spi.spi_miso"] == r["spi.spi_mosi"] and not r["gpio.gpio_in"] and
                     all(r[f"i2c.i2c_{pin}_in"] == 1 - r[f"i2c.i2c_{pin}_oe"] for pin in ("scl", "sda")),
                     f"External wiring at T{r['t']}")
-        marks = serial_bookmarks(rows, first, changes) if name == "spi-i2c" else tcm_bookmarks(rows, first)
+        marks = serial_bookmarks(rows, first, changes) if name == "spi-i2c" else tcm_bookmarks(rows, first, dispatch)
     else:
         for trap, ret, channel, resp, cause, address, label in zip(
                 traps, returns, ("r", "b"), (3, 2), (5, 7), (0x90000000, 0x10006000),

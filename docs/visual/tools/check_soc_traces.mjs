@@ -1,3 +1,4 @@
+import {widePrograms, checkWideProgram} from "./check_soc_wide_programs.mjs";
 import {checkWideSocTraces} from "./check_soc_wide_datapath.mjs";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
@@ -495,7 +496,7 @@ for(const slot of [0,14]){
 }
 console.log("APB P0/P14 · isolated setup, wait and completion checks passed (zh/en)");
 
-await checkWideSocTraces();
+await checkWideSocTraces(widePrograms, checkWideProgram);
 
 // Check the presentation against the native program's retired branch,
 // independently of the B-immediate decoder used for the replay guide.

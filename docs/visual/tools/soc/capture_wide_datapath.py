@@ -59,13 +59,13 @@ def words(fields):
             yield from (f"({expr})[{i}]" for i in range((width + 31) // 32))
 
 
-def streams(model, descriptors):
+def streams(model, descriptors, fields=None):
     available = model_signals(model)
     ports = {name: int(hi) - int(lo) + 1 for name, hi, lo in re.findall(
         r"VL_(?:IN|OUT|INOUT)(?:8|16|64|W)?\(&([a-z_0-9]+),(\d+),(\d+)(?:,\d+)?\);",
         (model / "Vprotosoc.h").read_text())}
     soc = {}
-    for name, expr in datapath.boundary_fields().items():
+    for name, expr in (fields or datapath.boundary_fields()).items():
         if name == "core.alu_valid":
             expr = "CPU(u_top__DOT__u_core__DOT__alu_valid_lanes)"
         if name == "core.dispatch_fire":
@@ -150,9 +150,9 @@ def rle(values):
     return [[sum(1 for _ in run), format(x, "x")] for x, run in groupby(values)]
 
 
-def compile_probe(source, model, kit, run, soc, core):
+def compile_probe(source, model, kit, run, soc, core, probe=make_probe):
     entry = run / "replay.cpp"
-    make_probe(source / "soc/sim/main.cpp", entry, soc, core)
+    probe(source / "soc/sim/main.cpp", entry, soc, core)
     inc = kit / "include"
     capture.bounded(["g++", "-std=c++17", "-O1", "-DVERILATOR=1",
         "-DVM_TRACE=0", "-DVM_SC=0", "-DVM_TIMING=0", "-DVM_COVERAGE=0",
@@ -166,7 +166,7 @@ def compile_probe(source, model, kit, run, soc, core):
                     run, run / "link.log", 15)
 
 
-def wide_core(samples, fields, descriptors, lanes, disasm, meta):
+def wide_core(samples, fields, descriptors, lanes, disasm, meta, *, stop_on_kill=True):
     count = len(samples[CORE + "inst_valid"])
     codes = {name: i for i, name in enumerate(samples)}
     columns = [[format(x, "b") for x in values] for values in samples.values()]
@@ -175,12 +175,14 @@ def wide_core(samples, fields, descriptors, lanes, disasm, meta):
     occupancy = [dict(slots=[], execution=[], completions=[]) for _ in range(count)]
     for row in rows:
         end = row["complete"] if row["complete"] is not None else count - 1
+        if stop_on_kill and row["killed"] is not None:
+            end = row["killed"]
         issue = row["dispatch"]
         if issue is not None:
             occupancy[issue]["slots"].append(dict(lane=row["lane"], unit=row["unit"], inst=row["id"]))
             for k in range(issue + 1, end + 1):
                 occupancy[k]["execution"].append(dict(unit=row["unit"], inst=row["id"]))
-        if row["complete"] is not None:
+        if row["retired"]:
             occupancy[end]["completions"].append(row["id"])
     signals = [dict(path=d["path"], width=fields[d["path"]][0]) for d in descriptors]
     values = [rle(samples[d["path"]]) for d in signals]
@@ -196,20 +198,57 @@ def wide_core(samples, fields, descriptors, lanes, disasm, meta):
                     retire_mismatch_cycles=0, missing_signals=[], problems=[]))
 
 
-def capture_wide(arch, source, model, kit, firmware, run, destination):
-    lanes = {"dual": 2, "quad": 4}[arch]
-    dw = lanes * 32
-    revision = REVISIONS[lanes]
-    ref = json.loads(BASELINE.read_text())
+def wide_frames(s, soc, companion):
+    count = len(s["t"])
+    frames = []
+    previous = {}
+    narrow_read_beats = 0
+    for t in range(count):
+        state = {k: f"{v[t]:x}" if soc[k][0] > 32 else v[t] for k, v in s.items() if k != "t"}
+        # RTL exposes the consumed index and (for W) the selected length.
+        # R length is latched here from the observed narrow AR handshake.
+        state["dsProgress.readRemaining"] = narrow_read_beats - state["ds.rd_idx"] if state["ds.rd_busy"] else 0
+        state["dsProgress.writeRemaining"] = (
+            state["ds.w_nlen"] + 1 - state["ds.w_idx"] if state["ds.w_gate"] else 0)
+        if state["ds.m_arvalid"] and state["ds.m_arready"]:
+            narrow_read_beats = state["ds.m_arlen"] + 1
+        if not state["bridge.psel"]:
+            state["bridge.prdata"] = None
+        delta = {k: v for k, v in state.items() if k not in previous or v != previous[k]}
+        occupancy = companion["occupancy"][t]
+        instructions = []
+        for stage, ids in (("issue", [x["inst"] for x in occupancy["slots"]]),
+                           ("ex", [x["inst"] for x in occupancy["execution"]
+                                   if x["inst"] not in occupancy["completions"]]),
+                           ("retire", occupancy["completions"])):
+            for i in ids:
+                item = companion["instructions"][i]
+                instructions.append(dict(unit=item["unit"], lane=item["lane"], issue=item["dispatch"],
+                    pc=int(item["pc"], 16), word=int(item["inst"], 16), asm=item["asm"], stage=stage))
+        frames.append(dict(t=t, delta=delta, instructions=instructions))
+        previous = state
+    return frames
+
+
+def model_parameters(source, model, ref, dw):
     flags = (model / "Vprotosoc__verFiles.dat").read_text().splitlines()[1]
     parameters = {k: int(v) for k, v in re.findall(r"-G(\w+)=(\d+)", flags)}
     parameters.update(EXTERNAL_SDRAM=0, BOOTROM_INIT="sw/boot/build/rom.hex")
     rom = source / "soc/sw/boot/build/rom.hex"
     baseline_core = json.loads((DATA / "proto-soc/core-traces/core-datapath.json").read_text())
     if (parameters != dict(ref["parameters"], CORE_AXI_DW=dw)
-            or "PROTOSOC_PLAIN_CORE" not in flags or str(rom) not in flags
+            or "+define+PROTOSOC_PLAIN_CORE" not in flags or str(rom) not in flags
             or capture.sha(rom) != baseline_core["meta"]["provenance"]["bootRomSha256"]):
-        raise ValueError("Model parameters or boot ROM differ from the Single-Issue baseline")
+        raise ValueError("Model parameters or boot ROM differ from the pinned baseline")
+    return parameters
+
+
+def capture_wide(arch, source, model, kit, firmware, run, destination):
+    lanes = {"dual": 2, "quad": 4}[arch]
+    dw = lanes * 32
+    revision = REVISIONS[lanes]
+    ref = json.loads(BASELINE.read_text())
+    parameters = model_parameters(source, model, ref, dw)
     run.mkdir()
     elf = firmware / "core-datapath.elf"
     image = firmware / "core-datapath.bin"
@@ -242,45 +281,21 @@ def capture_wide(arch, source, model, kit, firmware, run, destination):
     scene = f"core-datapath-{arch}"
     meta = dict(coreArch=arch, coreAxiDw=dw, downsizerActive=True, totalCycles=count)
     verilator = replay.output("verilator", "--version")
+    # Preserve the published datapath occupancy convention for squashed slots.
     companion = wide_core(c, core, descriptors, lanes, disasm,
         dict(meta, socScene=scene, sampling="settled pre-rising-edge Verilator, two-state simulation",
              hierarchy=dict(top="protosoc.u_top"), simulator=verilator, architecture=f"{arch}-issue",
              rtl_revision=revision, socRevision=replay.SOC, name=stimulus.name,
              elf_sha256=capture.sha(elf), source_sha256=capture.sha(stimulus), seed=1,
              stop_reason="sram-pass-stable", memory_config="split-cache-4k",
-             sampleSha256=capture.sha(run / "core.raw")))
+             sampleSha256=capture.sha(run / "core.raw")), stop_on_kill=False)
     for row in companion["instructions"]:
         if row["dispatch"] is not None and (not row["asm"] or
                 image_words.get(int(row["pc"], 16)) != int(row["inst"], 16)):
             raise ValueError(f"Dispatched instruction differs from the linked image: {row['pc']}")
     meta["dynamicDispatches"] = companion["meta"]["dynamicDispatches"]
-    frames = []
-    previous = {}
-    narrow_read_beats = 0
-    for t in range(count):
-        state = {k: f"{v[t]:x}" if soc[k][0] > 32 else v[t] for k, v in s.items() if k != "t"}
-        # RTL exposes the consumed index and (for W) the selected length.
-        # R length is latched here from the observed narrow AR handshake.
-        state["dsProgress.readRemaining"] = narrow_read_beats - state["ds.rd_idx"] if state["ds.rd_busy"] else 0
-        state["dsProgress.writeRemaining"] = (
-            state["ds.w_nlen"] + 1 - state["ds.w_idx"] if state["ds.w_gate"] else 0)
-        if state["ds.m_arvalid"] and state["ds.m_arready"]:
-            narrow_read_beats = state["ds.m_arlen"] + 1
-        if not state["bridge.psel"]:
-            state["bridge.prdata"] = None
-        delta = {k: v for k, v in state.items() if k not in previous or v != previous[k]}
-        occupancy = companion["occupancy"][t]
-        instructions = []
-        for stage, ids in (("issue", [x["inst"] for x in occupancy["slots"]]),
-                           ("ex", [x["inst"] for x in occupancy["execution"]
-                                   if x["inst"] not in occupancy["completions"]]),
-                           ("retire", occupancy["completions"])):
-            for i in ids:
-                item = companion["instructions"][i]
-                instructions.append(dict(unit=item["unit"], lane=item["lane"], issue=item["dispatch"],
-                    pc=int(item["pc"], 16), word=int(item["inst"], 16), asm=item["asm"], stage=stage))
-        frames.append(dict(t=t, delta=delta, instructions=instructions))
-        previous = state
+    frames = wide_frames(s, soc, companion)
+
     def addresses(channel, addr):
         return next(t for t in range(count) if s[f"ds.m_{channel}addr"][t] == addr
                     and s[f"ds.m_{channel}valid"][t] and s[f"ds.m_{channel}ready"][t])
@@ -314,35 +329,40 @@ def archive(repository, revision, destination):
                                 timeout=35, check=True)
 
 
+def build_model(work, soc_repo, core_repo, arch, jobs=2):
+    lanes = {"dual": 2, "quad": 4}[arch]
+    branch = arch + "-issue"
+    archive(soc_repo, replay.SOC, work / "soc")
+    archive(core_repo, REVISIONS[lanes], work / branch)
+    model = work / "soc/build" / branch
+    sources = sorted(p for p in (work / branch / "rtl/core").rglob("*.v")
+                     if not p.name.startswith("."))
+    try:
+        with (work / "build.log").open("wb") as log:
+            replay.tool_process.run(["nice", "-n", "10", "prlimit", "--as=4294967296", "--core=0",
+                "--", "make", "-C", work / "soc/sim", "BRANCH=" + branch,
+                f"CORE_AXI_DW={lanes * 32}", "CORE_PLAIN=1", "ICACHE=4", "DCACHE=4",
+                "ICACHE_LINE=32", "DCACHE_LINE=32", "SRAM_SP=1", "SRAM_AW=14", "SDRAM_CTRL=1",
+                "SDRAM_DQ=16", "WSRAM_AW=0", f"JOBS={jobs}", "EXTRA_VFLAGS=" + BUILD_FLAGS,
+                "CROSS=" + replay.CROSS, "SRCS_CORE=" + " ".join(map(str, sources))],
+                cwd=work, env=dict(os.environ, TMPDIR=str(work), OMP_NUM_THREADS="1"),
+                stdout=log, stderr=subprocess.STDOUT, timeout=330, check=True)
+    except subprocess.CalledProcessError as exc:
+        log_tail = (work / "build.log").read_text(errors="replace").splitlines()[-14:]
+        raise RuntimeError("Verilator build failed:\n" + "\n".join(
+            line.replace(str(work), "<build>") for line in log_tail) + "\n") from exc
+    return model
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arch", choices=("dual", "quad"), required=True)
     for name in ("soc-repo", "core-repo", "kit", "firmware", "output"):
         parser.add_argument("--" + name, type=lambda value: Path(value).resolve(), required=True)
     args = parser.parse_args()
-    lanes = {"dual": 2, "quad": 4}[args.arch]
-    branch = args.arch + "-issue"
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="vis-soc-wide-") as d:
         work = Path(d)
-        archive(args.soc_repo, replay.SOC, work / "soc")
-        archive(args.core_repo, REVISIONS[lanes], work / branch)
-        model = work / "soc/build" / branch
-        sources = sorted(p for p in (work / branch / "rtl/core").rglob("*.v")
-                         if not p.name.startswith("."))
-        try:
-            with (work / "build.log").open("wb") as log:
-                replay.tool_process.run(["nice", "-n", "10", "prlimit", "--as=4294967296", "--core=0",
-                    "--", "make", "-C", work / "soc/sim", "BRANCH=" + branch,
-                    f"CORE_AXI_DW={lanes * 32}", "CORE_PLAIN=1", "ICACHE=4", "DCACHE=4",
-                    "ICACHE_LINE=32", "DCACHE_LINE=32", "SRAM_SP=1", "SRAM_AW=14", "SDRAM_CTRL=1",
-                    "SDRAM_DQ=16", "WSRAM_AW=0", "JOBS=2", "EXTRA_VFLAGS=" + BUILD_FLAGS,
-                    "CROSS=" + replay.CROSS, "SRCS_CORE=" + " ".join(map(str, sources))],
-                    cwd=work, env=dict(os.environ, TMPDIR=d, OMP_NUM_THREADS="1"),
-                    stdout=log, stderr=subprocess.STDOUT, timeout=330, check=True)
-        except subprocess.CalledProcessError as exc:
-            log_tail = (work / "build.log").read_text(errors="replace").splitlines()[-14:]
-            parser.exit(1, "Verilator build failed:\n" + "\n".join(
-                line.replace(str(work), "<build>") for line in log_tail) + "\n")
+        model = build_model(work, args.soc_repo, args.core_repo, args.arch)
         capture_wide(args.arch, work, model, args.kit, args.firmware, work / "run", args.output)
 
 
