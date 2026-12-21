@@ -51,7 +51,8 @@ export function buildProgramRows(trace, replay) {
   for (const row of rows) {
     for (const [cycle, steps] of row.steps) counts[cycle] = Math.max(counts[cycle], steps.length);
   }
-  return { rows, counts, maxSteps, totalSteps };
+  const rowIndexById = new Map(rows.map((row, index) => [row.id, index]));
+  return { rows, counts, maxSteps, totalSteps, rowIndexById };
 }
 
 export class ProgramDetail {
@@ -70,14 +71,24 @@ export class ProgramDetail {
     this.scroll = null;
     this.headerEls = [];
     this.cycleEls = new Map();
+    this.rowElById = new Map();
+    this.resizeObserver = new ResizeObserver(([entry]) => {
+      if (entry.target !== this.scroll) return;
+      const { width, height } = entry.contentRect;
+      if (!width || !height || (width === this.viewWidth && height === this.viewHeight)) return;
+      this.cacheGeometry();
+      if (this.follow) this.revealCycle(this.cycle);
+    });
     this.root.addEventListener("click", event => this.onClick(event));
     if (callbacks.onReplay) this.root.addEventListener("dblclick", event=>{
       const label=event.target.closest(".pd-label,.pd-step");
       if (label) callbacks.onReplay(Number(label.dataset.inst));
     });
     this.root.addEventListener("wheel", event => {
-      this.follow = false;
-      if (!event.ctrlKey && !event.metaKey) return;
+      if (!event.ctrlKey && !event.metaKey) {
+        this.follow = false;
+        return;
+      }
       event.preventDefault();
       this.cb.onZoom?.(event.deltaY < 0 ? 1.15 : 1 / 1.15);
     }, { passive: false });
@@ -109,17 +120,45 @@ export class ProgramDetail {
     const slot = this.replay?.stepSummary ? Math.round(122 * this.zoom)
       : Math.max(46, Math.min(180, Math.round(base * this.zoom), fit || 180));
     this.root.style.setProperty("--pd-slot", `${slot}px`);
+    if (!this.scroll) return;
+    this.cacheGeometry();
+    if (this.follow) this.revealCycle(this.cycle);
+  }
+
+  cacheGeometry() {
+    const head = this.scroll.querySelector(".pd-head");
+    const rows = this.currentCol.parentElement;
+    // Measure in normal flow once per size change. Multi-Cycle summaries wrap,
+    // so keep fractional offsets even when adjacent rows differ in height.
+    rows.classList.add("is-sizing");
+    this.viewWidth = this.scroll.clientWidth;
+    this.viewHeight = this.scroll.clientHeight;
+    this.gutterWidth = head.firstElementChild.getBoundingClientRect().width;
+    this.headerHeight = head.getBoundingClientRect().height;
+    this.colWidth = this.headerEls[0]?.getBoundingClientRect().width || 0;
+    const heights = Array.from(this.rowElById.values(), row => row.getBoundingClientRect().height);
+    this.rowHeight = heights[0] || 0;
+    this.rowOffsets = heights.every(h => h === this.rowHeight) ? null : [0];
+    rows.style.setProperty("--pd-row-height", `${this.rowHeight}px`);
+    let index = 0;
+    for (const row of this.rowElById.values()) {
+      const height = heights[index++];
+      if (this.rowOffsets) this.rowOffsets.push(this.rowOffsets.at(-1) + height);
+      row.style.height = height === this.rowHeight ? "" : `${height}px`;
+    }
+    rows.classList.remove("is-sizing");
   }
 
   setCycle(k, reveal = true) {
     const next = Math.max(0, Math.min((this.trace?.cycles || 1) - 1, k));
+    if (reveal && this.follow) this.revealCycle(next);
     if (next !== this.cycle) {
       if (this.pickedStep && this.pickedStep.cycle !== next) this.clearPicked();
       this.markCycle(this.cycle, false);
     }
+    if (this.currentCol) this.currentCol.style.transform = `translateX(${next * 100}%)`;
     this.cycle = next;
     this.markCycle(next, true);
-    if (reveal && this.follow) this.revealCycle(this.cycle);
   }
 
   markCycle(k, current) {
@@ -138,9 +177,9 @@ export class ProgramDetail {
   }
 
   setSelected(id) {
+    this.rowElById.get(this.selected)?.classList.remove("is-selected");
     this.selected = id ?? null;
-    this.root.querySelectorAll(".pd-row.is-selected").forEach(row => row.classList.remove("is-selected"));
-    if (this.selected !== null) this.root.querySelector(`.pd-row[data-inst="${this.selected}"]`)?.classList.add("is-selected");
+    this.rowElById.get(this.selected)?.classList.add("is-selected");
   }
 
   /**
@@ -151,7 +190,7 @@ export class ProgramDetail {
   setPicked(inst, cycle, step) {
     this.clearPicked();
     this.pickedStep = {inst,cycle,step};
-    this.picked = this.root.querySelector(`.pd-step[data-inst="${inst}"][data-cycle="${cycle}"][data-step="${step}"]`);
+    this.picked = this.rowElById.get(inst)?.querySelector(`.pd-step[data-cycle="${cycle}"][data-step="${step}"]`);
     this.picked?.classList.add("is-picked");
     if (this.trace?.meta?.architecture === "multi-cycle" || this.cb.instructionAt) this.markCycle(this.cycle, true);
   }
@@ -163,8 +202,8 @@ export class ProgramDetail {
   }
 
   setActive(inst, cycle, step) {
-    this.root.querySelectorAll(`.pd-step[data-inst="${inst}"].is-active`).forEach(node => node.classList.remove("is-active"));
-    const node = this.root.querySelector(`.pd-step[data-inst="${inst}"][data-cycle="${cycle}"][data-step="${step}"]`);
+    this.rowElById.get(inst)?.querySelectorAll(".pd-step.is-active").forEach(node => node.classList.remove("is-active"));
+    const node = this.rowElById.get(inst)?.querySelector(`.pd-step[data-cycle="${cycle}"][data-step="${step}"]`);
     if (node) node.classList.add("is-active");
   }
 
@@ -182,51 +221,42 @@ export class ProgramDetail {
 
   /** One step by instruction / cycle / local index, for route spotlighting. */
   stepAt(inst, cycle, index) {
-    return this.model?.rows.find(row => row.id === inst)?.steps.get(cycle)?.[index] || null;
+    return this.model?.rows[this.model.rowIndexById.get(inst)]?.steps.get(cycle)?.[index] || null;
   }
 
   revealCycle(k, instId = this.selected) {
-    const cell = this.headerEls[k];
-    if (!cell || !this.scroll) return;
-    const box = cell.getBoundingClientRect(), view = this.scroll.getBoundingClientRect();
+    if (!this.headerEls[k] || !this.viewWidth || !this.viewHeight) return;
+    const cells = this.cycleEls.get(k) || [];
+    const left = k * this.colWidth;
+    const width = this.viewWidth - this.gutterWidth;
+    const height = this.viewHeight - this.headerHeight;
+    let rowId = instId;
+    if (!this.cb.instructionAt || !this.stepAt(instId, k, 0)) {
+      // Include pre-fetch waits, which may be absent from the recorded frame.
+      const cell = this.cb.instructionAt && instId != null
+        ? cells.find(el => Number(el.parentElement.dataset.inst) >= instId) ?? cells[0]
+        : cells[0];
+      rowId = cell ? Number(cell.parentElement.dataset.inst) : this.cb.instructionAt?.(k, instId);
+    }
+    const index = this.model.rowIndexById.get(rowId);
+    const top = this.rowOffsets?.[index] ?? index * this.rowHeight;
+    const bottom = this.rowOffsets?.[index + 1] ?? top + this.rowHeight;
     if (this.cb.instructionAt) {
-      const scroller = this.scroll;
-      if (!scroller.clientWidth || !scroller.clientHeight) return;
-      const head = cell.parentElement;
-      const gutter = head.firstElementChild.getBoundingClientRect().width;
-      const header = head.getBoundingClientRect().height;
-      let rowId = instId;
-      if (!this.stepAt(instId, k, 0)) {
-        // The detail grid also contains fetch waits before a recorded fetch.
-        const activeRows = this.model.rows.filter(row => row.steps.get(k)?.length);
-        const nextRow = instId == null ? activeRows[0] : activeRows.find(row => row.id >= instId) ?? activeRows[0];
-        rowId = nextRow?.id ?? this.cb.instructionAt(k, instId);
-      }
-      const row = this.root.querySelector(`.pd-row[data-inst="${rowId}"]`)?.getBoundingClientRect();
-      const centerX = view.left + scroller.clientLeft + (gutter + scroller.clientWidth) / 2;
-      const centerY = view.top + scroller.clientTop + (header + scroller.clientHeight) / 2;
-      // Native scrolling clamps both offsets at the first and last row/column.
-      scroller.scrollTo({
-        left: scroller.scrollLeft + box.left + box.width / 2 - centerX,
-        top: scroller.scrollTop + (row ? row.top + row.height / 2 - centerY : 0),
+      // Native scrolling clamps at both ends. Leave the vertical offset alone
+      // if there is no recorded instruction for this cycle.
+      this.scroll.scrollTo({
+        left: left + (this.colWidth - width) / 2,
+        top: index == null ? undefined : (top + bottom - height) / 2,
         behavior: "instant"
       });
       return;
     }
-    const label = Number.parseFloat(getComputedStyle(this.root).getPropertyValue("--pd-label")) || 224;
-    if (box.left < view.left + label || box.right > view.right - 10) {
-      this.scroll.scrollLeft += box.left - view.left - label;
+    if (left < this.scroll.scrollLeft || left + this.colWidth > this.scroll.scrollLeft + width - 10) {
+      this.scroll.scrollLeft = left;
     }
-    // Keep the instructions that actually act in this cycle visible; the
-    // first rows are often already retired and would otherwise leave a blank
-    // first screenful.
-    const first = this.model?.rows.find(row => (row.steps.get(k) || []).length);
-    const row = first ? this.root.querySelector(`.pd-row[data-inst="${first.id}"]`) : null;
-    if (row) {
-      const rbox = row.getBoundingClientRect();
-      if (rbox.top < view.top + 42 || rbox.bottom > view.bottom - 18) {
-        this.scroll.scrollTop += rbox.top - view.top - 52;
-      }
+    if (index != null && (top + this.headerHeight < this.scroll.scrollTop + 42 ||
+        bottom + this.headerHeight > this.scroll.scrollTop + this.viewHeight - 18)) {
+      this.scroll.scrollTop = top + this.headerHeight - 52;
     }
   }
 
@@ -260,15 +290,17 @@ export class ProgramDetail {
   render() {
     const model = this.model;
     this.pendingRender = !!model && this.cb.isVisible?.() === false;
-    if (this.pendingRender) {
+    this.resizeObserver.disconnect();
+    this.scroll = this.picked = this.currentCol = null;
+    this.headerEls = [];
+    this.cycleEls.clear();
+    this.rowElById.clear();
+    if (this.pendingRender || !model) {
       this.root.replaceChildren();
-      this.scroll = this.picked = null;
-      this.headerEls = [];
-      this.cycleEls.clear();
       return;
     }
-    if (!model) { this.root.innerHTML = ""; return; }
     const counts = model.counts;
+    this.root.style.setProperty("--pd-cycles", String(counts.length));
     const header = `<div class="pd-head">
       <div class="pd-corner"><b>${this.t("Instruction")}</b><small>${model.rows.length}${this.phrase(" 条指令"," inst")} · ${counts.length}${this.phrase(" 拍"," cycles")}</small></div>
       ${counts.map((count, cycle) => `<div class="pd-head-cycle${count > 1 ? " multi" : ""}" data-cycle="${cycle}" title="T${(this.trace.meta.absCycles?.[cycle] ?? cycle)} · ${this.phrase("单条指令最多 "+count+" 步","up to "+count+" step"+(count === 1 ? "" : "s")+" for one instruction")}"><b>T${(this.trace.meta.absCycles?.[cycle] ?? cycle)}</b></div>`).join("")}
@@ -279,19 +311,23 @@ export class ProgramDetail {
         <span class="pd-id">#${row.id}</span><span class="pd-pc">${esc(String(record.pc || "").slice(-4))}</span>
         <span class="pd-asm">${esc(record.asm || "(no code)")}</span><span class="pd-unit">${esc(record.unit || "")}</span>
       </button>`;
-      const cells = counts.map((count, cycle) => {
-        const steps = row.steps.get(cycle) || [];
+      const cells = [];
+      for (const [cycle, steps] of row.steps.entries()) {
         const cards = steps.map((step, index) => this.card(row.id, cycle, step, index, row.total)).join("");
-        return `<div class="pd-cycle${steps.length ? "" : " is-empty"}" data-cycle="${cycle}"><div class="pd-cards">${cards}</div></div>`;
-      }).join("");
-      return `<div class="pd-row" data-inst="${row.id}">${label}${cells}</div>`;
+        cells.push(`<div class="pd-cycle" data-cycle="${cycle}" style="--c:${cycle}"><div class="pd-cards">${cards}</div></div>`);
+      }
+      return `<div class="pd-row" data-inst="${row.id}">${label}${cells.join("")}</div>`;
     }).join("");
     this.root.innerHTML = `<div class="pd-scroll" role="region" aria-label="${this.t("Detailed program schedule")}">
-      <div class="pd-track">${header}<div class="pd-rows">${rows}</div></div>
+      <div class="pd-track">${header}<div class="pd-rows">${rows}<div class="pd-current-col" aria-hidden="true"></div></div></div>
     </div>`;
     this.scroll = this.root.querySelector(".pd-scroll");
     this.headerEls = [...this.root.querySelectorAll(".pd-head-cycle")];
-    this.cycleEls.clear();
+    this.currentCol = this.scroll.querySelector(".pd-current-col");
+    for (const row of this.scroll.querySelectorAll(".pd-row")) {
+      this.rowElById.set(Number(row.dataset.inst), row);
+    }
+    this.resizeObserver.observe(this.scroll);
     for (const cell of this.root.querySelectorAll(".pd-cycle")) {
       const k = Number(cell.dataset.cycle);
       if (!this.cycleEls.has(k)) this.cycleEls.set(k, []);
@@ -303,7 +339,7 @@ export class ProgramDetail {
       const { inst, cycle, step } = this.pickedStep;
       this.setPicked(inst, cycle, step);
     }
-    this.setCycle(this.cycle);
+    this.setCycle(this.cycle, false);
   }
 
   card(inst, cycle, step, index, total) {

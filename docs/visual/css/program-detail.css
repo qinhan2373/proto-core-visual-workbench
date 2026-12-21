@@ -9,8 +9,11 @@
   --pd-label: 224px;
   --pd-slot: 90px;
   --pd-cycle-slots: 3;
+  --pd-cycles: 0;
+  --pd-col-w: calc(var(--pd-cycle-slots) * var(--pd-slot));
   position: absolute;
   inset: 0;
+  contain: strict;
   display: none;
   background: var(--surface);
   color: var(--text);
@@ -73,8 +76,8 @@
 .pd-corner b { font: 700 9px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--text); }
 .pd-corner small { color: var(--faint); font: 8px var(--mono); white-space: nowrap; }
 .pd-head-cycle {
-  flex: 0 0 calc(var(--pd-cycle-slots) * var(--pd-slot));
-  width: calc(var(--pd-cycle-slots) * var(--pd-slot));
+  flex: 0 0 var(--pd-col-w);
+  width: var(--pd-col-w);
   display: flex;
   align-items: baseline;
   gap: 5px;
@@ -86,24 +89,40 @@
 .pd-head-cycle.multi b { color: var(--bus); }
 .pd-head-cycle.is-current { background: var(--surface-2); box-shadow: inset 0 2px 0 var(--bus); }
 
-.pd-rows { width: max-content; min-width: 100%; }
+.pd-rows { position: relative; isolation: isolate; }
+.pd-current-col {
+  position: absolute;
+  inset: 0 auto 0 var(--pd-label);
+  z-index: -1;
+  width: var(--pd-col-w);
+  pointer-events: none;
+  will-change: transform;
+  background: color-mix(in srgb, var(--bus-soft) 42%, transparent);
+}
 .pd-row {
   display: flex;
   align-items: stretch;
-  width: max-content;
-  min-width: 100%;
+  position: relative;
+  contain: layout style;
+  content-visibility: auto;
+  height: var(--pd-row-height, auto);
+  width: calc(var(--pd-label) + var(--pd-cycles) * var(--pd-col-w));
+  background-image: repeating-linear-gradient(to right,
+    var(--line-soft) 0 1px, color-mix(in srgb, var(--surface-2) 18%, transparent) 1px var(--pd-col-w));
+  background-position: var(--pd-label) 0;
   min-height: 78px;
   border-bottom: 1px solid var(--line-soft);
 }
-.pd-row:nth-child(even) { background: color-mix(in srgb, var(--surface-2) 34%, transparent); }
+.pd-row:nth-child(even) { background-color: color-mix(in srgb, var(--surface-2) 34%, transparent); }
 .pd-label {
   position: sticky;
   left: 0;
-  z-index: 4;
+  z-index: 2;
   flex: 0 0 var(--pd-label);
   width: var(--pd-label);
   min-height: 78px;
   align-self: stretch;
+  height: 100%;
   display: grid;
   grid-template-columns: 30px 36px minmax(0, 1fr) auto;
   grid-template-rows: 1fr 1fr;
@@ -138,14 +157,17 @@
 .pd-unit:empty { display: none; }
 
 .pd-cycle {
-  flex: 0 0 calc(var(--pd-cycle-slots) * var(--pd-slot));
-  width: calc(var(--pd-cycle-slots) * var(--pd-slot));
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--pd-label) + var(--c) * var(--pd-col-w));
+  width: var(--pd-col-w);
   min-height: 78px;
-  padding: 5px 4px;
-  border-left: 1px solid var(--line-soft);
+  padding: 5px 4px 5px 5px;
 }
-.pd-cycle.is-empty { background: color-mix(in srgb, var(--surface-2) 18%, transparent); }
-.pd-cycle.is-current { background: color-mix(in srgb, var(--bus-soft) 42%, transparent); }
+/* Let real cards determine the intrinsic row heights during sizing only. */
+.pd-rows.is-sizing .pd-row { height: auto !important; content-visibility: visible; }
+.pd-rows.is-sizing .pd-cycle { position: static; flex: 0 0 var(--pd-col-w); }
 .pd-cards { display: flex; gap: 4px; height: 100%; align-items: stretch; }
 .pd-step {
   --pd-accent: var(--muted);
