@@ -1,3 +1,4 @@
+import {textWidth} from "./svg-metrics.js?v=svg-perf-1";
 import {isSingleProgram,accessFault,responses,tcmSample,tcmAction,serialSample,i2cPhase} from "./soc-single-programs.js?v=perip-tcm-1";
 
 const source="soc";
@@ -169,6 +170,13 @@ function coreFocus(trace,k,L){
   return (active??instructions[0])?.unit.toUpperCase()??"";
 }
 
+function setText(el,value){
+  if(el.textContent!==value)el.textContent=value;
+}
+function setAttr(el,key,value){
+  if(el.getAttribute(key)!==String(value))el.setAttribute(key,value);
+}
+
 function svgChild(parent,tag,attributes,text){
   const el=document.createElementNS(svg,tag);
   for(const [name,value] of Object.entries(attributes))el.setAttribute(name,value);
@@ -239,6 +247,7 @@ function mountPeerMap(panel,pause,L,width,downsizerMode,hasTcm){
     if(fire)path(g,"M"+end+" "+y+(inbound?"l7 -3.5v7Z":"l-7 -3.5v7Z"),"peer-arrow");
   }
 
+  let idleWires=false;
   return function paint(trace,k,observed,m0,apb,display,href,action){
     let downsizerFact="";
     const m1=masterTransfers(observed,"M1");
@@ -246,12 +255,17 @@ function mountPeerMap(panel,pause,L,width,downsizerMode,hasTcm){
     const hot=new Map();
     const unit=coreFocus(trace,k,L);
     const endpoint=id=>id==="apb"&&apb?222:244;
-    focus.textContent=down?unit||"M0":unit?"M0 · "+unit:"M0";
-    live.replaceChildren();
-    activity.replaceChildren();
+    setText(focus,down?unit||"M0":unit?"M0 · "+unit:"M0");
+    const idle=!down&&!transfers.length&&!apb&&!observed?.interrupts?.some(irq=>irq.delivered===true);
+    const reuse=idle&&idleWires;
+    idleWires=idle;
+    if(!reuse)live.replaceChildren();
+    let notes=0;
     function note(text,tone){
-      const item=append(activity,"span",null,text);
-      item.dataset.tone=tone;
+      const item=activity.children[notes++]??append(activity,"span");
+      setText(item,text);
+      if(item.dataset.tone!==tone)item.dataset.tone=tone;
+      if(item.title)item.removeAttribute("title");
       return item;
     }
     const ds=observed?.ds;
@@ -278,11 +292,11 @@ function mountPeerMap(panel,pause,L,width,downsizerMode,hasTcm){
       note(L("宽端 ","Wide ")+state(ds.wide)+" · "+L("窄端 ","Narrow ")+state(ds.narrow),tone(channels));
       cpu.dataset.tone=tone(ds.wide);
     }
-    for(const [id,{y}] of Object.entries(masters)){
+    if(!reuse)for(const [id,{y}] of Object.entries(masters)){
       if(id==="M0"&&down)continue;
       if(!transfers.some(item=>masterOf(item)===id))path(live,"M98 "+y+"H146","peer-idle");
     }
-    for(const [id,{y}] of ports){
+    if(!reuse)for(const [id,{y}] of ports){
       if(!transfers.some(item=>item.name===id))path(live,"M206 "+y+"H"+endpoint(id),"peer-idle");
     }
     for(const entry of transfers){
@@ -313,13 +327,15 @@ function mountPeerMap(panel,pause,L,width,downsizerMode,hasTcm){
     }
     xbar.dataset.tone=hot.get("M0")==="M0"?"M0":hot.get("M1")??hot.get("M0")??"";
     bridge.toggleAttribute("data-peripheral",Boolean(apb));
-    apbWire.replaceChildren();
-    delete apbWire.dataset.state;
-    peripheral.textContent="";
+    if(apbWire.firstElementChild)apbWire.replaceChildren();
+    if(!apb){
+      delete apbWire.dataset.state;
+      setText(peripheral,"");
+    }
     if(apb){
       const name=apb.name==="dma-control"?"DMA Ctrl":apb.name==="uart"?"UART":targetOf(apb,L);
       const write=apb.detail.write;
-      peripheral.textContent=name;
+      setText(peripheral,name);
       hot.set("apb","apb");
       apbWire.dataset.state=display.phase;
       leg(apbWire,268,285,147,!write,apb.accepted);
@@ -348,15 +364,17 @@ function mountPeerMap(panel,pause,L,width,downsizerMode,hasTcm){
         L("SoC · 未采样","SoC · No sample"),"idle");
     }
     for(const [id,{node,name}] of ports){
-      node.dataset.tone=hot.get(id)??"";
+      const tone=hot.get(id)??"";
+      if(node.dataset.tone!==tone)node.dataset.tone=tone;
       if(hot.has(id)){
         node.setAttribute("href",href);
-        node.setAttribute("tabindex","0");
+        setAttr(node,"tabindex","0");
         node.setAttribute("aria-label",name+" · "+action);
       }else{
         for(const key of ["href","tabindex","aria-label"])node.removeAttribute(key);
       }
     }
+    if(activity.children.length>notes)activity.replaceChildren(...Array.from(activity.children).slice(0,notes));
     map.setAttribute("aria-label",L("SoC 本拍拓扑","SoC topology")+" · T"+trace.displayCycle(k));
     return downsizerFact;
   };
@@ -639,16 +657,19 @@ function mmioFact(s,apb,m0,trace,k,L){
 }
 
 function paintPeripheral(hud,scene,s,io,L){
-  hud.replaceChildren();
+  // The HUD has a fixed set of slots for the lifetime of a scene.
+  let slot=0;
   const item=(kind,text)=>{
-    const el=append(hud,"span",null,text);
-    el.className=kind;
+    const el=hud.children[slot++]??append(hud,"span");
+    if(text!=null)setText(el,text);
+    if(el.className!==kind)el.className=kind;
     return el;
   };
   function lamp(label,on,alarm=false){
     const el=item("io-lamp",label);
     if(on)el.dataset.on=alarm?"irq":"tx";
-    el.setAttribute("aria-label",label+(on?L("，亮"," on"):L("，灭"," off")));
+    else delete el.dataset.on;
+    setAttr(el,"aria-label",label+(on?L("，亮"," on"):L("，灭"," off")));
   }
   if(scene==="uart-hello"){
     item("io-terminal","UART ▸ "+io.text+"▌");
@@ -660,7 +681,7 @@ function paintPeripheral(hud,scene,s,io,L){
     const led=s["gpio.gpio_out"];
     item("io-label","LED "+hex(led,4));
     const grid=item("io-leds");
-    for(let i=15;i>=0;i--)append(grid,"i").toggleAttribute("data-lit",Boolean(led&(1<<i)));
+    for(let i=15;i>=0;i--)(grid.children[15-i]??append(grid,"i")).toggleAttribute("data-lit",Boolean(led&(1<<i)));
     item("io-digits",digits(s["gpio.seg_out"]));
     lamp("IRQ3",s["plic.gpio_irq"],true);
   }else{
@@ -946,26 +967,32 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
         entry.g.append(badge);
       }
       if(!badge)return;
-      badge.setAttribute("display",parts.length?"inline":"none");
+      setAttr(badge,"display",parts.length?"inline":"none");
       if(!parts.length)return;
       badge.setAttribute("href",href);
       const text=parts.join(" · ");
       badge.setAttribute("aria-label",text+" · "+float.textContent);
       badge.toggleAttribute("data-active",active);
       const caption=badge.lastElementChild;
-      caption.replaceChildren();
       const rows=[...parts,L("↗ 在 SoC 查看 T"+cycle,"Open in SoC · T"+cycle+" ↗")];
-      const height=rows.length*20+8;
+      const height=rows.length*20+8,limit=entry.node.w+14;
+      if(caption.children.length!==rows.length){
+        caption.replaceChildren();
+        rows.forEach((_,i)=>svgChild(caption,"tspan",{x:9,y:19+i*20,class:i===rows.length-1?"peer-cta":""}));
+      }
       rows.forEach((part,i)=>{
-        const link=i===rows.length-1;
-        const line=svgChild(caption,"tspan",{x:9,y:19+i*20,class:link?"peer-cta":""},part);
-        if(line.getComputedTextLength()>entry.node.w+14){
-          line.setAttribute("textLength",entry.node.w+14);
-          line.setAttribute("lengthAdjust","spacingAndGlyphs");
+        const line=caption.children[i];
+        setText(line,part);
+        if(textWidth(part,16,700,i===rows.length-1?"sans":"mono")>limit){
+          setAttr(line,"textLength",limit);
+          setAttr(line,"lengthAdjust","spacingAndGlyphs");
+        }else if(line.getAttribute("textLength")!=null){
+          line.removeAttribute("textLength");
+          line.removeAttribute("lengthAdjust");
         }
       });
-      badge.firstElementChild.setAttribute("height",height);
-      badge.setAttribute("transform","translate(-32 "+(-height-5)+")");
+      setAttr(badge.firstElementChild,"height",height);
+      setAttr(badge,"transform","translate(-32 "+(-height-5)+")");
     }
 
     function refresh(){

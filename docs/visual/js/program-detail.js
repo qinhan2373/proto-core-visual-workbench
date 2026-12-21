@@ -72,6 +72,12 @@ export class ProgramDetail {
     this.headerEls = [];
     this.cycleEls = new Map();
     this.rowElById = new Map();
+    // Native scrollTo can flush the entire pending SVG update. Observe the
+    // current header once to scroll after layout, still before this paint.
+    this.followObserver = new ResizeObserver(() => {
+      this.followObserver.disconnect();
+      if (this.follow) this.revealCycle(this.cycle);
+    });
     this.resizeObserver = new ResizeObserver(([entry]) => {
       if (entry.target !== this.scroll) return;
       const { width, height } = entry.contentRect;
@@ -151,7 +157,11 @@ export class ProgramDetail {
 
   setCycle(k, reveal = true) {
     const next = Math.max(0, Math.min((this.trace?.cycles || 1) - 1, k));
-    if (reveal && this.follow) this.revealCycle(next);
+    this.followObserver.disconnect();
+    if (reveal && this.follow) {
+      if (this.cb.instructionAt && this.headerEls[next]) this.followObserver.observe(this.headerEls[next]);
+      else this.revealCycle(next);
+    }
     if (next !== this.cycle) {
       if (this.pickedStep && this.pickedStep.cycle !== next) this.clearPicked();
       this.markCycle(this.cycle, false);
@@ -290,6 +300,7 @@ export class ProgramDetail {
   render() {
     const model = this.model;
     this.pendingRender = !!model && this.cb.isVisible?.() === false;
+    this.followObserver.disconnect();
     this.resizeObserver.disconnect();
     this.scroll = this.picked = this.currentCol = null;
     this.headerEls = [];

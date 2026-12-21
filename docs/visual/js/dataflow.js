@@ -16,6 +16,7 @@
 // marker at the requester (no arrival), and a level change a faint pulse. The
 // sweeps are transient: they never alter routes, ports or the saved wiring.
 
+import { textWidth as chipTextMeasure } from "./svg-metrics.js?v=svg-perf-1";
 import { formatValue } from "./data.js?v=5e832a8284d1e9ce";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -83,21 +84,25 @@ export const parsePathPoints = d => {
   }
   return points;
 };
-// Chip labels are sized from text advances measured on a scratch canvas. The
-// previous version asked the SVG for the text box, which forced a layout pass
-// in the middle of every cycle that started a transfer.
-const chipTextMeasure = (() => {
-  let context = null, family = "";
-  return (text, size = 7, weight = 600) => {
-    if (!context) {
-      context = document.createElement("canvas").getContext("2d");
-      const mono = getComputedStyle(document.body).getPropertyValue("--mono").trim();
-      family = mono || "ui-monospace, SFMono-Regular, Menlo, monospace";
-    }
-    context.font = `${weight} ${size}px ${family}`;
-    return context.measureText(text).width;
-  };
-})();
+// Trails are recreated on each paint. Key by path data so redraws reuse
+// exact browser arc lengths and rerouting automatically selects a new entry.
+// Keep the scratch path detached from the live, possibly dirty diagram.
+const routes = new Map();
+let scratchPath;
+function routeGeometry(line, fraction) {
+  const d = line.getAttribute("d");
+  let route = routes.get(d);
+  if (route && (fraction == null || route[fraction])) return route;
+  scratchPath ??= document.createElementNS(SVG, "path");
+  scratchPath.setAttribute("d", d);
+  if (!route) {
+    route = { length: scratchPath.getTotalLength() };
+    if (routes.size >= 512) routes.clear();
+    routes.set(d, route);
+  }
+  if (fraction != null) route[fraction] = scratchPath.getPointAtLength(route.length * fraction);
+  return route;
+}
 const pointsToPath = points => points
   .map((point, index) => `${index ? "L" : "M"} ${+point.x.toFixed(2)} ${+point.y.toFixed(2)}`).join(" ");
 const polylineLength = points => points.slice(1)
@@ -640,7 +645,7 @@ export class Dataflow {
     let length = 0;
     for (const part of elements?.bundleParts || []) {
       if (!part.line?.getAttribute("d")) continue;
-      try { length = Math.max(length, part.line.getTotalLength()); } catch { /* removed */ }
+      try { length = Math.max(length, routeGeometry(part.line).length); } catch { /* removed */ }
     }
     return length;
   }
@@ -1154,7 +1159,9 @@ export class Dataflow {
     for (const selector of [".app", ".gating-strip", "#eventStrip", ".canvas-tools",
       ".wire-legend", "#inspectorPanel", "#replayPanel"]) {
       const element = document.querySelector(selector);
-      parts.push(element ? `${element.hidden ? "h" : ""}${element.className || ""}` : "-");
+      // The gate's activity lamp only changes colour, never its bounds.
+      const classes = selector === ".gating-strip" ? element?.className.replace(/\bis-active\b/g, "").trim() : element?.className;
+      parts.push(element ? `${element.hidden ? "h" : ""}${classes || ""}` : "-");
     }
     return parts.join("~");
   }
@@ -1274,10 +1281,10 @@ export class Dataflow {
     const parts = (elements.bundleParts || []).filter(part => part.line.getAttribute("d"));
     const line = parts[0]?.line;
     if (!line) return;
-    let length = 0;
-    try { length = line.getTotalLength(); } catch { return; }
-    if (!length) return;
-    const station = line.getPointAtLength(length * 0.5);
+    let route;
+    try { route = routeGeometry(line, 0.5); } catch { return; }
+    if (!route.length) return;
+    const station = route[0.5];
     const scale = 1 / Math.max(0.08, this.graph.view?.k || 1);
     const group = el("g", {
       class: "flow-chip pin static", "data-flow-pin": pin.linkId,
@@ -1288,9 +1295,7 @@ export class Dataflow {
     const line1 = `${pin.title}${pin.value ? ` = ${pin.value}` : ""}`;
     const box = el("rect", { x: -5, y: -24, width: 10, height: 17, rx: 3 }, body);
     el("text", { x: 0, y: -11.8, "text-anchor": "middle", class: "flow-chip-name" }, body).textContent = line1;
-    let measured = null;
-    try { measured = body.getBBox(); } catch { /* not laid out yet */ }
-    const width = Math.min(240, Math.max(58, Math.ceil(measured?.width || 0) + 14));
+    const width = Math.min(240, Math.max(58, Math.ceil(chipTextMeasure(line1, 7, 600)) + 14));
     box.setAttribute("x", (-width / 2).toFixed(1));
     box.setAttribute("width", width.toFixed(1));
     group._chipWidth = width;
@@ -1811,8 +1816,8 @@ valid port ${item.row.validPort}` : ""}`;
       point = { x: receiver.x + receiver.w / 2, y: receiver.y + receiver.h };
     } else {
       try {
-        const length = trail.getTotalLength();
-        point = trail.getPointAtLength(dir > 0 ? length : 0);
+        const end = dir > 0 ? 1 : 0;
+        point = routeGeometry(trail, end)[end];
       } catch { return; }
     }
     const group = el("g", {

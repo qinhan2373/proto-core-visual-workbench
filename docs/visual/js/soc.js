@@ -1,5 +1,5 @@
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=perip-tcm-1";
+import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=svg-perf-1";
 import {mountAtlas} from "./soc-atlas.js?v=soc-parity-03";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a2";
 import {panel,downsizerWidth} from "./soc-panels.js?v=soc-parity-02";
@@ -466,7 +466,7 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=smooth-scrub-1");
+  const {mountReplay}=await import("./soc-replay.js?v=svg-perf-1");
   if(state.mode!=="replay")return;
   replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
     onTraceLoaded(){atlas.render(primaryNode());},

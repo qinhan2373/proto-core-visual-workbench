@@ -45,7 +45,7 @@ class DiagramCamera extends Workbench {
   }
   cameraIds(kind) {
     if (kind === "cycle") return [...this.graph.nodeEls].filter(([,entry]) =>
-      entry.g.classList.contains("cycle-active") && entry.g.getClientRects().length).map(([id]) => id);
+      entry.g.classList.contains("cycle-active") && entry.g.style.display !== "none").map(([id]) => id);
     const ids = [...this.graph.nodeEls.keys()];
     const { architecture, mode } = this.graph.cb.session;
     return architecture.cameraIds?.(kind, ids, mode) ?? (kind === "all" ? ids : []);

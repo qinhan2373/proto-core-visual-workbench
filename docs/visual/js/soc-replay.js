@@ -552,6 +552,12 @@ function quietCore({datapath,instructions},{axi,bus,edges},L){
 export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLive,onTraceLoaded,revealActivity}){
   const $=s=>app.querySelector(s),transport=$("#socTransport"),content=$("#socContent");
   const timeline=$(".sr-timeline"),controls=$(".sr-controls");
+  // The monitor is replaced on each seek. Follow its output after layout,
+  // before paint, without forcing the new monitor to lay out during seek.
+  const consoleScroll=new ResizeObserver(entries=>{
+    for(const {target} of entries)if(target.isConnected)target.scrollTop=target.scrollHeight;
+    consoleScroll.disconnect();
+  });
   const preview=document.createElement("div");
   preview.className="sr-preview";
   preview.hidden=true;
@@ -667,9 +673,14 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       history.replaceState(null,"",url);
     }
   }
-  function scheduleUrl(){
+  function scheduleUrl(dragging){
     if(timer||performance.now()-lastUrlAt<400){
       if(!urlTimer)urlTimer=setTimeout(flushUrl,400);
+    }else if(dragging){
+      // replaceState can force layout even on the range thumb alone.
+      // Let the frame paint first. The change handler still flushes on release.
+      clearTimeout(urlTimer);
+      urlTimer=setTimeout(flushUrl,0);
     }else flushUrl();
   }
   function stop(){
@@ -691,9 +702,9 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     updatePlay();
   }
   // Only phase and window navigation can cross a gap in the capture.
-  function scrub(i){
+  function scrub(i,dragging=false){
     const {start,end}=currentWindow();
-    seek(Math.max(start,Math.min(i,end)));
+    seek(Math.max(start,Math.min(i,end)),dragging);
   }
   function updateTransport({t,segment}){
     const {start,end,title}=currentWindow(),slider=$("#srSlider"),range=$("#srRange");
@@ -716,11 +727,17 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     if(index===end)stop();
     else if(!timer)updatePlay();
   }
-  function seek(i){
+  function seek(i,dragging=false){
     if(!trace)return;
     index=i;
     const f=frames[index],{t}=f;
     const d=details[index];
+    // replaceState may flush dirty layout. Sync the URL before painting.
+    const cycle=String(t),lang=L("zh","en"),theme=document.documentElement.dataset.theme;
+    url.searchParams.set("t",cycle);
+    url.searchParams.set("lang",lang);
+    url.searchParams.set("theme",theme);
+    scheduleUrl(dragging);
     cursor=guide.reading(f,d);
     updateGuide();
     updateTransport(f);
@@ -729,21 +746,18 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     summary.textContent=d.summary;
     summary.title=L(...eventNames[d.kind])+" · "+d.notes.join(" · ");
     $("#srDetails").textContent=L("本拍详情","Details")+" ("+d.events.length+")";
-    const cycle=String(t),lang=L("zh","en"),theme=document.documentElement.dataset.theme,flows=replayFlows(f,d);
+    const flows=replayFlows(f,d);
     const query=new URLSearchParams({arch:trace.meta?.coreArch??"single",socScene:name,t:cycle,lang,theme});
     const local=f.tcm&&(f.tcm.fetch||f.tcm.executing||f.tcm.jump||f.tcm.load||f.tcm.localReturn);
     const quiet=local?tcmAction(f.tcm,L):flows.length?"":quietCore(f,d,L);
     const coreDrilldown={href:"pipeline.html?"+query,label:L("查看核内 T","Inspect core · T")+cycle+" ↘",focus:coreFocus(name,f),quiet};
-    url.searchParams.set("t",cycle);
-    url.searchParams.set("lang",lang);
-    url.searchParams.set("theme",theme);
-    scheduleUrl();
     if(state.view==="live"){
       const focused=document.activeElement?.id;
       $("#srMonitors").innerHTML=replayMonitors(trace,frames,index,d,L,coreDrilldown);
       if(focused==="socCoreMonitorLink"||focused==="socCoreStages")$("#"+focused)?.focus({preventScroll:true});
       const screen=$(".sr-console");
-      if(screen)screen.scrollTop=screen.scrollHeight;
+      consoleScroll.disconnect();
+      if(screen)consoleScroll.observe(screen);
     }else{
       if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L);
       $("#srSampleCycle").textContent=cycleLabel(t,L);
@@ -906,7 +920,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
         scrubFrame=0;
         const target=pendingScrub;
         pendingScrub=null;
-        if(target!=null)scrub(target);
+        if(target!=null)scrub(target,true);
       });
     }
   });

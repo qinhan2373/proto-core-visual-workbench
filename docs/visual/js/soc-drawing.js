@@ -1,3 +1,4 @@
+import {textWidth,fontRevision} from "./svg-metrics.js?v=svg-perf-1";
 import {nodes,regions,links,slots,timingSegments} from "./soc-map.js?v=soc-sta-5";
 
 export const inks={axi:"var(--bus)",apb:"var(--wire-writeback)",irq:"var(--bad)",tcm:"var(--active)",control:"var(--stall)",pin:"var(--muted)"};
@@ -337,24 +338,29 @@ function masterPacket(edge,{x,y,w,h},obstacles,wires,nodes){
   return {x:right-w,y:cy-h/2,w,h,leader:tracePath({points,kind:"leader"},wires,new Set())};
 }
 
-function layoutPackets(scene,fontSize,{nodes,links}){
-  const packets=[...scene.querySelectorAll(".soc-packet")];
-  if(!packets.length)return;
-  for(const line of scene.querySelectorAll(".packet-leader"))line.remove();
-  // Measure the actual fonts and transforms once, before writing positions.
+// Obstacles are in sheet coordinates. Panning, activity colours and packet
+// contents cannot move them. A layer change can add or move wire notes.
+function packetObstacles(scene,cache){
+  const notes=Array.from(scene.querySelectorAll(".wire-note"),el=>
+    el.textContent+"@"+el.getAttribute("x")+","+el.getAttribute("y")).join("|");
+  if(cache.notes===notes)return cache.obstacles.slice();
   const {a:k,e,f}=scene.getScreenCTM();
   const obstacles=[];
   for(const el of scene.querySelectorAll(".device .outline,.pipeline-terminal,.wire-note,.region,.island-label")){
     const b=el.getBoundingClientRect();
     if(b.width)obstacles.push({x:(b.left-e)/k,y:(b.top-f)/k,w:b.width/k,h:b.height/k});
   }
+  cache.notes=notes;
+  cache.obstacles=obstacles;
+  return obstacles.slice();
+}
+
+function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles){
+  if(!packets.length)return;
   const visible=new Set([...scene.querySelectorAll(".trace")].map(g=>g.dataset.link));
   if(scene.querySelector('.sr-flow[data-links~="down-xbar"]'))visible.add("down-xbar");
   const wires=links.filter(edge=>visible.has(edge.id));
-  const sizes=packets.map(p=>{
-    const label=p.querySelector("text"),box=label.getBBox();
-    return Math.ceil(Math.max(label.getComputedTextLength(),box.width));
-  });
+  const sizes=packets.map(p=>Math.ceil(textWidth(p.querySelector("text").textContent,Math.max(13,fontSize),650)));
   const h=Math.max(24,Math.ceil(fontSize)+8);
   packets.forEach((p,i)=>{
     const label=p.querySelector("text"),face=p.querySelector("rect");
@@ -384,9 +390,21 @@ function layoutPackets(scene,fontSize,{nodes,links}){
   });
 }
 
+// One layout per mounted scene. Zoom changes replace the previous entry
+// instead of accumulating a cache for every intermediate wheel position.
+const labelLayouts=new WeakMap();
+
 // Keep useful screen sizes at Fit without enlarging the underlying modules.
 export function layoutLabels(scene,k){
-  const sheet=replaySheet({downsizerActive:!!scene.querySelector(".active-downsizer")});
+  const downsizerActive=!!scene.querySelector(".active-downsizer");
+  const sheet=replaySheet({downsizerActive});
+  const root=scene.ownerDocument.documentElement;
+  const key=[k,downsizerActive,root.lang,root.dataset.theme,fontRevision()].join("|");
+  let cache=labelLayouts.get(scene);
+  if(cache?.key!==key){
+    cache={key,titles:new Map()};
+    labelLayouts.set(scene,cache);
+  }
   const {nodes}=sheet;
   const compact=k<.75;
   const eventSize=Math.min(18,9.5/k);
@@ -395,6 +413,7 @@ export function layoutLabels(scene,k){
   scene.style.setProperty("--handshake-width",Math.min(2,5*k)+"px");
   scene.style.setProperty("--name-size",Math.min(21,11/k)+"px");
   scene.style.setProperty("--port-size",Math.min(17.2,9/k)+"px");
+  for(const line of scene.querySelectorAll(".packet-leader"))line.remove();
   for(const label of scene.querySelectorAll("[textLength]"))label.removeAttribute("textLength");
   for(const g of scene.querySelectorAll(".pipeline-terminal")){
     const pad=g.querySelector("rect"),label=g.querySelector("text");
@@ -407,26 +426,36 @@ export function layoutLabels(scene,k){
   const titles=[...scene.querySelectorAll(".device .title")];
   for(const el of titles){
     const n=nodes[el.parentNode.dataset.node];
-    const split=compact&&n.group==="pins"&&n.title.includes(" ");
-    if(split&&el.childElementCount===0){
-      const i=n.title.lastIndexOf(" ");
-      el.innerHTML=`<tspan x="${n.w/2}" dy="-0.52em">${n.title.slice(0,i)} </tspan><tspan x="${n.w/2}" dy="1.04em">${n.title.slice(i+1)}</tspan>`;
-    }else if(!split&&el.childElementCount)el.textContent=n.title;
+    let layout=cache.titles.get(n.id);
+    if(!layout){
+      const i=compact&&n.group==="pins"?n.title.lastIndexOf(" "):-1;
+      const lines=i<0?"":`<tspan x="${n.w/2}" dy="-0.52em">${n.title.slice(0,i)} </tspan><tspan x="${n.w/2}" dy="1.04em">${n.title.slice(i+1)}</tspan>`;
+      layout={lines};
+      cache.titles.set(n.id,layout);
+    }
+    if(layout.lines&&!el.childElementCount)el.innerHTML=layout.lines;
+    else if(!layout.lines&&el.childElementCount)el.textContent=n.title;
     if(!el.dataset.base)el.dataset.base=el.getAttribute("y");
     if(compact&&n.id!=="xbar"&&n.id!=="core"){
       const shift=el.parentNode.querySelector(".pipeline-terminal")?4:0;
       el.setAttribute("y",n.h/2+shift);
     }else el.setAttribute("y",el.dataset.base);
   }
-  const widths=titles.map(el=>el.getComputedTextLength());
-  titles.forEach((el,i)=>{
-    const w=nodes[el.parentNode.dataset.node].w-10;
-    if(!el.childElementCount&&widths[i]>w){
+  // Batch cold measurements before applying any textLength or transforms.
+  const packets=[...scene.querySelectorAll(".soc-packet")];
+  const obstacles=packets.length?packetObstacles(scene,cache):[];
+  for(const el of titles){
+    const layout=cache.titles.get(el.parentNode.dataset.node);
+    if(!layout.lines)layout.width??=el.getComputedTextLength();
+  }
+  for(const el of titles){
+    const id=el.parentNode.dataset.node,w=nodes[id].w-10;
+    if(cache.titles.get(id).width>w){
       el.setAttribute("lengthAdjust","spacingAndGlyphs");
       el.setAttribute("textLength",w);
     }
-  });
-  layoutPackets(scene,eventSize,sheet);
+  }
+  layoutPackets(scene,eventSize,sheet,packets,obstacles);
 }
 
 // Presets fit the new space. Manual views retain their world-space centre.

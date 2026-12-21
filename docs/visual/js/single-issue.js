@@ -1,4 +1,4 @@
-import { startArchitectureWorkbench } from "./architecture-workbench.js?v=uxm1";
+import { startArchitectureWorkbench } from "./architecture-workbench.js?v=svg-perf-1";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=si-replay-review";
@@ -268,7 +268,7 @@ async function loadDrilldown(url,scene) {
   });
   document.head.append(style);
   const opened=Promise.all([
-    import("./soc-core-pipeline.js?v=smooth-scrub-1"),
+    import("./soc-core-pipeline.js?v=svg-perf-1"),
     import("./soc-core-apb.js?v=uxm1"),
     loadJson("data/proto-soc/core-traces/"+scene+".json"+drillDataVersion),
     config.wide?loadJson("data/proto-soc/traces/"+scene+".json"+drillDataVersion):null
