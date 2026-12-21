@@ -466,7 +466,7 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=guide-story-1");
+  const {mountReplay}=await import("./soc-replay.js?v=guide-story-2");
   if(state.mode!=="replay")return;
   replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
     onTraceLoaded(){atlas.render(primaryNode());},
