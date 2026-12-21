@@ -37,7 +37,21 @@ const datapathPins = [
   "sram.a_wd", "sram.a_wd_hi", "sram.b_pend", "sram.mem_2000", "sram.mem_2004", "sram.mem_2008",
   "icache.ibus_fire", "icache.ibus_addr", "icache.hit", "dcache.cacheable", "dcache.u_start"
 ];
-const singlePrograms = {
+const peripheralPrograms = {
+  "spi-i2c": [387, 1, 16, "bbdeea335b5928e012ec54a2306abb4c6f90a4955c441a8a86effffb1771e34c",
+    "8df60f37fd909ba16a349938e96a17152d98e2d2d9839671704ce5da9a0f284d"],
+  "dma-tcm": [414, 1, 15, "bfcd57b7abccc03ca142742f7bf5c6b586b3948336915caca13b9afdf6c45665",
+    "b757a8b5401660534df55a4fbd2df8066eff0c41328c4b4729839c3e4cf67384"]
+};
+const peripheralPins = [
+  "spi.ie","spi.tx_neg","spi.rx_neg","spi.lsb","spi.sample","spi.sr0",
+  "i2c.phase","i2c.sample","i2c.rxack","i2c.intf","i2c.al",
+  "tcm.ext_fault","tcm.ext_wdata","tcm.ext_wmask","tcm.ext_itcm_go","tcm.ext_dtcm_go",
+  "tcm.itcm_enable","tcm.itcm_addr","tcm.itcm_ready","tcm.itcm_rdata","tcm.dtcm_enable",
+  "tcm.dtcm_addr","tcm.dtcm_write","tcm.dtcm_rdata","tcm.iext_valid","tcm.dext_valid",
+  "tcm.ibus_addr","core.iflush","core.dcache_flush_busy"
+];
+const basicPrograms = {
   "uart-hello": [436, 1, 8, "84510618d649e4b30096009b372028af657ef71b1186357f5f1086bc090014f6",
     "f804b7d22dcc087383015887aae41e8a0eb30f3e3f2f2d06d14fd1f4a367f476"],
   "gpio-led-irq": [173, 1, 12, "44b832e323b2ac503dd545e92cc9bd3f42407d739d2520b2da0b0573c94d4524",
@@ -45,6 +59,7 @@ const singlePrograms = {
   "bus-fault-trap": [181, 1, 9, "ef7ddf97be79d51c62b39a8cb49d7111ddbfd608e9c9cb1f95458801c4d93c3e",
     "6e8f52a5b2b5dfe6f91010990ee4036cc9bda780f88ddfd9df98eaf4667bcf4e"]
 };
+const singlePrograms = {...basicPrograms, ...peripheralPrograms};
 const programPins = ["sram.mem_200c","sram.mem_2010","sram.mem_2014","core.trap_mtval",
   "core.dbg_mtval","uart.dll","uart.dlm","bridge.present","bridge.p_err"];
 const baselines = {
@@ -199,7 +214,7 @@ function checkApb(raw, {rows}) {
       assert.equal(peers[k], null, where + " no APB attribution");
       return null;
     }
-    const target = {0:"UART16550", 2:"GPIO", 14:"DMA Control"}[sample.slot];
+    const target = {0:"UART16550", 2:"GPIO", 3:"SPI", 4:"I2C", 14:"DMA Control", 15:"SYSCTRL"}[sample.slot];
     assert.ok(target, where + " observed APB slot");
     const phase = !sample.access ? "setup" : sample.fire ? "access" : "wait";
     const origin = apbOrigin(rows, k, sample, where);
@@ -223,6 +238,8 @@ function checkApb(raw, {rows}) {
       m0Handshake:transfers(s).some(x => x.m === 0 && x.fire)};
   });
   const expected = {
+    "spi-i2c":{setup:35, wait:0, access:35, unconfirmed:[]},
+    "dma-tcm":{setup:20, wait:0, access:20, unconfirmed:[]},
     "uart-hello":{setup:40, wait:0, access:40, unconfirmed:[]},
     "gpio-led-irq":{setup:7, wait:0, access:7, unconfirmed:[]},
     "bus-fault-trap":{setup:0, wait:0, access:0, unconfirmed:[]},
@@ -267,7 +284,8 @@ async function readReplay(id) {
     assert.equal(old.stimulus_sha256, sha256(source.replace("lui  s0, 0x80100", "lui  s0, 0x0f002")),
       id + " only the SRAM base changes");
   } else if (singlePrograms[id]) {
-    assert.deepEqual(keys, [...legacy[0].keys, ...datapathPins, ...programPins].sort(), id + " boundary");
+    const extra = peripheralPrograms[id] ? peripheralPins : [];
+    assert.deepEqual(keys, [...legacy[0].keys, ...datapathPins, ...programPins, ...extra].sort(), id + " boundary");
     assert.deepEqual(old.windows, [[0, cycles-1]]);
     assert.deepEqual([old.start_cycle,old.end_cycle,old.cycles], [0,cycles-1,cycles]);
     assert.deepEqual(old.parameters, legacy[0].old.parameters);
@@ -470,6 +488,8 @@ function checkedColumns(raw, captureMap) {
 
 function coreMapping(keys) {
   const debug = {
+    iflush: "top.iflush",
+    dcache_flush_busy: "top.dcache_flush_busy",
     dbg_fetch_pc: unitPath("ifu") + ".fetch_pc",
     dbg_mtval: unitPath("csr") + ".mtval_r",
     dbg_mcause: unitPath("csr") + ".mcause_r",
@@ -483,7 +503,7 @@ function coreMapping(keys) {
     if (group === "m0") return [[key, "top.axi_" + pin]];
     if (group === "core") return [[key, debug[pin] ?? rtl + pin]];
     if (key === "reset.rst_core") return [[key, "top.rst"]];
-    if (key === "reset.reset_vector" || (group === "tcm" && pin.startsWith("ext_")))
+    if (key === "reset.reset_vector" || (group === "tcm" && pin !== "state"))
       return [[key, "top." + pin]];
     if (group === "icache" || group === "dcache") return [[key, "top.g_" + group + ".u_" + group + "." + pin]];
     return [];
@@ -1033,7 +1053,8 @@ if (mode === "--capture" || mode === "--raw-only") {
 } else if (mode === "--public") {
   await checkPrograms(null);
   await checkWideCoreSync();
-  await checkSinglePrograms();
+  await checkSinglePrograms(basicPrograms);
+  await checkSinglePrograms(peripheralPrograms);
 }
 
 // Only the DOM calls made by the peer inspector are provided. Each assertion
@@ -1501,13 +1522,13 @@ async function checkPrograms(captureMap, archive = null) {
 }
 
 
-// The three SRAM programs have no frontend registration. Exercise the same
-// compact decoder, instruction lifecycle, native pins and peer checks directly.
-async function checkSinglePrograms() {
+// Each group shares one simulator. Check the companion independently of
+// frontend registration, including both reconstructed raw capture digests.
+async function checkSinglePrograms(group) {
   const reference = await load("proto-soc/core-traces/" + datapath);
   const simulators = new Set();
   let frames = 0, compared = 0;
-  for (const [id, spec] of Object.entries(singlePrograms)) {
+  for (const [id, spec] of Object.entries(group)) {
     const baseline = await readReplay(id);
     const {old, rows, keys} = baseline;
     const bytes = await readFile(data("proto-soc/core-traces/" + id));
@@ -1525,12 +1546,32 @@ async function checkSinglePrograms() {
       assert.equal(meta.provenance[k], reference.meta.provenance[k], id + " " + k);
     assert.equal(meta.provenance.logSha256, old.log_sha256);
     assert.equal(meta.provenance.simulatorSha256, old.simulator_sha256);
+    if (peripheralPrograms[id]) assert.deepEqual(meta.pinStimulus, old.pinStimulus);
     simulators.add(old.simulator_sha256);
     const trace = checkCompanion(raw, baseline, publicCaptureMap(raw, widths), null);
     checkContinuousCapture(raw, rows, trace, old.raw_sha256);
     checkApb(raw, baseline);
     assert.deepEqual(raw.instructions.filter(i => i.fault).map(i => [i.dispatch,i.complete,i.fault,i.retired]),
       id === "bus-fault-trap" ? [[25,36,"access_load",false],[86,91,"access_store",false]] : []);
+    if (peripheralPrograms[id]) {
+      // Dispatch, writeback and the first pre-edge row with the updated GPR
+      // are separate events. In particular, LBU extracts 0x5a from 0x5a5a.
+      const expected = id === "spi-i2c" ? [
+        [20,26,10,0x50534f43], [37,43,7,0x50534f43], [124,137,11,0x5a],
+        [140,144,7,0x10], [308,314,12,0xc1], [347,353,6,0x81]
+      ] : [
+        [235,236,10,7], [240,241,5,14], [241,242,10,21], [242,243,10,26],
+        [304,306,7,0x80000000], [307,309,7,0x1000e000], [366,372,7,0x80000000],
+        [374,389,7,0x80100000], [391,397,7,0x0f002000], [399,405,7,0x1000e000]
+      ];
+      const writes = new Map(raw.instructions.filter(i => i.wb).map(i => [i.dispatch, i.wb]));
+      for (const [issue,cycle,addr,data] of expected) {
+        const wb = writes.get(issue);
+        assert.ok(wb, id+" T"+issue+" instruction writeback");
+        assert.deepEqual([wb.cycle, wb.addr, parseInt(wb.data,16)], [cycle,addr,data]);
+        equalPin(trace, rtl+"u_regfile.regs["+addr+"]", cycle+1, data, id);
+      }
+    }
     if (id === "gpio-led-irq") {
       for (const pin of ["mie_r","meie_r"]) equalPin(trace, unitPath("csr")+"."+pin, 108, 1, id);
     }
@@ -1540,6 +1581,6 @@ async function checkSinglePrograms() {
       checkedValues:keys.length * rows.length, mismatches:0, companionBytes:bytes.length}));
   }
   assert.equal(simulators.size, 1);
-  console.log(JSON.stringify({singlePrograms:Object.keys(singlePrograms).length,
+  console.log(JSON.stringify({singlePrograms:Object.keys(group).length,
     frames, compared, mismatches:0}));
 }

@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Capture three SRAM programs with one pinned Single-Issue Verilator model.
+"""Capture a group of SRAM programs with one pinned Single-Issue Verilator model.
 
 As for capture_datapath.py, set CROSS and PATH, pass the original clean
 replay build (--original), Verilator share directory (--kit), and a fresh
-private output directory (--run). Publish only the six files under export/.
+private output directory (--run). Use --group peripherals for spi-i2c and
+dma-tcm. Publish only the JSON pairs under export/.
 """
 import argparse
 import hashlib
 import json
 import os
+from functools import partial
 from pathlib import Path
 import tempfile
 
@@ -18,10 +20,13 @@ import capture_replay as replay
 import export_core_companion as companion
 from capture_datapath import BASE, REPORT, fire, require
 
-SCENES = ("uart-hello", "gpio-led-irq", "bus-fault-trap")
+GROUPS = {
+    "basic": ("uart-hello", "gpio-led-irq", "bus-fault-trap"),
+    "peripherals": ("spi-i2c", "dma-tcm"),
+}
 
 
-def boundary_fields():
+def boundary_fields(group):
     fields = dp.boundary_fields()
     for offset in (0x200c, 0x2010, 0x2014):
         fields[f"sram.mem_{offset:x}"] = dp.memory_word(offset)
@@ -33,13 +38,25 @@ def boundary_fields():
         "bridge.present": "CPU(u_apb__DOT__present)",
         "bridge.p_err": "CPU(u_apb__DOT__p_err)",
     })
+    if group == "peripherals":
+        for prefix, path, names in (
+            ("spi", "u_spi.", "ie tx_neg rx_neg lsb sample"),
+            ("i2c", "u_i2c.", "phase sample rxack intf al"),
+            ("tcm", "", "ext_fault ext_wdata ext_wmask"),
+            ("tcm", "u_top.", "ext_itcm_go ext_dtcm_go itcm_enable itcm_addr itcm_ready itcm_rdata "
+             "dtcm_enable dtcm_addr dtcm_write dtcm_rdata iext_valid dext_valid ibus_addr"),
+            ("core", "u_top.", "iflush dcache_flush_busy"),
+        ):
+            for name in names.split():
+                fields[prefix + "." + name] = "CPU(" + (path + name).replace(".", "__DOT__") + ")"
+        fields["spi.sr0"] = "CPU(u_spi__DOT__sr)[0]"
     return fields
 
 
-def make_probe(source, target, signals, *, fields):
+def make_probe(source, target, signals, *, fields, group):
     def core_probe(source, target, signals, *, fields, windows):
         capture.probe(source, target, signals, fields=fields,
-                      windows={name: [(0, dp.LIMIT - 1)] for name in SCENES})
+                      windows={name: [(0, dp.LIMIT - 1)] for name in GROUPS[group]})
 
     dp.make_probe(source, target, signals, fields=fields, core_probe=core_probe)
     main = target.read_text()
@@ -49,7 +66,7 @@ def make_probe(source, target, signals, *, fields):
         require(main.count(old) == 1, "Unknown simulator entry")
         main = main.replace(old, new)
 
-    # Install just the ELF code after the reset ticks, before sampling T0.
+    # Install the SRAM load image after the reset ticks, before sampling T0.
     load = "    for (size_t i = 0; i < code.size(); ++i) lanes[i % 8][i / 8] = code[i];"
     replace(load, """
     const char *test = getenv("SOC_CORE_TEST");
@@ -68,12 +85,20 @@ def make_probe(source, target, signals, *, fields):
             rise = cycles + 3;
         top->gpio_in = rise && cycles >= rise && cycles < rise + 8;
         top->eval();""")
+    if group == "peripherals":
+        # Settle all external inputs together before either pre-edge snapshot.
+        pullups = """        top->i2c_scl_in = !top->i2c_scl_oe;
+        top->i2c_sda_in = !top->i2c_sda_oe;"""
+        replace(pullups, pullups + """
+        top->spi_miso = top->spi_mosi;
+        top->eval();""")
     target.write_text(main)
 
 
-def build(source, kit, work, run):
+def build(source, kit, work, run, group):
     capture.pinned(source)
-    mapping = capture.setup_model(source, kit, work, run, fields=boundary_fields(), make_probe=make_probe)
+    mapping = capture.setup_model(source, kit, work, run, fields=boundary_fields(group),
+                                  make_probe=partial(make_probe, group=group))
     baseline = json.loads((capture.DATA / "proto-soc/core-traces/core-datapath.json").read_text())["meta"]
     provenance = baseline["provenance"]
     require(mapping["parameters"] == baseline["parameters"] and
@@ -89,23 +114,99 @@ def simulate(binary, digest, scene):
     name = scene.name
     src = name + ".S"
     (scene / src).write_bytes(Path(__file__).with_name(src).read_bytes())
+    # objcopy uses load addresses. Only DMA writes the ITCM, while objdump
+    # sees the real execution PCs in both independent instruction decoders.
+    itcm = """
+  .pattern 0x0f000ff0 : { *(.rodata) }
+  ASSERT(SIZEOF(.pattern) == 16, "Invalid DMA pattern")
+  image = .;
+  .itcm 0x80000000 : AT(image) { *(.itcm) }
+  ASSERT(SIZEOF(.itcm) == 16 && image + 16 <= 0x0f002000, "Invalid ITCM image")
+""" if name == "dma-tcm" else ""
     (scene / "sram.ld").write_text("""ENTRY(_start)
 SECTIONS {
   .text 0x0f000000 : { *(.text) }
   ASSERT(. <= 0x0f002000, "Program overlaps mailbox")
-}
+""" + itcm + """}
 """)
     gcc = [replay.CROSS + "gcc", "-march=rv32im_zicsr_zifencei", "-mabi=ilp32",
            "-nostdlib", "-static", "-fno-pic"]
     capture.bounded([*gcc, "-c", src, "-o", name + ".o"], scene, scene / "build.log", 10)
     capture.bounded([*gcc, "-Wl,--no-relax,--build-id=none", "-T", "sram.ld", name + ".o",
                      "-o", name + ".elf"], scene, scene / "link.log", 10)
-    capture.bounded([replay.CROSS + "objcopy", "-O", "binary", "-j", ".text",
+    extra = ["-j", ".pattern", "-j", ".itcm"] if itcm else []
+    capture.bounded([replay.CROSS + "objcopy", "-O", "binary", "-j", ".text", *extra,
                      name + ".elf", name + ".bin"], scene, scene / "copy.log", 10)
     require(capture.sha(binary) == digest, "Simulator changed between runs")
     capture.bounded([binary, "-b", hex(BASE), name + ".bin", "-p", "0", "-m", str(dp.LIMIT)],
                     scene, scene / "run.log", 10, dict(os.environ, SOC_CORE_TEST=name))
     (scene / "sample.raw").rename(scene / "samples.raw")
+
+
+def serial_bookmarks(rows, first, changes):
+    samples = [r for r in rows if r["spi.sample"]]
+    require(len(samples) == 8 and all(r["spi.spi_ss_n"] == 0xfe and not r["spi.spi_sck"]
+            and r["spi.spi_miso"] == (0x5a >> (7-i) & 1) for i, r in enumerate(samples)),
+            "SPI mode 0 loopback")
+    start, stop = [t for t in changes("i2c.i2c_sda_in")
+                   if rows[t-1]["i2c.i2c_scl_in"] and rows[t]["i2c.i2c_scl_in"]]
+    bits = [r for r in rows if r["i2c.state"] == 2 and r["i2c.sample"]]
+    require(len(bits) == 8 and all(r["i2c.i2c_scl_in"] and
+            r["i2c.i2c_sda_in"] == (0x4e >> (7-i) & 1) for i, r in enumerate(bits)),
+            "I2C address bits")
+    nack = first({"i2c.state": 3, "i2c.sample": 1, "i2c.i2c_scl_in": 1, "i2c.i2c_sda_in": 1})
+    require(start < nack < stop and rows[nack+1]["i2c.rxack"], "I2C NACK")
+    return [
+        [first({"m0.rvalid": 1, "m0.rready": 1, "m0.rid": 0, "m0.rdata": 0x50534f43}),
+         "读回 PSOC 标识", "PSOC ID response"],
+        [first({"sys.scratch": 0x50534f43}), "暂存器更新", "SCRATCH updated"],
+        [first({"spi.spi_ss_n": 0xfe}), "选中 SPI 从机 0", "Assert SPI SS0"],
+        [changes("spi.spi_sck")[0], "SCK 首个上升沿", "First SCK rising edge"],
+        [changes("spi.spi_mosi")[0], "MOSI 与 MISO 同步翻转", "MOSI and MISO toggle together"],
+        [first({"plic.spi_irq": 1}), "SPI 拉高 IRQ4", "SPI raises IRQ4"],
+        [first({"plic.pending": 8}), "PLIC 锁存 IRQ4", "PLIC latches IRQ4"],
+        [first({"m0.rvalid": 1, "m0.rready": 1, "m0.rid": 0, "m0.rdata": 0x5a5a}),
+         "RX0 低字节回送 0x5a", "RX0 loopback byte 0x5a"],
+        [start, "I²C 起始条件", "I²C START"],
+        [bits[0]["t"], "采样地址首位", "Sample first address bit"],
+        [nack, "第九位采到无应答", "Sample NACK on the ninth clock"],
+        [first({"plic.i2c_irq": 1}), "I²C 拉高 IRQ5", "I²C raises IRQ5"],
+        [first({"plic.pending": 0x18}), "PLIC 锁存 IRQ5", "PLIC latches IRQ5"],
+        [stop, "I²C 停止条件", "I²C STOP"],
+        [changes("plic.i2c_irq")[-1], "清除 I²C 中断源", "Clear the I²C interrupt source"],
+    ]
+
+
+def tcm_bookmarks(rows, first):
+    grants = [r for r in rows if r["tcm.ext_valid"] and r["tcm.ext_grant"]]
+    code = [0x00151293, 0x00550533, 0x00550513, 0x00008067]
+    itcm, dtcm = 0x80000000, 0x80100000
+    pattern = [itcm, dtcm, REPORT, 0x1000e000]
+    for i, (r, word) in enumerate(zip(grants, code + pattern + pattern, strict=True)):
+        bank = "itcm" if i < 4 else "dtcm"
+        value = r["tcm.ext_wdata"] if i < 8 else rows[r["t"]+1]["tcm.ext_rdata"]
+        require(not r["tcm.ext_fault"] and r[f"tcm.ext_{bank}_go"] and
+                r["tcm.ext_addr"] == (itcm if i < 4 else dtcm) + 4*(i % 4) and
+                r["tcm.ext_write"] == (i < 8) and value == word, "Invalid TCM grant")
+    return [
+        [first({"dma.start": 1}), "启动代码搬运", "Start code DMA"],
+        [grants[0]["t"], "ITCM 旁路写入首字", "First ITCM external write grant"],
+        [first({"dma.done_r": 1}), "代码搬运完成", "Code DMA done"],
+        [first({"core.iflush": 1}), "执行指令屏障", "Execute fence.i"],
+        [first({"core.dispatch_fire": 1, "core.inst_bits": 0x000980e7}),
+         "跳入 ITCM", "Dispatch jalr to ITCM"],
+        [first({"tcm.itcm_enable": 1}), "本地 ITCM 取指", "Local ITCM fetch"],
+        [first({"core.dispatch_fire": 1, "core.inst_addr": 0x80000000}),
+         "派发移位指令", "Dispatch slli from ITCM"],
+        [first({"sram.mem_2004": 26}), "返回值 26 已写入", "Return value 26 in SRAM"],
+        [grants[4]["t"], "DTCM 旁路写入首字", "First DTCM external write grant"],
+        [first({"tcm.dtcm_enable": 1}), "CPU 本地读 DTCM", "Local CPU read from DTCM"],
+        [grants[8]["t"], "DTCM 旁路读取首字", "First DTCM external read grant"],
+        [grants[8]["t"]+1, "DTCM 首字返回旁路", "DTCM returns first word to external port"],
+        [first({"sram.mem_2014": pattern[-1]}), "四字写回 SRAM", "All four words in SRAM"],
+        [first({"m0.rvalid": 1, "m0.rready": 1, "m0.rid": 0, "m0.rdata": pattern[-1]}),
+         "CPU 读回末字", "CPU receives last word"],
+    ]
 
 
 def events(name, rows):
@@ -167,6 +268,15 @@ def events(name, rows):
             [ret, "中断返回", "Return from interrupt"],
             [first({"gpio.led": 255, "gpio.seg": 1}), "更新灯和数码管", "Update LEDs and display"],
         ])
+    elif name in GROUPS["peripherals"]:
+        require(not traps and not returns, "Unexpected trap")
+        metadata["pinStimulus"] = dict(spi_miso="spi_mosi", i2c_scl_in="!i2c_scl_oe",
+                                       i2c_sda_in="!i2c_sda_oe", i2cSlaves=[], gpio_in=0)
+        for r in rows:
+            require(r["spi.spi_miso"] == r["spi.spi_mosi"] and not r["gpio.gpio_in"] and
+                    all(r[f"i2c.i2c_{pin}_in"] == 1 - r[f"i2c.i2c_{pin}_oe"] for pin in ("scl", "sda")),
+                    f"External wiring at T{r['t']}")
+        marks = serial_bookmarks(rows, first, changes) if name == "spi-i2c" else tcm_bookmarks(rows, first)
     else:
         for trap, ret, channel, resp, cause, address, label in zip(
                 traps, returns, ("r", "b"), (3, 2), (5, 7), (0x90000000, 0x10006000),
@@ -235,6 +345,8 @@ def export(source, scene, mapping, digest):
     enums = companion.parse_ops(source / "single-issue/rtl/core/ops.vh")
     core = companion.build_companion(soc, mapping, verified, samples, asm, enums)
     core["meta"]["provenance"]["simulatorSha256"] = digest
+    if "pinStimulus" in soc:
+        core["meta"]["pinStimulus"] = soc["pinStimulus"]
     dest = scene.parent / "export"
     for folder in ("traces", "core-traces"):
         (dest / folder).mkdir(parents=True, exist_ok=True)
@@ -248,6 +360,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("original", "kit", "run"):
         parser.add_argument("--" + key, type=Path, required=True)
+    parser.add_argument("--group", choices=GROUPS, default="basic")
     args = parser.parse_args()
     source, run = args.original.resolve(), args.run.resolve()
     require(not run.is_relative_to(capture.VISUAL) and not run.is_relative_to(source),
@@ -257,8 +370,8 @@ def main():
     run.mkdir(mode=0o700)
     os.environ["TMPDIR"] = str(run)
     with tempfile.TemporaryDirectory(dir=run) as work:
-        binary, digest, mapping = build(source, args.kit.resolve(), Path(work), run)
-        for name in SCENES:
+        binary, digest, mapping = build(source, args.kit.resolve(), Path(work), run, args.group)
+        for name in GROUPS[args.group]:
             simulate(binary, digest, run / name)
             export(source, run / name, mapping, digest)
 

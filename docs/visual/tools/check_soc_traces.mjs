@@ -524,9 +524,15 @@ for(const arch of ["dual","quad"]){
 const reference = traces.find(trace => trace.id === "core-datapath");
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const fire = (s, ch) => s["m0."+ch+"valid"] && s["m0."+ch+"ready"];
-const sharedSimulator = new Set();
+// Capture-only programs do not change the ten registered frontend scenes.
+const peripheralPrograms = {
+  "spi-i2c": {cycles:387, issued:102, marks:[25,36,74,86,88,116,117,136,212,221,301,304,305,335,367,383]},
+  "dma-tcm": {cycles:414, issued:64, marks:[53,64,72,89,236,238,240,253,286,305,340,341,357,404,410]}
+};
+const sharedSimulator = new Set(), peripheralSimulator = new Set();
 
-for (const [id,{cycles,issued,marks}] of Object.entries(programs)) {
+for (const [id,{cycles,issued,marks}] of Object.entries({...programs,...peripheralPrograms})) {
+  const peripheral = Object.hasOwn(peripheralPrograms,id);
   const trace = JSON.parse(await readFile(new URL("../data/proto-soc/traces/"+id+".json",import.meta.url)));
   assert.equal(trace.id,id);
   for (const k of ["schema","parameters","soc","core","flags","boot","sample","result"])
@@ -541,10 +547,10 @@ for (const [id,{cycles,issued,marks}] of Object.entries(programs)) {
   assert.deepEqual(Object.keys(trace.elf),[id+".elf"]);
   for (const h of [trace.elf[id+".elf"],trace.image_sha256,trace.log_sha256,trace.raw_sha256,trace.simulator_sha256])
     assert.match(h,hash);
-  sharedSimulator.add(trace.simulator_sha256);
+  (peripheral ? peripheralSimulator : sharedSimulator).add(trace.simulator_sha256);
 
   const frames=decodeFrames(trace);
-  for(const lang of [zh=>zh,(_,en)=>en]){
+  if (!peripheral) for(const lang of [zh=>zh,(_,en)=>en]){
     const guide=replayGuide(trace,frames,lang);
     assert.equal(guide.phases.length,6);
     assert(guide.phases.every(p=>marks.includes(p.t)));
@@ -562,7 +568,7 @@ for (const [id,{cycles,issued,marks}] of Object.entries(programs)) {
   const states = frames.map(({t,s,segment},i)=>{
     assert.equal(t,i);
     assert.equal(segment,0);
-    assert.equal(Object.keys(s).length,291);
+    assert.equal(Object.keys(s).length,peripheral?320:291);
     assert.equal(s["straps.boot_vector"],0x0f000000);
     assert.equal(s["reset.reset_vector"],0x0f000000);
     assert.equal(s["reset.rst_core"],Number(t<2));
@@ -599,7 +605,9 @@ for (const [id,{cycles,issued,marks}] of Object.entries(programs)) {
   assert.equal(trace.uartText,id==="uart-hello"?"HI\n":"");
   assert.equal(trace.uart_sha256,sha256(trace.uartText));
 
-  if (id==="uart-hello") {
+  if (peripheral) {
+    checkPeripheralProgram(trace,states,times,pins,handshake);
+  } else if (id==="uart-hello") {
     assert.deepEqual(writes,[[90,72],[123,73],[275,10]]);
     const accesses = times(s=>s["bridge.psel"]===1 && s["bridge.penable"] && (s["bridge.pready"]&1));
     const stores = accesses.filter(t=>states[t]["bridge.pwrite"]);
@@ -694,3 +702,183 @@ for (const [id,{cycles,issued,marks}] of Object.entries(programs)) {
   console.log(id,cycles,"continuous cycles ·",issued,"dispatches · PASS");
 }
 assert.equal(sharedSimulator.size,1);
+assert.equal(peripheralSimulator.size,1);
+
+function checkPeripheralProgram(trace, states, times, pins, handshake) {
+  assert.deepEqual(trace.pinStimulus,{spi_miso:"spi_mosi",i2c_scl_in:"!i2c_scl_oe",
+    i2c_sda_in:"!i2c_sda_oe",i2cSlaves:[],gpio_in:0});
+  for (const [t,s] of states.entries()) {
+    pins(t,{"spi.spi_miso":s["spi.spi_mosi"],"i2c.i2c_scl_in":1-s["i2c.i2c_scl_oe"],
+      "i2c.i2c_sda_in":1-s["i2c.i2c_sda_oe"],"core.irq_external":0,"plic.enable":0,
+      "plic.claimed":0,"dma.err_r":0,"tcm.ext_fault":0});
+  }
+
+  // Collect only completed APB accesses. An AXI response may be delayed
+  // behind a fetch burst, and the register can change before that response.
+  const accesses = times(s=>s["bridge.penable"] && (s["bridge.psel"] & s["bridge.pready"]));
+  const writes = [], reads = [];
+  for (const t of accesses) {
+    const s=states[t], addr=s["bridge.addr"], slot=(addr>>>12)&15;
+    pins(t,{"bridge.psel":1<<slot,"bridge.win":slot,"bridge.paddr":addr&4095,
+      "bridge.present":1,"bridge.p_err":0});
+    if (s["bridge.pwrite"]) {
+      pins(t,{"bridge.pstrb":15});
+      handshake(t+1,"b",{"m0.bresp":0,"xbar.wr_t":3});
+      writes.push([t,addr,s["bridge.pwdata"]]);
+    } else {
+      const response=states.findIndex((r,i)=>i>t && fire(r,"r") && !r["m0.rid"]);
+      assert(response>t,"Missing AXI read response after APB T"+t);
+      handshake(t-2,"ar",{"m0.araddr":addr,"m0.arid":0,"xbar.s0_art":3});
+      handshake(response,"r",{"m0.rdata":s["bridge.prdata"],"xbar.r_sel0":3});
+      reads.push([t,addr,s["bridge.prdata"],response]);
+    }
+  }
+  function mailbox(records) {
+    const addresses=times(s=>fire(s,"aw") && s["xbar.s0_awt"]===2);
+    assert.deepEqual(addresses.map(t=>states[t]["m0.awaddr"]),[
+      ...records.flatMap(([,,master],i)=>master?[]:[0x0f002004+4*i]),0x0f002000
+    ]);
+    assert.deepEqual(times(s=>s["sram.w_fire"]),[...records.map(([t])=>t),states.length-4]);
+    for (const [i,[t,value,master=0]] of records.entries()) {
+      const offset=0x2004+i*4, key="sram.mem_"+offset.toString(16);
+      pins(t,{"sram.w_addr":offset,"sram.a_en":1,"sram.a_we":1,"sram.a_idx":offset>>3,
+        "sram.a_ws":offset&4?240:15,[offset&4?"sram.a_wd_hi":"sram.a_wd"]:value,
+        "xbar.wr_t":2,"xbar.wr_g":master});
+      if (!master) {
+        assert(addresses[i]<t);
+        handshake(t,"w",{"m0.wstrb":15,"m0.wdata":value});
+        handshake(t+1,"b",{"m0.bresp":0,"xbar.wr_t":2});
+      }
+      for (const [k,s] of states.entries()) assert.equal(s[key],k>t?value:0,key+" T"+k);
+    }
+  }
+  if (trace.id==="spi-i2c") {
+    const sys=0x1000f000, spi=0x10003000, i2c=0x10004000, psoc=0x50534f43;
+    assert.deepEqual(writes,[
+      [35,sys+12,psoc],[59,spi,0x5a],[66,spi+20,1],[73,spi+24,1],[83,spi+16,0x1508],
+      [152,spi+16,0],[159,spi+24,0],[181,i2c,1],[189,i2c+4,0xc0],[197,i2c+8,0x4e],
+      [205,i2c+12,0x90],[328,i2c+12,0x40],[366,i2c+12,1],[373,i2c+4,0]
+    ]);
+    assert.deepEqual(reads,[
+      [24,sys+16,psoc,25],[41,sys+12,psoc,42],
+      ...[89,98,107,116].map(t=>[t,spi+16,t===116?0x1408:0x1508,t+1]),
+      [128,spi,0x5a5a,136],[211,i2c+12,2,212],
+      ...[222,231,240,249,258,267,276,285,294].map(t=>[t,i2c+12,0x42,t+1]),
+      [303,i2c+12,0xc2,304],[312,i2c+12,0xc1,313],[334,i2c+12,0xc3,342],[351,i2c+12,0x81,352]
+    ]);
+    handshake(142,"ar",{"m0.araddr":0x0c001000,"xbar.s0_art":1});
+    handshake(143,"r",{"m0.rdata":0x10,"xbar.r_sel0":1,"plic.spi_irq":1});
+    mailbox([[49,psoc],[171,0x5a],[378,0xc1]]);
+
+    // The sample strobe precedes the visible SCK rising edge by one row.
+    // TX_NEG advances MOSI on falling edges. RX0 retains the shifted TX byte.
+    let sr=0;
+    for (let t=0;t<states.length;t++) {
+      const active=t>=84 && t<116, bit=Math.floor((t-84)/4);
+      const sample=active && t%4===1;
+      const data=active?(0x5a>>(7-bit))&1:0;
+      if (t===60) sr=0x5a;
+      pins(t,{"sys.scratch":t>=36?psoc:0,"spi.spi_ss_n":t>=74 && t<160?254:255,
+        "spi.busy":+active,"spi.spi_sck":+(active && t%4>=2),"spi.sample":+sample,
+        "spi.spi_mosi":data,"spi.sr0":sr,"plic.spi_irq":+(t>=116 && t<153),
+        "plic.i2c_irq":+(t>=304 && t<367),"plic.pending":t<117?0:t<305?8:24,
+        "sram.mem_2010":0,"sram.mem_2014":0});
+      if (sample) {
+        pins(t,{"spi.divider":1,"spi.char_len":8,"spi.ie":1,"spi.bits_left":8-bit,
+          "spi.lsb":0,"spi.tx_neg":1,"spi.rx_neg":0});
+        sr=(sr<<1)|states[t]["spi.spi_miso"];
+      }
+    }
+
+    // Decode START/STOP from SDA transitions while SCL remains high.
+    const scl="i2c.i2c_scl_in", sda="i2c.i2c_sda_in";
+    assert.deepEqual(times((s,t)=>t && s[scl] && states[t-1][scl] && s[sda]!==states[t-1][sda]),[212,335]);
+    pins(212,{[sda]:0});
+    pins(335,{[sda]:1});
+    const edges=times((s,t)=>t && s[scl]!==states[t-1][scl]);
+    assert.deepEqual(edges,[208,210,214,...Array.from({length:9},(_,i)=>[220+10*i,224+10*i]).flat(),333]);
+    for (let i=0;i<9;i++) {
+      const rise=220+10*i, data=i===8?1:(0x4e>>(7-i))&1;
+      for (let t=rise;t<rise+4;t++) pins(t,{[sda]:data,"i2c.state":i===8?3:2,
+        "i2c.sample":+(t===rise+1),"i2c.prer":1,"i2c.txr":0x4e});
+      pins(rise+1,{"i2c.phase":3});
+    }
+    for (let t=0;t<states.length;t++) {
+      const enabled=+(t>=190 && t<374);
+      pins(t,{"i2c.en":enabled,"i2c.ien":enabled,"i2c.al":0,"i2c.rxack":+(t>=302),
+        "i2c.tip":+(t>=206 && t<304 || t>=329 && t<337),"i2c.busy":+(t>=212 && t<337),
+        "i2c.intf":+(t>=304 && t<367)});
+    }
+    return;
+  }
+
+  const dma=0x1000e000, itcm=0x80000000, dtcm=0x80100000, report=0x0f002000;
+  const code=[0x00151293,0x00550533,0x00550513,0x00008067], pattern=[itcm,dtcm,report,dma];
+  assert.deepEqual(writes,[
+    [28,dma,0x0f001000],[35,dma+4,itcm],[42,dma+8,16],[53,dma+12,1],[87,dma+16,2],
+    [260,dma,0x0f000ff0],[267,dma+4,dtcm],[275,dma+12,1],
+    [315,dma,dtcm],[330,dma+4,report+8],[337,dma+12,1]
+  ]);
+  assert.deepEqual(reads,[59,67,75,281,289,297,343,351,359].map((t,i)=>[t,dma+16,i%3===2?2:1,t+1]));
+  assert.deepEqual(times(s=>s["dma.start"]),[53,275,337]);
+  assert.deepEqual(times(s=>s["tcm.ext_valid"]),[64,66,68,70,286,288,290,292,340,343,346,349]);
+  for (let t=0;t<states.length;t++) {
+    pins(t,{"dma.busy_r":+(t>=54 && t<72 || t>=276 && t<294 || t>=338 && t<358),
+      "dma.done_r":+(t>=72 && t<88 || t>=294 && t<338 || t>=358),
+      "tcm.ext_grant":states[t]["tcm.ext_valid"],"core.iflush":+(t===89),
+      "core.dcache_flush_busy":+(t>=90 && t<220)});
+  }
+  const beats=ch=>times(s=>s["m1."+ch+"valid"] && s["m1."+ch+"ready"]);
+  const ar=beats("ar"), aw=beats("aw"), b=beats("b"), r=beats("r"), w=beats("w");
+  assert.deepEqual([ar,aw,b],[[55,277,339],[62,284,352],[71,293,357]]);
+  assert.deepEqual(r,[58,59,60,61,280,281,282,283,342,345,348,351]);
+  assert.deepEqual(w,[63,65,67,69,285,287,289,291,353,354,355,356]);
+  for (const [j,[src,dst,words]] of [[0x0f001000,itcm,code],[0x0f000ff0,dtcm,pattern],
+                                      [dtcm,report+8,pattern]].entries()) {
+    const from=j===2?6:2, to=j===2?2:6;
+    pins(ar[j],{"dma.src_r":src,"dma.dst_r":dst,"dma.len_r":16,"m1.araddr":src,"m1.arlen":3,
+      "xbar.ar_g":1,"xbar.ar_t":from,"xbar.ar_fire":1});
+    pins(aw[j],{"m1.awaddr":dst,"m1.awlen":3,"xbar.w_g":1,"xbar.w_t":to,"xbar.aw_fire":1});
+    pins(b[j],{"m1.bresp":0,"xbar.wr_g":1,"xbar.wr_t":to,"xbar.b_fire":1});
+    for (const [i,word] of words.entries()) {
+      const k=j*4+i, last=+(i===3);
+      pins(r[k],{"xbar.r_sel1":from,"m1.rdata":word,"m1.rresp":0,"m1.rlast":last});
+      pins(w[k],{"xbar.wr_g":1,"xbar.wr_t":to,"xbar.w_fire":1,"m1.wdata":word,"m1.wstrb":15,"m1.wlast":last});
+      // S6 buffers W for one clock. Reads take a grant, a synchronous
+      // return and a separate AXI R handshake on three consecutive rows.
+      if (j<2) {
+        pins(w[k]+1,{"tcm.state":5,"tcm.ext_grant":1,"tcm.ext_write":1,"tcm.ext_addr":dst+4*i,
+          "tcm.ext_wdata":word,"tcm.ext_wmask":15,"tcm.ext_itcm_go":+(j===0),"tcm.ext_dtcm_go":+(j===1)});
+      } else {
+        pins(r[k]-2,{"tcm.state":1,"tcm.ext_grant":1,"tcm.ext_write":0,"tcm.ext_addr":src+4*i,"tcm.ext_dtcm_go":1});
+        pins(r[k]-1,{"tcm.state":2,"tcm.ext_rdata":word});
+        pins(r[k],{"tcm.state":3});
+      }
+    }
+  }
+  pins(89,{"core.dispatch_fire":1,"core.inst_bits":0x100f});
+  pins(236,{"core.dispatch_fire":1,"core.inst_bits":0x000980e7});
+  for (const [i,word] of code.entries()) {
+    pins(238+i,{"tcm.itcm_enable":1,"tcm.itcm_ready":1,"tcm.itcm_addr":i,"tcm.ibus_addr":itcm+4*i,"tcm.iext_valid":0});
+    pins(239+i,{"tcm.itcm_rdata":word});
+    pins(240+i,{"core.dispatch_fire":1,"core.inst_addr":itcm+4*i,"core.inst_bits":word});
+  }
+  pins(247,{"core.dispatch_fire":1,"core.inst_addr":0x0f000048});
+  assert.deepEqual(times(s=>s["tcm.dtcm_enable"]),[305,308]);
+  for (const [t,i] of [[305,0],[308,3]]) {
+    pins(t,{"core.dbus_valid":1,"core.dbus_ready":1,"core.dbus_addr":dtcm+4*i,
+      "tcm.dtcm_write":0,"tcm.dtcm_addr":i,"tcm.dext_valid":0});
+    pins(t+1,{"tcm.dtcm_rdata":pattern[i],"core.lsu_wb_valid":1});
+  }
+  for (const ch of ["ar","aw"]) {
+    assert.deepEqual(times(s=>s["m0."+ch+"valid"] && s["xbar.s0_"+ch+"t"]===6),[]);
+  }
+  for (const ch of ["ar","r","aw","w","b"]) {
+    for (let t=238;t<=243;t++) pins(t,{["m0."+ch+"valid"]:0});
+  }
+  mailbox([[252,26],...pattern.map((word,i)=>[353+i,word,1])]);
+  for (const [i,t] of [371,388,396,404].entries()) {
+    handshake(t-3,"ar",{"m0.araddr":report+8+4*i,"m0.arid":0,"xbar.s0_art":2});
+    handshake(t,"r",{"m0.rid":0,"m0.rdata":pattern[i],"xbar.r_sel0":2});
+  }
+}
