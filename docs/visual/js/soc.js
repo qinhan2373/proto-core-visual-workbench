@@ -1,6 +1,6 @@
 import {programArch} from "./soc-single-programs.js?v=wide-programs-1";
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=svg-perf-1";
+import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=route-clean-2";
 import {mountAtlas} from "./soc-atlas.js?v=soc-parity-03";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a2";
 import {panel,downsizerWidth} from "./soc-panels.js?v=soc-parity-02";

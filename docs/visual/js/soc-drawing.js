@@ -148,46 +148,128 @@ export function replaySheet(meta){
   return {nodes:devices,links:wires};
 }
 
-function xbarPoints(entry,exit,m,lane,wide){
-  const [left,y0]=entry,[right,y1]=exit;
-  // Keep the center runs below the captions. The sides reach the upper ports
-  // without passing through the title.
-  if(wide){
-    const y=300+lane*9,x=left+10+lane*4,u=right-10+lane*4;
-    return [[x,y0],[x,y],[u,y],[u,y1]];
-  }
-  const rail=(m===0?283:326)+lane*6;
-  const a=left+(m===0?24:37)+lane*3,b=right-(m===0?21:32)+lane*3;
-  return [[a,y0],[a,rail],[b,rail],[b,y1]];
-}
+const flowLaneScale=.72;
+const flowHalfSpread=count=>count>1?((count-1)/2)*14*flowLaneScale:0;
 
 function roundedPath(points){
-  let d="M"+points[0];
-  for(let i=1;i<points.length-1;i++){
-    const a=points[i-1],b=points[i],c=points[i+1];
+  const clean=[points[0]];
+  for(let i=1;i<points.length;i++){
+    const prev=clean.at(-1),curr=points[i];
+    if(Math.hypot(curr[0]-prev[0],curr[1]-prev[1])>.2)clean.push(curr);
+  }
+  let d="M"+clean[0];
+  for(let i=1;i<clean.length-1;i++){
+    const a=clean[i-1],b=clean[i],c=clean[i+1];
     const inLen=Math.hypot(b[0]-a[0],b[1]-a[1]),outLen=Math.hypot(c[0]-b[0],c[1]-b[1]);
     if(!inLen||!outLen)continue;
-    const r=Math.min(14,inLen/2,outLen/2);
+    const r=Math.min(13,inLen/2,outLen/2);
     const toward=(p,len)=>b.map((v,j)=>v+(p[j]-v)*r/len);
     d+="L"+toward(a,inLen)+"Q"+b+" "+toward(c,outLen);
   }
-  return d+"L"+points.at(-1);
+  return d+"L"+clean.at(-1);
 }
 
-function flowArrow(points){
-  // Use the middle of the longest straight run, clear of ports and turns.
+function flowArrow(points,pos=.5){
+  // Use the longest straight run, clear of ports, bends and master packet leaders.
   let a,b,length=0;
   for(let i=1;i<points.length;i++){
     const p=points[i-1],q=points[i],run=Math.hypot(q[0]-p[0],q[1]-p[1]);
     if(run>length){a=p;b=q;length=run;}
   }
   if(length<18)return "";
-  const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2,angle=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;
+  const x=a[0]+(b[0]-a[0])*pos,y=a[1]+(b[1]-a[1])*pos,angle=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;
   return '<path class="sr-flow-arrow" transform="translate('+x+' '+y+') rotate('+angle+')" d="M-4 -4L2 0L-4 4"/>';
 }
 
-function drawFlows(flows,links){
-  const byId=new Map(links.map(edge=>[edge.id,edge]));
+function routeXbarBand(items,left,right,rails,marginL,marginR,stepX){
+  // Items are strictly ordered top-to-bottom at both entry (y0) and exit (y1).
+  // Concentric elbow ordering eliminates all same-band crossings on both sides.
+  const leftDown=[],leftUp=[],rightUp=[],rightDown=[];
+  items.forEach((item,i)=>{
+    item.rail=rails[i];
+    if(item.rail>item.y0+.5)leftDown.push(item);
+    else if(item.rail<item.y0-.5)leftUp.push(item);
+    if(item.y1<item.rail-.5)rightUp.push(item);
+    else if(item.y1>item.rail+.5)rightDown.push(item);
+  });
+  leftDown.forEach((item,pos)=>{item.xL=left+marginL+(leftDown.length-1-pos)*stepX;});
+  leftUp.forEach((item,pos)=>{item.xL=left+marginL+pos*stepX;});
+  rightUp.forEach((item,pos)=>{item.xR=right-marginR-(rightUp.length-1-pos)*stepX;});
+  rightDown.forEach((item,pos)=>{item.xR=right-marginR-pos*stepX;});
+  const plan=new Map();
+  for(const item of items){
+    const xL=item.xL??left+marginL,xR=item.xR??right-marginR;
+    plan.set(item.route,[[left,item.y0],[xL,item.y0],[xL,item.rail],[xR,item.rail],[xR,item.y1],[right,item.y1]]);
+  }
+  return {
+    plan,
+    usedL:marginL+Math.max(0,leftDown.length-1,leftUp.length-1)*stepX,
+    usedR:marginR+Math.max(0,rightUp.length-1,rightDown.length-1)*stepX,
+    bottom:rails.length?Math.max(...rails):0
+  };
+}
+
+function planXbarRoutes(ordered,edgesByRoute,runsByRoute){
+  const plan=new Map(),stepX=11,stepY=12;
+  const groups={0:[],1:[]};
+  for(const route of ordered){
+    const edges=edgesByRoute.get(route),runs=runsByRoute.get(route);
+    if(edges.length!==2||edges[0].b!=="xbar"||edges[1].a!=="xbar")continue;
+    const entry=runs[0].at(-1),exit=runs[1][0];
+    groups[route.m===1?1:0].push({route,wide:edges[0].id==="down-xbar",left:entry[0],y0:entry[1],right:exit[0],y1:exit[1]});
+  }
+  let m0UsedL=12,m0UsedR=12,m0Bottom=280;
+  const m0=groups[0].sort((a,b)=>a.y1-b.y1||a.y0-b.y0);
+  if(m0.length){
+    const left=m0[0].left,right=m0[0].right,wide=m0[0].wide;
+    if(!wide){
+      // Single-Issue M0 enters at y≈160: keep upper targets (S0/S4/S1) in the
+      // clear upper band above the Xbar title instead of diving below it.
+      const upper=m0.filter(x=>x.y1<=198),lower=m0.filter(x=>x.y1>198);
+      if(upper.length){
+        const ceiling=lower.length?Math.min(...lower.map(x=>x.y0))-10:182;
+        const center=Math.min(ceiling-(upper.length-1)*stepY/2,158);
+        const rails=upper.map((_,i)=>center+(i-(upper.length-1)/2)*stepY);
+        const res=routeXbarBand(upper,left,right,rails,14,14,stepX);
+        res.plan.forEach((pts,r)=>plan.set(r,pts));
+        m0UsedL=Math.max(m0UsedL,res.usedL);
+        m0UsedR=Math.max(m0UsedR,res.usedR);
+      }
+      if(lower.length){
+        const startY=288;
+        const rails=lower.map((_,i)=>startY+i*stepY);
+        const res=routeXbarBand(lower,left,right,rails,14,14,stepX);
+        res.plan.forEach((pts,r)=>plan.set(r,pts));
+        m0UsedL=Math.max(m0UsedL,res.usedL);
+        m0UsedR=Math.max(m0UsedR,res.usedR);
+        m0Bottom=Math.max(m0Bottom,res.bottom);
+      }
+    }else{
+      const startY=m0.length===1?296:m0.length===2?290:286;
+      const rails=m0.map((_,i)=>startY+i*stepY);
+      const res=routeXbarBand(m0,left,right,rails,12,12,stepX);
+      res.plan.forEach((pts,r)=>plan.set(r,pts));
+      m0UsedL=Math.max(m0UsedL,res.usedL);
+      m0UsedR=Math.max(m0UsedR,res.usedR);
+      m0Bottom=Math.max(m0Bottom,res.bottom);
+    }
+  }
+  const m1=groups[1].sort((a,b)=>a.y1-b.y1||a.y0-b.y0);
+  if(m1.length){
+    const left=m1[0].left,right=m1[0].right;
+    const marginL=Math.min(52,m0.length?m0UsedL+12:24);
+    const marginR=Math.min(52,m0.length?m0UsedR+12:24);
+    const floorY=m0.length?m0Bottom+14:288;
+    const rails=m1.length===1
+      ?[Math.min(352,Math.max(floorY,m1[0].y1))]
+      :m1.map((_,i)=>Math.min(352-(m1.length-1)*stepY,Math.max(floorY,324))+i*stepY);
+    const res=routeXbarBand(m1,left,right,rails,marginL,marginR,stepX);
+    res.plan.forEach((pts,r)=>plan.set(r,pts));
+  }
+  return plan;
+}
+
+function groupFlows(flows,byId){
   const routes=new Map(),uses=new Map();
   for(const flow of flows){
     const key=JSON.stringify([flow.links,flow.reverse,flow.wait]);
@@ -202,16 +284,35 @@ function drawFlows(flows,links){
       uses.get(link).push(route);
     }
   }
+  const targetY=route=>{
+    const exit=byId.get(route.links.length===2?route.links[1]:route.links[0]);
+    return exit?exit.points[0][1]:0;
+  };
+  const compare=(a,b)=>targetY(a)-targetY(b)||(a.m??0)-(b.m??0)||Number(!!a.reverse)-Number(!!b.reverse)||
+    Number(!!a.wait)-Number(!!b.wait)||[...a.channels].sort().join(",").localeCompare([...b.channels].sort().join(","));
+  for(const list of uses.values())list.sort(compare);
+  return {routes,uses};
+}
+
+function drawFlows(flows,links,grouped){
+  const byId=new Map(links.map(edge=>[edge.id,edge]));
+  const {routes,uses}=grouped??groupFlows(flows,byId);
   const lane=(link,route)=>{
     const list=uses.get(link);
     return list.indexOf(route)-(list.length-1)/2;
   };
   const ordered=[...routes.values()].sort((a,b)=>Number(!!b.background)-Number(!!a.background)||Number(b.wait)-Number(a.wait));
+  const edgesByRoute=new Map(),runsByRoute=new Map();
+  for(const flow of ordered){
+    const edges=flow.links.map(id=>byId.get(id));
+    edgesByRoute.set(flow,edges);
+    runsByRoute.set(flow,edges.map(edge=>passPoints({edge,lane:lane(edge.id,flow)*flowLaneScale,reverse:false})));
+  }
+  const xbarPlan=planXbarRoutes(ordered,edgesByRoute,runsByRoute);
   return ordered.map((flow,i)=>{
     const {links:ids,reverse,wait,m,background,channels}=flow;
-    const edges=ids.map(id=>byId.get(id));
-    const runs=edges.map(edge=>passPoints({edge,lane:lane(edge.id,flow)*.58,reverse:false}));
-    const inside=runs.length===2?[runs[0].at(-1),...xbarPoints(runs[0].at(-1),runs[1][0],m,lane(ids[0],flow),ids[0]==="down-xbar"),runs[1][0]]:null;
+    const edges=edgesByRoute.get(flow),runs=runsByRoute.get(flow);
+    const inside=xbarPlan.get(flow)??null;
     const directed=points=>reverse?points.toReversed():points;
     const points=directed(inside?[...runs[0],...inside.slice(1,-1),...runs[1]]:runs[0]);
     const first=reverse?edges.at(-1).b:edges[0].a,last=reverse?edges[0].a:edges.at(-1).b;
@@ -219,16 +320,24 @@ function drawFlows(flows,links){
     const duration=Math.min(2600,Math.max(850,length*3.4)),count=background?2:inside?Math.max(3,Math.ceil(length/115)):Math.max(1,Math.ceil(length/115));
     const ink=flow.fault?"var(--bad)":m===1?"var(--sr-dma)":inks[edges[0].kind],id="sr-flow-"+i;
     const beads=wait?"":Array.from({length:count},(_,j)=>
-      '<g class="sr-flow-bead"><circle class="sr-bead-rim" r="5"/><circle class="sr-bead-center" r="2.3"/>'+
+      '<g class="sr-flow-bead"><circle class="sr-bead-rim" r="4.2"/><circle class="sr-bead-center" r="1.9"/>'+
       '<animateMotion dur="'+duration+'ms" begin="'+(-(j+.28)*duration/count).toFixed(1)+'ms" repeatCount="indefinite"><mpath href="#'+id+'"/></animateMotion></g>').join("");
+    const arrows=wait?"":[
+      ...runs.map((run,idx)=>{
+        const isShortMaster=edges[idx].b==="xbar";
+        return flowArrow(directed(run),isShortMaster?(reverse?.28:.72):.5);
+      }),
+      ...(inside?[flowArrow(directed(inside.slice(2,4)),.5)]:[])
+    ].join("");
     return '<g class="sr-flow '+(wait?"waiting":"moving")+(background?" background":"")+'" data-links="'+ids.join(" ")+'" data-channels="'+[...channels].join(" ")+'" data-from="'+first+'" data-to="'+last+'" style="--flow-ink:'+ink+'">'+
-      '<path id="'+id+'" class="sr-flow-path" d="'+roundedPath(points)+'"/>'+
-      (wait?"":[...runs,...(inside?[inside.slice(2,4)]:[])].map(run=>flowArrow(directed(run))).join(""))+beads+'</g>';
+      '<path id="'+id+'" class="sr-flow-path" d="'+roundedPath(points)+'"/>'+arrows+beads+'</g>';
   }).join("");
 }
 
 export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiting,bus,handshakes,hidden,L,sta,allWires,segments,downCaption,coreDrilldown,flows=[],meta}) {
   const {nodes,links}=replaySheet(meta),wide=meta?.downsizerActive===true;
+  const byId=new Map(links.map(edge=>[edge.id,edge]));
+  const groupedFlows=flows.length?groupFlows(flows,byId):null;
   const active=new Set(edges.map(e=>e.id)),flowLinks=new Set(flows.flatMap(flow=>flow.links)),focused=!!captions||ids.length>0;
   segments??=sta?timingSegments(ids,edges):[];
   const paired=segments.some(s=>s.edge.a==="flash");
@@ -274,8 +383,9 @@ export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiti
     if(hot&&sta&&w.b==="tcm")return text(583,359,label,"wire-note sta");
     if(repeated&&w.b==="sram")return text(524,235,label,"wire-note sta");
     if(w.b==="bridge"&&!repeated)return text(532,401,label,"wire-note "+(hot&&sta?"sta":focused&&!hot?"dimmed":"axi"));
-    const lift=hot&&sta&&(fromMaster||repeated)?25:fromMaster&&captions?9:5;
-    return text(fromMaster?312:532,w.points[0][1]-lift,label,"wire-note "+(hot&&sta?"sta":focused&&!hot?"dimmed":"axi"));
+    const spread=flowHalfSpread(groupedFlows?.uses.get(w.id)?.length??0);
+    const lift=hot&&sta&&(fromMaster||repeated)?25:Math.max(fromMaster&&captions?10:7,Math.ceil(spread+8));
+    return text(fromMaster?315:532,w.points[0][1]-lift,label,"wire-note "+(hot&&sta?"sta":focused&&!hot?"dimmed":"axi"));
   }).join("");
   const chips=(captions??[]).map(({x,y,kind,label,maxWidth=322,link})=>{
     if(wide&&link==="core-xbar"){
@@ -286,7 +396,7 @@ export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiti
   }).join("");
   const pairLink=paired?`<g class="sta-pair" data-instance="u_nor"><path d="M${links.find(e=>e.id==="norctl-nor").points.join("L")}"/>
     ${text(898,242,"u_nor","wire-note sta")}</g>`:"";
-  const flowOverlay=flows.length?'<g aria-hidden="true" class="sr-flows">'+drawFlows(flows,links)+'</g>':"";
+  const flowOverlay=flows.length?'<g aria-hidden="true" class="sr-flows">'+drawFlows(flows,links,groupedFlows)+'</g>':"";
   return `<defs>${defs}</defs>${groups}${wires}${dots}${pairLink}${timingOverlay(segments)}${flowOverlay?"":notes}
     ${text(243,524,"0x1000_0000 · 16 × 4 KiB","island-label")}
     ${Object.values(nodes).map(n=>symbol(n,metric(n),L,active,downCaption,handshakes?.has(n.id),coreDrilldown,wide)).join("")}${flowOverlay}${flowOverlay?notes:""}${chips}`;
@@ -317,15 +427,17 @@ export function placePacket({x,y,w,h},obstacles){
 // The master-to-Xbar run is shorter than even a single data word. Park
 // the caption below its master and join its right rim to the middle of
 // that run, clear of both arrowheads. Leave breaks at wire crossings.
-function masterPacket(edge,{x,y,w,h},obstacles,wires,nodes){
+function masterPacket(edge,{x,y,w,h},obstacles,wires,nodes,laneCount=0){
   const master=nodes[edge.a],top=master.y+master.h;
-  const [[start,portY],[end]]=edge.points,portX=(start+end)/2;
+  const [[start,portY],[end]]=edge.points;
+  const portX=laneCount?Math.min((start+end)/2,start+16):(start+end)/2;
+  const anchorY=portY+(laneCount?flowHalfSpread(laneCount)+2:0);
   let bottom=2*y-top;
   for(const b of obstacles){
     if(b.y>top&&b.x<start&&b.x+b.w>master.x)bottom=Math.min(bottom,b.y);
   }
   // At overview scales the APB terminal above DMA grows into this gap.
-  const cy=(top+bottom)/2,right=portX-14;
+  const cy=(top+bottom)/2,right=portX-12;
   let left=regions[0][1]+8;
   for(const {points} of wires){
     for(let i=1;i<points.length;i++){
@@ -334,7 +446,7 @@ function masterPacket(edge,{x,y,w,h},obstacles,wires,nodes){
     }
   }
   w=Math.min(w,right-left);
-  const points=[[portX,portY],[portX,cy],[right,cy]];
+  const points=[[portX,anchorY],[portX,cy],[right,cy]];
   return {x:right-w,y:cy-h/2,w,h,leader:tracePath({points,kind:"leader"},wires,new Set())};
 }
 
@@ -358,7 +470,13 @@ function packetObstacles(scene,cache){
 function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles){
   if(!packets.length)return;
   const visible=new Set([...scene.querySelectorAll(".trace")].map(g=>g.dataset.link));
-  if(scene.querySelector('.sr-flow[data-links~="down-xbar"]'))visible.add("down-xbar");
+  const flowCounts=new Map();
+  for(const g of scene.querySelectorAll(".sr-flow[data-links]")){
+    for(const id of g.dataset.links.split(" ")){
+      visible.add(id);
+      flowCounts.set(id,(flowCounts.get(id)??0)+1);
+    }
+  }
   const wires=links.filter(edge=>visible.has(edge.id));
   const sizes=packets.map(p=>Math.ceil(textWidth(p.querySelector("text").textContent,Math.max(13,fontSize),650)));
   const h=Math.max(24,Math.ceil(fontSize)+8);
@@ -367,7 +485,7 @@ function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles){
     const x=Number(p.dataset.x),y=Number(p.dataset.y);
     const size={x,y,w:Math.min(Number(p.dataset.width),sizes[i]+16),h};
     const edge=p.dataset.link&&wires.find(e=>e.id===p.dataset.link);
-    const b=edge?masterPacket(edge,size,obstacles,wires,nodes):placePacket(size,obstacles);
+    const b=edge?masterPacket(edge,size,obstacles,wires,nodes,flowCounts.get(edge.id)??0):placePacket(size,obstacles);
     if(!b){p.setAttribute("visibility","hidden");return;}
     p.removeAttribute("visibility");
     obstacles.push(b);
