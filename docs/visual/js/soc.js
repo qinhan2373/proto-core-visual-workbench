@@ -1,3 +1,4 @@
+import {programArch} from "./soc-single-programs.js?v=wide-programs-1";
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
 import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=svg-perf-1";
 import {mountAtlas} from "./soc-atlas.js?v=soc-parity-03";
@@ -23,8 +24,10 @@ const state={mode,view:defaults[mode],node:"xbar",step:0,rule:"sdram_in",mhz:"40
 const hidden=new Set();
 const scene=$("#socScene"),graph=$("#socGraph");
 let camera,atlas,replay,replayLoading,timing,rules,savedLesson,level=100,scale=1;
-const coreLink=$("#socCoreTopLink");
-for(const event of ["pointerdown","click"])coreLink.addEventListener(event,()=>{
+const pipelineLinks=new Map([...document.querySelectorAll(".issue-switch a[href^=pipeline]")]
+  .map(a=>[new URL(a.href).searchParams.get("arch"),a]));
+let coreLink=$("#socCoreTopLink");
+for(const event of ["pointerdown","click"])$(".issue-switch").addEventListener(event,()=>{
   if(state.mode==="replay")replay?.stop();
 });
 const legend=$("#socLegendCard");
@@ -77,6 +80,15 @@ function selectPass(button,active) {
   }
 }
 function syncCoreLink(coreDrilldown){
+  const scene=url.searchParams.get("scene"),t=url.searchParams.get("t");
+  const arch=programArch(scene);
+  if(coreLink!==pipelineLinks.get(arch)){
+    coreLink.removeAttribute("id");
+    coreLink.removeAttribute("aria-disabled");
+    coreLink=pipelineLinks.get(arch);
+    coreLink.id="socCoreTopLink";
+    updatePipelineLinks();
+  }
   // The graph, monitor and switch must all point to the same sampled cycle.
   // A scene in flight has no resolved sample yet.
   if(state.mode==="replay"&&!coreDrilldown){
@@ -89,8 +101,7 @@ function syncCoreLink(coreDrilldown){
     coreLink.setAttribute("href",coreDrilldown.href);
     return;
   }
-  const query=new URLSearchParams({arch:"single",lang:L("zh","en"),theme:root.dataset.theme});
-  const scene=url.searchParams.get("scene"),t=url.searchParams.get("t");
+  const query=new URLSearchParams({arch,lang:L("zh","en"),theme:root.dataset.theme});
   if((replay||resume)&&scene&&/^\d+$/.test(t)){
     query.set("socScene",scene);
     query.set("t",t);
@@ -135,12 +146,11 @@ function preferences() {
   $("#socLang").innerHTML=L("<b>中</b> / EN","中 / <b>EN</b>");
   localStorage.setItem("vis-flow:multi-cycle:lang",L("zh","en"));
   localStorage.setItem("proto-core-rtl-symbol-theme-v1",root.dataset.theme);
-  for(const a of document.querySelectorAll(".issue-switch a[href^=pipeline]")){
-    if(a===coreLink)continue;
-    const target=new URL(a.href);
-    target.searchParams.set("lang",L("zh","en"));
-    target.searchParams.set("theme",root.dataset.theme);
-    a.setAttribute("href","pipeline.html"+target.search);
+  updatePipelineLinks();
+}
+function updatePipelineLinks(){
+  for(const [arch,a] of pipelineLinks){
+    if(a!==coreLink)a.href="pipeline.html?"+new URLSearchParams({arch,lang:L("zh","en"),theme:root.dataset.theme});
   }
 }
 function zoomLabel(percent,box,lens,k) {
@@ -466,7 +476,7 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=guide-story-2");
+  const {mountReplay}=await import("./soc-replay.js?v=wide-programs-1");
   if(state.mode!=="replay")return;
   replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
     onTraceLoaded(){atlas.render(primaryNode());},

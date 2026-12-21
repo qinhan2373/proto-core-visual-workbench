@@ -7,6 +7,24 @@ export const singlePrograms={
   "dma-tcm":["DMA 直通紧耦合存储（TCM 旁路 · 414 拍）","DMA to TCM Bypass (414 cyc)"]
 };
 export const isSingleProgram=id=>Object.hasOwn(singlePrograms,id);
+// Keep a logical name for each menu item. Cycle counts on Single labels
+// describe just that capture and must never be carried across architectures.
+export const programNames={
+  "uart-hello":['串口打印 "HI"（UART Hello）','UART Hello ("HI")'],
+  "gpio-led-irq":["点灯、数码管与按键中断","GPIO LEDs, 7-seg & IRQ3"],
+  "bus-fault-trap":["总线越界异常","Bus Fault (DECERR / SLVERR)"],
+  "spi-i2c":["SPI、I²C 与系统控制","SPI, I²C & SYSCTRL"],
+  "dma-tcm":["DMA 直通紧耦合存储","DMA to TCM Bypass"]
+};
+export const programBase=id=>id?.replace(/-(dual|quad)$/,"");
+export const programArch=id=>id?.match(/-(dual|quad)$/)?.[1]??"single";
+export const isProgramScene=id=>isSingleProgram(programBase(id));
+export const supportsArch=id=>isProgramScene(id)||programBase(id)==="core-datapath";
+export const sceneForArch=(id,arch)=>supportsArch(id)?programBase(id)+(arch==="single"?"":"-"+arch):id;
+export const wideProgramScenes=Object.fromEntries(["dual","quad"].flatMap(arch=>
+  Object.entries(programNames).map(([id,label])=>[sceneForArch(id,arch),label])));
+
+export const captureField=(trace,key)=>trace[key]??trace.meta?.[key];
 export const responses=["OKAY","EXOKAY","SLVERR","DECERR"];
 export const accessFault=cause=>({5:"Load Access Fault",7:"Store Access Fault"})[cause];
 

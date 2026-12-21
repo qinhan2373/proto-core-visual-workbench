@@ -1,41 +1,43 @@
-import {apb,byte,command,hex,pair,sramWord} from "./soc-transactions.js?v=perip-tcm-1";
-import {busFault} from "./soc-single-programs.js?v=perip-tcm-1";
+import {apb,byte,command,hex,pair,sramWord} from "./soc-transactions.js?v=wide-programs-1";
+import {busFault,programBase} from "./soc-single-programs.js?v=wide-programs-1";
 
 const continuous=[["全程连续回放（启动至 PASS）","Continuous replay (reset to PASS)"]];
+// First column indexes the full event list in Single captures. Wide
+// captures provide a separate, ordered six-entry lesson list.
 const programs={
   "spi-i2c":{
     windows:continuous,
     intro:["读取 PSOC 标识 → SPI 环回 0x5a → I²C 探空总线收 NACK → 核对挂起位 PASS","Verify PSOC ID → SPI 0x5a loopback → I²C empty-bus NACK → Check pending & PASS"],
     lessons:[
-      [25,"读取 PSOC 标识","Read PSOC ID","先做系统自检：经 APB 读出 SYSCTRL 芯片标识 0x50534f43（PSOC），再读写暂存寄存器 SCRATCH 验证。",
-        "First self-test: reads SYSCTRL ID 0x50534f43 (PSOC) over APB, then writes and reads back SCRATCH to verify."],
-      [74,"SPI 环回 0x5a","SPI 0x5a loopback","拉低 SS0 选中 microSD 接口。测试将 MOSI 接回 MISO，发出的 0x5a 逐位移出又移回，验证收发链路。",
+      [0,"读取 PSOC 标识","Read PSOC ID","程序先经 APB 读取 SYSCTRL 芯片标识 0x50534f43（PSOC），再通过读写暂存寄存器 SCRATCH 完成自检。",
+        "Firmware reads SYSCTRL ID 0x50534f43 (PSOC) over APB, then writes and reads back SCRATCH."],
+      [2,"SPI 环回 0x5a","SPI 0x5a loopback","拉低 SS0 选中 microSD 接口。测试将 MOSI 接回 MISO，发出的 0x5a 逐位移出又移回，验证收发链路。",
         "SS0 selects the microSD slot. With MOSI looped to MISO, 0x5a shifts out and back in bit by bit to test the link."],
-      [116,"SPI · IRQ4 挂起","SPI IRQ4 pending","8 位传完后，T116 SPI 拉高 IRQ4、T117 PLIC 锁存挂起。演示未开外部中断，CPU 轮询挂起位并核对 0x5a。",
-        "After 8 bits, SPI raises IRQ4 at T116 and PLIC latches it at T117. Delivery is off, so CPU polls pending and checks 0x5a."],
-      [212,"I²C 起始与寻址","I²C START & addr","接着探测 I²C 总线：SCL 高电平时 SDA 下降形成 START，随后发 0x4e（7 位从机地址 0x27 + 写位 0）。",
-        "Next, an I²C probe: SDA falls while SCL is high (START), then sends 0x4e (7-bit address 0x27 + write bit 0)."],
-      [301,"空总线收 NACK","Empty-bus NACK","总线上未接从机，无人拉低 SDA，第 9 拍采到高电平即预期 NACK。T302 置 RxACK，T304/305 拉高并锁存 IRQ5。",
-        "With no slave attached, SDA stays high on bit 9 (expected NACK). RxACK sets at T302; IRQ5 rises at T304 and pends at T305."],
-      [335,"停止与 PASS","STOP & PASS","确认收到预期 NACK 后，T335 发 STOP 释放总线，清除中断源并将三项自检结果存入 SRAM，最后写入 PASS。",
-        "After confirming the expected NACK, T335 sends STOP to free the bus, clears flags, saves results to SRAM and writes PASS."]
+      [5,"SPI 拉高 IRQ4","SPI asserts IRQ4","传输完 8 位后，SPI 拉高 IRQ4，PLIC 随后锁存挂起位。外部中断未使能，CPU 轮询挂起位并核对回送的 0x5a。",
+        "After eight bits, SPI raises IRQ4 and the PLIC latches it. With delivery disabled, the CPU polls the pending bit and checks 0x5a."],
+      [8,"I²C 起始与寻址","I²C START & addr","探测 I²C 总线时，SCL 保持高电平，SDA 下降形成 START。控制器随后发送 0x4e（7 位从机地址 0x27 + 写位 0）。",
+        "SDA falls while SCL is high (START). The I²C controller then sends 0x4e (7-bit address 0x27 + write bit 0)."],
+      [10,"空总线收 NACK","Empty-bus NACK","总线上未接从机，第 9 个时钟周期内 SDA 保持高电平，表示未应答。控制器置位 RxACK，随后拉高 IRQ5，PLIC 锁存挂起位。",
+        "With no slave attached, SDA stays high on the ninth clock (NACK). The controller sets RxACK and raises IRQ5, which the PLIC latches."],
+      [13,"停止与 PASS","STOP & PASS","确认收到预期的 NACK 后，程序发出 STOP 释放总线，清除中断源并将自检结果存入 SRAM，最后写入 PASS。",
+        "After the expected NACK, firmware issues STOP, clears the interrupt source, saves the results to SRAM and writes PASS."]
     ]
   },
   "dma-tcm":{
     windows:continuous,
-    intro:["DMA 旁路载入函数至 ITCM → 零总线执行 f(7)=26 → DMA 读写 DTCM 校验 → PASS","DMA loads function to ITCM → Zero-AXI run f(7)=26 → DMA round-trips DTCM → PASS"],
+    intro:["DMA 旁路载入函数至 ITCM → 本地取指计算 f(7)=26 → DMA 读写 DTCM 校验 → PASS","DMA loads function to ITCM → Local fetch for f(7)=26 → DMA round-trips DTCM → PASS"],
     lessons:[
-      [53,"DMA 载入 ITCM","DMA to ITCM","演示高速本地紧耦合存储：DMA 从 SRAM 读出 4 条计算指令，经 TCM Slave 旁路直写进核内 ITCM。",
-        "Demonstrating fast local TCM: DMA reads a 4-instruction function from SRAM and writes ITCM via the TCM bypass."],
-      [89,"fence.i 刷缓存","Flush w/ fence.i","搬运完成后 CPU 执行 fence.i 同步指令流，确保后续取指看到新代码（期间可见真实的 D-Cache 刷新等待）。",
-        "After DMA finishes, the CPU runs fence.i so fetches see the new code (showing the real D-Cache flush stall)."],
-      [236,"ITCM 执行 f(7)=26","ITCM f(7)=26","T236 jalr 跳入 ITCM，T238 起直接从核内本地口取指（不走 AXI 总线），计算 3×7+5=26 写回 a0。",
-        "jalr jumps into ITCM at T236; fetches run locally from T238 with zero AXI traffic, computing 3×7+5=26 into a0."],
-      [286,"DMA 写入 DTCM","DMA to DTCM","接着测试本地数据内存 DTCM：DMA 经旁路写入 4 个特征地址字，CPU 直接走核内本地口读首尾两字核对。",
-        "Next for DTCM: DMA writes 4 marker words via bypass, and the CPU checks the first and last locally without AXI."],
-      [340,"DMA 读回 DTCM","DMA reads DTCM","反向验证 DMA 读 TCM：T340 旁路读获准，T341 同步读数据送达 TCM Slave，T342 才经 M1 R 交给 DMA。",
-        "Testing the reverse path: bypass read is granted at T340, data reaches TCM Slave at T341 and transfers to DMA at T342."],
-      [357,"核对与 PASS","Verify & PASS","DMA 将 4 个字写回 SRAM 后，CPU 逐字核对 0x0f002008 至 0x0f002014 全部一致，最后写入 PASS。",
+      [0,"DMA 载入 ITCM","DMA to ITCM","DMA 从 SRAM 读出函数的 4 条指令，经 TCM Slave 旁路直接写入核内 ITCM。",
+        "DMA reads a 4-instruction function from SRAM and writes ITCM via the TCM bypass."],
+      [3,"fence.i 刷缓存","Flush w/ fence.i","搬运完成后，CPU 执行 fence.i 同步指令流，等待 D-Cache 刷新完成，确保后续取指能够读取新代码。",
+        "After DMA completes, the CPU executes fence.i and waits for the D-Cache flush so subsequent fetches see the new code."],
+      [4,"ITCM 执行 f(7)=26","ITCM f(7)=26","jalr 跳入 ITCM 后，核心通过本地端口取指，计算 3×7+5=26 并写回 a0。本地取指不发起 AXI 请求。",
+        "After jalr, the core fetches locally from ITCM and writes 3×7+5=26 to a0. These fetches issue no AXI requests."],
+      [8,"DMA 写入 DTCM","DMA to DTCM","DMA 经旁路将 4 个特征字写入 DTCM，CPU 再通过核内本地端口读取首尾两字进行核对。",
+        "DMA writes 4 marker words via bypass, and the CPU checks the first and last locally without AXI."],
+      [10,"DMA 读回 DTCM","DMA reads DTCM","DMA 旁路读请求获准后，DTCM 同步返回数据。TCM Slave 再经 M1 的 R 通道将数据交给 DMA。",
+        "After the bypass grant, DTCM returns the word synchronously. The TCM slave then delivers it to DMA over M1 R."],
+      [12,"核对与 PASS","Verify & PASS","DMA 将 4 个字写回 SRAM 后，CPU 逐字核对 0x0f002008 至 0x0f002014 全部一致，最后写入 PASS。",
         "DMA writes all 4 words back to SRAM; the CPU checks 0x0f002008 through 0x0f002014 and writes 1 (PASS)."]
     ]
   },
@@ -43,54 +45,54 @@ const programs={
     windows:continuous,
     intro:["配置串口 8N1 → 依次写入 H / I / 换行 → 引脚逐位慢速发送 → 结果字 (PASS)","Configure 8N1 → Queue H, I, LF → Shift bits out on TXD → Store PASS"],
     lessons:[
-      [49,"配置串口 8N1","Configure 8N1","程序目标是从串口打印 \"HI\"。先写分频器 DLL=1、DLM=0 设波特率，T49 设 LCR=3 启用 8N1 格式。",
-        "To print \"HI\", firmware sets baud divisor DLL=1/DLM=0 and writes LCR=3 at T49 for 8N1 serial framing."],
-      [90,"写入字符 H","Queue 'H'","CPU 确认发送队列空后在 T90 写入 'H'。软件终端立刻显示 H，但串口引脚还要等移位器装载后再发。",
-        "After polling LSR.THRE, the CPU queues 'H' at T90. The console shows H immediately while the shifter loads."],
-      [93,"TXD 发送 H","TXD shifts 'H'","T93 拉低 TXD 发起始位，每位占 16 拍。串行发送远慢于总线，T123 写入 'I' 时 'H' 仍在引脚上传。",
-        "TXD drops for 'H' start bit at T93 (16 cycles/bit). Serial output is much slower, so 'H' is still on-wire when 'I' queues at T123."],
-      [255,"接力发送 I","TXD shifts 'I'","T237 发完 'H' 的停止位，T255 紧接着逐位发出 'I'。T275 写入的换行符先留在 TX FIFO 里排队。",
-        "'H' ends with its stop bit at T237 and 'I' starts at T255. The line feed queued at T275 waits in the TX FIFO."],
-      [417,"发送换行符","TXD shifts LF","'I' 发送完成后，T417 移位器取出队列里最后的换行符开始逐位输出，此时发送 FIFO 已变空。",
-        "Once 'I' finishes, the shifter pulls the final line feed at T417 and drives TXD; the TX FIFO is now empty."],
-      [432,"队列空写 PASS","Store PASS","程序只检查 FIFO 空标志（THRE=1）便在 T432 写入 PASS，所以采样结束时换行符仍在引脚上发送。",
-        "Firmware checks only FIFO-empty (THRE=1) before storing PASS at T432, so LF is still mid-frame at capture end."]
+      [0,"配置串口 8N1","Configure 8N1","程序通过串口输出“HI”。先设置波特率分频系数 DLL=1、DLM=0，再写入 LCR=3，选择 8N1 帧格式。",
+        "To print “HI”, firmware sets DLL=1 and DLM=0 for the baud rate, then writes LCR=3 for 8N1 framing."],
+      [1,"写入字符 H","Queue 'H'","CPU 确认发送队列为空后，将字符 H 写入 THR。终端随即显示 H，TXD 则在移位器装载完成后开始发送。",
+        "After polling LSR.THRE, the CPU writes H to THR. The console shows H immediately. TXD starts after the shifter loads."],
+      [2,"TXD 发送 H","TXD shifts 'H'","TXD 拉低，开始发送 H 的起始位。每位持续 16 个周期，CPU 写入 I 时，H 仍在发送。",
+        "TXD falls for the start bit of H. Each bit lasts 16 cycles, so H is still on the wire when the CPU queues I."],
+      [4,"接力发送 I","TXD shifts 'I'","H 的停止位结束后，移位器装载并发送 I。随后写入的换行符暂存在发送 FIFO 中。",
+        "After the stop bit of H, the shifter loads and sends I. The line feed waits in the TX FIFO."],
+      [6,"发送换行符","TXD shifts LF","I 发送完成后，移位器开始逐位发送换行符。此时发送 FIFO 已空，TXD 仍在输出。",
+        "Once I finishes, the shifter starts sending the line feed. The TX FIFO is empty while TXD is still active."],
+      [7,"队列空写 PASS","Store PASS","程序检查到发送 FIFO 为空（THRE=1）便写入 PASS。采样结束时，换行符仍在发送。",
+        "Firmware writes PASS once the TX FIFO is empty (THRE=1). The line feed is still in progress when sampling ends."]
     ]
   },
   "gpio-led-irq":{
     windows:continuous,
-    intro:["待机亮灯(0x00a5 / 2026) → 等待按键 → 按键触发中断 → 全亮确认(0x00ff / 0001)","Standby (0x00a5 / 2026) → Wait for button → Handle IRQ3 → Confirm (0x00ff / 0001)"],
+    intro:["待机亮灯(0x00a5 / 2026) → 等待按键 → 按键触发中断 → 低 8 位全亮(0x00ff / 0001)","Standby (0x00a5 / 2026) → Wait for button → Handle IRQ3 → Confirm (0x00ff / 0001)"],
     lessons:[
-      [26,"待机亮 4 灯","Standby 4 LEDs","开机先写待机花样 0x00a5（二进制 10100101），点亮 4 颗隔灯，表示板子已启动、等待按键。",
-        "Startup writes standby pattern 0x00a5 (binary 10100101), lighting 4 alternating LEDs to show the board is waiting."],
-      [35,"待机显示 2026","Standby 2026","向独立数码管寄存器写入 2026 作为待机画面；随后打开 IRQ3 中断，CPU 循环等待按键。",
-        "Writes 2026 to the separate 7-seg register as a standby prompt, then enables IRQ3 and spins waiting for a button press."],
-      [108,"按键触发中断","Button IRQ","T108 模拟按下 0 号按键，中断链一路上报：GPIO 拉高 IRQ3 → PLIC 拉高 MEIP → T112 打断 CPU 进入中断函数。",
-        "Button 0 rises at T108: GPIO asserts IRQ3 → PLIC asserts MEIP → CPU traps at T112, breaking out of the wait loop."],
-      [118,"认领 IRQ3","Claim IRQ3","中断函数读 CLAIM 拿到源号 3，确认中断来自按键。下拍 PLIC 撤销 MEIP，外设挂起位仍需软件清除。",
-        "The handler reads CLAIM=3 to confirm the button woke it. PLIC drops MEIP next cycle while GPIO pending remains set."],
-      [138,"清源与返回","Clear & return","软件写 1 清除 GPIO 挂起位使 IRQ3 撤销，T142 写 COMPLETE 释放源，置位完成标志后 T145 执行 mret 返回。",
-        "Software clears GPIO pending (dropping IRQ3), writes COMPLETE at T142, sets the done flag and returns via mret at T145."],
-      [164,"全亮确认按键","Confirm display","主程序退出等待后更新外设作为确认：低 8 灯全亮（0x00ff）、数码管切为 0001，T169 写入 PASS。",
-        "Exiting wait, main lights all 8 low LEDs (0x00ff) and sets 7-seg to 0001 to confirm the press, then stores PASS at T169."]
+      [0,"待机亮 4 灯","Standby 4 LEDs","启动后写入待机图案 0x00a5（二进制 10100101），点亮其中 4 颗 LED，表示系统已启动，正在等待按键。",
+        "Startup writes standby pattern 0x00a5 (binary 10100101), lighting four LEDs to show the board is waiting."],
+      [1,"待机显示 2026","Standby 2026","程序向数码管寄存器写入 2026 作为待机显示，随后使能 IRQ3，进入按键等待循环。",
+        "Firmware sets the display to 2026, enables IRQ3 and waits for a button press."],
+      [2,"按键触发中断","Button IRQ","0 号按键出现上升沿后，GPIO 拉高 IRQ3。PLIC 锁存请求并向核心置位 MEIP，核心随后进入外部中断处理程序。",
+        "A rising edge on button 0 makes GPIO assert IRQ3. The PLIC latches it and asserts MEIP. The core then enters the external interrupt handler."],
+      [6,"认领 IRQ3","Claim IRQ3","中断处理程序读取 CLAIM，返回值 3 表明中断来自按键。下一拍 PLIC 撤销 MEIP，GPIO 挂起位仍需软件清除。",
+        "The handler reads CLAIM=3 to identify the button interrupt. PLIC drops MEIP next cycle while GPIO pending remains set."],
+      [7,"清源与返回","Clear & return","软件写 1 清除 GPIO 挂起位，IRQ3 随之撤销。随后写 COMPLETE 释放中断源，设置完成标志并执行 mret 返回。",
+        "Software clears the GPIO pending bit to deassert IRQ3, writes COMPLETE to release the source, sets the done flag and returns via mret."],
+      [10,"全亮确认按键","Confirm display","主程序退出等待循环，点亮低 8 位 LED（0x00ff），将数码管切换为 0001，最后写入 PASS。",
+        "Main exits the wait loop, lights the low eight LEDs (0x00ff), sets the display to 0001 and writes PASS."]
     ]
   },
   "bus-fault-trap":{
     windows:continuous,
     intro:["越界读(DECERR) → 捕获并跳过 → 写空 APB 槽(SLVERR) → 核对日志与正常访存 PASS","Read unmapped addr (DECERR) → Trap & skip → Write empty APB (SLVERR) → Check log & SRAM"],
     lessons:[
-      [36,"越界读 DECERR","Read DECERR","程序主动读取未映射地址 0x90000000 测试总线保护。无从设备命中，T36 由 Xbar 直接返回 DECERR。",
-        "Firmware intentionally reads unmapped 0x90000000 to test bus protection. With no slave hit, Xbar returns DECERR at T36."],
-      [37,"捕获读异常","Trap load fault","T37 核内触发读异常（mcause=5），把原因和地址记入 SRAM，再将 mepc+4 跳过坏指令后 mret 恢复。",
-        "The core takes a Load Fault (mcause=5) at T37, logs cause and address to SRAM, skips lw via mepc+4 and returns with mret."],
-      [91,"空槽写 SLVERR","Write SLVERR","接着主动写 APB 保留槽 0x10006000。T90 桥内判定无外设（PSEL=0），T91 经 B 通道返回 SLVERR。",
-        "Next it writes reserved APB slot 0x10006000. The bridge detects no device at T90 (PSEL=0) and returns SLVERR on B at T91."],
-      [92,"捕获写异常","Trap store fault","T92 触发写异常（mcause=7），中断程序再次记录现场、mepc+4 跳过出错的 sw，T111 返回主程序。",
-        "Store Fault (mcause=7) fires at T92. The handler logs the fault, skips the bad sw via mepc+4 and returns at T111."],
-      [170,"验证总线正常","Verify SRAM","主程序核对 SRAM 中的两次异常记录，再写入并读回 0x5a5，证明经历总线报错后系统仍能正常工作。",
+      [0,"越界读 DECERR","Read DECERR","程序读取未映射地址 0x90000000。由于没有从设备响应，Xbar 直接通过 R 通道返回 DECERR。",
+        "The CPU reads unmapped address 0x90000000. No slave matches, so the Xbar returns DECERR on R."],
+      [1,"捕获读异常","Trap load fault","核心触发读访问异常（mcause=5）。处理程序将原因和故障地址记入 SRAM，把 mepc 加 4 跳过出错的 lw，再执行 mret 返回。",
+        "The core takes a load access fault (mcause=5). The handler logs the cause and address in SRAM, advances mepc by 4 to skip lw and returns via mret."],
+      [3,"空槽写 SLVERR","Write SLVERR","程序写入 APB 保留槽 0x10006000。桥内未选中外设（PSEL=0），随后通过 B 通道返回 SLVERR。",
+        "Firmware writes reserved APB slot 0x10006000. The bridge selects no device (PSEL=0) and returns SLVERR on B."],
+      [4,"捕获写异常","Trap store fault","核心触发写访问异常（mcause=7）。异常处理程序再次记录现场，把 mepc 加 4 跳过出错的 sw，然后返回主程序。",
+        "The core takes a store access fault (mcause=7). The handler logs it, advances mepc by 4 to skip sw and returns to main."],
+      [7,"验证总线正常","Verify SRAM","主程序核对 SRAM 中的两次异常记录，再写入并读回 0x5a5，证明经历总线报错后系统仍能正常工作。",
         "Main checks both logged faults in SRAM, then writes and reads back 0x5a5 to prove normal bus access still works."],
-      [177,"容错通过 PASS","Store PASS","两次报错、跳过恢复与后续正常读写全部核对无误，T177 向结果字写入 1，标记容错测试 PASS。",
-        "Both faults, recoveries and SRAM checks matched, so firmware writes 1 to the report word at T177 (PASS)."]
+      [8,"容错通过 PASS","Store PASS","两次异常、恢复流程与后续访存均验证通过。程序向结果字写入 1，标记测试 PASS。",
+        "Both fault recoveries and the subsequent memory checks succeed. Firmware writes 1 to the report word for PASS."]
     ]
   }
 };
@@ -247,11 +249,13 @@ function programEvidence(frame,d,next,L){
     const cause=sample["core.trap_mcause"];
     return "Trap · mcause="+(cause>9?hex(cause):cause)+" · mepc="+hex(sample["core.trap_mepc"]);
   };
+  const pending=sample=>L("异常待处理","Trap pending")+" · mcause="+sample["core.trap_mcause"];
   const {fault,signal,bus}=d;
   let now=d.summary;
   if(s["reset.rst_core"]||frame.changed.has("reset.rst_core"))
     now=s["reset.rst_core"]?L("核心复位中","Core in reset"):L("复位释放","Reset released");
   else if(s["core.trap_valid"])now=trap(s);
+  else if(program==="bus-fault-trap"&&s["core.trap_pending"])now=pending(s);
   else if(fault?.channel)now="M0 · "+fault.channel+" ← "+(fault.node==="bridge"?"APB Bridge":"Xbar")+" · "+fault.code;
   else if(fault)now="P"+s["bridge.win"]+" · present="+s["bridge.present"]+" · PSEL="+s["bridge.psel"]+" · p_err="+s["bridge.p_err"];
   else if(s["plic.claim_fire"])now="PLIC · CLAIM="+s["plic.best_id"]+" · MEIP="+s["core.irq_external"];
@@ -268,17 +272,22 @@ function programEvidence(frame,d,next,L){
     now="LED="+hex(s["gpio.led"],4)+" · SEG="+hex(s["gpio.seg"],4);
   else if(gpio&&s["plic.gpio_irq"])now="IRQ3 → PLIC · MEIP="+s["core.irq_external"];
   else if(gpio&&frame.changed.has("plic.gpio_irq"))now="PENDING="+s["gpio.pending"]+" · IRQ3="+s["plic.gpio_irq"];
+  if(frame.tcm?.refill){
+    const origin="T"+frame.tcm.refill.t;
+    now+=" · "+L("SRAM 返回 "+origin+" 的缓存行数据","SRAM returns data for the "+origin+" refill");
+  }
   if(!next)return {now,follow:L("已到采样末拍","End of capture")};
   let follow;
   const error=program==="bus-fault-trap"&&busFault(next);
   if(next["core.trap_valid"])follow=trap(next);
+  else if(program==="bus-fault-trap"&&next["core.trap_pending"])follow=pending(next);
   else if(gpio&&s["plic.claim_fire"]&&(next["plic.claimed"]&4))follow=L("IRQ3 已认领","IRQ3 claimed")+" · MEIP="+next["core.irq_external"];
   else if(error)follow=error.channel?error.channel+" · "+error.code:"APB · p_err="+next["bridge.p_err"];
   else if(frame.tcm?.external&&s["tcm.ext_grant"]&&!frame.tcm.write&&next["tcm.state"]===2)
     follow="ext_rdata="+hex(next["tcm.ext_rdata"]);
   else if(frame.tcm?.returned&&next["m1.rvalid"]&&next["m1.rready"])follow="M1 R ✓ · "+hex(next["m1.rdata"]);
   else if(frame.tcm?.load&&next["core.lsu_wb_valid"])follow="dtcm_rdata="+hex(next["tcm.dtcm_rdata"]);
-  else if(frame.tcm?.fetch)follow="itcm_rdata="+hex(next["tcm.itcm_rdata"]);
+  else if(frame.tcm?.fetch)follow="itcm_rdata="+hex(next["tcm.itcm_rdata"],frame.tcm.fetchBits/4);
   else if(frame.io&&next["spi.sample"]&&!s["spi.sample"])
     follow=L("SPI 采样 MISO","SPI samples MISO")+" = "+next["spi.spi_miso"];
   else if(frame.io?.condition==="NACK"&&next["i2c.rxack"]&&!s["i2c.rxack"])
@@ -456,10 +465,11 @@ export function wideBookmarks(frames){
 }
 
 export function replayGuide(trace,frames,L){
-  const guide=guides[trace.id]??guides[trace.id.startsWith("core-datapath")?"core-datapath":trace.id];
-  const phases=guide.lessons?guide.lessons.map(([t,zh,en,whyZh,whyEn])=>{
+  const guide=guides[trace.id]??guides[programBase(trace.id)];
+  const phases=guide.lessons?guide.lessons.map(([event,zh,en,whyZh,whyEn],i)=>{
+    const t=trace.bookmarks[trace.meta?.downsizerActive?i:event]?.[0];
     const index=frames.findIndex(f=>f.t===t);
-    if(index<0||!trace.bookmarks.some(([mark])=>mark===t))throw Error("Missing lesson bookmark T"+t);
+    if(index<0)throw Error("Missing lesson bookmark "+(i+1)+" · "+trace.id);
     return {t,index,title:L(zh,en),why:L(whyZh,whyEn)};
   }):trace.meta?.downsizerActive===true?wideBookmarks(frames).map(({cycle:t,labelZh,labelEn,why})=>
     ({t,index:frames.findIndex(f=>f.t===t),title:L(labelZh,labelEn),why:L(...why)})):trace.bookmarks.map(([t,zh,key],order)=>{
@@ -509,7 +519,7 @@ export function replayGuide(trace,frames,L){
     const crossWindow=!!next&&next.t>window.last;
     const index=window.start+t-window.first;
     if(guide.lessons){
-      const mark=trace.bookmarks.find(([cycle])=>cycle>t);
+      const mark=(trace.eventBookmarks??trace.bookmarks).find(([cycle])=>cycle>t);
       const watch=mark?"T"+mark[0]+" · "+L(mark[1],mark[2]):L("已到达最后一个关键事件。","Last key event reached.");
       const sample=programEvidence(frame,detail,adjacentSample(frames,index,1),L);
       const phase=detail.fault&&!detail.fault.channel?next:current;

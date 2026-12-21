@@ -728,7 +728,12 @@ export class Graph {
         const invalidate = () => { this._svgRect = null; };
         window.addEventListener("resize", invalidate);
         window.addEventListener("scroll", invalidate, true);
-        if (typeof ResizeObserver !== "undefined") new ResizeObserver(invalidate).observe(this.svg);
+        // The initial resize notification also runs after first paint.
+        // Refresh here while layout is current, before the next cycle seek.
+        if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => {
+          invalidate();
+          this.svgRect();
+        }).observe(this.svg);
       }
     }
     return this._svgRect;

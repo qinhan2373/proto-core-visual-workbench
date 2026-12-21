@@ -1,9 +1,9 @@
 // Each segment starts with a full pre-edge sample. Never diff across a gap.
 import {nodes,links,windows,slots} from "./soc-map.js?v=soc-sta-5";
-import {singlePrograms,isSingleProgram,busFault,accessFault,responses,serialSample,i2cPhase,tcmSample,tcmAction} from "./soc-single-programs.js?v=perip-tcm-1";
+import {singlePrograms,wideProgramScenes,programBase,isProgramScene,captureField,busFault,accessFault,responses,serialSample,i2cPhase,tcmSample,tcmAction} from "./soc-single-programs.js?v=wide-programs-1";
 
 export const scenarios={
-  ...singlePrograms,
+  ...singlePrograms,...wideProgramScenes,
   "timer-uart":["定时中断与串口","Timer & UART"],
   "plic-irq":["外设中断与 PLIC","Peripheral IRQ & PLIC"],
   "dma-coherence":["DMA 与缓存一致性","DMA & cache coherence"],
@@ -93,7 +93,8 @@ export function downsizerMode({size,len},L){
 }
 
 export function decodeFrames(trace){
-  const program=isSingleProgram(trace.id)?trace.id:null;
+  const program=isProgramScene(trace.id)?programBase(trace.id):null;
+  const txdFrames=captureField(trace,"txdFrames")??[];
   let inflight;
   let last,segment=-1,aw,consoleText="";
   return trace.frames.map(({t,delta,instructions})=>{
@@ -107,7 +108,13 @@ export function decodeFrames(trace){
     }
     if(program)frame.program=program;
     const prev=start?null:last;
-    if(program==="dma-tcm")frame.tcm=tcmSample(s,prev?.s,instructions);
+    if(program==="dma-tcm"){
+      frame.tcm=tcmSample(s,prev?.s,instructions);
+      frame.tcm.fetchBits=trace.meta?.boundaryWidths?.["tcm.itcm_rdata"]??32;
+      // A refill already in flight may return during local ITCM execution.
+      if((frame.tcm.fetch||frame.tcm.executing)&&s["m0.rvalid"]&&s["m0.rid"]===1&&s["xbar.r_sel0"]===2)
+        frame.tcm.refill=frame.ds?.requests.find(req=>req.ch==="AR");
+    }
     if(program==="spi-i2c"){
       const bus=apb(s);
       const readId=bus?.id==="sys"&&bus.fire&&!bus.write&&bus.offset===16;
@@ -124,7 +131,7 @@ export function decodeFrames(trace){
       // A FIFO pop precedes the first low bit. Do not reuse the previous
       // byte while TX is loading the next frame.
       if(s["uart.tx_busy"]&&!s["uart.loopback"]){
-        const tx=trace.txdFrames.findLast(row=>row.start<=t);
+        const tx=txdFrames.findLast(row=>row.start<=t);
         const ticks=16*(s["uart.dll"]+256*s["uart.dlm"]);
         const bit=tx&&ticks?Math.floor((t-tx.start)/ticks):null;
         if(bit!=null&&bit<=9&&s["uart.lcr"]===3)frame.tx={byte:tx.byte,bit};

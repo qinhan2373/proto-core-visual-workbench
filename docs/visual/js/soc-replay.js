@@ -1,9 +1,9 @@
 import {nodes,aliases} from "./soc-map.js?v=soc-sta-5";
 import {addressConfig,romSummary} from "./soc-lessons.js?v=soc-address-a2";
-import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=guide-story-2";
-import {downsizerMode,scenarios,decodeFrames,describe,command,byte,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=perip-tcm-1";
+import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=wide-programs-1";
+import {downsizerMode,scenarios,decodeFrames,describe,command,byte,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=wide-programs-1";
 import {hasIfuRequest} from "./soc-core-focus.js?v=drill15-1";
-import {isSingleProgram,accessFault,responses,i2cPhase,tcmAction} from "./soc-single-programs.js?v=perip-tcm-1";
+import {programBase,programArch,isProgramScene,programNames,sceneForArch,supportsArch,captureField,accessFault,responses,i2cPhase,tcmAction} from "./soc-single-programs.js?v=wide-programs-1";
 
 const eventKey=L=>Object.entries(eventNames).map(([kind,label])=>
   `<span class="sr-event ${kind}">${L(...label)}</span>`).join("");
@@ -20,7 +20,7 @@ const kv=(label,value)=>`<div class="kv"><span>${label}</span><strong>${value}</
 const group=(name,body,action="")=>`<section><h3>${name}${action}</h3>${body}</section>`;
 const bits=(value,start=1)=>Array.from({length:6},(_,i)=>value&(1<<i)?i+start:null).filter(Boolean).join(", ")||"—";
 const bar=ratio=>`<progress max="1" value="${Math.min(1,ratio)}"></progress>`;
-const primary={"spi-i2c":"sys","dma-tcm":"tcm","uart-hello":"uart","gpio-led-irq":"gpio","bus-fault-trap":"xbar","timer-uart":"clint","plic-irq":"plic","dma-coherence":"dma","nor-sdram":"nor","core-datapath":"core","core-datapath-dual":"core","core-datapath-quad":"core"};
+const primary={"spi-i2c":"sys","dma-tcm":"tcm","uart-hello":"uart","gpio-led-irq":"gpio","bus-fault-trap":"xbar","timer-uart":"clint","plic-irq":"plic","dma-coherence":"dma","nor-sdram":"nor","core-datapath":"core"};
 const snapshotGroup={clock:"reset",dramio:"sdram",flash:"nor",pads:"gpio",sd:"spi",twi:"i2c",serial:"uart"};
 const numeric=new Intl.NumberFormat("en-US");
 const cycleLabel=(t,L)=>L("仿真周期 ","Sim cycle ")+numeric.format(t);
@@ -39,7 +39,7 @@ function coreFocus(scene,{s,instructions,t,tcm}){
     if(store)return "LSU · "+esc(store.asm);
   }
   if(s["core.dbus_valid"]||instructions.some(i=>i.unit==="lsu"))return "LSU";
-  if(isSingleProgram(scene)||scene.startsWith("core-datapath")){
+  if(supportsArch(scene)){
     if(instructions.some(i=>i.unit==="csr"))return "CSR";
     if(s["icache.ibus_fire"]||s["m0.arvalid"]&&s["m0.arid"]===1||s["m0.rvalid"]&&s["m0.rid"]===1)return "IFU";
   }else if(hasIfuRequest(scene,t))return "IFU";
@@ -70,7 +70,7 @@ function coreStages(scene,{s,t,datapath,instructions,tcm},d,L){
     `inst_valid=${valid} · inst_ready=${ready} · dispatch_fire=${issued}`);
 
   const retiredCount=s["core.retire_cnt"];
-  if(scene.startsWith("core-datapath-")&&retiredCount){
+  if(programArch(scene)!=="single"&&retiredCount){
     const stage=stages.at(-1);
     const commit=L("提交 ×","Retire ×")+retiredCount;
     if(issued)stage.name=stage.label;
@@ -158,13 +158,14 @@ function snapshot(id,frame,L){
     <p>${nodes[aliases[id]??id].instance??nodes[id].sub} · ${L("上升沿前","Before rising edge")} · ${frame.start?L("窗口首拍","Window start"):L("Δ 相比上一拍变化","Δ since last cycle")}</p>
     <div class="sr-signals">${keys.map(k=>{
       const name=k.startsWith(key+".")?k.slice(key.length+1):k;
-      const value=k==="bridge.prdata"&&!s["bridge.psel"]?"—":s[k]<10?s[k]:hex(s[k],2);
+      const value=k==="tcm.itcm_rdata"&&frame.tcm?hex(s[k],frame.tcm.fetchBits/4):
+        k==="bridge.prdata"&&!s["bridge.psel"]?"—":s[k]<10?s[k]:hex(s[k],2);
       return `<div class="kv" data-changed="${changed.has(k)}"><span>${name}</span><strong>${value}</strong></div>`;
     }).join("")}</div>`;
 }
 
 function terminal(trace,{s,t},L){
-  const output=trace.uart.filter(([k])=>k<=t).map(([,v])=>String.fromCharCode(v)).join("");
+  const output=captureField(trace,"uart").filter(([k])=>k<=t).map(([,v])=>String.fromCharCode(v)).join("");
   return group("UART16550 · "+L("非回环 THR 写入日志","Non-loopback THR write log"),
     `<div class="sr-line"><b>TX FIFO ${s["uart.tx_cnt"]}</b><b>RX FIFO ${s["uart.rx_cnt"]}</b>
       ${lamp(s["uart.tx_busy"],"TX BUSY")}</div>
@@ -377,13 +378,29 @@ function faultMonitor(s,fault,L){
     words.map(([offset,label])=>kv("0x0f00"+offset+" · "+label,hex(s["sram.mem_"+offset]))).join(""));
 }
 
+function coreTitle(trace){
+  const {coreArch,coreAxiDw}=trace.meta??{};
+  return "Proto-Core · "+(coreArch==="dual"||coreArch==="quad"?
+    (coreArch==="dual"?"Dual":"Quad")+"-Issue · "+coreAxiDw+"-bit AXI":"Single-Issue");
+}
+
+function downsizerMonitor(ds,L){
+  if(!ds)return "";
+  const channels=side=>side.map(c=>c.ch+(c.fire?" ✓":" WAIT")).join(" · ")||"—";
+  const modes=ds.requests.map(r=>
+    kv(r.ch+" T"+r.t+" · "+downsizerMode(r,L),r.size>2?
+      L("窄端剩余 "+r.remaining+" 拍",r.remaining+" narrow beats left"):
+      r.ch+"SIZE "+r.size+" · LEN "+r.len)).join("");
+  const sides=kv(L("宽端 ","Wide ")+channels(ds.wide),L("窄端 ","Narrow ")+channels(ds.narrow));
+  return `<section data-monitor="down" data-active="${!!(ds.wide.length||ds.narrow.length)}">
+    <h3>${nodes.down.title}</h3>${modes}${ds.mask?kv("WSTRB",ds.mask):""}${sides}</section>`;
+}
+
 function datapathMonitors({s,datapath,ds},d,core,link,L,trace){
   const {aw,fetch,write}=datapath;
   const active=new Set(d.ids);
-  if(ds&&(ds.wide.length||ds.narrow.length))active.add("down");
-  const coreTitle=trace.meta?.coreArch==="dual"?"Proto-Core · Dual-Issue · 64-bit AXI":trace.meta?.coreArch==="quad"?"Proto-Core · Quad-Issue · 128-bit AXI":"Proto-Core · Single-Issue";
   const monitor=(id,body,action="")=>`<section data-monitor="${id}" data-active="${active.has(id)}">
-    <h3>${id==="core"?coreTitle:nodes[id].title}${action}</h3>${body}</section>`;
+    <h3>${id==="core"?coreTitle(trace):nodes[id].title}${action}</h3>${body}</section>`;
   if(fetch)core+=kv("I-Cache",hex(fetch.address)+" · "+(fetch.hit?L("命中","Hit"):L("未命中","Miss")));
   if(s["core.dbus_valid"])core+=kv("LSU · "+(s["dcache.cacheable"]?L("可缓存","Cacheable"):L("非缓存","Uncached")),
     (s["core.dbus_write"]?L("写请求 ","Store "):L("读请求 ","Load "))+hex(s["core.dbus_addr"]));
@@ -407,18 +424,7 @@ function datapathMonitors({s,datapath,ds},d,core,link,L,trace){
     return `<div class="kv" data-target="${address===target}"><span>${label}</span>
       <strong>${hex(value)}${report&&value===1?" · PASS":""}</strong></div>`;
   }).join("");
-  let downsizer="";
-  if(ds){
-    const channels=side=>side.map(c=>c.ch+(c.fire?" ✓":" WAIT")).join(" · ")||"—";
-    const modes=ds.requests.map(r=>
-      kv(r.size>2?L("突发拆拍","Burst split"):L("模式","Mode"),downsizerMode(r,L))+
-      kv(r.ch+"SIZE · "+r.ch+"LEN",r.size+" · "+r.len)+
-      (r.size>2?kv(L("窄端剩余拍数","Narrow beats remaining"),r.remaining):"")).join("");
-    const sides=ds.mask?kv(L("宽端 ","Wide ")+channels(ds.wide),L("窄端 ","Narrow ")+channels(ds.narrow)):
-      kv(L("宽端通道","Wide side"),channels(ds.wide))+kv(L("窄端通道","Narrow side"),channels(ds.narrow));
-    downsizer=monitor("down",modes+(ds.mask?kv("WSTRB",ds.mask):"")+sides);
-  }
-  return monitor("core",core,link)+monitor("xbar",bus)+downsizer+monitor("sram",port+words,
+  return monitor("core",core,link)+monitor("xbar",bus)+downsizerMonitor(ds,L)+monitor("sram",port+words,
     " · S2 · "+L("写前原值","Pre-edge values"));
 }
 
@@ -437,7 +443,8 @@ export function replayMonitors(trace,frames,index,d,L,drilldown){
       key.startsWith("SDRAM ")&&t<=trace.windows[f.segment][1]))
   };
   const op={issue:L("派发","Issue"),ex:L("执行","EX"),retire:L("提交","Retire")};
-  const core=stageStrip(coreStages(trace.id,f,d,L),L)+kv("Fetch PC",hex(s["core.dbg_fetch_pc"]))+
+  const stages=stageStrip(coreStages(trace.id,f,d,L),L);
+  const registers=kv("Fetch PC",hex(s["core.dbg_fetch_pc"]))+
     f.instructions.map(i=>kv(op[i.stage]+" · "+i.unit.toUpperCase(),hex(i.pc)+" · "+esc(i.asm))).join("")+
     (s["core.trap_valid"]?kv("trap_mcause · trap_mepc",hex(s["core.trap_mcause"])+" · "+hex(s["core.trap_mepc"])):"");
   const b=d.bus;
@@ -445,21 +452,30 @@ export function replayMonitors(trace,frames,index,d,L,drilldown){
     kv("PENABLE · PREADY["+b.slot+"]",+b.access+" · "+(+b.ready))+kv("PADDR",hex(b.offset,4))+
     kv(b.write?"PWDATA":"PRDATA",b.value===null?L("尚未就绪","Not accepted"):hex(b.value))):"";
   const link=drilldown?`<a id="socCoreMonitorLink" href="${esc(drilldown.href)}">${drilldown.label}</a>`:"";
-  if(f.program)return board[f.program]()+group("Proto-Core · Single-Issue",core+
-    kv(L("结果字 (PASS)","Result word (PASS)"),hex(s["sram.mem_2000"])),link)+apb+busMonitor(d,L);
+  const core=stages+registers;
+  if(f.program){
+    const result=kv(L("结果字 (PASS)","Result word (PASS)"),hex(s["sram.mem_2000"]));
+    const devices=board[f.program]();
+    const monitors=f.ds?downsizerMonitor(f.ds,L)+group(coreTitle(trace),stages,link)+devices+
+      group(L("核内采样","Core signals"),registers+result):devices+group(coreTitle(trace),core+result,link);
+    return monitors+apb+busMonitor(d,L);
+  }
   if(f.datapath)return datapathMonitors(f,d,core,link,L,trace);
-  return group("Proto-Core · "+(trace.meta?.coreArch==="dual"?"Dual-Issue · 64-bit AXI":trace.meta?.coreArch==="quad"?"Quad-Issue · 128-bit AXI":"Single-Issue"),core,link)+(board[trace.id]?.()??"")+apb+
+  return group(coreTitle(trace),core,link)+(board[trace.id]?.()??"")+apb+
     (trace.id==="dma-coherence"?"":busMonitor(d,L));
 }
 
 function provenance(trace,windows,L){
   const config=addressConfig("replay",null,trace);
-  const program=isSingleProgram(trace.id),datapath=trace.id.startsWith("core-datapath");
+  const gpio=captureField(trace,"gpioStimulus"),pins=captureField(trace,"pinStimulus");
+  const program=isProgramScene(trace.id),datapath=trace.id.startsWith("core-datapath");
   return `${replayHeading(trace.source)}<p>${captureScope(trace,L)}</p>
     <p>${program?L("上升沿前采样。程序从 SRAM 启动，向 0x0f002000 写入 1 表示 PASS。",
       "Pre-edge samples. The program boots from SRAM and writes 1 to 0x0f002000 for PASS."):datapath?L("采样点位于上升沿前。程序仅将数据基址移至 0x0f002000。PASS 结果字写入 1 后，下一拍可见 PASS。",
       "Samples precede the rising edge. Only the data base changes to 0x0f002000. PASS is visible one sample after writing 1 to the report word."):
       L("采样点位于时钟上升沿前。每个窗口连续回放至末拍。串口输出按完整仿真中非回环模式的 THR 写入顺序还原。","Samples precede the rising edge. Playback stops at the end of each window. UART output follows non-loopback THR writes from the full run.")}</p>
+    ${gpio?kv(esc(gpio.pin),"↑ T"+gpio.rise+" · ↓ T"+gpio.fall):""}
+    ${pins?kv("SPI MISO",esc(pins.spi_miso))+kv(L("I²C 从机数","I²C slaves"),pins.i2cSlaves.length):""}
     ${trace.dmaAudit?`<p>${L("原测试以轮询检查结果。演示程序只把 DMA CTRL 从 1 改为 3，额外使能 IRQ6。两次运行均通过。","The polling test and its IRQ6-enabled variant both passed. Only DMA CTRL changed from 1 to 3.")}</p>`:""}
     ${kv(L("仿真总周期数","Full run"),numeric.format(trace.cycles))}${kv(L("已采集周期数","Captured cycles"),numeric.format(trace.frames.length))}
     <div class="sr-windows">${windows.map((w,i)=>`<div><span>${windowLabel(i,L)} · ${w.title}</span><small>${cycleRange(w,L)}</small></div>`).join("")}</div>
@@ -569,11 +585,18 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     ? Number(rawCycle) : null;
   let timer=null,speed=1,expanded=false,guide,cursor,details,detailsLang,scrubFrame=0,pendingScrub=null,urlTimer=null;
   const options=()=>[
-    [L("Single-Issue · 连续教学程序","Single-Issue · Continuous programs"),isSingleProgram],
-    [L("核心指令流","Core instruction streams"),id=>id.startsWith("core-datapath")],
-    [L("系统交互 · 分段回放","System interactions · Capture windows"),id=>!isSingleProgram(id)&&!id.startsWith("core-datapath")]
-  ].map(([label,include])=>`<optgroup label="${label}">`+Object.entries(scenarios).filter(([key])=>include(key))
-    .map(([key,names])=>`<option value="${key}" ${name===key?"selected":""}>${L(...names)}</option>`).join("")+"</optgroup>").join("");
+    [L("连续教学程序","Continuous programs"),Object.entries(programNames)],
+    [L("核心指令流","Core stream"),[["core-datapath",["核心指令流","Core instruction stream"]]]],
+    [L("系统交互 · 分段回放","System interactions · Capture windows"),Object.entries(scenarios).filter(([id])=>!supportsArch(id))]
+  ].map(([label,items])=>`<optgroup label="${label}">`+items.map(([key,names])=>
+    `<option value="${key}" ${programBase(name)===key?"selected":""}>${L(...names)}</option>`).join("")+"</optgroup>").join("");
+  function architectureSwitch(){
+    if(!supportsArch(name))return "";
+    const choices=[["single","Single 32b"],["dual","Dual 64b"],["quad","Quad 128b"]];
+    return `<div id="srArch" role="group" aria-label="${L("处理器架构","Architecture")}">`+
+      choices.map(([key,label])=>`<button type="button" data-arch="${key}" aria-pressed="${programArch(name)===key}"
+        title="${L("切换至同一阶段的起始拍","Switch to the start of this phase")}">${label}</button>`).join("")+"</div>";
+  }
   const eventButton=(action,title,label)=>`<button data-replay="${action}" aria-label="${title}" title="${title}">${label}</button>`;
   const nextLabel=()=>L("下一阶段","Next phase");
   const timelineLabel=()=>L("事件时间轴","Events")+(expanded?" ▾":" ▴");
@@ -581,10 +604,10 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     const previous=L("上一阶段","Previous phase");
     const flow=guide.intro.split(" → ").map(step=>`<span>${esc(step)}</span>`).join(" → ");
     const marks=guide.phases.map(({t,title},i)=>
-      `<button data-tick="${t}" title="${title} · ${cycleLabel(t,L)}"><b>${i+1} ·</b> ${title}</button>`).join("");
-    const bookmarks=name==="spi-i2c"||name==="dma-tcm"?
+      `<button data-tick="${t}" title="${title} · ${cycleLabel(t,L)}"><b>${supportsArch(name)?"T"+t:i+1+" ·"}</b> ${title}</button>`).join("");
+    const bookmarks=["spi-i2c","dma-tcm"].includes(programBase(name))?
       `<select id="srBookmark" aria-label="${L("全部书签","All bookmarks")}"><option value="">${L("书签","Bookmarks")}</option>`+
-      trace.bookmarks.map(([t,zh,en])=>`<option value="${t}">T${t} · ${esc(L(zh,en))}</option>`).join("")+"</select>":"";
+      (trace.eventBookmarks??trace.bookmarks).map(([t,zh,en])=>`<option value="${t}">T${t} · ${esc(L(zh,en))}</option>`).join("")+"</select>":"";
     return `<div class="sr-guide">
       <div class="sr-intro"><b>${L("主线","Flow")}</b><div>${flow}</div></div>
       <div class="sr-nav"><b id="srPosition"></b>
@@ -624,7 +647,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     $("#srPosition").textContent=current?cursor.count:L("启动准备中","Before phase 1");
     $("[data-replay=back]").disabled=!previous;
     $("#srReturn").hidden=!reference;
-    if(reference&&isSingleProgram(name))$("#srReturn").textContent=L("↩ 跳回 T","↩ Back to T")+reference.t;
+    if(reference&&isProgramScene(name))$("#srReturn").textContent=L("↩ 跳回 T","↩ Back to T")+reference.t;
     for(const b of content.querySelectorAll(".sr-marks button")){
       const reached=Number(b.dataset.tick)===current?.t;
       b.setAttribute("aria-pressed",reached);
@@ -674,7 +697,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     }
   }
   function scheduleUrl(dragging){
-    if(timer||performance.now()-lastUrlAt<400){
+    if(timer||dragging&&performance.now()-lastUrlAt<400){
       if(!urlTimer)urlTimer=setTimeout(flushUrl,400);
     }else if(dragging){
       // replaceState can force layout even on the range thumb alone.
@@ -747,10 +770,10 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     summary.title=L(...eventNames[d.kind])+" · "+d.notes.join(" · ");
     $("#srDetails").textContent=L("本拍详情","Details")+" ("+d.events.length+")";
     const flows=replayFlows(f,d);
-    const query=new URLSearchParams({arch:trace.meta?.coreArch??"single",socScene:name,t:cycle,lang,theme});
+    const query=new URLSearchParams({arch:programArch(name),socScene:name,t:cycle,lang,theme});
     const local=f.tcm&&(f.tcm.fetch||f.tcm.executing||f.tcm.jump||f.tcm.load||f.tcm.localReturn);
     const quiet=local?tcmAction(f.tcm,L):flows.length?"":quietCore(f,d,L);
-    const coreDrilldown={href:"pipeline.html?"+query,label:L("查看核内 T","Inspect core · T")+cycle+" ↘",focus:coreFocus(name,f),quiet};
+    const coreDrilldown={href:"pipeline.html?"+query,label:L("打开流水线 ↗","Open pipeline ↗"),focus:coreFocus(name,f),quiet};
     if(state.view==="live"){
       const focused=document.activeElement?.id;
       $("#srMonitors").innerHTML=replayMonitors(trace,frames,index,d,L,coreDrilldown);
@@ -771,19 +794,19 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       if(wide.some(fired)||narrow.some(fired))handshakes.add("down");
       for(const flow of flows)if(flow.links[0]==="core-xbar")flow.links[0]="down-xbar";
       for(const {ch,returning,fire} of wide)
-        flows.push({links:["core-down"],channel:ch,reverse:returning,wait:!fire,m:0});
+        flows.push({links:["core-down"],channel:ch,reverse:returning,wait:!fire,m:0,fault:d.fault?.channel===ch});
       if(wide.length||narrow.length)lit.add("down");
       if(wide.length)lit.add("core");
     }
     paintGraph({...d,ids:[...lit],handshakes,coreDrilldown,flows,meta:trace.meta});
-    app.dataset.cycle=t;app.dataset.scenario=name;
+    app.dataset.cycle=t;app.dataset.scenario=name;app.dataset.program=programBase(name);
   }
   function render(){
     preview.hidden=true;
     const label=nextLabel();
     $("#socBand").innerHTML=`<strong id="srStep" aria-live="polite"></strong><span id="srSummary"></span>
       <button id="srDetails" data-replay="details" aria-haspopup="dialog" aria-controls="socModal" ${trace?"":"hidden"}></button>
-      <select id="srScene" aria-label="${L("仿真场景","Scenario")}">${options()}</select>${eventButton("event",label,label+" →")}`;
+      <select id="srScene" aria-label="${L("仿真场景","Scenario")}">${options()}</select>${architectureSwitch()}${eventButton("event",label,label+" →")}`;
     if(!trace){
       $("#srSummary").textContent=L("正在读取仿真窗口…","Loading capture…");
       content.textContent="";timeline.replaceChildren();controls.replaceChildren();return;
@@ -821,16 +844,16 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     initialCycle=null;
     if(timer)updatePlay();
   }
-  async function load(scene,redraw=render,requestedCycle=null){
+  async function load(scene,redraw=render,requestedCycle=null,phase=-1){
     const request=++version;
     stop();name=scene;trace=null;details=null;index=null;
-    state.view="live";state.node=primary[name];
+    state.view="live";state.node=primary[programBase(name)];
     url.searchParams.set("scene",name);
-    initialCycle=requestedCycle??(isSingleProgram(name)||name.startsWith("core-datapath")?0:null);
+    initialCycle=requestedCycle??(supportsArch(name)?0:null);
     if(initialCycle===null)url.searchParams.delete("t");
     else url.searchParams.set("t",initialCycle);
     history.replaceState(null,"",url);
-    delete app.dataset.scenario;
+    delete app.dataset.scenario;delete app.dataset.program;
     delete app.dataset.cycle;
     redraw();paintGraph({metric:()=>"",ids:[],edges:[],coreDrilldown:null});
     camera.activate("replay:"+name);
@@ -840,6 +863,8 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       const result=await capture.pending;
       if(request!==version)return;
       trace=result;frames=decodeFrames(trace);
+      // Preserve the lesson, never the old architecture's cycle number.
+      if(phase>=0)index=replayGuide(trace,frames,L).phases[phase].index;
       onTraceLoaded();
       render();
       revealActivity();
@@ -906,6 +931,9 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     if(e.persisted&&state.mode==="replay"&&trace)seek(index);
   });
   app.addEventListener("click",e=>{
+    const arch=e.target.closest("#srArch button")?.dataset.arch;
+    if(arch&&state.mode==="replay"&&trace&&arch!==programArch(name))
+      return load(sceneForArch(name,arch),showLive,null,cursor.i);
     const b=e.target.closest("[data-tick],[data-replay]");
     if(state.mode!=="replay"||!b||!trace)return;
     if(b.dataset.tick!==undefined)jump(frames.findIndex(f=>f.t===Number(b.dataset.tick)));
@@ -933,7 +961,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       flushUrl();
     }
     if(e.target.id==="srSpeed"){speed=Number(e.target.value);if(timer){stop();play();}}
-    if(e.target.id==="srScene")load(e.target.value,showLive);
+    if(e.target.id==="srScene")load(sceneForArch(e.target.value,programArch(name)),showLive);
     if(e.target.id==="srBookmark"&&e.target.value){
       jump(frames.findIndex(f=>f.t===Number(e.target.value)));
       e.target.value="";
@@ -960,7 +988,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       stop();preview.hidden=true;version++;
       if(trace&&frames?.[index])initialCycle=frames[index].t;
       trace=null;frames=null;details=null;
-      delete app.dataset.scenario;delete app.dataset.cycle;
+      delete app.dataset.scenario;delete app.dataset.program;delete app.dataset.cycle;
     }
   };
 }

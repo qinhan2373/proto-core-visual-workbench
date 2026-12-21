@@ -3,13 +3,14 @@ import {checkWideSocTraces} from "./check_soc_wide_datapath.mjs";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
-import {decodeFrames,describe,scenarios,pair,transfers,apb,command,hex} from "../js/soc-transactions.js?v=drill15-1";
+import {decodeFrames,describe,scenarios,pair,transfers,apb,command,hex} from "../js/soc-transactions.js?v=wide-programs-1";
 import {nodes,windows,slots} from "../js/soc-map.js?v=soc-sta-5";
 import {addressConfig,romCapacity,lookupLabel,resolveLookup} from "../js/soc-lessons.js?v=soc-address-a1";
 import {placePacket} from "../js/soc-drawing.js?v=drill15-1";
 
-import {adjacentSample,replayGuide} from "../js/soc-replay-guide.js?v=drill15-1";
-import {handshakeEndpoints,replayMonitors} from "../js/soc-replay.js?v=drill15-1";
+import {coreApbPeers} from "../js/soc-core-apb.js?v=wide-programs-1";
+import {adjacentSample,replayGuide} from "../js/soc-replay-guide.js?v=wide-programs-1";
+import {handshakeEndpoints,replayMonitors} from "../js/soc-replay.js?v=wide-programs-1";
 
 const peripheralPrograms = {
   "spi-i2c": {cycles:387, issued:102, marks:[25,36,74,86,88,116,117,136,212,221,301,304,305,335,367,383]},
@@ -22,7 +23,7 @@ const programs = {
   "bus-fault-trap": {cycles:181, issued:45, marks:[36,37,82,91,92,111,156,170,177]}
 };
 const paths=Object.keys(scenarios);
-assert.deepEqual(new Set(paths),new Set([...Object.keys(programs),"timer-uart","plic-irq","dma-coherence","nor-sdram","core-datapath","core-datapath-dual","core-datapath-quad"]));
+assert.deepEqual(new Set(paths),new Set([...Object.keys(programs),...widePrograms.flatMap(id=>[id+"-dual",id+"-quad"]),"timer-uart","plic-irq","dma-coherence","nor-sdram","core-datapath","core-datapath-dual","core-datapath-quad"]));
 assert.deepEqual(scenarios["core-datapath"],["核心指令流（Single · 32-bit · 214 拍）","Core stream (Single · 32-bit · 214 cycles)"]);
 const legacyPaths=paths.filter(name=>!Object.hasOwn(programs,name)&&!name.endsWith("-dual")&&!name.endsWith("-quad"));
 const traces=await Promise.all(legacyPaths.map(async name=>{
@@ -496,7 +497,57 @@ for(const slot of [0,14]){
 }
 console.log("APB P0/P14 · isolated setup, wait and completion checks passed (zh/en)");
 
-await checkWideSocTraces(widePrograms, checkWideProgram);
+await checkWideSocTraces(widePrograms,(wide,transfers)=>{
+  checkWideProgram(wide,transfers);
+  const {trace,program,id}=wide;
+  // Also exercise a metadata-only export without modifying the capture.
+  const metaOnly={...trace};
+  for(const key of ["uart","txdFrames","gpioStimulus","pinStimulus"])delete metaOnly[key];
+  const frames=decodeFrames(metaOnly);
+  const absCycles=frames.map(f=>f.t);
+  const peers=coreApbPeers({...trace,meta:{...trace.meta,absCycles,windows:[[0,frames.length-1]]}});
+  for(const [i,{s}] of frames.entries()){
+    const bus=apb(s);
+    assert.equal(!!peers[i],!!bus,id+" APB T"+i);
+    if(bus)assert.equal(peers[i].accepted,bus.fire);
+  }
+  const marks=trace.bookmarks.map(([t])=>t);
+  const events=new Set(trace.eventBookmarks.map(([t])=>t));
+  assert.equal(marks.length,6);
+  for(const lang of [zh=>zh,(_,en)=>en]){
+    const guide=replayGuide(trace,frames,lang);
+    assert.deepEqual(guide.phases.map(p=>p.t),marks,id);
+    const story=[guide.intro,...guide.phases.flatMap(p=>[p.title,p.why])].join(" ");
+    assert.doesNotMatch(story,/undefined|NaN/,id);
+    for(const [,t] of story.matchAll(/T(\d+)/g))assert(events.has(Number(t)),id+" unexpected T"+t);
+    for(const [i,f] of frames.entries()){
+      assert.equal(f.program,program);
+      const detail=describe(f,lang),read=guide.reading(f,detail);
+      const html=replayMonitors(trace,frames,i,detail,lang);
+      assert.match(html,/AXI Downsizer/);
+      assert.match(html,trace.meta.coreArch==="dual"?/Dual-Issue/:/Quad-Issue/);
+      assert.equal((html.match(/data-stage=/g)??[]).length,5);
+      for(const line of [read.title,read.now,read.context,read.follow,read.watch,html]){
+        assert(line,id+" T"+f.t);
+        assert.doesNotMatch(line,/undefined|NaN/,id+" T"+f.t);
+      }
+      if(program==="uart-hello"){
+        assert.equal(f.consoleText,String.fromCharCode(...trace.uart.filter(([t])=>t<=i).map(([,v])=>v)));
+        if(i===marks[2])assert.equal(f.tx.bit,0);
+      }
+      if(program==="gpio-led-irq"&&i===marks[3])assert.match(read.now,/CLAIM=3/);
+      if(program==="bus-fault-trap"&&[marks[0],marks[2]].includes(i))
+        assert.equal(detail.fault.code,i===marks[0]?"DECERR":"SLVERR");
+      if(id==="bus-fault-trap-quad"&&i===29)assert.match(read.follow,/T30.*mcause=5/);
+      if(f.tcm?.fetch)assert(read.follow.includes("0x"+frames[i+1].s["tcm.itcm_rdata"].padStart(trace.meta.coreAxiDw/4,"0")));
+      if(id==="dma-tcm-quad"&&[224,225].includes(i)){
+        assert.equal(f.tcm.refill.t,221);
+        assert.match(read.now,/ITCM.*SRAM.*T221/);
+        assert(!f.ds.wide.some(c=>c.ch==="AR"));
+      }
+    }
+  }
+});
 
 // Check the presentation against the native program's retired branch,
 // independently of the B-immediate decoder used for the replay guide.

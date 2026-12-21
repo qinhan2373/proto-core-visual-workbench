@@ -256,7 +256,7 @@ class ArchitectureWorkbench {
     if (action && player?.program && player.source !== "file" && Number(action.dataset.actionCycle) === player.k)
       hash.set("a", action.dataset.inst + ":" + player.k);
     const url = new URL(location.href);
-    if(single && player?.source==="soc") {
+    if(player?.source==="soc") {
       // Keep the absolute query and local replay hash on the same history entry.
       const {socScene,absCycles}=player.program.trace.meta;
       url.searchParams.set("socScene",socScene);
@@ -265,7 +265,13 @@ class ArchitectureWorkbench {
       for(const key of ["socScene","socTrace","t"])url.searchParams.delete(key);
     }
     url.hash = hash.toString();
-    if (url.href !== location.href) history.replaceState(null, "", url);
+    // A same-document hash change can force layout of the just-painted SVG.
+    // Coalesce slider input until after paint. Release and explicit jumps
+    // still commit the absolute cycle and local hash together immediately.
+    clearTimeout(this.locationTimer);
+    if (player?.scrubbing && player.source==="soc") {
+      this.locationTimer = setTimeout(() => this.syncLocation(), 80);
+    } else if (url.href !== location.href) history.replaceState(null, "", url);
   }
 
   dismissInspector() {

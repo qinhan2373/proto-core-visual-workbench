@@ -159,7 +159,10 @@ export class ProgramControls {
       sliderRaf = 0;
       const target = pendingCycle;
       pendingCycle = null;
-      if (target != null) this.seek(target);
+      if (target == null) return;
+      this.scrubbing = true;
+      try { this.seek(target); }
+      finally { this.scrubbing = false; }
     };
     $("cycleSlider").addEventListener("pointerdown", () => this.stop());
     $("cycleSlider").oninput = (e) => {

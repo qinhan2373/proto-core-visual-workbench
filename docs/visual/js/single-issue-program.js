@@ -1,3 +1,4 @@
+import {programBase} from "./soc-single-programs.js?v=wide-programs-1";
 import {dividerSample} from "./pipeline-config.js";
 import {cacheBusStory} from "./cache-bus-story.js";
 import {phrase} from "./workbench-i18n.js?v=5e832a8284d1e9ce";
@@ -38,7 +39,7 @@ function phaseOf(trace, gate, k) {
   if(gate.state==="ISSUED") return "issue";
   if(waitingForBus(trace,k,"d")) return "memory";
   // Dispatch can still be idle when the local instruction port accepts a fetch.
-  if(gate.state==="IDLE" && trace.meta?.socScene==="dma-tcm" &&
+  if(gate.state==="IDLE" && programBase(trace.meta?.socScene)==="dma-tcm" &&
       trace.bit("top.itcm_enable",k) && trace.bit("top.itcm_ready",k)) return "itcm-fetch";
   if(gate.state==="IDLE" && waitingForBus(trace,k,"i")) return "fetch-wait";
   if(gate.state==="HELD") {

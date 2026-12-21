@@ -1,5 +1,5 @@
 import {textWidth} from "./svg-metrics.js?v=svg-perf-1";
-import {isSingleProgram,accessFault,responses,tcmSample,tcmAction,serialSample,i2cPhase} from "./soc-single-programs.js?v=perip-tcm-1";
+import {programBase,isProgramScene,busFault,accessFault,responses,tcmSample,tcmAction,serialSample,i2cPhase} from "./soc-single-programs.js?v=wide-programs-1";
 
 const source="soc";
 const $=id=>document.getElementById(id);
@@ -34,26 +34,36 @@ async function wideCompanion(raw,soc){
   if(!soc?.meta?.downsizerActive||soc.id!==meta.socScene||soc.meta.coreArch!==meta.coreArch||
     soc.meta.coreAxiDw!==meta.coreAxiDw||soc.cycles!==cycles||soc.frames.length!==cycles||
     !soc.frames.every((frame,i)=>frame.t===meta.absCycles[i]))throw Error("Wide SoC capture mismatch");
-  const {decodeFrames,transfers,downsizerMode}=await import("./soc-transactions.js?v=perip-tcm-1");
-  const {wideBookmarks}=await import("./soc-replay-guide.js?v=perip-tcm-1");
+  const {decodeFrames,transfers,downsizerMode,sources}=await import("./soc-transactions.js?v=wide-programs-1");
+  const {wideBookmarks}=await import("./soc-replay-guide.js?v=wide-programs-1");
   const samples=decodeFrames(soc);
   const peer=samples.map(({s,ds})=>{
     const peripherals=transfers(s).map(({m,ch,id,target,fire})=>{
       const key="m"+m+".",prefix=ch.toLowerCase();
-      const detail={bus:"axi",targetIndex:target};
+      const detail={bus:"axi",targetIndex:target,master:"M"+m,channel:ch};
       for(const suffix of ["valid","ready","addr","data","strb","resp","id","len","size","last"]){
         const pin=prefix+suffix;
         if(s[key+pin]!=null)detail[pin]=s[key+pin];
       }
       const req=m===0&&["R","W","B"].includes(ch)&&ds.requests.find(r=>r.ch===(ch==="R"?"AR":"AW"));
       const origin=req?{channel:req.ch,address:req.address,cycle:req.t}:null;
-      return {name:id??"unresolved",master:m,channel:ch,accepted:fire,wait:!fire,detail,origin};
+      const name=id==="bridge"?"apb":id??(target===8?"unmapped":"unresolved");
+      return {name,master:m,channel:ch,accepted:fire,wait:!fire,detail,origin};
     });
-    return {peripherals,ds};
+    const interrupts=[{source:"external",delivered:!!s["core.irq_external"]}];
+    for(const [i,source] of sources.entries()){
+      const mask=1<<i;
+      interrupts.push({source,pending:!!(s["plic.pending"]&mask),enabled:!!(s["plic.enable"]&mask),
+        claimed:!!(s["plic.claimed"]&mask),detail:{id:i+1,level:s["plic."+source+"_irq"],
+          claimFire:!!s["plic.claim_fire"]&&s["plic.best_id"]===i+1}});
+    }
+    return {peripherals,ds,interrupts};
   });
   const windows=[[0,cycles-1,meta.absCycles[0],meta.absCycles.at(-1)]];
-  const data={...raw,frames:soc.frames,meta:{...meta,peer,bookmarks:wideBookmarks(samples),window:0,windows}};
-  return {data,downsizerMode};
+  const bookmarks=isProgramScene(soc.id)?(soc.eventBookmarks??soc.bookmarks)
+    .map(([cycle,labelZh,labelEn])=>({cycle,labelZh,labelEn})):wideBookmarks(samples);
+  const data={...raw,frames:soc.frames,meta:{...meta,peer,bookmarks,window:0,windows}};
+  return {data,downsizerMode,samples};
 }
 
 // Slice only discontinuous captures with local instruction references.
@@ -560,13 +570,13 @@ const digits=value=>hex(value&0xffff,4).slice(2);
 
 // Fold only confirmed transfers into the display history. A seek can then
 // render any sample without depending on playback order or looking ahead.
-function peripheralHistory(scene,ports,apbPeers){
+function peripheralHistory(base,ports,apbPeers){
   let text="",tx,device="sysctrl",id,spiByte;
   const fifo=[];
   return ports.map((s,k)=>{
     const prev=ports[k-1],peer=apbPeers[k];
     const access=peer?.accepted&&!s["bridge.p_err"]?peer.detail:null;
-    if(scene==="uart-hello"){
+    if(base==="uart-hello"){
       if(access?.write&&access.bridgeAddress===0x10000000&&(access.wstrb&1)&&
         !(s["uart.lcr"]&128)&&s["uart.thr_wr"]&&s["uart.thr_push"]&&!s["uart.loopback"]){
         const byte=s["uart.wbyte"];
@@ -656,7 +666,7 @@ function mmioFact(s,apb,m0,trace,k,L){
     rows:[label,operation,[note,phase].filter(Boolean).join(" · ")]};
 }
 
-function paintPeripheral(hud,scene,s,io,L){
+function paintPeripheral(hud,base,s,io,L){
   // The HUD has a fixed set of slots for the lifetime of a scene.
   let slot=0;
   const item=(kind,text)=>{
@@ -671,13 +681,13 @@ function paintPeripheral(hud,scene,s,io,L){
     else delete el.dataset.on;
     setAttr(el,"aria-label",label+(on?L("，亮"," on"):L("，灭"," off")));
   }
-  if(scene==="uart-hello"){
+  if(base==="uart-hello"){
     item("io-terminal","UART ▸ "+io.text+"▌");
     const phase=io.bit===0?L("起始位","Start"):io.bit===9?L("停止位","Stop"):"D"+(io.bit-1);
     const state=io.byte!=null?L("发送 ","Sending ")+uartChar(io.byte)+" · "+phase:
       s["uart.tx_busy"]?L("装载中","Loading"):L("空闲","Idle");
     lamp("TXD "+state,io.byte!=null);
-  }else if(scene==="gpio-led-irq"){
+  }else if(base==="gpio-led-irq"){
     const led=s["gpio.gpio_out"];
     item("io-label","LED "+hex(led,4));
     const grid=item("io-leds");
@@ -701,8 +711,8 @@ function paintPeripheral(hud,scene,s,io,L){
 
 // The companion carries the same port deltas as the SoC replay. Read only
 // this window, without borrowing a later bookmark or an idle data value.
-function programActivity(scene,s,prev,instructions,events,L){
-  if(scene==="dma-tcm"){
+function programActivity(base,s,prev,instructions,events,L){
+  if(base==="dma-tcm"){
     const port=tcmSample(s,prev,instructions);
     const value=port.fetch?s["tcm.ibus_addr"]:port.load?s["core.dbus_addr"]:port.localReturn?s["tcm.dtcm_rdata"]:
       port.external?s["tcm.ext_addr"]:port.returned?s["tcm.ext_rdata"]:port.readBeat?s["m1.rdata"]:null;
@@ -718,12 +728,12 @@ function programActivity(scene,s,prev,instructions,events,L){
   return "";
 }
 
-export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=uxm1"),soc){
+export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=wide-programs-1"),soc){
   const scene=url.searchParams.get("socScene");
   const {decodeCompanion,coreApbPeers}=await apb;
   const capture=decodeCompanion(await read("data/proto-soc/core-traces/"+scene+".json"));
   const wide=capture.meta?.downsizerActive===true;
-  const {data:raw,downsizerMode}=wide?await wideCompanion(capture,soc):{data:capture};
+  const {data:raw,downsizerMode,samples}=wide?await wideCompanion(capture,soc):{data:capture};
   const {meta}=raw, abs=meta?.absCycles;
   const windows=meta?.windows??(meta?.downsizerActive&&Array.isArray(abs)&&abs.length&&
     abs.every((cycle,i)=>i===0||cycle===abs[i-1]+1)?[[0,abs.length-1,abs[0],abs.at(-1)]]:null);
@@ -741,21 +751,22 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
     throw Error(L("SoC 核内轨迹或窗口无效","Invalid SoC core trace or capture windows"));
   raw.meta={...meta,windows};
   const datapath=scene==="core-datapath"?datapathSamples(raw):null;
-  const apbPeers=wide?[]:coreApbPeers(raw);
-  const ports=[];
-  const peripheral=peripheralScenes.has(scene);
-  if(scene==="dma-tcm"||peripheral){
+  const apbPeers=coreApbPeers(raw);
+  const base=programBase(scene);
+  const program=isProgramScene(scene);
+  const ports=samples?.map(f=>f.s)??[];
+  const peripheral=peripheralScenes.has(base);
+  if(!wide&&(base==="dma-tcm"||peripheral)){
     for(const [k,{delta}] of raw.frames.entries()){
       const prev=abs[k]===abs[k-1]+1?ports[k-1]:null;
       ports.push({...prev,...delta});
     }
   }
-  const ioHistory=peripheral&&scene!=="gpio-led-irq"?peripheralHistory(scene,ports,apbPeers):null;
+  const ioHistory=peripheral&&base!=="gpio-led-irq"?peripheralHistory(base,ports,apbPeers):null;
   const peer=meta.peer??raw.frames?.map(frame=>frame.peer)??[];
   const bookmarks=(meta.bookmarks??[]).filter(mark=>abs.includes(mark.cycle));
   const input=url.searchParams.get("t");
   const requested=/^\d+$/.test(input)&&Number.isSafeInteger(Number(input))?Number(input):null;
-  const program=isSingleProgram(scene);
   const start=program||scene.startsWith("core-datapath")?abs[0]:bookmarks[0]?.cycle??abs[0];
   let cycle=requested===null?start:abs.reduce((nearest,t)=>
     Math.abs(t-requested)<Math.abs(nearest-requested)?t:nearest);
@@ -869,7 +880,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       syncPeer();
       oldSelect(kind,id);
     };
-    const paintPeer=mountPeerMap(panel,pause,L,wide?meta.coreAxiDw:null,downsizerMode,scene==="dma-tcm");
+    const paintPeer=mountPeerMap(panel,pause,L,wide?meta.coreAxiDw:null,downsizerMode,base==="dma-tcm");
     const controls=append(panel,"div","socCorePeerNav");
     const prev=append(controls,"button","socCorePrev"),next=append(controls,"button","socCoreNext");
     for(const [button,delta] of [[prev,-1],[next,1]]){
@@ -1111,24 +1122,42 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       if(hud){
         hud.href=href;
         hud.title=float.textContent;
-        paintPeripheral(hud,scene,pins,ioHistory?.[first+k],L);
+        paintPeripheral(hud,base,pins,ioHistory?.[first+k],L);
       }
       const badgeParts=bus?datapathBadge(bus,trace,k,L):[apb?.route,apb?.operation,apb?.state,apb&&!confirmedApb?apb.origin:null,
         ...channels,wideFact,!m0.length&&!apb&&!wideFact&&L("M0 · 无 AXI 活动","M0 · No AXI activity"),
         irq.length?"IRQ "+irq.join(" / "):null].filter(Boolean);
-      if(!wide){
+      const fault=wide&&base==="bus-fault-trap"&&busFault(pins);
+      // Native wide trap events identify an instruction, not the CSR
+      // payload. IRQ entry can also occur with no instruction event.
+      const trap=wide?(pins["core.trap_valid"]?{
+        mcause:pins["core.trap_mcause"].toString(16),mepc:pins["core.trap_mepc"].toString(16).padStart(8,"0"),
+        mtval:pins["core.trap_mtval"].toString(16)}:null):trace.eventsAt(k).find(event=>event.kind==="trap");
+      const cause=trap&&parseInt(trap.mcause,16);
+      const pending=wide&&base==="bus-fault-trap"&&!trap&&pins["core.trap_pending"];
+      const trapRows=base==="bus-fault-trap"&&(trap||pending)?
+        [trap?"Fault Ctrl · TRAP":L("异常待处理","Trap pending"),"mcause="+(cause??pins["core.trap_mcause"]),
+          accessFault(cause??pins["core.trap_mcause"])]:null;
+      if(wide&&program){
+        const rows=trapRows??mmio?.rows??(fault?[fault.code,fault.channel??"APB"]:[]);
+        showBadge(href,rows,!!rows.length);
+        badge?.toggleAttribute("data-mmio",!!rows.length);
+      }else if(!wide){
         const rows=mmio?mmio.rows.concat(channels.length?channels:L("AXI 静默","AXI quiet")):badgeParts;
         showBadge(href,rows,Boolean(m0.length||confirmedApb||wideFact));
         badge?.toggleAttribute("data-mmio",Boolean(mmio));
       }
       detail.replaceChildren();
-      const portActivity=pins&&(scene==="dma-tcm"||scene==="spi-i2c")&&
-        programActivity(scene,pins,k?ports[first+k-1]:null,coreSample.instructions,trace.eventsAt(k),L);
+      const portActivity=pins&&(base==="dma-tcm"||base==="spi-i2c")&&
+        programActivity(base,pins,k?ports[first+k-1]:null,coreSample.instructions,trace.eventsAt(k),L);
       const instruction=mmio&&coreSample.instructions.find(i=>i.unit==="lsu"&&i.stage==="ex");
-      const activity=[instruction?.asm,mmio?.summary,portActivity].filter(Boolean).join(" · ");
+      const refill=samples?.[k].tcm?.refill;
+      const activity=[instruction?.asm,mmio?.summary,portActivity,
+        refill&&L("SRAM 返回 T"+refill.t+" 的缓存行数据","SRAM refill from T"+refill.t),
+        fault&&[fault.channel??"APB",fault.code].join(" · ")].filter(Boolean).join(" · ");
       if(activity){
         const evidence=app.querySelector(".si-evidence");
-        const status=activity+(!m0.length&&!masterTransfers(observed,"M1").length?L(" · AXI 静默"," · AXI quiet"):"");
+        const status=activity+(!m0.length&&!observed?.ds?.wide.length&&!masterTransfers(observed,"M1").length?L(" · AXI 静默"," · AXI quiet"):"");
         evidence.textContent=status;
         evidence.title=status+" · "+player.program.transitionReason(k);
         append(detail,"p","socCorePort",activity);
@@ -1175,13 +1204,15 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
         append(detail,"p",null,fact+(clean?" · "+L("清理完成","Clean complete"):"")+(carry?
           " · "+L("已在 T"+inst.issue+" 派发","Issue before this window T"+inst.issue):""));
       }
-      const trap=trace.eventsAt(k).find(event=>event.kind==="trap");
       const redirect=trace.eventsAt(k).find(event=>event.kind==="redirect"&&event.source==="csr");
-      if(scene==="bus-fault-trap"&&trap){
-        const cause=parseInt(trap.mcause,16);
+      if(trapRows){
         const evidence=app.querySelector(".si-evidence");
-        evidence.textContent="Fault Ctrl · TRAP · mcause="+cause+" · "+accessFault(cause)+" · mepc=0x"+trap.mepc;
-        evidence.title=evidence.textContent+" · mtval=0x"+trap.mtval;
+        evidence.textContent=trapRows.join(" · ")+(trap?" · mepc=0x"+trap.mepc:"");
+        evidence.title=evidence.textContent+(trap?" · mtval=0x"+trap.mtval:"");
+      }
+      if(wide&&trap&&cause===0x8000000b){
+        const evidence=app.querySelector(".si-evidence");
+        evidence.textContent=evidence.title="TRAP · "+L("机器外部中断","Machine external interrupt")+" · mcause="+hex(cause)+" · mepc=0x"+trap.mepc;
       }
       if(trap){
         const saved=trace.value(core+"u_csr.mcause_r",k);
@@ -1241,7 +1272,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
           if(++shown===2)break;
         }
       }
-      syncQuery();
+      if(!player.scrubbing)syncQuery();
     }
 
     let queryTimer=null,lastQueryAt=0;

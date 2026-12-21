@@ -71,7 +71,11 @@ function peripheralSample(pins,entries,origin,access){
   const ready=(readyMask&select)!==0;
   const accepted=access&&ready, wait=access&&!ready;
   const completion=accepted?"apb-access":null;
-  const entry=entries.length===1?entries[0]:null;
+  // Wide captures have no companion table. Project the same fields from
+  // bridge pins after validating the accepted M0 address and write grant.
+  const entry=entries===null?{name,request:true,accepted,wait,completion,
+    detail:{bus:"apb",slot,addr,write,access,ready,wdata:pins["bridge.pwdata"],
+      wstrb:pins["bridge.pstrb"],rdata:pins["bridge.prdata"]}}:entries.length===1?entries[0]:null;
   const detail=entry?.detail;
   if(entry?.name!==name||entry.request!==true||entry.accepted!==accepted||
     entry.wait!==wait||entry.completion!==completion||detail.slot!==slot||
@@ -128,7 +132,7 @@ export function coreApbPeers(raw){
       const access=state===READ_ACCESS||state===WRITE_ACCESS;
       if(!access)origin.setupAbsCycle=cycle;
       const entries=(peer?.[i]??frame.peer)?.peripherals??[];
-      const sample=peripheralSample(pins,entries.filter(entry=>entry.detail?.bus==="apb"),origin,access);
+      const sample=peripheralSample(pins,raw.meta.downsizerActive?null:entries.filter(entry=>entry.detail?.bus==="apb"),origin,access);
       result[i]=sample;
       if(!sample||sample.accepted)origin=null;
       else origin.expected=origin.write?WRITE_ACCESS:READ_ACCESS;

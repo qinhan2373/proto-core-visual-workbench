@@ -1,4 +1,4 @@
-import { startArchitectureWorkbench } from "./architecture-workbench.js?v=svg-perf-1";
+import { startArchitectureWorkbench } from "./architecture-workbench.js?v=wide-programs-1";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=si-replay-review";
@@ -10,14 +10,14 @@ import { portDiagram } from "./single-internals.js";
 import { Model } from "./model.js";
 import { loadJson } from "./data.js?v=5e832a8284d1e9ce";
 import { stateFocus, updateNodeDecorations as updateDispatch } from "./single-issue-dispatch.js?v=si-canvas-2";
-import { createPipelineProgram } from "./single-issue-program.js?v=si-replay-review";
+import { createPipelineProgram } from "./single-issue-program.js?v=wide-programs-1";
 import { resultLogicGeometry } from "./writeback.js?v=5e832a8284d1e9ce";
 import { bindMachine, busMachines, faultPending, singleDivider, lsuMachine, systemStatusPins } from "./proto-core-fsm.js?v=5e832a8284d1e9ce";
 
 import { bindCacheTopology } from "./single-cache.js?v=split-cache-1";
 import { cacheMachines, cacheActivity, cacheConfiguration } from "./multi-cache.js?v=5e832a8284d1e9ce";
 
-import {singlePrograms} from "./soc-single-programs.js?v=perip-tcm-1";
+import {singlePrograms,wideProgramScenes,programArch} from "./soc-single-programs.js?v=wide-programs-1";
 import {pipelineConfig} from "./pipeline-config.js";
 
 const config=pipelineConfig(document.documentElement.dataset.arch);
@@ -28,12 +28,13 @@ const scenes={
   "core-datapath":["核心指令流（Datapath）","Core instruction stream (Datapath)"],
   "core-datapath-dual":["核心指令流（Dual · 64-bit · 165 拍）","Core stream (Dual · 64-bit · 165 cycles)"],
   "core-datapath-quad":["核心指令流（Quad · 128-bit · 147 拍）","Core stream (Quad · 128-bit · 147 cycles)"],
+  ...wideProgramScenes,
   "timer-uart":["定时中断与串口","Timer & UART"],
   "plic-irq":["外设中断与 PLIC","Peripheral IRQ & PLIC"],
   "dma-coherence":["DMA 与缓存一致性","DMA & cache coherence"],
   "nor-sdram":["NOR 启动与 SDRAM","NOR XIP & SDRAM"]
 };
-const supportsScene=id=>config.wide?id==="core-datapath-"+config.key:!id.startsWith("core-datapath-");
+const supportsScene=id=>programArch(id)===config.key;
 const sceneLabel=id=>phrase(...scenes[id]);
 const core=id=>config.wide ? !["irouter","drouter","icache","dcache","arbiter","axi","system"].includes(id) : id.startsWith("top.u_core.") || Object.hasOwn(operators,id) && id!=="i_request_gate";
 const operators={
@@ -261,15 +262,15 @@ function isRetireRoute(key) {
 async function loadDrilldown(url,scene) {
   const style=document.createElement("link");
   style.rel="stylesheet";
-  style.href="css/soc-core-pipeline.css?v=mmio-hud-1";
+  style.href="css/soc-core-pipeline.css?v=wide-programs-1";
   const styled=new Promise((resolve,reject)=>{
     style.onload=resolve;
     style.onerror=()=>reject(Error("Stylesheet · "+style.href));
   });
   document.head.append(style);
   const opened=Promise.all([
-    import("./soc-core-pipeline.js?v=svg-perf-1"),
-    import("./soc-core-apb.js?v=uxm1"),
+    import("./soc-core-pipeline.js?v=wide-programs-1"),
+    import("./soc-core-apb.js?v=wide-programs-1"),
     loadJson("data/proto-soc/core-traces/"+scene+".json"+drillDataVersion),
     config.wide?loadJson("data/proto-soc/traces/"+scene+".json"+drillDataVersion):null
   ]).then(([{openDrilldown},apb,data,soc])=>openDrilldown(url,()=>data,phrase,apb,soc));
