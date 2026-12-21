@@ -431,3 +431,28 @@ body.single-issue {
   & .mc-timing .mc-sta-picker button.sta-back-link {padding:4px 9px;border:1px solid var(--timing);border-radius:5px;background:var(--timing-soft);color:var(--timing-ink)}
   & :is(.topbar,.toolband,.si-cycle-band,.mc-timing #inspector) :is(button,select,summary) {transition-property:transform,box-shadow}
 }
+
+/* Persistent overview motion sits below the value chips and module faces. */
+.single-issue #graph {
+  & .core-flow {color:var(--bundle-color);pointer-events:none}
+  & .core-flow.secondary {opacity:.72}
+  & .core-flow-arrow {
+    fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;
+  }
+  & .core-flow-dot {transform:scale(var(--core-dot-scale,1));fill:currentColor;stroke:var(--canvas);stroke-width:1.2}
+  & .core-flow-center {fill:color-mix(in srgb,white 92%,currentColor);stroke:none}
+  &.core-flow-on :is(.flow-packet.static,.flow-trail),
+  &:not(.mc-cycle-focus) .core-flow,
+  &.editing-wiring .core-flow,
+  &.si-instruction-focus .core-flow:not(.si-instruction-member) {display:none}
+}
+.single-issue .mc-timing .core-flow {display:none}
+@media (prefers-reduced-motion: no-preference) {
+  .single-issue .app:not(.mc-timing) #graph.core-flow-on.mc-cycle-focus:not(.editing-wiring) .edge.cycle-wait .line {
+    animation:core-wait-pulse 2s ease-in-out infinite alternate;
+  }
+}
+@keyframes core-wait-pulse {
+  from {stroke-opacity:.56}
+  to {stroke-opacity:1}
+}

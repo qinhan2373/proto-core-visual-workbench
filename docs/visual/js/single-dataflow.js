@@ -3,6 +3,7 @@ import { axiPhase } from "./multi-bus.js?v=5e832a8284d1e9ce";
 import { parsePathPoints } from "./dataflow.js?v=si-owners-1";
 import { placeSignalLabels } from "./signal-labels.js?v=5e832a8284d1e9ce";
 import { updateSharedInk } from "./single-wire-ink.js?v=si-owners-1";
+import { drawCoreFlows, placeCoreArrows } from "./core-flow-beads.js";
 
 function corePriority(bus) {
   if ([bus.from,bus.to].some(n=>n==="redirect_select" || n==="redirect")) return 0;
@@ -25,6 +26,10 @@ export class SingleDataflow extends WorkbenchDataflow {
 
   constructor(graph,pins) {
     super(graph,pins);
+    globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").addEventListener("change",event=>{
+      this.reduced=event.matches;
+      this.sync(true);
+    });
     const target=el=>el?.closest?.(".flow-chip[data-si-instruction], .si-dispatch-control [data-si-instruction]");
     const hover=el=>{
       if(this.hoverSource===el) return;
@@ -59,7 +64,7 @@ export class SingleDataflow extends WorkbenchDataflow {
   trackedInstruction() {
     const {session}=this.graph, player=session.player;
     const hovering=this.hoverSource?.isConnected ? Number(this.hoverSource.dataset.siInstruction) : null;
-    if(!player?.program?.config?.wide) return this.gateFocus() ? null : hovering;
+    if(!player?.program || (!player.program.config?.wide && this.gateFocus())) return null;
     const locked=this.gateFocus() ? session.dispatchCheck?.instruction : null;
     const id=locked ?? hovering ?? this.graph.stepReading?.trackedId ?? (!this.graph.selected && !session.app.classList.contains("timeline-collapsed") ? player.detail?.selected : null);
     return player.program.frames[player.k]?.byInstruction.has(id) ? id : null;
@@ -84,10 +89,18 @@ export class SingleDataflow extends WorkbenchDataflow {
         wires.add(carrier.e.id);
         marked.add(carrier.g);
       }
+      // One folded conductor may carry several instructions. Include its
+      // physical wire even when the packet belongs to a cache-side hop.
+      for(const item of svg.querySelectorAll("[data-flow-link]")) {
+        if(!item.dataset.siInstruction?.split(" ").includes(String(id))) continue;
+        marked.add(item);
+        if(item.classList.contains("core-flow")) {
+          wires.add(item.dataset.flowLink);
+          marked.add(linkEls.get(item.dataset.flowLink)?.g);
+        }
+      }
       for(const [key,caption] of captions ?? [])
         if(captionOwners.get(key).some(link=>wires.has(link))) marked.add(caption);
-      for(const item of svg.querySelectorAll("[data-flow-link]"))
-        if(item.dataset.siInstruction===String(id)) marked.add(item);
     }
     for(const item of svg.querySelectorAll(".si-instruction-member"))
       if(!marked.has(item)) item.classList.remove("si-instruction-member");
@@ -230,6 +243,23 @@ export class SingleDataflow extends WorkbenchDataflow {
     super.setSamples(program,k,instruction);
   }
 
+  clear() {
+    super.clear();
+    this.coreArrows=[];
+    this.graph.svg.classList.remove("core-flow-on");
+  }
+
+  paint(snapshot,animate) {
+    // Park overview values immediately. Only instruction replay has a finite
+    // sweep, a scrub position and (on writeback) a two-leg handoff.
+    super.paint(snapshot,animate && !!this.replayStepData);
+  }
+
+  placeWireCaptions() {
+    super.placeWireCaptions();
+    if(this.coreArrows?.length) placeCoreArrows(this,this.coreArrows);
+  }
+
   qualify(frame,trace) {
     super.qualify(frame,trace);
     // The retired BRU's counter output exists on Instruction retirement only.
@@ -292,6 +322,7 @@ export class SingleDataflow extends WorkbenchDataflow {
       for (const hop of hops) {
         const matches=peers(hop);
         if (matches.length!==1 || peers(matches[0]).length!==1) hop.labelKey+="/"+hop.bus.id;
+        else if (["ifu--irouter","lsu--drouter"].includes(matches[0].bus.id)) hop.channelPeer=matches[0];
       }
     }
     if(this.program.config?.wide) {
@@ -318,6 +349,11 @@ export class SingleDataflow extends WorkbenchDataflow {
         }
       }
       this.labelLimit=p.config.lanes===4 && tracked==null ? 8 : 16;
+    }
+    const frame=this.program.frames[this.k];
+    if(!this.replayStepData && frame.phase!=="reset" && !this.graph.session.timing?.active) {
+      this.graph.svg.classList.add("core-flow-on");
+      this.coreArrows=drawCoreFlows(this,items,frame);
     }
     const ranked=items.sort((a,b)=>a.priority-b.priority);
     const visible=this.replayStepData ? ranked : ranked.slice(0,30);
@@ -395,17 +431,5 @@ export class SingleDataflow extends WorkbenchDataflow {
     if(edge) chip.classList.add("reference-bundle","layer-"+edge.layer);
     chip.classList.add("mc-live-token");
     return chip;
-  }
-
-  tick(now) {
-    super.tick(now);
-    if(this.raf || this.replayStepData) return;
-    for(const hop of this.sweeps) {
-      const chip=hop.relay?.chip ?? hop.chip;
-      if(!chip?._follow || hop.handoff) continue;
-      chip._follow=false;
-      chip._station=hop.dir>0 ? hop.track.points.at(-1) : hop.track.points[0];
-    }
-    this.placeWireCaptions();
   }
 }
