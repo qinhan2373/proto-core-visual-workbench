@@ -2,7 +2,7 @@ import { startArchitectureWorkbench } from "./architecture-workbench.js?v=uxm1";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=si-replay-review";
-import { arrangeSingleShell, mountArchitectureSwitch, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=uxm1";
+import { arrangeSingleShell, mountArchitectureSwitch, mountCycleActivity, mountReader } from "./single-cycle-activity.js?v=perip-tcm-1";
 import { mountDispatchControl } from "./single-dispatch-control.js?v=si-canvas-2";
 import { pipelineTiming, timingText } from "./single-timing.js?v=si-replay-review";
 import { SingleDataflow } from "./single-dataflow.js?v=si-replay-review";
@@ -17,7 +17,7 @@ import { bindMachine, busMachines, faultPending, singleDivider, lsuMachine, syst
 import { bindCacheTopology } from "./single-cache.js?v=split-cache-1";
 import { cacheMachines, cacheActivity, cacheConfiguration } from "./multi-cache.js?v=5e832a8284d1e9ce";
 
-import {singlePrograms} from "./soc-single-programs.js?v=single-programs-1";
+import {singlePrograms} from "./soc-single-programs.js?v=perip-tcm-1";
 import {pipelineConfig} from "./pipeline-config.js";
 
 const config=pipelineConfig(document.documentElement.dataset.arch);
@@ -261,14 +261,14 @@ function isRetireRoute(key) {
 async function loadDrilldown(url,scene) {
   const style=document.createElement("link");
   style.rel="stylesheet";
-  style.href="css/soc-core-pipeline.css?v=single-programs-1";
+  style.href="css/soc-core-pipeline.css?v=perip-tcm-1";
   const styled=new Promise((resolve,reject)=>{
     style.onload=resolve;
     style.onerror=()=>reject(Error("Stylesheet · "+style.href));
   });
   document.head.append(style);
   const opened=Promise.all([
-    import("./soc-core-pipeline.js?v=single-programs-1"),
+    import("./soc-core-pipeline.js?v=perip-tcm-1"),
     import("./soc-core-apb.js?v=uxm1"),
     loadJson("data/proto-soc/core-traces/"+scene+".json"+drillDataVersion),
     config.wide?loadJson("data/proto-soc/traces/"+scene+".json"+drillDataVersion):null

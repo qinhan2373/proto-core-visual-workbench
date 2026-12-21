@@ -1,6 +1,6 @@
 // Each segment starts with a full pre-edge sample. Never diff across a gap.
 import {nodes,links,windows,slots} from "./soc-map.js?v=soc-sta-5";
-import {singlePrograms,isSingleProgram,busFault,accessFault,responses} from "./soc-single-programs.js?v=single-programs-1";
+import {singlePrograms,isSingleProgram,busFault,accessFault,responses,serialSample,i2cPhase,tcmSample,tcmAction} from "./soc-single-programs.js?v=perip-tcm-1";
 
 export const scenarios={
   ...singlePrograms,
@@ -106,6 +106,15 @@ export function decodeFrames(trace){
       frame.ds=sampleDownsizer(s,t,inflight);
     }
     if(program)frame.program=program;
+    const prev=start?null:last;
+    if(program==="dma-tcm")frame.tcm=tcmSample(s,prev?.s,instructions);
+    if(program==="spi-i2c"){
+      const bus=apb(s);
+      const readId=bus?.id==="sys"&&bus.fire&&!bus.write&&bus.offset===16;
+      frame.io={...serialSample(s,prev?.s),
+        id:readId?bus.value:prev?.io.id,
+        focus:bus?.id??prev?.io.focus??"sys"};
+    }
     if(program==="uart-hello"){
       const bus=apb(s);
       if(start)consoleText="";
@@ -200,7 +209,7 @@ function apbEvent(bus,s,L){
   const label="APB "+(fire?L(dir+"("+op+")",op)+" ✓":access?
     L(dir+"等待(WAIT)","WAIT · "+dir):L(dir+"建立(SETUP)","SETUP · "+dir));
   const name=nodes[id]?.title??"P"+slot;
-  const reg=id==="dmactl"?({0:"SRC",4:"DST",8:"LEN",12:"CTRL",16:"STATUS"})[offset]:null;
+  const reg=id==="sys"?({12:"SCRATCH",16:"ID"})[offset]:id==="dmactl"?({0:"SRC",4:"DST",8:"LEN",12:"CTRL",16:"STATUS"})[offset]:null;
   const tx=fire&&write&&id==="uart"&&s["uart.thr_wr"]&&!s["uart.loopback"];
   const field=tx?"THR":reg??"+"+hex(offset,2);
   const target=name+" "+field;
@@ -233,6 +242,25 @@ export function describe(frame,L){
   if(instructions.length||s["core.trap_valid"]||s["core.dbus_valid"])ids.add("core");
   if(s["dma.busy_r"]||s["dma.start"])ids.add("dma");
   if(s["tcm.ext_valid"])line("tcm-core");
+  const {tcm,io}=frame;
+  if(tcm){
+    const action=tcmAction(tcm,L);
+    if(tcm.external){
+      chip(719,466,"tcm",action);
+      const grant=s["tcm.ext_grant"]?L("已授权","granted"):L("等待授权","waiting");
+      const value=tcm.write?" · "+hex(s["tcm.ext_wdata"]):"";
+      signal=record("level",action+" · "+hex(s["tcm.ext_addr"])+" · "+grant+value,action+value+" · "+grant);
+    }else if(tcm.returned){
+      ids.add("tcm");
+      signal=record("level",action+" · "+hex(s["tcm.ext_rdata"]));
+    }else if(tcm.readBeat){
+      signal=record("level",action+" · "+hex(s["m1.rdata"]),action);
+    }else if(action){
+      ids.add("core");
+      const value=tcm.load?s["core.dbus_addr"]:tcm.localReturn?s["tcm.dtcm_rdata"]:tcm.fetch?s["tcm.ibus_addr"]:null;
+      signal=record("core",action+(value==null?"":" · "+(tcm.executing?"IF ":"")+hex(value)),action);
+    }
+  }
   if(timer||soft){
     line("clint-core");
     chip(427,67,"irq",[timer?"MTIP":"",soft?"MSIP":""].filter(Boolean).join(" + ")+" → Core");
@@ -308,8 +336,37 @@ export function describe(frame,L){
     }
     record("level",L("UART 正在发送","UART TX busy"));
   }
-  if(s["spi.busy"])line("sd-spi");
-  if(s["i2c.tip"])line("twi-i2c");
+  if(s["spi.busy"]||io?.selected)line("sd-spi");
+  if(s["i2c.tip"]||io&&(s["i2c.busy"]||changed.has("i2c.busy")))line("twi-i2c");
+  if(io){
+    // Highlight the decoded SYSCTRL route during the CPU request. Only
+    // the observed APB phases can animate a transfer on the bridge.
+    if(s["core.dbus_valid"]&&(s["core.dbus_addr"]>>>12)===0x1000f){
+      line("bridge-sys");
+      const reg=(s["core.dbus_addr"]&4095)===16?"ID":"SCRATCH";
+      if(bus?.id!=="sys")chip(1039,542,"apb","SYSCTRL · "+reg);
+      if(io.id!=null&&s["m0.rvalid"]&&s["xbar.r_sel0"]===3){
+        signal=record("level","SYSCTRL · "+reg+" = "+hex(s["m0.rdata"])+(s["m0.rdata"]===0x50534f43?' · "PSOC"':""));
+      }
+    }
+    if(io.selected){
+      const label=s["spi.busy"]?"SPI · MOSI "+s["spi.spi_mosi"]+" ↔ MISO "+s["spi.spi_miso"]:
+        s["plic.spi_irq"]?L("SPI · 环回完成","SPI · Loopback done"):L("SPI · SS0 选中","SPI · SS0 selected");
+      chip(nodes.sd.x+57,716,"pin",label);
+      if(s["spi.busy"]||changed.has("spi.spi_ss_n"))signal=record("pin",label+" · SCK "+s["spi.spi_sck"]);
+    }
+    if(wires.has("twi-i2c")){
+      const phase=i2cPhase(s,io.condition,L);
+      const label="I²C · "+hex(s["i2c.txr"],2)+" · "+phase;
+      chip(nodes.twi.x+57,716,"pin",label);
+      signal=record("pin",label+" · SCL "+s["i2c.i2c_scl_in"]+" / SDA "+s["i2c.i2c_sda_in"],label);
+    }
+    if(io.irq){
+      const pending=s["plic.pending"]&(1<<(io.irq-1));
+      const label="IRQ"+io.irq+" · "+(pending?L("PLIC 已锁存挂起","Pending in PLIC"):L("外设拉高中断线","Source asserted"));
+      signal=record("irq",label+" · MEIP="+ext);
+    }
+  }
   if(changed.has("gpio.gpio_out")||changed.has("gpio.gpio_in")||gpio&&changed.has("gpio.seg_out"))line("pads-gpio");
   if(gpio){
     // A driven output keeps the wire lit. Only changes animate the pins.

@@ -1,4 +1,4 @@
-import {isSingleProgram,accessFault,responses} from "./soc-single-programs.js?v=single-programs-1";
+import {isSingleProgram,accessFault,responses,tcmSample,tcmAction,serialSample,i2cPhase} from "./soc-single-programs.js?v=perip-tcm-1";
 
 const source="soc";
 const $=id=>document.getElementById(id);
@@ -33,8 +33,8 @@ async function wideCompanion(raw,soc){
   if(!soc?.meta?.downsizerActive||soc.id!==meta.socScene||soc.meta.coreArch!==meta.coreArch||
     soc.meta.coreAxiDw!==meta.coreAxiDw||soc.cycles!==cycles||soc.frames.length!==cycles||
     !soc.frames.every((frame,i)=>frame.t===meta.absCycles[i]))throw Error("Wide SoC capture mismatch");
-  const {decodeFrames,transfers,downsizerMode}=await import("./soc-transactions.js?v=single-programs-1");
-  const {wideBookmarks}=await import("./soc-replay-guide.js?v=single-programs-1");
+  const {decodeFrames,transfers,downsizerMode}=await import("./soc-transactions.js?v=perip-tcm-1");
+  const {wideBookmarks}=await import("./soc-replay-guide.js?v=perip-tcm-1");
   const samples=decodeFrames(soc);
   const peer=samples.map(({s,ds})=>{
     const peripherals=transfers(s).map(({m,ch,id,target,fire})=>{
@@ -108,7 +108,7 @@ const masterOf=entry=>{
     master===1||master==="1"||master==="M1"?"M1":null;
 };
 const targets={plic:"PLIC",clint:"CLINT",apb:"APB Bridge",sdram:"SDRAM",sram:"SRAM","nor-xip":"NOR XIP",
-  "boot-rom":"Boot ROM",uart:"UART","dma-control":"DMA"};
+  tcm:"TCM Slave","boot-rom":"Boot ROM",uart:"UART","dma-control":"DMA"};
 const targetOf=(entry,L)=>{
   const target=entry.target??entry.detail?.target??entry.name;
   if(target==="unmapped")return "Xbar";
@@ -179,7 +179,7 @@ function svgChild(parent,tag,attributes,text){
 
 // Keep the sheet and its links mounted across ticks. Only the sampled paths
 // and their captions change, so a focused slave stays usable during playback.
-function mountPeerMap(panel,pause,L,width,downsizerMode){
+function mountPeerMap(panel,pause,L,width,downsizerMode,hasTcm){
   const downsizerActive=!!width;
   const map=svgChild(panel,"svg",{id:"socPeerMap",viewBox:"0 0 352 162",role:"group"});
   const live=svgChild(map,"g",{"aria-hidden":true});
@@ -218,7 +218,7 @@ function mountPeerMap(panel,pause,L,width,downsizerMode){
   label(xbar,176,94,"Xbar");
   const masters={M0:{node:cpu,y:51},M1:{node:dma,y:121}};
   const ports=new Map();
-  for(const [i,id] of ["clint","plic","sram","boot-rom","nor-xip","sdram","apb"].entries()){
+  for(const [i,id] of ["clint","plic","sram",hasTcm?"tcm":"boot-rom","nor-xip","sdram","apb"].entries()){
     const y=21+i*21;
     const name=({sram:"16 KiB SRAM",apb:"APB4"})[id]??targets[id];
     const node=device(id,i<2?"control":"memory",244,y-9,102,18,name,true);
@@ -536,6 +536,25 @@ function apbDisplay(entry,confirmed,frames,k,L){
   };
 }
 
+// The companion carries the same port deltas as the SoC replay. Read only
+// this window, without borrowing a later bookmark or an idle data value.
+function programActivity(scene,s,prev,instructions,events,L){
+  if(scene==="dma-tcm"){
+    const port=tcmSample(s,prev,instructions);
+    const value=port.fetch?s["tcm.ibus_addr"]:port.load?s["core.dbus_addr"]:port.localReturn?s["tcm.dtcm_rdata"]:
+      port.external?s["tcm.ext_addr"]:port.returned?s["tcm.ext_rdata"]:port.readBeat?s["m1.rdata"]:null;
+    const wb=port.executing&&events.find(e=>e.kind==="wb"&&e.addr===10);
+    const result=wb&&parseInt(wb.data,16);
+    return [tcmAction(port,L),value!=null&&(port.executing&&port.fetch?"IF ":"")+hex(value),
+      port.write&&hex(s["tcm.ext_wdata"]),wb&&"a0 ← "+hex(result,2)+" ("+result+")"].filter(Boolean).join(" · ");
+  }
+  const {condition,irq}=serialSample(s,prev);
+  if(irq)return "IRQ"+irq+(s["plic.pending"]&(1<<(irq-1))?L(" · PLIC 已挂起"," · PLIC pending"):L(" · 中断源拉高"," · Source asserted"))+" · MEIP="+s["core.irq_external"];
+  if(s["spi.busy"])return "SPI · SCK "+s["spi.spi_sck"]+" · MOSI "+s["spi.spi_mosi"]+" ↔ MISO "+s["spi.spi_miso"];
+  if(s["i2c.tip"])return "I²C · "+hex(s["i2c.txr"],2)+" · "+i2cPhase(s,condition,L);
+  return "";
+}
+
 export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=uxm1"),soc){
   const scene=url.searchParams.get("socScene");
   const {decodeCompanion,coreApbPeers}=await apb;
@@ -560,6 +579,13 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
   raw.meta={...meta,windows};
   const datapath=scene==="core-datapath"?datapathSamples(raw):null;
   const apbPeers=wide?[]:coreApbPeers(raw);
+  const ports=[];
+  if(scene==="dma-tcm"||scene==="spi-i2c"){
+    for(const [k,{delta}] of raw.frames.entries()){
+      const prev=abs[k]===abs[k-1]+1?ports[k-1]:null;
+      ports.push({...prev,...delta});
+    }
+  }
   const peer=meta.peer??raw.frames?.map(frame=>frame.peer)??[];
   const bookmarks=(meta.bookmarks??[]).filter(mark=>abs.includes(mark.cycle));
   const input=url.searchParams.get("t");
@@ -676,7 +702,7 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
       syncPeer();
       oldSelect(kind,id);
     };
-    const paintPeer=mountPeerMap(panel,pause,L,wide?meta.coreAxiDw:null,downsizerMode);
+    const paintPeer=mountPeerMap(panel,pause,L,wide?meta.coreAxiDw:null,downsizerMode,scene==="dma-tcm");
     const controls=append(panel,"div","socCorePeerNav");
     const prev=append(controls,"button","socCorePrev"),next=append(controls,"button","socCoreNext");
     for(const [button,delta] of [[prev,-1],[next,1]]){
@@ -910,6 +936,14 @@ export async function openDrilldown(url,read,L,apb=import("./soc-core-apb.js?v=u
         irq.length?"IRQ "+irq.join(" / "):null].filter(Boolean);
       if(!wide)showBadge(href,badgeParts,Boolean(m0.length||confirmedApb||wideFact));
       detail.replaceChildren();
+      const activity=ports[first+k]&&programActivity(scene,ports[first+k],k?ports[first+k-1]:null,coreSample.instructions,trace.eventsAt(k),L);
+      if(activity){
+        const evidence=app.querySelector(".si-evidence");
+        const status=activity+(!m0.length&&!masterTransfers(observed,"M1").length?L(" · AXI 静默"," · AXI quiet"):"");
+        evidence.textContent=status;
+        evidence.title=status+" · "+player.program.transitionReason(k);
+        append(detail,"p","socCorePort",activity);
+      }
       const route=storePath(bus,L);
       if(route)append(detail,"p","socCoreRoute",route);
       const cache=cacheFact(bus,L);

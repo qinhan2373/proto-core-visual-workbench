@@ -249,11 +249,39 @@ html[data-theme=dark] body.soc #socGraph {--sr-dma:#51ddd6}
 }
 
 body.soc {
-  & #app[data-scenario=gpio-led-irq] #socGraph .sr-flow[data-channels=IRQ] .sr-flow-path {stroke-dasharray:7 5}
-  & #app:is([data-scenario=gpio-led-irq],[data-scenario=uart-hello]) #socGraph {
+  & #app:is([data-scenario=gpio-led-irq],[data-scenario=spi-i2c]) #socGraph .sr-flow[data-channels=IRQ] .sr-flow-path {stroke-dasharray:7 5}
+  & #app:is([data-scenario=gpio-led-irq],[data-scenario=uart-hello],[data-scenario=spi-i2c]) #socGraph {
     & .device.pins.lit .outline {stroke:var(--wire-writeback);stroke-width:2.6;fill:color-mix(in srgb,var(--wire-writeback) 12%,var(--sheet))}
     & .sr-flow:is([data-channels=UART],[data-channels=GPIO]) {color:var(--wire-writeback)}
     & .sr-flow.background:is([data-channels=UART],[data-channels=GPIO]) .sr-flow-path {stroke-width:2.8;opacity:.85}
+  }
+  & #app[data-scenario=spi-i2c] #socGraph {
+    & .trace.hot.pin, & .sr-flow.background {color:var(--wire-writeback);stroke:var(--wire-writeback)}
+    & .sr-flow.background .sr-flow-path {stroke-width:2.5;opacity:.9}
+    & .sr-flow.background .sr-flow-arrow {opacity:1}
+  }
+  & #app[data-scenario=dma-tcm] #socGraph .sr-flow[data-channels=TCM] {
+    color:var(--wire-writeback);
+    & .sr-flow-path {stroke-width:3;opacity:.95}
+    & .sr-flow-arrow {stroke-width:3}
+  }
+  & #socContent #srBookmark {
+    width:6.7em;min-width:0;height:24px;padding:0 3px;border-radius:6px;
+    background:var(--surface);border:1px solid var(--line);font:550 11.5px var(--sans);color:var(--focus-ink)
+  }
+  & #app:is([data-scenario=spi-i2c],[data-scenario=dma-tcm]) #srMonitors {
+    & .kv {margin:4px 0;gap:4px;flex-wrap:wrap}
+    & .kv strong {margin-left:auto}
+    & h3 {margin-bottom:5px}
+    & .sr-line {flex-wrap:wrap;margin:5px 0}
+    & .sr-wave b {flex-basis:73px;font-size:11px}
+    & .sr-wave {margin:3px 0}
+  }
+  & #app[data-scenario=dma-tcm] #socContent #srMonitors section {
+    margin-block:5px;padding-top:5px;
+    & .kv {margin:2px 0;line-height:1.35}
+    & .sr-line {margin-block:4px}
+    & h3 {margin-bottom:4px}
   }
   & #app[data-scenario=gpio-led-irq] #socGraph .trace.hot[data-link=pads-gpio] {stroke:var(--wire-writeback);stroke-width:2.5}
   & #app #socGraph .device.sr-error .outline, & #socGraph .soc-packet.sr-error .packet-face {

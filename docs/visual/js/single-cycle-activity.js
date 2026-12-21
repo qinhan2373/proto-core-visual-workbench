@@ -9,6 +9,7 @@ import {decodeRiscvWord} from "./riscv-decode.js?v=5e832a8284d1e9ce";
 const viewLabels = {pipeline:["流水线","Pipeline"], control:["异常控制","Exception Control"],
   retirement:["指令提交","Instruction retirement"]};
 const phases = {
+  "itcm-fetch":["IF","本地取指","Local fetch"],
   "fetch-wait":["IF","等待取指","Fetch wait"],
   reset:["R","复位","Reset"], issue:["ID","派发","Issue"], idle:["—","等待指令","Idle"],
   hazard:["SB","Scoreboard Stall","Scoreboard Stall"], busy:["EX","执行单元占用","EX interlock"],

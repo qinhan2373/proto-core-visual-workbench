@@ -10,7 +10,12 @@ import {placePacket} from "../js/soc-drawing.js?v=drill15-1";
 import {adjacentSample,replayGuide} from "../js/soc-replay-guide.js?v=drill15-1";
 import {handshakeEndpoints,replayMonitors} from "../js/soc-replay.js?v=drill15-1";
 
+const peripheralPrograms = {
+  "spi-i2c": {cycles:387, issued:102, marks:[25,36,74,86,88,116,117,136,212,221,301,304,305,335,367,383]},
+  "dma-tcm": {cycles:414, issued:64, marks:[53,64,72,89,236,238,240,253,286,305,340,341,357,404,410]}
+};
 const programs = {
+  ...peripheralPrograms,
   "uart-hello": {cycles:436, issued:123, marks:[49,90,93,123,255,275,417,432]},
   "gpio-led-irq": {cycles:173, issued:41, marks:[26,35,108,109,110,112,118,138,142,145,164,169]},
   "bus-fault-trap": {cycles:181, issued:45, marks:[36,37,82,91,92,111,156,170,177]}
@@ -524,14 +529,9 @@ for(const arch of ["dual","quad"]){
 const reference = traces.find(trace => trace.id === "core-datapath");
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const fire = (s, ch) => s["m0."+ch+"valid"] && s["m0."+ch+"ready"];
-// Capture-only programs do not change the ten registered frontend scenes.
-const peripheralPrograms = {
-  "spi-i2c": {cycles:387, issued:102, marks:[25,36,74,86,88,116,117,136,212,221,301,304,305,335,367,383]},
-  "dma-tcm": {cycles:414, issued:64, marks:[53,64,72,89,236,238,240,253,286,305,340,341,357,404,410]}
-};
 const sharedSimulator = new Set(), peripheralSimulator = new Set();
 
-for (const [id,{cycles,issued,marks}] of Object.entries({...programs,...peripheralPrograms})) {
+for (const [id,{cycles,issued,marks}] of Object.entries(programs)) {
   const peripheral = Object.hasOwn(peripheralPrograms,id);
   const trace = JSON.parse(await readFile(new URL("../data/proto-soc/traces/"+id+".json",import.meta.url)));
   assert.equal(trace.id,id);
@@ -550,7 +550,7 @@ for (const [id,{cycles,issued,marks}] of Object.entries({...programs,...peripher
   (peripheral ? peripheralSimulator : sharedSimulator).add(trace.simulator_sha256);
 
   const frames=decodeFrames(trace);
-  if (!peripheral) for(const lang of [zh=>zh,(_,en)=>en]){
+  for(const lang of [zh=>zh,(_,en)=>en]){
     const guide=replayGuide(trace,frames,lang);
     assert.equal(guide.phases.length,6);
     assert(guide.phases.every(p=>marks.includes(p.t)));
@@ -560,6 +560,23 @@ for (const [id,{cycles,issued,marks}] of Object.entries({...programs,...peripher
       assert(now&&follow&&context&&watch);
       const panel=replayMonitors(trace,frames,index,detail,lang);
       assert.doesNotMatch(panel,/undefined|NaN/);
+      if(id==="spi-i2c"){
+        const {s}=frame;
+        assert.equal(detail.edges.some(e=>e.id==="sd-spi"),!(s["spi.spi_ss_n"]&1));
+        assert.equal(detail.edges.some(e=>e.id==="plic-core"),!!s["core.irq_external"]);
+        for(const key of ["spi","i2c"])
+          assert.equal(detail.edges.some(e=>e.id===key+"-plic"),!!s["plic."+key+"_irq"]);
+        if(index===301)assert(panel.includes("NACK")&&panel.includes("RxACK=0"));
+        if(index===302)assert(panel.includes("RxACK=1"));
+      }
+      if(id==="dma-tcm"){
+        const {s,tcm}=frame;
+        assert.equal(detail.edges.some(e=>e.id==="tcm-core"),!!s["tcm.ext_valid"]);
+        if(tcm.external)assert(detail.captions.some(c=>c.kind==="tcm"&&c.label.includes(tcm.target)));
+        assert.equal(tcm.returned,[341,344,347,350].includes(index));
+        if(tcm.returned)assert(panel.includes(hex(s["tcm.ext_rdata"])));
+        if(tcm.fetch||tcm.load)assert(!detail.axi.some(x=>!x.m));
+      }
       if(id==="uart-hello")assert.equal(frame.consoleText,String.fromCharCode(...trace.uart.filter(([t])=>t<=index).map(([,v])=>v)));
       if(id==="gpio-led-irq")assert.equal(detail.edges.some(e=>e.id==="plic-core"),!!frame.s["core.irq_external"]);
       if(id==="bus-fault-trap")assert.equal(detail.fault?.code,({36:"DECERR",90:"SLVERR",91:"SLVERR"})[index]);

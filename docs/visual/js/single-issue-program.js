@@ -37,6 +37,9 @@ function phaseOf(trace, gate, k) {
   if(high("halted_q")) return "halt";
   if(gate.state==="ISSUED") return "issue";
   if(waitingForBus(trace,k,"d")) return "memory";
+  // Dispatch can still be idle when the local instruction port accepts a fetch.
+  if(gate.state==="IDLE" && trace.meta?.socScene==="dma-tcm" &&
+      trace.bit("top.itcm_enable",k) && trace.bit("top.itcm_ready",k)) return "itcm-fetch";
   if(gate.state==="IDLE" && waitingForBus(trace,k,"i")) return "fetch-wait";
   if(gate.state==="HELD") {
     const ids = gate.reasons.map(r=>r.id);

@@ -1,9 +1,9 @@
 import {nodes,aliases} from "./soc-map.js?v=soc-sta-5";
 import {addressConfig,romSummary} from "./soc-lessons.js?v=soc-address-a2";
-import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=single-programs-1";
-import {downsizerMode,scenarios,decodeFrames,describe,command,byte,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=single-programs-1";
+import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=perip-tcm-1";
+import {downsizerMode,scenarios,decodeFrames,describe,command,byte,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=perip-tcm-1";
 import {hasIfuRequest} from "./soc-core-focus.js?v=drill15-1";
-import {isSingleProgram,accessFault,responses} from "./soc-single-programs.js?v=single-programs-1";
+import {isSingleProgram,accessFault,responses,i2cPhase,tcmAction} from "./soc-single-programs.js?v=perip-tcm-1";
 
 const eventKey=L=>Object.entries(eventNames).map(([kind,label])=>
   `<span class="sr-event ${kind}">${L(...label)}</span>`).join("");
@@ -20,7 +20,7 @@ const kv=(label,value)=>`<div class="kv"><span>${label}</span><strong>${value}</
 const group=(name,body,action="")=>`<section><h3>${name}${action}</h3>${body}</section>`;
 const bits=(value,start=1)=>Array.from({length:6},(_,i)=>value&(1<<i)?i+start:null).filter(Boolean).join(", ")||"—";
 const bar=ratio=>`<progress max="1" value="${Math.min(1,ratio)}"></progress>`;
-const primary={"uart-hello":"uart","gpio-led-irq":"gpio","bus-fault-trap":"xbar","timer-uart":"clint","plic-irq":"plic","dma-coherence":"dma","nor-sdram":"nor","core-datapath":"core","core-datapath-dual":"core","core-datapath-quad":"core"};
+const primary={"spi-i2c":"sys","dma-tcm":"tcm","uart-hello":"uart","gpio-led-irq":"gpio","bus-fault-trap":"xbar","timer-uart":"clint","plic-irq":"plic","dma-coherence":"dma","nor-sdram":"nor","core-datapath":"core","core-datapath-dual":"core","core-datapath-quad":"core"};
 const snapshotGroup={clock:"reset",dramio:"sdram",flash:"nor",pads:"gpio",sd:"spi",twi:"i2c",serial:"uart"};
 const numeric=new Intl.NumberFormat("en-US");
 const cycleLabel=(t,L)=>L("仿真周期 ","Sim cycle ")+numeric.format(t);
@@ -28,7 +28,9 @@ const windowLabel=(i,L)=>L("窗口 ","Window ")+(i+1);
 const cycleRange=({first,last},L)=>cycleLabel(first,L)+"–"+numeric.format(last);
 const replayHeading=title=>`<div class="drawer-heading sr-meta"><h2>${title}</h2><small id="srSampleCycle"></small></div>`;
 
-function coreFocus(scene,{s,instructions,t}){
+function coreFocus(scene,{s,instructions,t,tcm}){
+  if(tcm?.fetch)return "IFU · ITCM";
+  if(tcm?.load)return "LSU · DTCM";
   if(s["core.trap_valid"])return "TRAP";
   if(s["core.dbus_valid"]&&s["core.dbus_cbo"])
     return ["","cbo.inval","cbo.clean","cbo.flush"][s["core.dbus_cbo"]];
@@ -46,7 +48,7 @@ function coreFocus(scene,{s,instructions,t}){
 
 // The two capture formats expose different sides of the fetch interface.
 // A held instruction at dispatch says nothing about a new I-bus request.
-function coreStages(scene,{s,t,datapath,instructions},d,L){
+function coreStages(scene,{s,t,datapath,instructions,tcm},d,L){
   const stages=[];
   const add=(key,name,state,label,detail)=>stages.push({key,name,state,label,detail});
   const wait=L("等待","Wait"),fire=L("握手","Accepted"),quiet="—";
@@ -54,6 +56,7 @@ function coreStages(scene,{s,t,datapath,instructions},d,L){
   const m0=d.axi.filter(x=>x.m===0);
   const request=hasIfuRequest(scene,t);
   if(reset)add("ifu","IFU","reset",L("复位","Reset"),"reset.rst_core=1");
+  else if(tcm?.fetch)add("ifu","IFU","fire","ITCM ✓","itcm_enable=1 · itcm_ready=1 · "+hex(s["tcm.ibus_addr"]));
   else if(datapath)add("ifu","IFU",fetch?"fire":"no-fire",fetch?L("握手","Fetch ✓"):L("无取指","No fire"),
     fetch?"icache.ibus_fire=1 · "+hex(fetch.address):"icache.ibus_fire=0 · "+L("未采集请求电平","Request level not sampled"));
   else add("ifu","IFU",request?"request":"idle",request?L("请求","Req"):quiet,
@@ -80,6 +83,7 @@ function coreStages(scene,{s,t,datapath,instructions},d,L){
   const irq=[s["core.irq_timer"]&&"MTIP",s["core.irq_software"]&&"MSIP",s["core.irq_external"]&&"MEIP"].filter(Boolean);
   const ex=(state,label,detail)=>add("ex","EX/LSU",state,label,[detail,...irq].join(" · "));
   if(s["core.trap_valid"])ex("trap","TRAP","trap_valid=1 · trap_mcause="+hex(s["core.trap_mcause"]));
+  else if(tcm?.load)ex("fire",L("读 DTCM","DTCM read"),"dtcm_enable=1 · "+hex(s["core.dbus_addr"]));
   else if(dbus){
     const op=cbo?"CBO":s["core.dbus_write"]?L("写","Store"):L("读","Load");
     ex(accepted?"fire":"wait",accepted?op+" ✓":L(op+"等待",op+" wait"),
@@ -99,7 +103,8 @@ function coreStages(scene,{s,t,datapath,instructions},d,L){
   const refill=m0.find(x=>(x.ch==="AR"||x.ch==="R")&&s["m0."+x.ch.toLowerCase()+"id"]===1);
   const dataPath=dbus&&s["dcache.cacheable"]!=null?
     "dcache.cacheable="+s["dcache.cacheable"]+" · dcache.u_start="+s["dcache.u_start"]:"";
-  if(fetch)cache(fetch.hit?"hit":"miss",fetch.hit?L("I$ 命中","I$ hit"):L("I$ 未命中","I$ miss"),
+  if(tcm?.fetch||tcm?.load)cache("bypass",L("本地端口","Local"),tcmAction(tcm,L));
+  else if(fetch)cache(fetch.hit?"hit":"miss",fetch.hit?L("I$ 命中","I$ hit"):L("I$ 未命中","I$ miss"),
     "icache.ibus_fire=1 · icache.hit="+Number(fetch.hit)+(dataPath?" · "+dataPath:""));
   else if(cbo)cache(accepted?"fire":"wait",accepted?"CBO ✓":"CBO…",cbo+" · dbus_valid=1 · dbus_ready="+accepted);
   else if(refill)cache(refill.fire?"fire":"wait","I$ "+refill.ch+(refill.fire?"✓":"…"),
@@ -194,15 +199,24 @@ function plic(s,L,gpio=false){
     `<div class="sr-line">${lamp(s["plic.claim_fire"],"CLAIM")}${lamp(s["plic.w_fire"]&&s["plic.wr_complete"],"COMPLETE")}</div>`);
 }
 
-function dma(s,L){
+function dma(s,L,compact=false){
   const len=s["dma.len_r"],left=s["dma.left"],chunk=s["dma.chunk"],busy=s["dma.busy_r"];
   const loaded=!s["dma.start"]&&(busy||s["dma.done_r"]);
   const moved=loaded?len-left:0;
   const pending=busy&&!chunk;
   const state=s["dma.start"]?L("启动请求","Start request"):pending?L("计算突发长度","Preparing burst"):
     s["dma.done_r"]&&!busy?L("已完成 · IDLE","Done · IDLE"):L(...dmaStates[s["dma.state"]]);
-  return group("DMA · "+state,
-    kv("SRC → DST",hex(s["dma.src_r"])+" → "+hex(s["dma.dst_r"]))+
+  const route=kv("SRC → DST",hex(s["dma.src_r"])+" → "+hex(s["dma.dst_r"]));
+  if(compact){
+    // rbeat and wbeat retain the previous count until their address phase.
+    const phase=s["dma.state"];
+    const count=phase===2?s["dma.rbeat"]:phase>=3?s["dma.wbeat"]:0;
+    const progress=busy&&phase>=2?(phase===2?"M1 R":"M1 W")+L(" 已接收 "," accepted ")+count+" / "+chunk:
+      L("已确认 ","Confirmed ")+moved/4+" / "+len/4+L(" 字"," words");
+    return group("DMA Engine · "+state,route+
+      `<div class="sr-line"><b>${progress}</b>${lamp(busy,"BUSY")}${lamp(s["dma.done_r"],"DONE")}${lamp(s["dma.err_r"],"ERR")}</div>`);
+  }
+  return group("DMA · "+state,route+
     kv(L("已确认搬运","Acknowledged"),moved/4+" / "+len/4+L(" 字"," words"))+bar(len?moved/len:0)+
     kv(L("配置长度 (LEN) · 剩余字节","LEN · Remaining (left)"),len+" B · "+(loaded?left+" B":L("未装载","Not loaded")))+
     kv(L("当前突发","Current burst"),pending?L("待计算","Pending"):busy?chunk+L(" 字"," words"):"—")+
@@ -230,8 +244,8 @@ function waveStrip(frames,index,L){
   }
   const axis=`<div class="sr-wave sr-axis"><b>${L("相对拍","Cycles")}</b><div>
     <span>−15</span><span>−10</span><span>−5</span><strong>${L("本拍","Now")}</strong></div></div>`;
-  const wave=(signal,label)=>`<div class="sr-wave"><b>${label}${label.endsWith("_N")?L(" 低有效"," active low"):""}</b><svg viewBox="0 0 192 18" preserveAspectRatio="none"><path d="${recent.map((s,i)=>
-    (i?"V":"M"+12*(16-recent.length)+" ")+(s[signal]?3:15)+"h12").join("")}"/></svg></div>`;
+  const wave=(signal,label,mask=~0)=>`<div class="sr-wave"><b>${label}${label.endsWith("_N")?L(" 低有效"," active low"):""}</b><svg viewBox="0 0 192 18" preserveAspectRatio="none"><path d="${recent.map((s,i)=>
+    (i?"V":"M"+12*(16-recent.length)+" ")+((s[signal]&mask)?3:15)+"h12").join("")}"/></svg></div>`;
   return {recent,axis,wave};
 }
 
@@ -266,6 +280,60 @@ function uartMonitor(frames,index,L){
     kv(L("控制台 · THR 已接收","Console · accepted by THR"),consoleText.length+" B")+
     `<div class="sr-console">${esc(consoleText)}<i></i></div>`+
     kv("TXD · "+L("引脚","Pin"),serial)+axis+wave("uart.uart_txd","uart_txd = "+s["uart.uart_txd"]));
+}
+
+function serialMonitors(frames,index,L){
+  const {s,io}=frames[index],{axis,wave}=waveStrip(frames,index,L);
+  const id=io.id==null?L("待读取","Awaiting read"):hex(io.id)+(io.id===0x50534f43?' · "PSOC"':"");
+  const sys=group(L("SYSCTRL · 系统控制","SYSCTRL · System control"),
+    kv(L("芯片标识","Chip ID"),id)+kv("SCRATCH",hex(s["sys.scratch"])));
+  const interrupt=(name,n)=>{
+    const mask=1<<(n-1),pending=s["plic.pending"]&mask,source=s["plic."+name+"_irq"];
+    const status=pending&&!s["core.irq_external"]?L("仅挂起，未向 CPU 投递","Pending, not delivered to CPU"):
+      source&&!pending?L("中断源已拉高","Source asserted"):"";
+    return `<div class="sr-line">${lamp(source,"IRQ"+n)}${lamp(pending,"PLIC "+L("挂起","pending"))}
+      ${lamp(s["core.irq_external"],"MEIP="+s["core.irq_external"])}</div>`+
+      (status?kv("PLIC EN"+n+" = "+Number(!!(s["plic.enable"]&mask)),status):"");
+  };
+  const spi=group(L("SPI · microSD 总线","SPI · microSD bus"),
+    kv("SR0",hex(s["spi.sr0"]))+
+    `<div class="sr-line"><b>bits_left = ${s["spi.bits_left"]}</b>${lamp(s["spi.busy"],"BUSY")}${lamp(io.selected,"SS0")}</div>`+
+    axis+wave("spi.spi_ss_n","SS_N[0]",1)+wave("spi.spi_sck","SCK")+
+    wave("spi.spi_mosi","MOSI")+wave("spi.spi_miso","MISO")+interrupt("spi",4));
+  const phase=i2cPhase(s,io.condition,L);
+  const i2c=group(L("I²C · 开漏双线","I²C · Open-drain bus"),
+    kv("TXR = "+hex(s["i2c.txr"],2),phase)+
+    `<div class="sr-line">${lamp(s["i2c.busy"],"BUSY")}${lamp(s["i2c.tip"],"TIP")}
+      ${lamp(s["i2c.rxack"],"RxACK="+s["i2c.rxack"]+(s["i2c.rxack"]?" · NACK":""))}</div>`+
+    axis+wave("i2c.i2c_scl_in","SCL")+wave("i2c.i2c_sda_in","SDA")+
+    kv("SCL / SDA",["scl","sda"].map(pin=>s["i2c.i2c_"+pin+"_oe"]?L("拉低","Low"):L("释放","Released")).join(" / "))+
+    interrupt("i2c",5));
+  return io.focus==="i2c"?i2c+sys+spi:io.focus==="spi"?spi+sys+i2c:sys+spi+i2c;
+}
+
+function tcmMonitors({s,tcm},L){
+  const {external,write,returned,readBeat,fetch,load,localReturn,executing}=tcm;
+  const action=tcmAction(tcm,L);
+  const data=write?kv("ext_wdata",hex(s["tcm.ext_wdata"])):
+    returned?kv("ext_rdata",hex(s["tcm.ext_rdata"])):readBeat?kv("M1 R ✓",hex(s["m1.rdata"])):
+    kv("ext_rdata",external?L("等待同步返回","Awaiting return"):"—");
+  const externalPort=group(L("TCM 旁路 · 外部端口","TCM bypass · External port"),
+    kv((external&&!write)||returned||readBeat?"ext_* → TCM Slave → DMA":"DMA → TCM Slave → ext_*",
+      external||returned||readBeat?action:L("空闲","Idle"))+
+    `<div class="sr-line">${lamp(s["tcm.ext_valid"],"ext_valid")}${lamp(s["tcm.ext_grant"],"ext_grant")}</div>`+
+    kv("ext_addr",external||returned?hex(s["tcm.ext_addr"]):"—")+data);
+  const localPort=group(L("核内本地端口","Core-local ports"),
+    `<div class="sr-line">${lamp(s["tcm.itcm_enable"],"itcm_enable")}${lamp(s["tcm.dtcm_enable"],"dtcm_enable")}</div>`+
+    (fetch||executing||load||localReturn||tcm.jump?kv(action,fetch?hex(s["tcm.ibus_addr"]):
+      load?hex(s["core.dbus_addr"]):localReturn?hex(s["tcm.dtcm_rdata"]):""):
+      s["core.iflush"]||s["core.dcache_flush_busy"]?
+        kv("fence.i",s["core.iflush"]?L("发起刷新","Flush requested"):L("正在刷新缓存","Flushing caches")):""));
+  const words=group(L("SRAM 校验字 · 沿前值","SRAM checks · Pre-edge"),
+    [0x0f002004,0x0f002008,0x0f00200c,0x0f002010,0x0f002014].map((addr,i)=>{
+      const word=sramWord(s,addr);
+      return kv(hex(addr)+(i?"":" · f(7)"),i?hex(word):hex(word,2)+" ("+word+")");
+    }).join(""));
+  return externalPort+localPort+dma(s,L,true)+words;
 }
 
 function gpioMonitor(s,L){
@@ -357,6 +425,8 @@ function datapathMonitors({s,datapath,ds},d,core,link,L,trace){
 export function replayMonitors(trace,frames,index,d,L,drilldown){
   const f=frames[index],s=f.s;
   const board={
+    "spi-i2c":()=>serialMonitors(frames,index,L),
+    "dma-tcm":()=>tcmMonitors(f,L),
     "uart-hello":()=>uartMonitor(frames,index,L),
     "gpio-led-irq":()=>gpioMonitor(s,L)+plic(s,L,true),
     "bus-fault-trap":()=>faultMonitor(s,d.fault,L),
@@ -452,7 +522,11 @@ function replayFlows({s,changed,program},{edges,axi,bus,fault}){
       add([id],"MOSI",{reverse:true,background:true});
       add([id],"MISO",{background:true});
     }
-    if(id==="twi-i2c"&&changed.has("i2c.i2c_sda_oe"))add([id],"SDA",{reverse:true,background:true});
+    if(id==="twi-i2c"){
+      if(changed.has("i2c.i2c_sda_oe"))add([id],"SDA",{reverse:true,background:true});
+      if(program==="spi-i2c"&&changed.has("i2c.i2c_scl_oe"))add([id],"SCL",{reverse:true,background:true});
+      if(program==="spi-i2c"&&s["i2c.sample"])add([id],"SDA",{background:true});
+    }
     if(id==="serial-uart")add([id],"UART",{reverse:true,background:true});
     if(id==="pads-gpio"){
       if(changed.has("gpio.gpio_out")||program==="gpio-led-irq"&&changed.has("gpio.seg_out"))add([id],"GPIO",{reverse:true,background:true});
@@ -502,10 +576,14 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     const flow=guide.intro.split(" → ").map(step=>`<span>${esc(step)}</span>`).join(" → ");
     const marks=guide.phases.map(({t,title},i)=>
       `<button data-tick="${t}" title="${title} · ${cycleLabel(t,L)}"><b>${i+1} ·</b> ${title}</button>`).join("");
+    const bookmarks=name==="spi-i2c"||name==="dma-tcm"?
+      `<select id="srBookmark" aria-label="${L("全部书签","All bookmarks")}"><option value="">${L("书签","Bookmarks")}</option>`+
+      trace.bookmarks.map(([t,zh,en])=>`<option value="${t}">T${t} · ${esc(L(zh,en))}</option>`).join("")+"</select>":"";
     return `<div class="sr-guide">
       <div class="sr-intro"><b>${L("主线","Flow")}</b><div>${flow}</div></div>
       <div class="sr-nav"><b id="srPosition"></b>
         <button id="srReturn" data-replay="return" title="${L("返回最近已到达的关键拍","Return to the last key cycle reached")}" hidden>↶ ${L("返回关键拍","Key cycle")}</button>
+        ${bookmarks}
         ${eventButton("back",previous,"← "+previous)}
         ${eventButton("event",nextLabel(),nextLabel()+" →")}
       </div>
@@ -632,7 +710,9 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     $("#srDetails").textContent=L("本拍详情","Details")+" ("+d.events.length+")";
     const cycle=String(t),lang=L("zh","en"),theme=document.documentElement.dataset.theme,flows=replayFlows(f,d);
     const query=new URLSearchParams({arch:trace.meta?.coreArch??"single",socScene:name,t:cycle,lang,theme});
-    const coreDrilldown={href:"pipeline.html?"+query,label:L("查看核内 T","Inspect core · T")+cycle+" ↘",focus:coreFocus(name,f),quiet:flows.length?"":quietCore(f,d,L)};
+    const local=f.tcm&&(f.tcm.fetch||f.tcm.executing||f.tcm.jump||f.tcm.load||f.tcm.localReturn);
+    const quiet=local?tcmAction(f.tcm,L):flows.length?"":quietCore(f,d,L);
+    const coreDrilldown={href:"pipeline.html?"+query,label:L("查看核内 T","Inspect core · T")+cycle+" ↘",focus:coreFocus(name,f),quiet};
     url.searchParams.set("t",cycle);
     url.searchParams.set("lang",lang);
     url.searchParams.set("theme",theme);
@@ -801,6 +881,10 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   app.addEventListener("change",e=>{
     if(e.target.id==="srSpeed"){speed=Number(e.target.value);if(timer){stop();play();}}
     if(e.target.id==="srScene")load(e.target.value,showLive);
+    if(e.target.id==="srBookmark"&&e.target.value){
+      jump(frames.findIndex(f=>f.t===Number(e.target.value)));
+      e.target.value="";
+    }
   });
   document.addEventListener("keydown",e=>{
     if(e.defaultPrevented||state.mode!=="replay"||e.target.closest("input,select,dialog")||document.querySelector("dialog[open]"))return;

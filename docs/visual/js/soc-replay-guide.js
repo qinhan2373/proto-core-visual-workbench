@@ -1,8 +1,44 @@
-import {apb,byte,command,hex,pair,sramWord} from "./soc-transactions.js?v=single-programs-1";
-import {busFault} from "./soc-single-programs.js?v=single-programs-1";
+import {apb,byte,command,hex,pair,sramWord} from "./soc-transactions.js?v=perip-tcm-1";
+import {busFault} from "./soc-single-programs.js?v=perip-tcm-1";
 
 const continuous=[["全程连续回放（启动至 PASS）","Continuous replay (reset to PASS)"]];
 const programs={
+  "spi-i2c":{
+    windows:continuous,
+    intro:["读芯片标识 → SPI 环回 → I²C 寻址 → 检查挂起位","Read ID → SPI loopback → I²C address → Check pending bits"],
+    lessons:[
+      [25,"读 PSOC ID","Read PSOC ID","CPU 经 AXI → APB 桥读到 0x50534f43（PSOC），再把它写入 SCRATCH 并读回核对。",
+        "The CPU reads 0x50534f43 (PSOC) through the AXI-to-APB bridge, then writes and reads back SCRATCH."],
+      [74,"SPI 启动与环回","SPI loopback","SS0 拉低，选中 microSD 接口。仿真把 MOSI 接回 MISO，观察 0x5a 如何逐位移出又移回。",
+        "SS0 selects the microSD interface. The simulation loops MOSI back to MISO. Watch 0x5a shift out and back in."],
+      [116,"SPI · IRQ4 挂起","SPI · IRQ4 pending","T116 SPI 拉高 IRQ4，T117 PLIC 锁存挂起位。该中断未使能，CPU 轮询挂起寄存器确认结果。",
+        "SPI raises IRQ4 at T116. The PLIC latches it at T117. Delivery is disabled, so the CPU polls the pending register."],
+      [212,"I²C 起始与地址","I²C START & address","SCL 为高时，SDA 下降形成 START。随后发出的 0x4e 包含 7 位地址 0x27 和写方向位 0。",
+        "SDA falls while SCL is high, signaling START. The byte 0x4e combines address 0x27 with a zero write bit."],
+      [301,"I²C · NACK 与 IRQ5","I²C NACK & IRQ5","总线上没有从机拉低 SDA，第 9 位采到高电平。T302 才置位 RxACK，T304 拉高 IRQ5，T305 仅锁存挂起。",
+        "No device pulls SDA low on clock nine. RxACK rises at T302, IRQ5 at T304. The PLIC latches it at T305 without delivery."],
+      [335,"停止与 PASS","STOP & PASS","SCL 为高时，SDA 回升形成 STOP。程序确认总线空闲后清除中断源，保存状态字并写入 PASS。",
+        "SDA rises while SCL is high, signaling STOP. After checking that the bus is idle, the CPU clears the source, saves the status and writes PASS."]
+    ]
+  },
+  "dma-tcm":{
+    windows:continuous,
+    intro:["搬入代码 → 本地执行 → 搬入数据 → 读回校验","Copy code → Run locally → Copy data → Verify readback"],
+    lessons:[
+      [53,"DMA 写 ITCM","DMA to ITCM","DMA 从 SRAM 搬出 4 条指令。TCM Slave 先接收 M1 W 数据，下一拍再经旁路写入 ITCM。",
+        "DMA copies four instructions from SRAM. The TCM slave buffers each M1 W beat and writes ITCM through the bypass one cycle later."],
+      [89,"fence.i 刷新缓存","Flush with fence.i","代码搬完后，CPU 执行 fence.i。观察刷新期间的等待，以及刷新结束后重新发起的取指。",
+        "Once the code is in place, the CPU issues fence.i. Watch the stall during the flush and the new fetch that follows."],
+      [236,"CPU 本地执行 ITCM","Run from ITCM","T236 派发 jalr，T238 从本地 ITCM 取指，T240 开始派发。函数计算 3 × 7 + 5，T243 将 26 写回 a0。",
+        "The CPU issues jalr at T236, fetches locally at T238 and starts issuing ITCM instructions at T240. At T243 it writes 3 × 7 + 5 = 26 to a0."],
+      [286,"DMA 写 DTCM","DMA to DTCM","DMA 经旁路把 4 个校验字写入 DTCM。CPU 随后走核内本地口读取首尾两字，无需经过 AXI。",
+        "DMA writes four test words through the DTCM bypass. The CPU then checks the first and last words using the local port, bypassing AXI."],
+      [340,"DMA 读回 DTCM","DMA reads DTCM","首字分三拍返回。T340 旁路读获准，T341 同步读数据到达 TCM Slave，T342 才经 M1 R 交给 DMA。",
+        "The first read is granted at T340. Synchronous data reaches the TCM slave at T341 and transfers to DMA on M1 R at T342."],
+      [357,"校验与 PASS","Verify & PASS","4 个字已写回 SRAM。CPU 逐字核对 0x0f002008 至 0x0f002014，全部相符后向结果字写入 1。",
+        "All four words are back in SRAM. The CPU checks 0x0f002008 through 0x0f002014 and writes 1 to the report word if all match."]
+    ]
+  },
   "uart-hello":{
     windows:continuous,
     intro:["配置 8N1 → 写入 THR → 观察 TXD → 结果字 (PASS)","Set 8N1 → Write THR → Watch TXD → PASS"],
@@ -198,9 +234,15 @@ function programEvidence(frame,d,next,L){
   const {program,s,t,tx}=frame;
   const uart=program==="uart-hello",gpio=program==="gpio-led-irq";
   const fields=uart?["uart.uart_txd","uart.tx_cnt","uart.tx_busy","uart.lcr","uart.thr_push"]:
+    frame.io?["sys.scratch","spi.spi_ss_n","spi.busy","spi.spi_sck","spi.spi_mosi","spi.spi_miso","spi.bits_left",
+      "plic.spi_irq","i2c.rxack","plic.i2c_irq","plic.pending","i2c.busy","i2c.tip","i2c.i2c_scl_in","i2c.i2c_sda_in","i2c.txr","i2c.sample"]:
+    frame.tcm?["tcm.ext_valid","tcm.ext_grant","tcm.itcm_enable","tcm.dtcm_enable","core.iflush","core.dcache_flush_busy",
+      "dma.busy_r","dma.done_r","dma.left","sram.mem_2004","sram.mem_2008","sram.mem_200c","sram.mem_2010","sram.mem_2014"]:
     gpio?["gpio.gpio_in","gpio.led","gpio.seg","gpio.pending","gpio.enable","plic.gpio_irq","core.irq_external","plic.claimed"]:
     ["core.dbg_mcause","core.dbg_mepc","core.dbg_mtval","sram.mem_2004","sram.mem_2008","sram.mem_200c","sram.mem_2010","sram.mem_2014"];
-  const labels={"uart.tx_cnt":"TX FIFO","plic.gpio_irq":"IRQ3","core.irq_external":"MEIP","sram.mem_2000":L("结果字","Result")};
+  const labels={"spi.spi_sck":"SCK","spi.spi_mosi":"MOSI","spi.spi_miso":"MISO","spi.spi_ss_n":"SS_N",
+    "i2c.i2c_scl_in":"SCL","i2c.i2c_sda_in":"SDA","i2c.rxack":"RxACK","plic.spi_irq":"IRQ4","plic.i2c_irq":"IRQ5",
+    "plic.pending":"PLIC pending","uart.tx_cnt":"TX FIFO","plic.gpio_irq":"IRQ3","core.irq_external":"MEIP","sram.mem_2000":L("结果字","Result")};
   const trap=sample=>{
     const cause=sample["core.trap_mcause"];
     return "Trap · mcause="+(cause>9?hex(cause):cause)+" · mepc="+hex(sample["core.trap_mepc"]);
@@ -232,6 +274,17 @@ function programEvidence(frame,d,next,L){
   if(next["core.trap_valid"])follow=trap(next);
   else if(gpio&&s["plic.claim_fire"]&&(next["plic.claimed"]&4))follow=L("IRQ3 已认领","IRQ3 claimed")+" · MEIP="+next["core.irq_external"];
   else if(error)follow=error.channel?error.channel+" · "+error.code:"APB · p_err="+next["bridge.p_err"];
+  else if(frame.tcm?.external&&s["tcm.ext_grant"]&&!frame.tcm.write&&next["tcm.state"]===2)
+    follow="ext_rdata="+hex(next["tcm.ext_rdata"]);
+  else if(frame.tcm?.returned&&next["m1.rvalid"]&&next["m1.rready"])follow="M1 R ✓ · "+hex(next["m1.rdata"]);
+  else if(frame.tcm?.load&&next["core.lsu_wb_valid"])follow="dtcm_rdata="+hex(next["tcm.dtcm_rdata"]);
+  else if(frame.tcm?.fetch)follow="itcm_rdata="+hex(next["tcm.itcm_rdata"]);
+  else if(frame.io&&next["spi.sample"]&&!s["spi.sample"])
+    follow=L("SPI 采样 MISO","SPI samples MISO")+" = "+next["spi.spi_miso"];
+  else if(frame.io?.condition==="NACK"&&next["i2c.rxack"]&&!s["i2c.rxack"])
+    follow="RxACK=1 · "+L("锁存无应答","NACK latched");
+  else if(frame.io&&next["plic.pending"]!==s["plic.pending"])
+    follow=L("PLIC 锁存挂起位","PLIC latches pending bit")+" · MEIP="+next["core.irq_external"];
   else if(next["plic.claim_fire"])follow="CLAIM="+next["plic.best_id"];
   else if(next["uart.thr_push"]&&apb(next)?.fire)follow="THR ← "+byte(next["uart.wbyte"]);
   else{
