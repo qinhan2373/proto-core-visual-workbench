@@ -1558,21 +1558,23 @@ valid port ${item.row.validPort}` : ""}`;
     // modules already say where it goes. The second line used to double the
     // card height without adding evidence the canvas did not already show.
     const waitLine = stalled && !item.wireCaption;
-    const height = this.compactChips ? (waitLine ? 23 : 14) : (waitLine ? 27 : 17);
+    const height = this.compactChips ? (waitLine ? 23 : data.chipHeight ?? 14) : (waitLine ? 27 : 17);
     const top = -height - (this.compactChips ? 4 : 7);
     const name = item.wireCaption || (this.compactChips ? data.name : `${data.name} [${data.width}]`);
+    const separator = data.separator ?? " = ";
+    const owner = data.owner ?? item.captionPrefix;
     const value = this.compactChips && /^0x[\da-f ]+$/i.test(data.value)
       ? data.value.replace(/ /g, "").replace(/^0x0+(?=[\da-f])/i, "0x") : data.value;
     const box = el("rect", { x: -5, y: top, width: 10, height, rx: 3 }, body);
     const title = el("text", {
-      x: 0, y: top + (this.compactChips ? 9.7 : stalled ? 11 : 12.2), "text-anchor": "middle",
+      x: 0, y: top + (this.compactChips ? (waitLine ? 9.7 : height / 2 + 2.7) : stalled ? 11 : 12.2), "text-anchor": "middle",
     }, body);
-    if (item.captionPrefix) el("tspan", {class:"flow-chip-owner"}, title).textContent = item.captionPrefix;
+    if (owner) el("tspan", {class:"flow-chip-owner"}, title).textContent = owner;
     if (macro) {
       el("tspan", { class: "flow-chip-value" }, title).textContent = macro;
     } else {
       el("tspan", { class: "flow-chip-name" }, title).textContent = name;
-      el("tspan", { class: "flow-chip-eq" }, title).textContent = " = ";
+      el("tspan", { class: "flow-chip-eq" }, title).textContent = separator;
       el("tspan", { class: "flow-chip-value" }, title).textContent = value;
     }
     if (waitLine) {
@@ -1585,10 +1587,10 @@ valid port ${item.row.validPort}` : ""}`;
     const measuredWidth = macro
       ? chipTextMeasure(macro, 7.2, 700)
       : chipTextMeasure(name, 7, 600) +
-        chipTextMeasure(" = ", 7, 500) + chipTextMeasure(value, 7.2, 700);
+        chipTextMeasure(separator, 7, 500) + chipTextMeasure(value, 7.2, 700);
     const waitWidth = this.compactChips && waitLine ? chipTextMeasure("valid=1 · ready=0 · wait", 6.4, 700) : 0;
     const width = Math.min(240, Math.max(this.compactChips ? 42 : 58,
-      Math.ceil(Math.max(measuredWidth + (item.captionPrefix ? chipTextMeasure(item.captionPrefix, 7, 600) : 0), waitWidth)) + (this.compactChips ? 8 : 14)));
+      Math.ceil(Math.max(measuredWidth + (owner ? chipTextMeasure(owner, 7, 600) : 0), waitWidth)) + (this.compactChips ? 8 : 14)));
     box.setAttribute("x", (-width / 2).toFixed(1));
     box.setAttribute("width", width.toFixed(1));
     group._chipWidth = width;

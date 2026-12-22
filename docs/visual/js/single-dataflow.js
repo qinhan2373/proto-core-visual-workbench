@@ -1,9 +1,22 @@
 import { WorkbenchDataflow } from "./workbench-dataflow.js?v=si-canvas-2";
 import { axiPhase } from "./multi-bus.js?v=5e832a8284d1e9ce";
 import { parsePathPoints } from "./dataflow.js?v=si-owners-1";
+import { formatValue } from "./data.js?v=5e832a8284d1e9ce";
 import { placeSignalLabels } from "./signal-labels.js?v=5e832a8284d1e9ce";
 import { updateSharedInk } from "./single-wire-ink.js?v=si-owners-1";
-import { drawCoreFlows, placeCoreArrows } from "./core-flow-beads.js";
+import { animateCoreChips, coreOwners, drawCoreFlows, placeCoreArrows } from "./core-flow-beads.js";
+
+const unitValid = /^(bru|alu|lsu|mlu|dvu|csr)_valid$/;
+const shortNames = {
+  rf_rs1_read_addr:"rs1", rf_rs2_read_addr:"rs2", rf_rs1_data:"v1", rf_rs2_data:"v2",
+  inst_bits:"", inst_addr:"pc", alu_op:"op", wb_data:"wb", wb0_data:"wb", wb1_data:"wb",
+  alu_rd:"rd", lsu_rd:"rd", mlu_rd:"rd", dvu_rd:"rd", csr_rd:"rd",
+  score_mark_addr:"mark", score_mark_valid:"mark_en", score_clear_mask:"clr", score_hazard:"hazard"
+};
+
+function compactValue(value,width) {
+  return formatValue(value,width).replace(/ /g,"").replace(/^0x0+(?=[\da-f])/i,"0x");
+}
 
 function corePriority(bus) {
   if ([bus.from,bus.to].some(n=>n==="redirect_select" || n==="redirect")) return 0;
@@ -250,14 +263,14 @@ export class SingleDataflow extends WorkbenchDataflow {
   }
 
   paint(snapshot,animate) {
-    // Park overview values immediately. Only instruction replay has a finite
-    // sweep, a scrub position and (on writeback) a two-leg handoff.
+    // Resolve overview parking before the short arrival. Replay owns full sweeps.
     super.paint(snapshot,animate && !!this.replayStepData);
   }
 
   placeWireCaptions() {
     super.placeWireCaptions();
     if(this.coreArrows?.length) placeCoreArrows(this,this.coreArrows);
+    animateCoreChips(this);
   }
 
   qualify(frame,trace) {
@@ -344,7 +357,11 @@ export class SingleDataflow extends WorkbenchDataflow {
         const seen=new Set();
         for(const item of items.toSorted((a,b)=>a.priority-b.priority)) {
           if(item.instruction==null)continue;
-          if(seen.has(item.instruction))item.priority+=3;
+          // Prefer an asserted unit destination over another operand for the same packet.
+          if(seen.has(item.instruction)) {
+            const field=item.row.payload[0];
+            item.priority+=unitValid.test(field?.name) && field.value==="1" ? 1 : 3;
+          }
           seen.add(item.instruction);
         }
       }
@@ -420,6 +437,55 @@ export class SingleDataflow extends WorkbenchDataflow {
       }
       return items;
     });
+  }
+
+  chipMagnification() {
+    return 1.30;
+  }
+
+  chipData(item) {
+    const data=super.chipData(item);
+    if(this.replayStepData) return data;
+    data.chipHeight=16;
+    data.owner=item.captionPrefix?.replace(/ · $/," ").replaceAll(" · ","·");
+    if(item.wireCaption) {
+      data.separator=" ";
+      return data;
+    }
+    const unit=unitValid.exec(data.rawName);
+    const sample=data.name.match(/ · T.*$/)?.[0] ?? "";
+    if(unit && data.value==="1") {
+      data.name="";
+      data.value="→ "+unit[1].toUpperCase()+sample;
+    } else {
+      const names=data.rawName.split(" / ");
+      if(names.every(name=>Object.hasOwn(shortNames,name))) {
+        data.name=names.map(name=>shortNames[name]).join("/");
+        data.value=data.value.replaceAll(" / ","/");
+        if(data.name) data.name+=sample;
+        else if(sample) data.value=compactValue(item.row.payload[0].value,data.width)+sample;
+      }
+    }
+    if(!data.name) data.separator="";
+    return data;
+  }
+
+  chipTitle(item,data=this.chipData(item),macro) {
+    if(this.replayStepData) return super.chipTitle(item,data,macro);
+    // A relayed writeback can park on either leg. Keep both sets of RTL names.
+    const hops=item.captionRelay ? [item.captionRelay.source,item.captionRelay.sink] : [item];
+    const lines=[data.from+" → "+data.to];
+    if(macro) lines.push(macro);
+    for(const hop of hops) {
+      const {payload,validPort,sampleCycle}=hop.row;
+      const ids=coreOwners(hop,this.program.frames[this.k]);
+      const owner=hop.captionPrefix || (ids.size ? [...ids].map(id=>"I"+id).join("/")+" · " : "");
+      const sample=sampleCycle===undefined ? "" : " · T"+this.program.trace.displayCycle(sampleCycle);
+      for(const {name,value,width} of payload)
+        lines.push(owner+name+" = "+compactValue(value,width)+" ["+width+"]"+sample);
+      if(validPort) lines.push("valid port "+validPort);
+    }
+    return lines.join("\n");
   }
 
   makeChip(item,mode) {
