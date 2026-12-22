@@ -24,6 +24,7 @@ const state={mode,view:defaults[mode],node:"xbar",step:0,rule:"sdram_in",mhz:"40
 const hidden=new Set();
 const scene=$("#socScene"),graph=$("#socGraph");
 let camera,atlas,replay,replayLoading,timing,rules,savedLesson,level=100,scale=1;
+let staticReports,modeRequest=0;
 const pipelineLinks=new Map([...document.querySelectorAll(".issue-switch a[href^=pipeline]")]
   .map(a=>[new URL(a.href).searchParams.get("arch"),a]));
 let coreLink=$("#socCoreTopLink");
@@ -186,7 +187,25 @@ function syncLocation(){
   for(const key of ["scene","t","theme","lang"])visible.searchParams.delete(key);
   history.replaceState(bookmark,"",visible);
 }
-function render(keepInspection=false) {
+async function render(keepInspection=false,requestedMode) {
+  // Keep the current mode (including its live trace and controls) intact until
+  // the new panel can be painted. A later mode click supersedes this one.
+  const request=requestedMode ? ++modeRequest : modeRequest;
+  if((requestedMode??state.mode)!=="replay"&&!timing){
+    replay?.stop();
+    try {
+      await ensureStaticReports();
+    } catch(error) {
+      if(!app.dataset.ready)throw error;
+      if(request===modeRequest)popup(L("报告加载失败","Report load failed"),"");
+      return;
+    }
+    if(request!==modeRequest)return;
+  }
+  if(requestedMode){
+    if(requestedMode===state.mode&&$("#socDrawer").hidden)return toggleInspector("socExpand");
+    changeMode(requestedMode);
+  }
   const {mode,view,lens}=state;
   const switching=app.dataset.mode!==mode;
   const live=mode==="replay";
@@ -418,8 +437,7 @@ app.addEventListener("click",async e=>{
     else root.dataset.theme=root.dataset.theme==="light"?"dark":"light";
     preferences();
     return render(true);
-  } else if(d.mode===state.mode&&$("#socDrawer").hidden)return toggleInspector("socExpand");
-  else if(d.mode)changeMode(d.mode);
+  } else if(d.mode)await render(false,d.mode);
   else if(button.id==="socTryUart"){
     drawer(true);choose("map");pick("uart");
   }
@@ -447,7 +465,7 @@ app.addEventListener("click",async e=>{
     drawer(true);pick(d.module,atlas.match);
   }
   else return;
-  await render();
+  if(!d.mode)await render();
   if(d.mode&&state.mode!==d.mode)return;
   if(d.mode&&e.detail===0&&document.activeElement===document.body)
     $('.mode-switch [aria-pressed="true"]')?.focus({preventScroll:true});
@@ -484,13 +502,21 @@ async function loadReplay() {
   });
   return render();
 }
+function ensureStaticReports() {
+  return staticReports??=Promise.all([
+    read("data/proto-soc/timing.json"),
+    read("data/proto-soc/sdc-rules.json"),
+    read("reports/proto-soc-delay.tsv?v=soc-b1",false)
+  ]).then(([report,constraints,delays])=>{
+    state.delays=new Map(delays.trim().split("\n").map(line=>{
+      const [hash,...spans]=line.trim().split("\t");
+      return [hash,spans];
+    }));
+    timing=report;
+    rules=constraints;
+  });
+}
 async function start() {
-  const [report,constraints,delays]=await Promise.all([read("data/proto-soc/timing.json"),read("data/proto-soc/sdc-rules.json"),read("reports/proto-soc-delay.tsv?v=soc-b1",false)]);
-  timing=report;rules=constraints;
-  state.delays=new Map(delays.trim().split("\n").map(line=>{
-    const [hash,...spans]=line.trim().split("\t");
-    return [hash,spans];
-  }));
   preferences();
   camera=mountCamera(graph,scene,zoomLabel);
   atlas=mountAtlas(app,camera,L,()=>addressConfig(state.mode,timing,replay?.trace));

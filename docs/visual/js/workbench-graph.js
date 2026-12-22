@@ -149,6 +149,7 @@ export class WorkbenchGraph extends Graph {
   buildNodes() {
     this.gNodes.replaceChildren();
     this.nodeEls.clear();
+    const labels = [];
     this.auxiliaryNodes = new Set(this.model.nodes.filter(n=>n.auxiliaryOnly).map(n=>n.id));
     for (const n of this.model.nodes) {
       const { id, w, h } = n;
@@ -192,12 +193,7 @@ export class WorkbenchGraph extends Graph {
             { class: "sub", x, y: h / 2 + 14, "text-anchor": anchor },
             n.subtitle ?? n.sub
           );
-        const labels = [...g.querySelectorAll("text")];
-        for (const text of labels) {
-          const length = text.getComputedTextLength();
-          if (length > room)
-            text.style.fontSize = (parseFloat(getComputedStyle(text).fontSize) * room) / length + "px";
-        }
+        for (const text of g.querySelectorAll("text")) labels.push({ text, room });
         if (operator) {
           draw(g, "path", { class: "operator-rule", d: `M35 ${h / 2 - 12} v24` });
           draw(
@@ -228,6 +224,13 @@ export class WorkbenchGraph extends Graph {
       this.nodeEls.set(id, entry);
       this.session.architecture.decorateNode?.(entry, this);
     }
+    // Keep all text measurements in one layout pass, before resizing any label.
+    const sizes = [];
+    for (const { text, room } of labels) {
+      const length = text.getComputedTextLength();
+      if (length > room) sizes.push([text, parseFloat(getComputedStyle(text).fontSize) * room / length]);
+    }
+    for (const [text, size] of sizes) text.style.fontSize = size + "px";
     this.logicBlocks = this.model.logicBlocks?.length ? new LogicBlocks(this,this.model.logicBlocks) : null;
   }
 

@@ -291,6 +291,25 @@ export function buildInternalModel(model, trace, moduleId, cycle) {
   return base.observed ? base : null;
 }
 
+// renderCompactInternals draws an 11-unit cycle stamp and one uniformly
+// scaled diagram. Geometry already includes the shell and terminal inset.
+const MIN_SCREEN_FONT = 9.5;
+const STAMP_FONT = 11;
+
+function readableZoom(holder, scale) {
+  const face = holder.querySelector(".decode-detail-face") ?? holder.firstElementChild;
+  const diagram = face.querySelector(":scope > g:last-child");
+  const transforms = diagram.transform.baseVal;
+  const diagramScale = transforms.getItem(transforms.numberOfItems - 1).matrix.d;
+  let smallest = STAMP_FONT;
+  for (const text of diagram.querySelectorAll("text")) {
+    // The renderer sets SVG font-size directly, except for CSS-sized read ports.
+    const size = Number(text.getAttribute("font-size")) || parseFloat(getComputedStyle(text).fontSize);
+    smallest = Math.min(smallest, size * diagramScale);
+  }
+  return MIN_SCREEN_FONT / (scale * smallest);
+}
+
 /**
  * Draws the compact internal view inside each module when it is large enough.
  * The decorative symbol interior is hidden for that module (the shell and the
@@ -391,48 +410,45 @@ export class ModuleState {
     const graph = this.graph;
     const k = Math.max(0.05, graph.view?.k || 1);
     const critical = !!graph.criticalMode || !!(graph.session?.timing?.active && graph.session.timing.profile.timingDecision);
+    const measure = [];
+    const pending = [];
     for (const [id, elements] of graph.nodeEls || []) {
-      const type = internalType(elements.node);
-      if (!type && !elements.node.sampleSummary) continue;
-      const body = graph.body(id);
-      const selected = elements.node.architecture === "multi-cycle" &&
-        graph.selected?.kind === "node" && graph.selected.id === id;
-      const gated = type && !elements.node.sampleSummary && (elements.node.architecture === "multi-cycle" || graph.session?.architecture.compactReader);
-      const holder = this.holder(id);
-      if (!holder) continue;
-      const orientation = elements.geometry?.orientation || 0;
-      let visible = !critical && (gated ? k >= (elements.stampZoom ?? 0) :
-        selected || (k >= 0.5 && body && body.w*k >= 260 && body.h*k >= 180));
+      const { node, geometry } = elements;
+      const type = internalType(node);
+      if (!type && !node.sampleSummary) continue;
+      const gated = type && !node.sampleSummary && (node.architecture === "multi-cycle" || graph.session?.architecture.compactReader);
+      const scale = geometry?.interiorScale ?? 1;
+      let visible = !critical;
+      if (gated) {
+        // Even the fixed stamp must be legible before sampling or creating any SVG.
+        visible &&= k * scale * STAMP_FONT >= MIN_SCREEN_FONT;
+      } else {
+        const body = graph.body(id);
+        const selected = node.architecture === "multi-cycle" &&
+          graph.selected?.kind === "node" && graph.selected.id === id;
+        visible &&= selected || (k >= 0.5 && body && body.w*k >= 260 && body.h*k >= 180);
+      }
+      let cached = this.built.get(id);
       if (visible) {
-        let cached = this.built.get(id);
-        if (!holder.firstChild || cached?.trace !== graph.trace || cached.cycle !== graph.cycle || cached.orientation !== orientation) {
+        const orientation = geometry?.orientation || 0;
+        if (!elements.internals?.firstChild || cached?.trace !== graph.trace || cached.cycle !== graph.cycle || cached.orientation !== orientation) {
           const model = buildInternalModel(graph.model, graph.trace, id, graph.cycle);
           visible = !!model;
           if (model) {
-            this.ensure(id, model, orientation);
+            const holder = this.ensure(id, model, orientation);
             cached = this.built.get(id);
-            if (gated) {
-              // The cycle stamp has a fixed size. Below its threshold, a pan or
-              // a new sample needs no new drawing. Operand text can vary by sample.
-              holder.style.display = "";
-              const glyph = holder.firstElementChild;
-              const face = glyph.querySelector(".decode-detail-face") ?? glyph;
-              const stamp = face.querySelector(".internal-cycle-stamp");
-              const diagram = face.querySelector(":scope > g:last-child");
-              const screenFont = el => {
-                const m = el.getScreenCTM();
-                return parseFloat(getComputedStyle(el).fontSize)*Math.hypot(m.c,m.d);
-              };
-              elements.stampZoom = 9.5*k/screenFont(stamp);
-              const dataLabels = Array.from(diagram.querySelectorAll("text"),screenFont);
-              cached.readableZoom = Math.max(elements.stampZoom,9.5*k/Math.min(...dataLabels));
-            }
+            if (gated) measure.push({ holder, scale, cached });
           }
         }
-        if (gated && visible) visible = k >= cached.readableZoom;
       }
-      holder.style.display = visible ? "" : "none";
-      elements.g.classList.toggle("has-internals",visible);
+      if (elements.internals) pending.push({ elements, visible, gated, cached });
+    }
+    // Operand lengths can vary by sample. Batch any CSS reads after all inserts.
+    for (const { holder, scale, cached } of measure) cached.readableZoom = readableZoom(holder, scale);
+    for (const { elements, visible, gated, cached } of pending) {
+      const show = visible && (!gated || k >= cached.readableZoom);
+      elements.internals.style.display = show ? "" : "none";
+      elements.g.classList.toggle("has-internals", show);
     }
   }
 

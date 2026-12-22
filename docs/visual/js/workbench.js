@@ -40,11 +40,17 @@ export class Workbench {
   }
 
   bind() {
-    const rememberWidth = () => { this._viewportWidth = this.graph.svg.clientWidth; };
-    rememberWidth();
+    const rememberWidth = width => {
+      this._viewportWidth = width;
+      if (this.graph.view.k < 0.34) this.update();
+    };
     if (typeof ResizeObserver !== "undefined")
-      new ResizeObserver(rememberWidth).observe(this.graph.svg);
-    else window.addEventListener("resize", rememberWidth);
+      new ResizeObserver(([entry]) => rememberWidth(entry.contentRect.width)).observe(this.graph.svg);
+    else {
+      const refresh = () => rememberWidth(this.graph.svg.clientWidth);
+      requestAnimationFrame(refresh);
+      window.addEventListener("resize", refresh);
+    }
     document.querySelectorAll("[data-camera]").forEach(button => {
       button.addEventListener("click", () => this.setCamera(button.dataset.camera));
     });
@@ -126,7 +132,8 @@ export class Workbench {
     if (!far) return;
     // Reading the SVG box here forced a layout on every view tick; keep the
     // width from the last resize instead.
-    const vw = this._viewportWidth || this.graph.svg.clientWidth;
+    const vw = this._viewportWidth;
+    if (!vw) return; // The initial resize notification positions labels before paint.
     const accepted = [];
     const ordered = [...this.labels].sort((a, b) => a.priority - b.priority);
     for (const item of ordered) {

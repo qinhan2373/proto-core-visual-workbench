@@ -112,6 +112,7 @@ function bindNode(n, design, topology) {
       n.internalType="wb0";
       n.internalModel=(t,k)=>portDiagram("wb0",t,k);
       const scale=Math.min(n.w/520,n.h/320);
+      n.geometry.interiorScale=scale;
       n.geometry.interiorTransform=`translate(${(n.w-scale*520)/2} ${(n.h-scale*320)/2}) scale(${scale})`;
     }
   } else {

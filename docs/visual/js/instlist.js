@@ -67,7 +67,7 @@ export class InstList {
     }).join("");
     this.rows = [...this.root.querySelectorAll(".irow")];
     this.statusCells = this.rows.map(row => row.querySelector(".istat"));
-    this.alignHeader();
+    this.headerDirty = true;
     this.setCycle(this.cycle);
   }
 
@@ -75,10 +75,15 @@ export class InstList {
   // scrollbar ever does take space, pad the header by its width so both use
   // the same column grid.
   alignHeader() {
+    if (this.root.closest(".app.inst-collapsed") || this.root.offsetParent === null) {
+      this.headerDirty = true;
+      return;
+    }
     const head = this.root.previousElementSibling;
     if (!head) return;
     const sb = this.root.offsetWidth - this.root.clientWidth;
     head.style.paddingRight = (8 + sb) + "px";
+    this.headerDirty = false;
   }
 
   setCycle(k, reveal = true) {
@@ -113,7 +118,9 @@ export class InstList {
       }
       if (st.cls === "live") { if (firstLive === null) firstLive = i; lastLive = i; }
     });
-    if (reveal && this.follow && firstLive !== null) {
+    if (!reveal || this.root.closest(".app.inst-collapsed")) return;
+    if (this.headerDirty) this.alignHeader();
+    if (!this.headerDirty && this.follow && firstLive !== null) {
       const top = this.rows[firstLive].offsetTop, bottom = this.rows[lastLive].offsetTop + this.rows[lastLive].offsetHeight;
       const view = this.root;
       if (top < view.scrollTop + 24 || bottom > view.scrollTop + view.clientHeight - 24)

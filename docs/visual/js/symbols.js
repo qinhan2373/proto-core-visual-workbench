@@ -40,7 +40,7 @@ function sizedGeometry(specimen, label, position, options = {}) {
   const local = ([x, y]) => [(x - source.bounds.x) * scaleX, (y - source.bounds.y) * scaleY];
   const outline = source.outline.map(local);
   const ports = source.ports.map(p => ({ ...p, x: local([p.x, p.y])[0], y: local([p.x, p.y])[1] }));
-  let markup, interiorTransform;
+  let markup, interiorTransform, interiorScale = scaleY;
   if (specimen) {
     const svg = renderSymbol(specimen, { ...options, labels: false, orientation });
     // Functional port decorations are replaced by ports bound to actual RTL
@@ -52,6 +52,7 @@ function sizedGeometry(specimen, label, position, options = {}) {
       // and sampled state uniformly in the space beside any terminal column.
       const inset = position.faceRightInset ?? 0;
       const fit = Math.min((width - inset) / source.bounds.w, scaleY), sx = fit / scaleX, sy = fit / scaleY;
+      interiorScale = fit;
       const cx = source.bounds.x + source.bounds.w / 2, cy = source.bounds.y + source.bounds.h / 2;
       interiorTransform = `matrix(${sx} 0 0 ${sy} ${cx * (1 - sx) - inset / (2 * scaleX)} ${cy * (1 - sy)})`;
       body = body.replaceAll('<g class="symbol-interior">', `<g class="symbol-interior" transform="${interiorTransform}">`);
@@ -60,7 +61,7 @@ function sizedGeometry(specimen, label, position, options = {}) {
   } else {
     markup = `<g class="module-art generic"><rect class="symbol-shell" width="${width}" height="${height}" rx="4"/><text x="${width / 2}" y="${height / 2}" text-anchor="middle">${escape(label)}</text></g>`;
   }
-  return { specimen, orientation, width, height, outline, ports, markup, interiorTransform };
+  return { specimen, orientation, width, height, outline, ports, markup, interiorTransform, interiorScale };
 }
 
 export function outlinePath(geometry) {
