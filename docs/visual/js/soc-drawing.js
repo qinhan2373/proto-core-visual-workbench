@@ -294,7 +294,25 @@ function groupFlows(flows,byId){
   return {routes,uses};
 }
 
-function drawFlows(flows,links,grouped){
+const beadDuration=(base,speed)=>Math.round(base/Math.min(2,Math.max(.25,speed)));
+
+// SMIL uses the SVG document clock. Preserve fractional progress (including
+// each bead's stagger) when changing duration on an already running route.
+export function setBeadSpeed(scene,speed){
+  const now=scene.ownerSVGElement.getCurrentTime()*1000;
+  for(const flow of scene.querySelectorAll(".sr-flow.moving")){
+    const duration=beadDuration(+flow.dataset.baseDur,speed);
+    for(const bead of flow.querySelectorAll("animateMotion")){
+      const old=parseFloat(bead.getAttribute("dur"));
+      if(old===duration)continue;
+      const phase=((now-parseFloat(bead.getAttribute("begin")))/old)%1;
+      bead.setAttribute("begin",(now-phase*duration).toFixed(3)+"ms");
+      bead.setAttribute("dur",duration+"ms");
+    }
+  }
+}
+
+function drawFlows(flows,links,grouped,speed,motion){
   const byId=new Map(links.map(edge=>[edge.id,edge]));
   const {routes,uses}=grouped??groupFlows(flows,byId);
   const lane=(link,route)=>{
@@ -317,7 +335,9 @@ function drawFlows(flows,links,grouped){
     const points=directed(inside?[...runs[0],...inside.slice(1,-1),...runs[1]]:runs[0]);
     const first=reverse?edges.at(-1).b:edges[0].a,last=reverse?edges[0].a:edges.at(-1).b;
     const length=points.slice(1).reduce((sum,p,j)=>sum+Math.hypot(p[0]-points[j][0],p[1]-points[j][1]),0);
-    const duration=Math.min(2600,Math.max(850,length*3.4)),count=background?2:inside?Math.max(3,Math.ceil(length/115)):Math.max(1,Math.ceil(length/115));
+    if(motion&&!wait)motion.routes.push({ids,channels,reverse,points,runs});
+    const baseDur=Math.min(2600,Math.max(850,length*3.4)),duration=beadDuration(baseDur,speed);
+    const count=background?2:inside?Math.max(3,Math.ceil(length/115)):Math.max(1,Math.ceil(length/115));
     const ink=flow.fault?"var(--bad)":m===1?"var(--sr-dma)":inks[edges[0].kind],id="sr-flow-"+i;
     const beads=wait?"":Array.from({length:count},(_,j)=>
       '<g class="sr-flow-bead"><circle class="sr-bead-rim" r="4.2"/><circle class="sr-bead-center" r="1.9"/>'+
@@ -329,12 +349,12 @@ function drawFlows(flows,links,grouped){
       }),
       ...(inside?[flowArrow(directed(inside.slice(2,4)),.5)]:[])
     ].join("");
-    return '<g class="sr-flow '+(wait?"waiting":"moving")+(background?" background":"")+'" data-links="'+ids.join(" ")+'" data-channels="'+[...channels].join(" ")+'" data-from="'+first+'" data-to="'+last+'" style="--flow-ink:'+ink+'">'+
+    return '<g class="sr-flow '+(wait?"waiting":"moving")+(background?" background":"")+'" data-base-dur="'+baseDur+'" data-links="'+ids.join(" ")+'" data-channels="'+[...channels].join(" ")+'" data-from="'+first+'" data-to="'+last+'" style="--flow-ink:'+ink+'">'+
       '<path id="'+id+'" class="sr-flow-path" d="'+roundedPath(points)+'"/>'+arrows+beads+'</g>';
   }).join("");
 }
 
-export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiting,bus,handshakes,hidden,L,sta,allWires,segments,downCaption,coreDrilldown,flows=[],meta}) {
+export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiting,bus,handshakes,hidden,L,sta,allWires,segments,downCaption,coreDrilldown,flows=[],meta,speed=1,motion}) {
   const {nodes,links}=replaySheet(meta),wide=meta?.downsizerActive===true;
   const byId=new Map(links.map(edge=>[edge.id,edge]));
   const groupedFlows=flows.length?groupFlows(flows,byId):null;
@@ -387,16 +407,16 @@ export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiti
     const lift=hot&&sta&&(fromMaster||repeated)?25:Math.max(fromMaster&&captions?10:7,Math.ceil(spread+8));
     return text(fromMaster?315:532,w.points[0][1]-lift,label,"wire-note "+(hot&&sta?"sta":focused&&!hot?"dimmed":"axi"));
   }).join("");
-  const chips=(captions??[]).map(({x,y,kind,label,maxWidth=322,link})=>{
+  const chips=(captions??[]).map(({x,y,kind,label,maxWidth=322,link,channel})=>{
     if(wide&&link==="core-xbar"){
       x=172;y=305;link="down-xbar";
     }
-    return `<g class="soc-packet${kind==="fault"?" sr-error":""}" data-x="${x}" data-y="${y}" data-width="${maxWidth}"${link?` data-link="${link}"`:""} style="--ink:${kind==="fault"?"var(--bad)":inks[kind]}">
+    return `<g class="soc-packet${kind==="fault"?" sr-error":""}" data-x="${x}" data-y="${y}" data-width="${maxWidth}"${channel==="APB"?' data-apb=""':""}${link?` data-link="${link}"`:""} style="--ink:${kind==="fault"?"var(--bad)":inks[kind]}">
       ${rect(0,0,0,0,"packet-face",6)}${text(0,0,label.replaceAll("&","&amp;").replaceAll("<","&lt;"),"packet-text")}</g>`;
   }).join("");
   const pairLink=paired?`<g class="sta-pair" data-instance="u_nor"><path d="M${links.find(e=>e.id==="norctl-nor").points.join("L")}"/>
     ${text(898,242,"u_nor","wire-note sta")}</g>`:"";
-  const flowOverlay=flows.length?'<g aria-hidden="true" class="sr-flows">'+drawFlows(flows,links,groupedFlows)+'</g>':"";
+  const flowOverlay=flows.length?'<g aria-hidden="true" class="sr-flows">'+drawFlows(flows,links,groupedFlows,speed,motion)+'</g>':"";
   return `<defs>${defs}</defs>${groups}${wires}${dots}${pairLink}${timingOverlay(segments)}${flowOverlay?"":notes}
     ${text(243,524,"0x1000_0000 · 16 × 4 KiB","island-label")}
     ${Object.values(nodes).map(n=>symbol(n,metric(n),L,active,downCaption,handshakes?.has(n.id),coreDrilldown,wide)).join("")}${flowOverlay}${flowOverlay?notes:""}${chips}`;
@@ -432,6 +452,14 @@ function masterPacket(edge,{x,y,w,h},obstacles,wires,nodes,laneCount=0){
   const [[start,portY],[end]]=edge.points;
   const portX=laneCount?Math.min((start+end)/2,start+16):(start+end)/2;
   const anchorY=portY+(laneCount?flowHalfSpread(laneCount)+2:0);
+  // The downsizer pushes M1 against Reset Sync. The wide sheet leaves
+  // a free bay beneath the Xbar, between the TCM bypass and APB trunk.
+  if(master.id==="dma"&&nodes.down.y<master.y){
+    const left=nodes.xbar.x,cy=nodes.xbar.y+nodes.xbar.h+30;
+    const points=[[portX,anchorY],[portX,cy],[left,cy]];
+    return {x:left,y:cy-h/2,w:Math.min(w,nodes.xbar.w+26),h,portX,
+      leader:tracePath({points,kind:"leader"},wires,new Set())};
+  }
   let bottom=2*y-top;
   for(const b of obstacles){
     if(b.y>top&&b.x<start&&b.x+b.w>master.x)bottom=Math.min(bottom,b.y);
@@ -447,27 +475,95 @@ function masterPacket(edge,{x,y,w,h},obstacles,wires,nodes,laneCount=0){
   }
   w=Math.min(w,right-left);
   const points=[[portX,anchorY],[portX,cy],[right,cy]];
-  return {x:right-w,y:cy-h/2,w,h,leader:tracePath({points,kind:"leader"},wires,new Set())};
+  return {x:right-w,y:cy-h/2,w,h,portX,leader:tracePath({points,kind:"leader"},wires,new Set())};
 }
 
-// Obstacles are in sheet coordinates. Panning, activity colours and packet
-// contents cannot move them. A layer change can add or move wire notes.
-function packetObstacles(scene,cache){
-  const notes=Array.from(scene.querySelectorAll(".wire-note"),el=>
-    el.textContent+"@"+el.getAttribute("x")+","+el.getAttribute("y")).join("|");
-  if(cache.notes===notes)return cache.obstacles.slice();
-  const {a:k,e,f}=scene.getScreenCTM();
-  const obstacles=[];
-  for(const el of scene.querySelectorAll(".device .outline,.pipeline-terminal,.wire-note,.region,.island-label")){
-    const b=el.getBoundingClientRect();
-    if(b.width)obstacles.push({x:(b.left-e)/k,y:(b.top-f)/k,w:b.width/k,h:b.height/k});
+// Lane counts can move notes on every beat. Use sheet coordinates and
+// cached canvas metrics even on a cold frame, without querying SVG layout.
+function packetObstacles(scene,nodes,k){
+  const obstacles=Object.values(nodes);
+  for(const rect of scene.querySelectorAll(".pipeline-terminal rect")){
+    const n=nodes[rect.closest(".device").dataset.node];
+    obstacles.push({x:n.x+Number(rect.getAttribute("x")),y:n.y+Number(rect.getAttribute("y")),
+      w:+rect.getAttribute("width"),h:+rect.getAttribute("height")});
   }
-  cache.notes=notes;
-  cache.obstacles=obstacles;
-  return obstacles.slice();
+  const port=Math.min(17.2,9/k);
+  for(const el of scene.querySelectorAll(".wire-note,.region,.island-label")){
+    const region=el.classList.contains("region"),island=el.classList.contains("island-label");
+    if(island&&k<.75)continue;
+    const size=island?12:Math.max(region?15:12,port);
+    const w=textWidth(el.textContent,size,island?550:650,region?"sans":"mono");
+    obstacles.push({x:+el.getAttribute("x")-(island||region?0:w/2),y:+el.getAttribute("y")-size,w,h:size*1.35});
+  }
+  return obstacles;
 }
 
-function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles){
+const flights=new WeakMap();
+export function cancelPacketMotion(scene){
+  for(const animation of flights.get(scene)??[])animation.cancel();
+  flights.delete(scene);
+}
+
+// Follow the same directed lane and Xbar bends as the beads. A master
+// branches at its leader. CLAIM/COMPLETE use only the PLIC leg.
+function packetStops({wire,channel,reverse},routes,edge,box,cx,cy){
+  if(!channel)return;
+  const id=edge?.id??wire;
+  const route=routes.find(r=>r.ids.includes(id)&&r.channels.has(channel)&&r.reverse===reverse);
+  if(!route)return;
+  if(edge){
+    const points=reverse?route.points.slice(0,-1):route.points.slice(0,1);
+    return [...points,[box.portX,points.at(-1)[1]],[box.portX,cy],[cx,cy]];
+  }
+  const points=id==="xbar-plic"?(reverse?route.runs[1].toReversed():route.runs[1]):route.points;
+  // Project the dock onto the nearest segment, preserving every earlier bend.
+  let distance=Infinity,stops;
+  for(let i=1;i<points.length;i++){
+    const [x,y]=points[i-1],[u,v]=points[i];
+    const a=clamp(cx,Math.min(x,u),Math.max(x,u)),b=clamp(cy,Math.min(y,v),Math.max(y,v));
+    const d=Math.hypot(cx-a,cy-b);
+    if(d<distance){
+      distance=d;
+      stops=[...points.slice(0,i),[a,b],[cx,cy]];
+    }
+  }
+  return stops;
+}
+
+function glide(scene,packet,line,points,{w,h},duration){
+  const [cx,cy]=points.at(-1),[,,width,height]=frames.all,keyframes=[];
+  let length=0,last;
+  for(const [u,v] of points){
+    const x=clamp(u,w/2,width-w/2),y=clamp(v,h/2,height-h/2);
+    if(last){
+      const span=Math.hypot(x-last[0],y-last[1]);
+      if(!span)continue;
+      length+=span;
+    }
+    keyframes.push({offset:length,translate:`${x-cx}px ${y-cy}px`});
+    last=[x,y];
+  }
+  if(!length)return;
+  for(const frame of keyframes)frame.offset/=length;
+  keyframes[0].opacity=.15;
+  // An opacity-only keyframe leaves the arc-length interpolation intact.
+  keyframes.splice(keyframes.findIndex(f=>f.offset>=.14),0,{offset:.14,opacity:1});
+  Object.assign(keyframes.at(-1),{translate:"0px 0px",opacity:1});
+  const running=flights.get(scene)??[];
+  // Anchor both effects to this frame. A pending asynchronous start can
+  // briefly expose the unanimated dock when the timeline rounds below zero.
+  const start=scene.ownerDocument.timeline.currentTime;
+  function play(element,keys,easing){
+    const animation=element.animate(keys,{duration,easing,fill:"none"});
+    if(start!=null)animation.startTime=start;
+    running.push(animation);
+  }
+  play(packet,keyframes,"cubic-bezier(0.22, 0.61, 0.36, 1)");
+  if(line)play(line,[{opacity:0},{offset:.75,opacity:0},{opacity:1}],"linear");
+  flights.set(scene,running);
+}
+
+function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles,motion){
   if(!packets.length)return;
   const visible=new Set([...scene.querySelectorAll(".trace")].map(g=>g.dataset.link));
   const flowCounts=new Map();
@@ -483,7 +579,7 @@ function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles){
   packets.forEach((p,i)=>{
     const label=p.querySelector("text"),face=p.querySelector("rect");
     const x=Number(p.dataset.x),y=Number(p.dataset.y);
-    const size={x,y,w:Math.min(Number(p.dataset.width),sizes[i]+16),h};
+    const size={x,y:p.hasAttribute("data-apb")?y-32:y,w:Math.min(Number(p.dataset.width),sizes[i]+16),h};
     const edge=p.dataset.link&&wires.find(e=>e.id===p.dataset.link);
     const b=edge?masterPacket(edge,size,obstacles,wires,nodes,flowCounts.get(edge.id)??0):placePacket(size,obstacles);
     if(!b){p.setAttribute("visibility","hidden");return;}
@@ -498,12 +594,17 @@ function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles){
       label.setAttribute("lengthAdjust","spacingAndGlyphs");
       label.setAttribute("textLength",w-10);
     }
+    let line;
     if(b.leader||Math.abs(y-cy)>h/2){
-      const line=document.createElementNS(scene.namespaceURI,"path");
+      line=document.createElementNS(scene.namespaceURI,"path");
       line.setAttribute("class","packet-leader");
       line.setAttribute("stroke",p.style.getPropertyValue("--ink"));
       line.setAttribute("d",b.leader??`M${x} ${y}V${cy-Math.sign(cy-y)*h/2}`);
       scene.insertBefore(line,p);
+    }
+    if(motion){
+      const points=packetStops(motion.captions[i],motion.routes,edge,b,cx,cy);
+      if(points)glide(scene,p,line,points,b,motion.duration);
     }
   });
 }
@@ -513,7 +614,8 @@ function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles){
 const labelLayouts=new WeakMap();
 
 // Keep useful screen sizes at Fit without enlarging the underlying modules.
-export function layoutLabels(scene,k){
+export function layoutLabels(scene,k,motion){
+  cancelPacketMotion(scene);
   const downsizerActive=!!scene.querySelector(".active-downsizer");
   const sheet=replaySheet({downsizerActive});
   const root=scene.ownerDocument.documentElement;
@@ -561,7 +663,7 @@ export function layoutLabels(scene,k){
   }
   // Batch cold measurements before applying any textLength or transforms.
   const packets=[...scene.querySelectorAll(".soc-packet")];
-  const obstacles=packets.length?packetObstacles(scene,cache):[];
+  const obstacles=packets.length?packetObstacles(scene,nodes,k):[];
   for(const el of titles){
     const layout=cache.titles.get(el.parentNode.dataset.node);
     if(!layout.lines)layout.width??=el.getComputedTextLength();
@@ -573,7 +675,7 @@ export function layoutLabels(scene,k){
       el.setAttribute("textLength",w);
     }
   }
-  layoutPackets(scene,eventSize,sheet,packets,obstacles);
+  layoutPackets(scene,eventSize,sheet,packets,obstacles,motion);
 }
 
 // Presets fit the new space. Manual views retain their world-space centre.

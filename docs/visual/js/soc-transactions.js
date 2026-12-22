@@ -1,5 +1,6 @@
 // Each segment starts with a full pre-edge sample. Never diff across a gap.
 import {nodes,links,windows,slots} from "./soc-map.js?v=soc-sta-5";
+import {decodeRegister} from "./soc-lessons.js?v=soc-address-a2";
 import {singlePrograms,wideProgramScenes,programBase,isProgramScene,captureField,busFault,accessFault,responses,serialSample,i2cPhase,tcmSample,tcmAction} from "./soc-single-programs.js?v=wide-programs-1";
 
 export const scenarios={
@@ -143,6 +144,14 @@ export function decodeFrames(trace){
       if(start||!s["xbar.wr_busy"]||s["xbar.wr_g"]!==0||s["xbar.wr_t"]!==aw?.target)aw=null;
       const fetch=s["icache.ibus_fire"]?{address:s["icache.ibus_addr"],hit:!!s["icache.hit"]}:null;
       frame.datapath={aw,fetch,write:arrayWrite(s)};
+      // Carry a completed APB store only with its own outstanding AW grant.
+      if(aw?.target===3&&s["m0.wvalid"]&&s["m0.wready"]&&s["m0.wlast"])
+        aw={...aw,data:s["m0.wdata"],strb:s["m0.wstrb"]};
+      if(aw?.target===3&&s["bridge.addr"]===aw.address&&aw.data===s["bridge.pwdata"]&&
+        aw.strb===s["bridge.pstrb"]&&s["bridge.pwrite"]){
+        const bus=apb(s);
+        if(bus?.fire&&!s["bridge.p_err"])aw={...aw,store:apbChip(bus,s),completed:t};
+      }
       if(s["m0.bvalid"]&&s["m0.bready"])aw=null;
       if(s["m0.awvalid"]&&s["m0.awready"]&&!s["m0.awlen"])
         aw={t,address:s["m0.awaddr"],target:s["xbar.s0_awt"]};
@@ -210,6 +219,43 @@ function axiEvent(x,s,L){
   return {kind:x.kind,text,brief,evidence,channel:x};
 }
 
+// Use the same register decoder as the address inspector. A bridge address
+// is latched, whereas the master's address pins may already name another job.
+function apbChip({id,slot,offset,write,access,fire,value},s){
+  if(!id||!Number.isInteger(offset)||offset<0||offset>=4096||s["bridge.win"]!==slot||s["bridge.addr"]!==0x10000000+slot*4096+offset||
+    (fire&&(s["bridge.p_err"]||!Number.isInteger(value))))return;
+  const reg=decodeRegister(id,offset);
+  if(!reg?.name)return;
+  const {base}=reg;
+  let name=reg.name;
+  const lane=offset&3,mask=s["bridge.pstrb"];
+  if(id==="uart"){
+    if(base<2){
+      if(s["uart.lcr"]==null)return;
+      name=s["uart.lcr"]&128?(base?"DLM":"DLL"):base?"IER":write?"THR":"RBR";
+    }else if(base===2)name=write?"FCR":"IIR";
+    if(write&&(base===5||base===6||!(mask&(1<<lane))))return;
+    value=value>>>(lane*8)&255;
+  }else{
+    if(id==="spi"&&base<16)name=(write?"TX":"RX")+base/4;
+    if(id==="i2c"&&base===8)name=write?"TXR":"RXR";
+    if(id==="i2c"&&base===12)name=write?"CR":"SR";
+    if(id==="norctl"&&base>=256)name+="+"+hex(base-256,2);
+    // Do not present unstrobed byte lanes as a full register write.
+    if(write&&(id==="gpio"&&base===4||id==="sys"&&![0,4,12].includes(base)))return;
+    if(write&&mask!==15){
+      if(mask!==1||lane)return;
+      value&=255;
+    }
+  }
+  const device=({uart:"UART",dmactl:"DMA",norctl:"NOR",sys:"SYSCTRL",i2c:"I²C"})[id]??nodes[id].title;
+  const target=device+"."+name;
+  if(!fire)return "APB "+(access?"WAIT ":"SETUP ")+target;
+  const digits=id==="gpio"&&(base===0||base===8)?4:id==="dmactl"?1:2;
+  const data=name==="THR"&&value>=32&&value<127?"'"+String.fromCharCode(value)+"'":hex(value,digits);
+  return target+(write?" ← ":" → ")+data;
+}
+
 function apbEvent(bus,s,L){
   const {id,write,slot,fire,kind,offset,access,ready}=bus;
   const op=write?"W":"R",dir=L(write?"写":"读",op);
@@ -225,7 +271,7 @@ function apbEvent(bus,s,L){
   const text=tx?label+" · "+L("CPU 向 UART16550 发送保持寄存器写入字符 "+value,
     "CPU writes "+value+" to the UART16550 transmit holding register (THR)"):brief;
   const evidence=`PSEL[${slot}]=1 · PENABLE=${+access} · PREADY[${slot}]=${+ready}`;
-  const chip="APB "+op+(fire?"✓":access?" WAIT":" SETUP")+" "+name+" "+(tx?value:field);
+  const chip=apbChip(bus,s)??("APB "+op+(fire?"✓":access?" WAIT":" SETUP")+" "+name+" +"+hex(offset,2));
   return {kind,text,brief,evidence,channel:bus,chip};
 }
 
@@ -241,11 +287,14 @@ export function describe(frame,L){
     return event;
   };
   const line=id=>wires.add(id);
-  const chip=(x,y,kind,label,maxWidth,link)=>captions.push({x,y,kind,label,maxWidth,link});
+  const chip=(x,y,kind,label,wire,channel,reverse=false,maxWidth)=>captions.push({
+    x,y,kind,label,maxWidth,link:wire?.endsWith("-xbar")?wire:null,wire,channel,reverse
+  });
   const irq=sources.flatMap((name,i)=>s["plic."+name+"_irq"]?[i+1]:[]);
   const timer=s["core.irq_timer"],soft=s["core.irq_software"],ext=s["core.irq_external"];
   const cmd=command(s),serial=!s["nor.nor_cs_n"];
-  const claim=s["plic.claim_fire"],complete=s["plic.wr_complete"]&&s["plic.w_fire"];
+  const claim=s["plic.claim_fire"];
+  const complete=s["plic.wr_complete"]&&s["plic.w_fire"]&&axi.find(x=>x.id==="plic"&&x.fire&&x.ch==="W");
   if(instructions.length||s["core.trap_valid"]||s["core.dbus_valid"])ids.add("core");
   if(s["dma.busy_r"]||s["dma.start"])ids.add("dma");
   if(s["tcm.ext_valid"])line("tcm-core");
@@ -253,7 +302,7 @@ export function describe(frame,L){
   if(tcm){
     const action=tcmAction(tcm,L);
     if(tcm.external){
-      chip(719,466,"tcm",action);
+      chip(535,464,"tcm",action,"tcm-core","TCM",!tcm.write);
       const grant=s["tcm.ext_grant"]?L("已授权","granted"):L("等待授权","waiting");
       const value=tcm.write?" · "+hex(s["tcm.ext_wdata"]):"";
       signal=record("level",action+" · "+hex(s["tcm.ext_addr"])+" · "+grant+value,action+value+" · "+grant);
@@ -270,23 +319,29 @@ export function describe(frame,L){
   }
   if(timer||soft){
     line("clint-core");
-    chip(427,67,"irq",[timer?"MTIP":"",soft?"MSIP":""].filter(Boolean).join(" + ")+" → Core");
+    const rising=timer&&changed.has("core.irq_timer")||soft&&changed.has("core.irq_software");
+    chip(427,67,"irq",[timer?"MTIP":"",soft?"MSIP":""].filter(Boolean).join(" + ")+" → Core","clint-core",rising?"IRQ":null);
   }
   if(ext)line("plic-core");
-  if(gpio&&ext)chip(524,49,"irq","MEIP → Core");
+  if(ext)chip(524,50,"irq","MEIP → Core","plic-core",changed.has("core.irq_external")?"IRQ":null);
   if(fault&&!fault.channel){
     ids.add("bridge");
     chip(121,525,"fault","APB · "+fault.code);
     signal=record("level",L("APB 保留槽","Reserved APB slot")+" P"+s["bridge.win"]+" · PSEL="+s["bridge.psel"]+" · "+fault.code);
   }
   for(const n of irq)line(slots[n-1][0]+"-plic");
-  if(irq.length)chip(865,463,"irq","IRQ"+irq.join("/")+" → PLIC");
+  if(irq.length){
+    const rising=irq.find(n=>changed.has("plic."+sources[n-1]+"_irq"));
+    chip(865,463,"irq","IRQ"+irq.join("/")+" → PLIC",slots[(rising??irq[0])-1][0]+"-plic",rising?"IRQ":null);
+  }
   if(claim||complete){
-    const op=claim?"CLAIM":"COMPLETE",id=claim?s["plic.best_id"]:s["m0.wdata"];
+    const op=claim?"CLAIM":"COMPLETE";
+    const beat=claim?axi.find(x=>x.id==="plic"&&x.fire&&x.ch==="R"):complete;
+    const id=claim?s["plic.best_id"]:complete.value;
     record("irq",claim?L("读取 PLIC CLAIM，上升沿后中断源 "+id+" 从挂起转为已认领","PLIC CLAIM · IRQ"+id+" goes from pending to claimed"):
       L("写入 PLIC COMPLETE，上升沿后释放中断源 "+id,"PLIC COMPLETE · IRQ"+id+" is released on the rising edge"),"PLIC "+op+" · IRQ"+id);
     const port=nodes.plic,left=nodes.xbar.x+nodes.xbar.w;
-    chip((left+port.x)/2,port.y+port.h/2,"irq",op+(gpio?"=":" ")+id,port.x-left-12);
+    chip((left+port.x)/2,port.y+port.h/2,"irq",op+(gpio?"=":" ")+id,"xbar-plic",beat?.ch,!!claim,port.x-left-12);
   }
   if(s["core.trap_valid"]){
     const cause=s["core.trap_mcause"];
@@ -330,7 +385,11 @@ export function describe(frame,L){
     events.push(event);
     if(bus.id)line("bridge-"+bus.id);
     if(["dmactl","norctl"].includes(bus.id))line(bus.id+"-"+bus.id.slice(0,-3));
-    if(bus.id)chip(Math.max(320,(186+nodes[bus.id].x+57)/2),553,"apb",event.chip);
+    if(bus.id){
+      const end=nodes[bus.id].x+57;
+      const x=bus.id==="uart"&&bus.write?end:(nodes.bridge.x+nodes.bridge.w+end)/2;
+      chip(x,570,"apb",event.chip,"bridge-"+bus.id,"APB",!bus.write);
+    }
   }
   if(s["uart.tx_busy"]&&!s["uart.loopback"]){
     line("serial-uart");
@@ -338,7 +397,7 @@ export function describe(frame,L){
       const {byte:value,bit}=frame.tx;
       const phase=bit===0?L("起始位","Start"):bit===9?L("停止位","Stop"):"D"+(bit-1);
       const label="TXD · "+byte(value)+" "+phase+" = "+s["uart.uart_txd"];
-      chip(nodes.serial.x+nodes.serial.w/2,716,"apb",label);
+      chip(nodes.serial.x+nodes.serial.w/2,716,"apb",label,"serial-uart","UART",true);
       signal=record("pin",label);
     }
     record("level",L("UART 正在发送","UART TX busy"));
@@ -359,13 +418,14 @@ export function describe(frame,L){
     if(io.selected){
       const label=s["spi.busy"]?"SPI · MOSI "+s["spi.spi_mosi"]+" ↔ MISO "+s["spi.spi_miso"]:
         s["plic.spi_irq"]?L("SPI · 环回完成","SPI · Loopback done"):L("SPI · SS0 选中","SPI · SS0 selected");
-      chip(nodes.sd.x+57,716,"pin",label);
+      chip(nodes.sd.x+57,716,"pin",label,"sd-spi","MOSI",true);
       if(s["spi.busy"]||changed.has("spi.spi_ss_n"))signal=record("pin",label+" · SCK "+s["spi.spi_sck"]);
     }
     if(wires.has("twi-i2c")){
       const phase=i2cPhase(s,io.condition,L);
       const label="I²C · "+hex(s["i2c.txr"],2)+" · "+phase;
-      chip(nodes.twi.x+57,716,"pin",label);
+      const clock=changed.has("i2c.i2c_scl_oe"),drive=clock||changed.has("i2c.i2c_sda_oe");
+      chip(nodes.twi.x+57,716,"pin",label,"twi-i2c",clock?"SCL":"SDA",drive);
       signal=record("pin",label+" · SCL "+s["i2c.i2c_scl_in"]+" / SDA "+s["i2c.i2c_sda_in"],label);
     }
     if(io.irq){
@@ -381,7 +441,7 @@ export function describe(frame,L){
     if(changed.has("gpio.gpio_in")){
       const level=s["gpio.gpio_in"]&1;
       const label="gpio_in[0] "+(level?"↑ 1":"↓ 0");
-      chip(nodes.pads.x+nodes.pads.w/2,716,"pin",label);
+      chip(nodes.pads.x+nodes.pads.w/2,716,"pin",label,"pads-gpio","GPIO");
       signal=record("pin",label);
     }
   }
@@ -413,20 +473,23 @@ export function describe(frame,L){
     if(!channels.length)continue;
     if(!channels.some(x=>x.fire))waiting.add(m?"dma-xbar":"core-xbar");
     const write=channels.find(x=>x.ch==="W"&&x.fire&&x.aw);
+    const primary=write??channels.find(x=>x.fire);
     const label=channels.map(x=>{
       const status=x.ch+(x.fire?"✓":" WAIT");
       if(write&&x!==write)return status;
+      if(channels.length===1&&x.ch==="B"&&x.fire&&!x.value&&x.aw?.store)
+        return status+" OKAY · T"+x.aw.completed+" "+x.aw.store;
       if(x.response&&x.response!=="OKAY")return status+" · "+x.response;
       const response=(x.response==="OKAY"||x.ch==="B"&&x.value===0)&&x.fire?" · OKAY":"";
       return status+" "+(x===write?hex(x.aw.address)+" · ":"")+axiValue(x)+response;
     }).join(" ");
     const master=m?nodes.dma:nodes.core,below=m?nodes.reset:nodes.dma;
-    chip(master.x+master.w/2,(master.y+master.h+below.y)/2,fault?.channel&&m===0?"fault":"axi","M"+m+" "+label,322,master.id+"-xbar");
+    chip(master.x+master.w/2,(master.y+master.h+below.y)/2,fault?.channel&&m===0?"fault":"axi","M"+m+" "+label,master.id+"-xbar",primary?.ch,primary?.returning);
   }
   if(serial){
     line("flash-norctl");line("norctl-nor");
     const phase=norPhase(s,L);
-    chip(1056,222,"pin","NOR "+phase.chip+" · SCK "+s["nor.nor_sck"]);
+    chip(nodes.flash.x+57,716,"pin","NOR "+phase.chip+" · SCK "+s["nor.nor_sck"],"flash-norctl","NOR",s["nor.state"]!==2||!!s["nor.nor_io_oe"]);
     record("pin",phase.note);
   }
   const dramActive=cmd!=="NOP"||s["sdram.sdram_dq_oe"];
@@ -435,7 +498,7 @@ export function describe(frame,L){
     const purpose=({ACT:L("行激活(ACT)","Activate (ACT)"),WR:L("写命令(WR)","Write (WR)"),RD:L("读命令(RD)","Read (RD)"),
       REF:L("自动刷新(REF)","Refresh (REF)"),PRE:L("行预充电(PRE)","Precharge (PRE)"),LMR:L("设置模式寄存器(LMR)","Load mode (LMR)"),
       NOP:L("写入数据(DQ)","driving write data (DQ)")})[cmd]??cmd;
-    chip(1106,378,"pin","SDRAM "+(cmd==="NOP"?L("写数据(DQ)","write data (DQ)"):purpose));
+    chip(1106,378,"pin","SDRAM "+(cmd==="NOP"?L("写数据(DQ)","write data (DQ)"):purpose),"dramio-sdram","SDRAM",true);
     const addr=s["sdram.sdram_addr"],bank=s["sdram.sdram_ba"];
     record("pin","SDRAM "+purpose+(cmd==="ACT"?" · B"+bank+" Row "+addr:
       cmd==="RD"||cmd==="WR"?" · B"+bank+" Col "+(addr&1023):""));

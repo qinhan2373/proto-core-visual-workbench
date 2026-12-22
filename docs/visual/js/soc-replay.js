@@ -1,7 +1,7 @@
 import {nodes,aliases} from "./soc-map.js?v=soc-sta-5";
 import {addressConfig,romSummary} from "./soc-lessons.js?v=soc-address-a2";
 import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=wide-programs-1";
-import {downsizerMode,scenarios,decodeFrames,describe,command,byte,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=wide-programs-1";
+import {downsizerMode,scenarios,decodeFrames,describe,command,byte,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=packet-motion-1";
 import {hasIfuRequest} from "./soc-core-focus.js?v=drill15-1";
 import {programBase,programArch,isProgramScene,programNames,sceneForArch,supportsArch,captureField,accessFault,responses,i2cPhase,tcmAction} from "./soc-single-programs.js?v=wide-programs-1";
 
@@ -565,9 +565,10 @@ function quietCore({datapath,instructions},{axi,bus,edges},L){
   return "";
 }
 
-export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLive,onTraceLoaded,revealActivity}){
+export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLive,onSpeed,onTraceLoaded,revealActivity}){
   const $=s=>app.querySelector(s),transport=$("#socTransport"),content=$("#socContent");
   const timeline=$(".sr-timeline"),controls=$(".sr-controls");
+  const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
   // The monitor is replaced on each seek. Follow its output after layout,
   // before paint, without forcing the new monitor to lay out during seek.
   const consoleScroll=new ResizeObserver(entries=>{
@@ -688,15 +689,16 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     button.title=timer?L("暂停","Pause"):ended?L("重播当前窗口","Replay this window"):L("播放当前窗口","Play this window");
     button.setAttribute("aria-label",button.title);
   }
-  let lastUrlAt=0;
+  let lastUrlAt=0,urlFrame=0;
   function flushUrl(){
+    cancelAnimationFrame(urlFrame);urlFrame=0;
     clearTimeout(urlTimer);urlTimer=null;
     if(state.mode==="replay"&&trace&&url.href!==location.href){
       lastUrlAt=performance.now();
       history.replaceState(null,"",url);
     }
   }
-  function scheduleUrl(dragging){
+  function scheduleUrl(dragging,changed){
     if(timer||dragging&&performance.now()-lastUrlAt<400){
       if(!urlTimer)urlTimer=setTimeout(flushUrl,400);
     }else if(dragging){
@@ -704,6 +706,14 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       // Let the frame paint first. The change handler still flushes on release.
       clearTimeout(urlTimer);
       urlTimer=setTimeout(flushUrl,0);
+    }else if(changed){
+      // A trusted step click dirties button styles before history.replaceState.
+      // Coalesce rapid steps and commit the latest URL after the next paint.
+      clearTimeout(urlTimer);urlTimer=null;
+      if(!urlFrame)urlFrame=requestAnimationFrame(()=>{
+        urlFrame=0;
+        urlTimer=setTimeout(flushUrl,0);
+      });
     }else flushUrl();
   }
   function stop(){
@@ -755,12 +765,14 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     index=i;
     const f=frames[index],{t}=f;
     const d=details[index];
-    // replaceState may flush dirty layout. Sync the URL before painting.
+    // Only a new sample within this capture may travel.
     const cycle=String(t),lang=L("zh","en"),theme=document.documentElement.dataset.theme;
+    const changed=app.dataset.cycle!=null&&app.dataset.cycle!==cycle;
+    const glide=changed&&!dragging&&speed<4&&!reducedMotion.matches;
     url.searchParams.set("t",cycle);
     url.searchParams.set("lang",lang);
     url.searchParams.set("theme",theme);
-    scheduleUrl(dragging);
+    scheduleUrl(dragging,changed);
     cursor=guide.reading(f,d);
     updateGuide();
     updateTransport(f);
@@ -798,7 +810,8 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       if(wide.length||narrow.length)lit.add("down");
       if(wide.length)lit.add("core");
     }
-    paintGraph({...d,ids:[...lit],handshakes,coreDrilldown,flows,meta:trace.meta});
+    const duration=glide?Math.round(Math.min(820,Math.max(100,(250/speed)*.78))):0;
+    paintGraph({...d,speed,duration,ids:[...lit],handshakes,coreDrilldown,flows,meta:trace.meta});
     app.dataset.cycle=t;app.dataset.scenario=name;app.dataset.program=programBase(name);
   }
   function render(){
@@ -834,7 +847,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       ${eventButton("play",L("播放当前窗口","Play this window"),"▶")}${eventButton("next",L("下一拍","Next cycle"),"›")}
       ${eventButton("event",label,"⇥")}
       <div class="sr-scrub"><div class="sr-track" aria-hidden="true"></div><input type="range" id="srSlider" aria-label="${L("窗口内周期","Cycle within window")}" aria-describedby="srSummary"></div>
-      <span id="srRange"></span><select id="srSpeed" aria-label="${L("倍速","Speed")}">${[.5,1,2,4].map(v=>
+      <span id="srRange"></span><select id="srSpeed" aria-label="${L("倍速","Speed")}">${[.25,.5,1,2,4].map(v=>
         `<option value="${v}" ${v===speed?"selected":""}>${v}×</option>`).join("")}</select>
       <button data-replay="timeline" aria-expanded="${expanded}">${timelineLabel()}</button>`;
     if(state.view==="live")content.innerHTML=livePanel();
@@ -914,7 +927,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       return;
     }
     if(action==="next"||action==="prev"){
-      stop();
+      if(timer)stop();
       return scrub(index+(action==="next"?1:-1));
     }
     const target=action==="event"?cursor.forward:action==="back"?cursor.previous:cursor.reference;
@@ -957,10 +970,10 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       if(scrubFrame){cancelAnimationFrame(scrubFrame);scrubFrame=0;}
       const target=pendingScrub??e.target.valueAsNumber;
       pendingScrub=null;
-      scrub(target);
+      if(target!==index)scrub(target,true);
       flushUrl();
     }
-    if(e.target.id==="srSpeed"){speed=Number(e.target.value);if(timer){stop();play();}}
+    if(e.target.id==="srSpeed"){speed=Number(e.target.value);onSpeed(speed);if(timer){stop();play();}}
     if(e.target.id==="srScene")load(sceneForArch(e.target.value,programArch(name)),showLive);
     if(e.target.id==="srBookmark"&&e.target.value){
       jump(frames.findIndex(f=>f.t===Number(e.target.value)));

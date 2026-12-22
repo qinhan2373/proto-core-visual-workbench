@@ -42,7 +42,8 @@ body.soc {
   & #srRange small {display:block;font:11px/1.5 var(--mono);color:var(--text)}
   & #socBand #srStep:empty {display:none}
   & #app[data-mode=replay] {grid-template-rows:44px auto minmax(0,1fr)}
-  & #socBand:has(#srSummary) {min-height:38px;padding-block:4px}
+  /* Keep the camera stable when a transaction summary wraps to two lines. */
+  & #socBand:has(#srSummary) {min-height:44px;padding-block:4px}
   & #socBand #srSummary {display:block;flex:1;min-width:0;white-space:normal;line-height:1.4;color:var(--text)}
   & :is(#socBand,#socTransport) :is(select,button) {
     height:28px;font:600 12px var(--sans);border:1px solid var(--line);border-radius:6px;

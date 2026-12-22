@@ -1,6 +1,6 @@
 import {programArch} from "./soc-single-programs.js?v=wide-programs-1";
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,mountCamera,inks} from "./soc-drawing.js?v=route-clean-2";
+import {drawing,layoutLabels,cancelPacketMotion,setBeadSpeed,mountCamera,inks} from "./soc-drawing.js?v=packet-motion-1";
 import {mountAtlas} from "./soc-atlas.js?v=soc-parity-03";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a2";
 import {panel,downsizerWidth} from "./soc-panels.js?v=soc-parity-02";
@@ -109,7 +109,8 @@ function syncCoreLink(coreDrilldown){
   }
   coreLink.setAttribute("href","pipeline.html?"+query);
 }
-function paintGraph({metric,ids,edges,fault,segments,captions,reverse,forward,waiting,bus,handshakes,coreDrilldown,flows,meta}) {
+function paintGraph({metric,ids,edges,fault,segments,captions,reverse,forward,waiting,bus,handshakes,coreDrilldown,flows,meta,speed,duration}) {
+  const motion=duration?{duration,captions,routes:[]}:null;
   const {mode,allWires}=state,primary=primaryNode();
   const active=mode==="replay"&&meta?.downsizerActive===true;
   $("#socFoot>span").textContent=`${L("RTL 拓扑","RTL topology")} · ${Object.keys(nodes).length} ${L("节点","nodes")} · ${links.length+Number(active)} ${L("连接","links")}`;
@@ -117,7 +118,7 @@ function paintGraph({metric,ids,edges,fault,segments,captions,reverse,forward,wa
   const sta=mode==="sta";
   const downCaption=sta?(state.view==="top"?L("顶层未实例化","Not instantiated"):L("独立","IP")+" · "+downsizerWidth(timing)+L(" 位"," bits")):null;
   const focused=document.activeElement?.id==="socCoreGraphLink";
-  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,forward,waiting,bus,handshakes,hidden,L,sta,allWires,downCaption,meta:active?meta:null,coreDrilldown,flows,meta});
+  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,forward,waiting,bus,handshakes,hidden,L,sta,allWires,downCaption,meta:active?meta:null,coreDrilldown,flows,speed,motion});
   scene.querySelector('[data-node="down"]')?.classList.toggle("active-downsizer",active);
   if(mode!=="replay")scene.querySelector('[data-node="core"] a')?.setAttribute("href",coreLink.getAttribute("href"));
   if(focused)$("#socCoreGraphLink")?.focus({preventScroll:true});
@@ -138,7 +139,7 @@ function paintGraph({metric,ids,edges,fault,segments,captions,reverse,forward,wa
     device.classList.toggle("primary",id===primary);
     device.classList.toggle("preview",id===atlas.previewId);
   }
-  layoutLabels(scene,scale);
+  layoutLabels(scene,scale,motion);
   $('[data-zoom="focus"]').disabled=!primary&&!lit.size&&!edges.length;
 }
 
@@ -155,6 +156,7 @@ function updatePipelineLinks(){
   }
 }
 function zoomLabel(percent,box,lens,k) {
+  cancelPacketMotion(scene);
   if(k!==scale){
     scale=k;
     layoutLabels(scene,k);
@@ -190,6 +192,7 @@ function syncLocation(){
 async function render(keepInspection=false,requestedMode) {
   // Keep the current mode (including its live trace and controls) intact until
   // the new panel can be painted. A later mode click supersedes this one.
+  if(requestedMode&&requestedMode!==state.mode)cancelPacketMotion(scene);
   const request=requestedMode ? ++modeRequest : modeRequest;
   if((requestedMode??state.mode)!=="replay"&&!timing){
     replay?.stop();
@@ -494,9 +497,10 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=wide-programs-1");
+  const {mountReplay}=await import("./soc-replay.js?v=packet-motion-1");
   if(state.mode!=="replay")return;
   replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
+    onSpeed(speed){setBeadSpeed(scene,speed);},
     onTraceLoaded(){atlas.render(primaryNode());},
     showLive(){drawer(true);choose("live");render();}
   });
