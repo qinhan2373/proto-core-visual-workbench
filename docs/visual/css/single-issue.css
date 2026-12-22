@@ -448,17 +448,12 @@ body.single-issue {
 }
 .single-issue .mc-timing .core-flow {display:none}
 @media (prefers-reduced-motion: no-preference) {
-  .single-issue #graph.core-flow-on.mc-cycle-focus .core-chip-glide {
-    animation:core-chip-glide 280ms cubic-bezier(.16,1,.3,1);
-    & .flow-chip-body rect {animation:core-chip-flash 360ms ease-out}
+  .single-issue #graph.core-flow-on.mc-cycle-focus .core-chip-flash .flow-chip-body rect {
+    animation:core-chip-flash 360ms ease-out;
   }
   .single-issue .app:not(.mc-timing) #graph.core-flow-on.mc-cycle-focus:not(.editing-wiring) .edge.cycle-wait .line {
     animation:core-wait-pulse 2s ease-in-out infinite alternate;
   }
-}
-@keyframes core-chip-glide {
-  from {translate:var(--glide-x) var(--glide-y)}
-  to {translate:0 0}
 }
 @keyframes core-chip-flash {
   20% {stroke:color-mix(in srgb,var(--bundle-color,var(--accent)) 78%,white);stroke-width:1.9}

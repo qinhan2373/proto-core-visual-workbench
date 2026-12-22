@@ -35,7 +35,12 @@ export function coreOwners(item,frame,owners=new Set()) {
   return owners;
 }
 
+function playbackSpeed() {
+  return Number(document.getElementById("speedSelect")?.value) || 1;
+}
+
 export function drawCoreFlows(flow,items,frame) {
+  const beadSpeed = Math.min(2,Math.max(.25,playbackSpeed()));
   const {graph} = flow, held = new Set(), routes = new Map();
   for (const item of items) {
     const {view,dir,d,bus} = item, entry = graph.linkEls.get(view.linkId);
@@ -73,7 +78,8 @@ export function drawCoreFlows(flow,items,frame) {
     arrows.push({arrow,dir,runs:route.runs,secondary});
     if (flow.reduced) continue;
     const count = Math.min(6,Math.max(1,Math.round(route.length/(secondary ? 350 : dense ? 275 : 210))));
-    const duration = Math.round(Math.max(920,route.length*(secondary ? 5 : 3.8)));
+    const baseDur = Math.max(920,route.length*(secondary ? 5 : 3.8));
+    const duration = Math.round(baseDur/beadSpeed);
     for (let i=0; i<count; i++) {
       const bead = draw(group,"g",{class:"core-flow-bead"});
       const dot = draw(bead,"g",{class:"core-flow-dot"});
@@ -88,78 +94,102 @@ export function drawCoreFlows(flow,items,frame) {
 
 // The chip placer already wrote both local transforms. Read those numeric
 // values only, never screen bounds or a browser-computed SVG path length.
-function parkedChips(chipLayer) {
-  const chips = [];
+function parkedChipBoxes(chipLayer) {
+  const boxes = [];
   for (const chip of chipLayer.children) {
     if (!chip._chipBody || chip.style.display==="none") continue;
     const t = chip.transform.baseVal, body = chip._chipBody.transform.baseVal;
     if (t.numberOfItems<2 || !body.numberOfItems) continue;
     const {e:x,f:y} = t.getItem(0).matrix, k = t.getItem(1).matrix.a;
     const {e:dx,f:dy} = body.getItem(0).matrix;
-    const box = {x:x+(dx-chip._chipWidth/2)*k,y:y+(dy+chip._chipTop)*k,
-      w:chip._chipWidth*k,h:chip._chipHeight*k};
-    chips.push({chip,x,y,box});
+    boxes.push({x:x+(dx-chip._chipWidth/2)*k,y:y+(dy+chip._chipTop)*k,
+      w:chip._chipWidth*k,h:chip._chipHeight*k});
   }
-  return chips;
+  return boxes;
 }
 
-// At a bend only the incoming run has positive travel behind the anchor.
-function approach(runs,dir,x,y) {
-  for (const {a,dx,dy,span} of runs) {
-    const ux=dx/span, uy=dy/span, rx=x-a.x, ry=y-a.y;
-    if (Math.abs(rx*uy-ry*ux)>1e-3) continue;
-    const along=rx*ux+ry*uy, available=dir>0 ? along : span-along;
-    if (available>1e-3 && available<=span+1e-3)
-      return {ux:ux*dir,uy:uy*dir,available};
+// Clamp the projection to each finite segment so a parallel run beyond a
+// bend cannot win just because its extended line passes through the anchor.
+function arrivalPath(points,dir,park) {
+  const pts = dir>0 ? points : points.toReversed();
+  let end = 0, nearest = Infinity;
+  for (let i=1; i<pts.length; i++) {
+    const a = pts[i-1], dx = pts[i].x-a.x, dy = pts[i].y-a.y;
+    const span2 = dx*dx+dy*dy;
+    if (!span2) continue;
+    const x = park.x-a.x, y = park.y-a.y;
+    const t = Math.max(0,Math.min(1,(x*dx+y*dy)/span2));
+    const distance2 = (x-t*dx)**2+(y-t*dy)**2;
+    if (distance2<nearest) {
+      nearest = distance2;
+      end = i;
+    }
   }
+  const stops = [];
+  let length = 0;
+  for (let i=0; i<=end; i++) {
+    const {x,y} = i===end ? park : pts[i];
+    const prev = stops.at(-1);
+    if (prev) {
+      const span = Math.hypot(x-prev.x,y-prev.y);
+      if (!span) continue;
+      length += span;
+    }
+    stops.push({x,y,length});
+  }
+  return stops;
 }
 
-// Reserve each swept box so neighboring chips cannot cross during arrival.
-function clearance(box,obstacles,ux,uy,distance,pad) {
-  for (const b of obstacles) {
-    if (b===box) continue;
-    if (ux && b.y+b.h>box.y-pad && b.y<box.y+box.h+pad) {
-      const gap=ux>0 ? box.x-b.x-b.w : b.x-box.x-box.w;
-      if (gap>=0) distance=Math.min(distance,(gap-pad)/Math.abs(ux));
-    }
-    if (uy && b.x+b.w>box.x-pad && b.x<box.x+box.w+pad) {
-      const gap=uy>0 ? box.y-b.y-b.h : b.y-box.y-box.h;
-      if (gap>=0) distance=Math.min(distance,(gap-pad)/Math.abs(uy));
-    }
+function glideFrames(stops,park,zoom) {
+  const total = stops.at(-1).length;
+  const fade = Math.min(.14*total,24/zoom);
+  const frames = [];
+  // Individual translate precedes the parked SVG transform. Only the camera
+  // scales this offset, never the chip's own magnification.
+  function add(x,y,length) {
+    frames.push({offset:length/total,opacity:length ? 1 : .15,
+      translate:`${(x-park.x).toFixed(2)}px ${(y-park.y).toFixed(2)}px`});
   }
-  return distance;
+  for (const [i,p] of stops.entries()) {
+    const a = stops[i-1];
+    if (a && a.length<fade && fade<p.length) {
+      const t = (fade-a.length)/(p.length-a.length);
+      add(a.x+t*(p.x-a.x),a.y+t*(p.y-a.y),fade);
+    }
+    add(p.x,p.y,p.length);
+  }
+  frames.at(-1).translate = "0px 0px";
+  return frames;
 }
 
 export function animateCoreChips(flow) {
   const {graph,chipLayer} = flow;
-  if (!flow.screen || flow.lastCycle==null || flow.lastCycle===flow.k || flow.replayStepData || flow.reduced ||
-      graph.dragged || graph.session.player?.scrubbing || !graph.svg.classList.contains("core-flow-on")) return;
-  const chips=parkedChips(chipLayer), scale=1/graph.view.k;
-  // Reuse the placer's cached toolbar and Dispatch strip bounds in graph units.
-  const {svg,overlays}=flow.screen;
-  const obstacles=[...(graph.logicBlocks?.obstacles ?? graph.visibleNodeBoxes),
-    ...(graph.headingBoxes ?? []),
-    ...overlays.map(b=>({x:(b.left-svg.left-graph.view.x)*scale,y:(b.top-svg.top-graph.view.y)*scale,
-      w:b.width*scale,h:b.height*scale})),
-    ...Array.from(graph.captionPositions?.values() ?? [],p=>p.box),...chips.map(c=>c.box)];
-  for (const {chip,x,y,box} of chips) {
-    if (chip.dataset.flowState!=="fired" || chip.matches(".waiting,.pin")) continue;
-    const link=chip.dataset.flowLink, entry=graph.linkEls.get(link);
-    const item=chip._arrivalRoutes?.find(r=>r.item.view.linkId===link)?.item;
-    if (!entry?.points?.length || !item) continue;
-    const run=approach(routeFor(entry,item.d,graph.roundedWires).runs,item.dir,x,y);
-    if (!run) continue;
-    const {ux,uy,available}=run;
-    const travel=clearance(box,obstacles,ux,uy,Math.min(28*scale,available),2*scale);
-    if (travel<=0) continue;
-    // Individual CSS translate precedes the parked SVG transform. Only the
-    // camera scales this offset, never the chip's own magnification.
-    const dx=-ux*travel, dy=-uy*travel;
-    chip.style.setProperty("--glide-x",dx+"px");
-    chip.style.setProperty("--glide-y",dy+"px");
-    chip.classList.add("core-chip-glide");
-    box.x+=Math.min(dx,0); box.w+=Math.abs(dx);
-    box.y+=Math.min(dy,0); box.h+=Math.abs(dy);
+  // A repaint replaces the layer's children, while a camera move reuses them.
+  const gliding = flow.glidingChips ??= [];
+  for (const chip of gliding) chip._glideAnim?.cancel();
+  gliding.length = 0;
+  const speed = playbackSpeed();
+  if (!flow.screen || !chipLayer || flow.lastCycle==null || flow.lastCycle===flow.k || flow.replayStepData ||
+      flow.reduced || graph.dragged || graph.session.player?.scrubbing || speed>=4 ||
+      !graph.svg.classList.contains("core-flow-on")) return;
+
+  const duration = Math.round(Math.min(1600,Math.max(160,flow.duration || 360/speed)));
+  for (const chip of chipLayer.children) {
+    if (chip.style.display==="none" || chip.dataset.flowState!=="fired" || chip.matches(".waiting,.pin")) continue;
+    const link = chip.dataset.flowLink, entry = graph.linkEls.get(link);
+    const item = chip._arrivalRoutes?.find(r=>r.item.view.linkId===link)?.item;
+    const transform = chip.transform.baseVal;
+    if (!entry?.points?.length || !item?.dir || !transform.numberOfItems) continue;
+    const {e:x,f:y} = transform.getItem(0).matrix;
+    const park = {x,y}, stops = arrivalPath(entry.points,item.dir,park);
+    if (stops.at(-1).length<6) {
+      chip.classList.add("core-chip-flash");
+      continue;
+    }
+    chip._glideAnim = chip.animate(glideFrames(stops,park,graph.view.k),{
+      duration, easing:"cubic-bezier(0.22, 0.61, 0.36, 1)", fill:"none"
+    });
+    gliding.push(chip);
   }
 }
 
@@ -167,7 +197,7 @@ export function placeCoreArrows(flow,arrows) {
   const {graph,chipLayer} = flow, scale = 1/graph.view.k;
   graph.svg.style.setProperty("--core-dot-scale",scale);
   const boxes = [...graph.captionPositions?.values() ?? []].map(p=>p.box);
-  for (const {box} of parkedChips(chipLayer)) boxes.push(box);
+  boxes.push(...parkedChipBoxes(chipLayer));
   for (const {arrow,dir,runs,secondary} of arrows) {
     arrow.style.display = "none";
     // Prefer the midpoint, then nearby clear positions on the longest run.
