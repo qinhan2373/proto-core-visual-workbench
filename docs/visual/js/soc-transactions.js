@@ -473,18 +473,30 @@ export function describe(frame,L){
     if(!channels.length)continue;
     if(!channels.some(x=>x.fire))waiting.add(m?"dma-xbar":"core-xbar");
     const write=channels.find(x=>x.ch==="W"&&x.fire&&x.aw);
-    const primary=write??channels.find(x=>x.fire);
-    const label=channels.map(x=>{
+    // Follow the payload in the label. Prefer an accepted response over
+    // a concurrent address unless the label describes a tracked store.
+    const primary=write??channels.find(x=>x.fire&&x.returning)??channels.find(x=>x.fire);
+    const describeChannel=x=>{
       const status=x.ch+(x.fire?"✓":" WAIT");
-      if(write&&x!==write)return status;
+      if(write&&x.fire&&x!==write)return status;
       if(channels.length===1&&x.ch==="B"&&x.fire&&!x.value&&x.aw?.store)
         return status+" OKAY · T"+x.aw.completed+" "+x.aw.store;
       if(x.response&&x.response!=="OKAY")return status+" · "+x.response;
       const response=(x.response==="OKAY"||x.ch==="B"&&x.value===0)&&x.fire?" · OKAY":"";
       return status+" "+(x===write?hex(x.aw.address)+" · ":"")+axiValue(x)+response;
-    }).join(" ");
+    };
+    const label=items=>"M"+m+" "+items.map(describeChannel).join(" ");
     const master=m?nodes.dma:nodes.core,below=m?nodes.reset:nodes.dma;
-    chip(master.x+master.w/2,(master.y+master.h+below.y)/2,fault?.channel&&m===0?"fault":"axi","M"+m+" "+label,master.id+"-xbar",primary?.ch,primary?.returning);
+    chip(master.x+master.w/2,(master.y+master.h+below.y)/2,fault?.channel&&m===0?"fault":"axi",label(channels),master.id+"-xbar",primary?.ch,primary?.returning);
+    // Keep the full channel summary, but never carry a stalled payload
+    // along another channel's accepted route.
+    if(primary&&channels.some(x=>!x.fire)){
+      const packet=captions.at(-1);
+      packet.parts=[
+        {...packet,label:label(channels.filter(x=>!x.fire)),channel:null,reverse:false,shared:primary.returning},
+        {...packet,label:label(channels.filter(x=>x.fire)),shared:primary.returning}
+      ];
+    }
   }
   if(serial){
     line("flash-norctl");line("norctl-nor");

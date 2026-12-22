@@ -2,6 +2,7 @@
 body.soc {
   & #atlasMap .map-region {fill:var(--surface-2);stroke:var(--line);stroke-width:5}
   & #atlasMap .map-core {fill:color-mix(in srgb,var(--bus) 42%,var(--surface))}
+  & #app[data-mode=replay] #socGraph [data-node=sram] .detail {font-size:11px}
   & #socGraph .soc-packet {pointer-events:none}
   & #socGraph .trace.hot.sr-waiting {stroke-dasharray:7 4}
 
@@ -33,11 +34,12 @@ body.soc {
     stroke-linecap:round;stroke-linejoin:round;pointer-events:none;
   }
   & #socGraph .packet-face {
-    stroke:var(--ink);stroke-width:1.5;fill:var(--surface);fill:color-mix(in srgb,var(--ink) 7%,var(--surface))
+    stroke:var(--ink);stroke-width:1.4;fill:color-mix(in srgb,var(--surface) 95%,transparent);
+    filter:drop-shadow(0 1px 2px rgba(15,30,35,.14))
   }
-  & #socGraph .soc-packet[data-link] .packet-face {stroke:var(--bus);fill:var(--bus-soft)}
-  & #socGraph .packet-text {fill:var(--text);font:650 max(13px,var(--event-size)) var(--mono);dominant-baseline:central}
-  & #socGraph .packet-leader {fill:none;stroke-width:1.6;stroke-linejoin:round;pointer-events:none}
+  & #socGraph .packet-text {fill:var(--muted);font:600 max(13px,var(--event-size)) var(--mono);dominant-baseline:central}
+  & #socGraph .packet-value {fill:var(--bus);font-weight:700}
+  & #socGraph .packet-leader {fill:none;stroke-width:1.1;opacity:.55;stroke-linejoin:round;pointer-events:none}
   & #socBand #srStep {font:650 12px/1.35 var(--sans);font-variant-numeric:tabular-nums}
   & #srRange small {display:block;font:11px/1.5 var(--mono);color:var(--text)}
   & #socBand #srStep:empty {display:none}
@@ -295,7 +297,7 @@ body.soc {
   & #app #socGraph .device.sr-error .outline, & #socGraph .soc-packet.sr-error .packet-face {
     stroke:var(--bad);stroke-width:2.8;fill:color-mix(in srgb,var(--bad) 11%,var(--surface))
   }
-  & #socGraph .sr-error :is(.packet-text,.sr-strobe,.title,.number) {fill:var(--bad)}
+  & #socGraph .sr-error :is(.packet-text,.packet-value,.sr-strobe,.title,.number) {fill:var(--bad)}
   & #socBand #srSummary.sr-error, & #socContent .sr-responses.sr-error strong {color:var(--bad);--event:var(--bad)}
   & #app[data-program=uart-hello] .sr-console {height:54px;font-size:15px}
   & #app[data-program=gpio-led-irq] #socContent .sr-line {font-family:var(--sans);font-size:12px}

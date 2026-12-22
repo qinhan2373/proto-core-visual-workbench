@@ -35,7 +35,10 @@ function symbol(n,tag,L,active,downCaption,handshake,drilldown,wide) {
     pads=terminal(31,0,"RST",active.has("reset-core"))+terminal(w-40,0,"IRQ",active.has("plic-core")||active.has("clint-core"))+
       terminal(wide?w:w-12,85,"TCM",active.has("tcm-core"));
   } else if(id==="xbar"){
-    body=text(c,m-16,title,"title")+caption(sub,m+7)+caption("RR / DECERR",m+26);
+    // The replay lanes turn vertically on both sides of the fabric.
+    // Keep the heading above the through traffic so words stay full size.
+    body=drilldown?text(c,23,title,"title")+caption(sub,40)+caption("RR / DECERR",55):
+      text(c,m-16,title,"title")+caption(sub,m+7)+caption("RR / DECERR",m+26);
   } else if(id==="bridge"){
     body=text(c,m-10,title,"title")+caption("Bridge",m+8)+caption(sub,m+25);
   } else if(id==="nor"||id==="sdram"){
@@ -122,9 +125,33 @@ function timingOverlay(segments){
   }).join("");
 }
 
-// The wide replay sheet is local to the render. The base sheet is also
-// used by timing paths and address decoding, including while switching tabs.
+// Reserve a full word of space beside the Xbar in replay only. Keep the
+// ports on their original rows and share the new endpoints with the beads.
 export function replaySheet(meta){
+  if(!meta)return {nodes,links};
+  const sheet=masterSheet(meta),devices={...sheet.nodes};
+  const left=700,right=854;
+  for(const id of ["clint","plic","sram","rom","tcm"]){
+    devices[id]={...devices[id],x:left,w:right-left};
+  }
+  const wires=sheet.links.map(edge=>{
+    const {a,b,points}=edge;
+    if(devices[a]===sheet.nodes[a]&&devices[b]===sheet.nodes[b])return edge;
+    const run=points.map(p=>p.slice());
+    if(a==="xbar")run.at(-1)[0]=left;
+    else if(b==="plic")run.at(-1)[0]=right;
+    else if(a==="plic"){
+      run[0][0]=right;
+      run[1][0]=run[2][0]=right+22;
+    }else if(a==="clint")run[0][0]=run[1][0]=left+59;
+    else if(a==="tcm")run[0][0]=left;
+    else if(b==="tcm")run.at(-1)[0]=left;
+    return {...edge,points:run};
+  });
+  return {nodes:devices,links:wires};
+}
+
+function masterSheet(meta){
   if(meta?.downsizerActive!==true)return {nodes,links};
   const arch=meta.coreArch==="quad"?"Quad":"Dual",bits=meta.coreAxiDw;
   const devices={...nodes,
@@ -151,21 +178,29 @@ export function replaySheet(meta){
 const flowLaneScale=.72;
 const flowHalfSpread=count=>count>1?((count-1)/2)*14*flowLaneScale:0;
 
-function roundedPath(points){
+function roundedPath(points,stops){
   const clean=[points[0]];
   for(let i=1;i<points.length;i++){
     const prev=clean.at(-1),curr=points[i];
     if(Math.hypot(curr[0]-prev[0],curr[1]-prev[1])>.2)clean.push(curr);
   }
   let d="M"+clean[0];
+  stops?.push(clean[0]);
   for(let i=1;i<clean.length-1;i++){
     const a=clean[i-1],b=clean[i],c=clean[i+1];
     const inLen=Math.hypot(b[0]-a[0],b[1]-a[1]),outLen=Math.hypot(c[0]-b[0],c[1]-b[1]);
     if(!inLen||!outLen)continue;
     const r=Math.min(13,inLen/2,outLen/2);
     const toward=(p,len)=>b.map((v,j)=>v+(p[j]-v)*r/len);
-    d+="L"+toward(a,inLen)+"Q"+b+" "+toward(c,outLen);
+    const start=toward(a,inLen),end=toward(c,outLen);
+    d+="L"+start+"Q"+b+" "+end;
+    // Sample the same quadratic turns for WAAPI without reading SVG layout.
+    if(stops)for(let j=0;j<=6;j++){
+      const t=j/6;
+      stops.push(b.map((v,k)=>(1-t)**2*start[k]+2*(1-t)*t*v+t*t*end[k]));
+    }
   }
+  stops?.push(clean.at(-1));
   return d+"L"+clean.at(-1);
 }
 
@@ -354,8 +389,15 @@ function drawFlows(flows,links,grouped,speed,motion){
   }).join("");
 }
 
+function packetText(label){
+  const escaped=label.replaceAll("&","&amp;").replaceAll("<","&lt;");
+  return escaped.split(/(0x[\da-fA-F]+|'[^']*'|OKAY|DECERR|SLVERR|(?<==)\d+)/)
+    .map((part,i)=>part?`<tspan class="${i%2?"packet-value":"packet-name"}">${part}</tspan>`:"").join("");
+}
+
 export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiting,bus,handshakes,hidden,L,sta,allWires,segments,downCaption,coreDrilldown,flows=[],meta,speed=1,motion}) {
-  const {nodes,links}=replaySheet(meta),wide=meta?.downsizerActive===true;
+  const sheet=replaySheet(meta),{nodes,links}=sheet,wide=meta?.downsizerActive===true;
+  if(motion)motion.sheet=sheet;
   const byId=new Map(links.map(edge=>[edge.id,edge]));
   const groupedFlows=flows.length?groupFlows(flows,byId):null;
   const active=new Set(edges.map(e=>e.id)),flowLinks=new Set(flows.flatMap(flow=>flow.links)),focused=!!captions||ids.length>0;
@@ -404,15 +446,17 @@ export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiti
     if(repeated&&w.b==="sram")return text(524,235,label,"wire-note sta");
     if(w.b==="bridge"&&!repeated)return text(532,401,label,"wire-note "+(hot&&sta?"sta":focused&&!hot?"dimmed":"axi"));
     const spread=flowHalfSpread(groupedFlows?.uses.get(w.id)?.length??0);
-    const lift=hot&&sta&&(fromMaster||repeated)?25:Math.max(fromMaster&&captions?10:7,Math.ceil(spread+8));
+    const sending=captions&&!fromMaster&&w.b!=="tcm"&&groupedFlows?.uses.get(w.id)?.some(r=>!r.wait&&!r.reverse);
+    const lift=hot&&sta&&(fromMaster||repeated)?25:Math.max(fromMaster&&captions?10:7,Math.ceil(spread+(sending?21:8)));
     return text(fromMaster?315:532,w.points[0][1]-lift,label,"wire-note "+(hot&&sta?"sta":focused&&!hot?"dimmed":"axi"));
   }).join("");
-  const chips=(captions??[]).map(({x,y,kind,label,maxWidth=322,link,channel})=>{
+  const chips=(captions??[]).map(({x,y,kind,label,maxWidth=322,link,channel,wire})=>{
     if(wide&&link==="core-xbar"){
       x=172;y=305;link="down-xbar";
     }
+    if(wire==="xbar-plic")x=(nodes.xbar.x+nodes.xbar.w+nodes.plic.x)/2;
     return `<g class="soc-packet${kind==="fault"?" sr-error":""}" data-x="${x}" data-y="${y}" data-width="${maxWidth}"${channel==="APB"?' data-apb=""':""}${link?` data-link="${link}"`:""} style="--ink:${kind==="fault"?"var(--bad)":inks[kind]}">
-      ${rect(0,0,0,0,"packet-face",6)}${text(0,0,label.replaceAll("&","&amp;").replaceAll("<","&lt;"),"packet-text")}</g>`;
+      ${rect(0,0,0,0,"packet-face",0)}${text(0,0,packetText(label),"packet-text")}</g>`;
   }).join("");
   const pairLink=paired?`<g class="sta-pair" data-instance="u_nor"><path d="M${links.find(e=>e.id==="norctl-nor").points.join("L")}"/>
     ${text(898,242,"u_nor","wire-note sta")}</g>`:"";
@@ -447,7 +491,7 @@ export function placePacket({x,y,w,h},obstacles){
 // The master-to-Xbar run is shorter than even a single data word. Park
 // the caption below its master and join its right rim to the middle of
 // that run, clear of both arrowheads. Leave breaks at wire crossings.
-function masterPacket(edge,{x,y,w,h},obstacles,wires,nodes,laneCount=0){
+function masterPacket(edge,{x,y,w,h,shared,held},obstacles,wires,nodes,laneCount=0){
   const master=nodes[edge.a],top=master.y+master.h;
   const [[start,portY],[end]]=edge.points;
   const portX=laneCount?Math.min((start+end)/2,start+16):(start+end)/2;
@@ -457,11 +501,17 @@ function masterPacket(edge,{x,y,w,h},obstacles,wires,nodes,laneCount=0){
   if(master.id==="dma"&&nodes.down.y<master.y){
     const left=nodes.xbar.x,cy=nodes.xbar.y+nodes.xbar.h+30;
     const points=[[portX,anchorY],[portX,cy],[left,cy]];
-    return {x:left,y:cy-h/2,w:Math.min(w,nodes.xbar.w+26),h,portX,
+    const span=nodes.xbar.w+26;
+    if(shared){
+      w=Math.min(w,span/2-4);
+      if(held)return {x:left+span/2+4,y:cy-h/2,w,h,sharedWith:edge.id};
+    }
+    return {x:left,y:cy-h/2,w:Math.min(w,span),h,portX,
       leader:tracePath({points,kind:"leader"},wires,new Set())};
   }
   let bottom=2*y-top;
   for(const b of obstacles){
+    if(b.sharedWith===edge.id)continue;
     if(b.y>top&&b.x<start&&b.x+b.w>master.x)bottom=Math.min(bottom,b.y);
   }
   // At overview scales the APB terminal above DMA grows into this gap.
@@ -472,6 +522,11 @@ function masterPacket(edge,{x,y,w,h},obstacles,wires,nodes,laneCount=0){
       const [a,b]=points[i-1],[c,d]=points[i];
       if(a===c&&a<x&&Math.min(b,d)<cy+h/2&&Math.max(b,d)>cy-h/2)left=Math.max(left,a+6);
     }
+  }
+  // A simultaneous response needs the half nearest the incoming port.
+  if(shared){
+    w=Math.min(w,(right-left)/2-4);
+    if(held)return {x:(left+right)/2-4-w,y:cy-h/2,w,h,sharedWith:edge.id};
   }
   w=Math.min(w,right-left);
   const points=[[portX,anchorY],[portX,cy],[right,cy]];
@@ -504,18 +559,36 @@ export function cancelPacketMotion(scene){
   flights.delete(scene);
 }
 
-// Follow the same directed lane and Xbar bends as the beads. A master
-// branches at its leader. CLAIM/COMPLETE use only the PLIC leg.
-function packetStops({wire,channel,reverse},routes,edge,box,cx,cy){
-  if(!channel)return;
-  const id=edge?.id??wire;
-  const route=routes.find(r=>r.ids.includes(id)&&r.channels.has(channel)&&r.reverse===reverse);
-  if(!route)return;
+// Search the slave run from its port back to the Xbar. The APB trunk
+// runs right-to-left under the fabric, unlike the straight memory exits.
+function slavePacket(route,size,obstacles,nodes){
+  const run=route.runs[1],left=nodes.xbar.x+nodes.xbar.w;
+  const gap=nodes.sram.x-left;
+  for(let i=run.length-1;i>0;i--){
+    const [x,y]=run[i-1],[u,v]=run[i];
+    if(y!==v)continue;
+    const span=Math.abs(u-x);
+    if(span<gap&&i!==run.length-1)continue;
+    const w=Math.min(size.w,u<x?span-12:gap-10);
+    const anchor=u<x?u+w/2+6:Math.min(u,nodes.sram.x)-w/2-5;
+    const b=placePacket({...size,w,x:anchor,y},obstacles);
+    if(b)return {...b,anchorY:y,leg:i};
+  }
+}
+
+// Project only onto the selected exit leg. The nearest part of the whole
+// route may be inside the Xbar, especially on the folded APB trunk.
+function packetStops(route,edge,box,cx,cy){
   if(edge){
-    const points=reverse?route.points.slice(0,-1):route.points.slice(0,1);
+    if(box.leg){
+      const end=route.points.length-route.runs[1].length+box.leg;
+      return [...route.points.slice(0,end),[cx,box.anchorY],[cx,cy]];
+    }
+    if(!route.reverse)return;
+    const points=route.points.slice(0,-1);
     return [...points,[box.portX,points.at(-1)[1]],[box.portX,cy],[cx,cy]];
   }
-  const points=id==="xbar-plic"?(reverse?route.runs[1].toReversed():route.runs[1]):route.points;
+  const points=route.points;
   // Project the dock onto the nearest segment, preserving every earlier bend.
   let distance=Infinity,stops;
   for(let i=1;i<points.length;i++){
@@ -530,21 +603,72 @@ function packetStops({wire,channel,reverse},routes,edge,box,cx,cy){
   return stops;
 }
 
-function glide(scene,packet,line,points,{w,h},duration){
-  const [cx,cy]=points.at(-1),[,,width,height]=frames.all,keyframes=[];
-  let length=0,last;
-  for(const [u,v] of points){
+function flightPath(points,{w,h}){
+  const [,,width,height]=frames.all,stops=[],path=[];
+  roundedPath(points,stops);
+  for(const [u,v] of stops){
     const x=clamp(u,w/2,width-w/2),y=clamp(v,h/2,height-h/2);
-    if(last){
-      const span=Math.hypot(x-last[0],y-last[1]);
-      if(!span)continue;
-      length+=span;
-    }
-    keyframes.push({offset:length,translate:`${x-cx}px ${y-cy}px`});
-    last=[x,y];
+    const prev=path.at(-1),span=prev?Math.hypot(x-prev.x,y-prev.y):0;
+    if(!prev||span)path.push({x,y,d:prev?prev.d+span:0});
   }
-  if(!length)return;
-  for(const frame of keyframes)frame.offset/=length;
+  return path;
+}
+
+// All packets use the same animation clock. Try uniform travel first,
+// then earlier or later progress on the same lane to clear a crossing.
+function planFlights(jobs,fixed){
+  if(!jobs.length)return;
+  const steps=Math.ceil(Math.max(...jobs.map(j=>j.path.at(-1).d))/3);
+  const separation=(a,b,p,q)=>Math.max(
+    (Math.abs(p.x-q.x)-4)*2/(a.w+b.w),(Math.abs(p.y-q.y)-4)*2/(a.h+b.h));
+  for(const job of jobs){
+    const {path,box}=job;
+    let best=-Infinity;
+    for(const pace of [t=>t,t=>t*t,t=>1-(1-t)**2,t=>t**3,t=>1-(1-t)**3]){
+      let j=1,clearance=Infinity;
+      const samples=[];
+      for(let i=0;i<=steps;i++){
+        const d=pace(i/steps)*path.at(-1).d;
+        while(j<path.length-1&&path[j].d<d)j++;
+        const a=path[j-1],b=path[j],t=(d-a.d)/(b.d-a.d);
+        const point={x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y),scale:1};
+        for(const other of jobs){
+          if(other===job)break;
+          clearance=Math.min(clearance,separation(box,other.box,point,other.samples[i]));
+        }
+        samples.push(point);
+      }
+      if(clearance>best){best=clearance;job.samples=samples;}
+      if(best>=1)break;
+    }
+  }
+  // Contract around the lane centre only through a narrow passage.
+  for(const [index,{samples,box}] of jobs.entries()){
+    for(const [i,p] of samples.entries()){
+      for(const label of fixed){
+        const dx=Math.abs(p.x-label.x)-label.w/2,dy=Math.abs(p.y-label.y)-label.h/2;
+        p.scale=Math.min(p.scale,Math.max(.06,2*dx/box.w,2*dy/box.h));
+      }
+      for(let j=0;j<index;j++){
+        const other=jobs[j],q=other.samples[i],room=Math.max(.06,separation(box,other.box,p,q));
+        p.scale=Math.min(p.scale,room);
+        q.scale=Math.min(q.scale,room);
+      }
+    }
+  }
+}
+
+function glide(scene,{packet,line,box,samples},duration,easing){
+  const cx=box.x+box.w/2,cy=box.y+box.h/2;
+  // Ease into and out of each clearance without changing the centre path.
+  const limit=(a,b)=>{a.scale=Math.min(a.scale,b.scale+Math.hypot(a.x-b.x,a.y-b.y)/36);};
+  for(let i=1;i<samples.length;i++)limit(samples[i],samples[i-1]);
+  for(let i=samples.length-2;i>=0;i--)limit(samples[i],samples[i+1]);
+  samples.at(-1).scale=1;
+  const keyframes=samples.map(({x,y,scale},i)=>({
+    offset:i/(samples.length-1),translate:`${x-cx}px ${y-cy}px`,
+    transform:`translate(${cx}px,${cy}px) scale(${scale})`
+  }));
   keyframes[0].opacity=.15;
   // An opacity-only keyframe leaves the arc-length interpolation intact.
   keyframes.splice(keyframes.findIndex(f=>f.offset>=.14),0,{offset:.14,opacity:1});
@@ -558,12 +682,12 @@ function glide(scene,packet,line,points,{w,h},duration){
     if(start!=null)animation.startTime=start;
     running.push(animation);
   }
-  play(packet,keyframes,"cubic-bezier(0.22, 0.61, 0.36, 1)");
-  if(line)play(line,[{opacity:0},{offset:.75,opacity:0},{opacity:1}],"linear");
+  play(packet,keyframes,easing);
+  if(line)play(line,[{opacity:0},{offset:.75,opacity:0},{opacity:.55}],"linear");
   flights.set(scene,running);
 }
 
-function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles,motion){
+function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles,motion,fixed){
   if(!packets.length)return;
   const visible=new Set([...scene.querySelectorAll(".trace")].map(g=>g.dataset.link));
   const flowCounts=new Map();
@@ -574,14 +698,21 @@ function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles,motion){
     }
   }
   const wires=links.filter(edge=>visible.has(edge.id));
-  const sizes=packets.map(p=>Math.ceil(textWidth(p.querySelector("text").textContent,Math.max(13,fontSize),650)));
-  const h=Math.max(24,Math.ceil(fontSize)+8);
+  const sizes=packets.map(p=>Math.ceil([...p.querySelectorAll("tspan")].reduce((sum,part)=>
+    sum+textWidth(part.textContent,Math.max(13,fontSize),part.classList.contains("packet-value")?700:600),0)));
+  const jobs=[],h=clamp(Math.round(fontSize*2.1),22,25);
   packets.forEach((p,i)=>{
     const label=p.querySelector("text"),face=p.querySelector("rect");
     const x=Number(p.dataset.x),y=Number(p.dataset.y);
-    const size={x,y:p.hasAttribute("data-apb")?y-32:y,w:Math.min(Number(p.dataset.width),sizes[i]+16),h};
-    const edge=p.dataset.link&&wires.find(e=>e.id===p.dataset.link);
-    const b=edge?masterPacket(edge,size,obstacles,wires,nodes,flowCounts.get(edge.id)??0):placePacket(size,obstacles);
+    const caption=motion?.captions[i],edge=p.dataset.link&&wires.find(e=>e.id===p.dataset.link);
+    const plic=caption?.wire==="xbar-plic";
+    const route=caption?.channel&&motion.routes.find(r=>r.ids.includes(edge?.id??caption.wire)&&
+      r.channels.has(caption.channel)&&r.reverse===caption.reverse);
+    const size={x,y:plic?y+30:p.hasAttribute("data-apb")?y-32:y,w:Math.min(Number(p.dataset.width),sizes[i]+14),h,
+      shared:caption?.shared,held:!caption?.channel};
+    const forward=edge&&route&&!route.reverse&&route.ids.length===2;
+    const dock=forward&&slavePacket(route,size,obstacles,nodes);
+    const b=dock||(edge?masterPacket(edge,size,obstacles,wires,nodes,flowCounts.get(edge.id)??0):placePacket(size,obstacles));
     if(!b){p.setAttribute("visibility","hidden");return;}
     p.removeAttribute("visibility");
     obstacles.push(b);
@@ -589,24 +720,35 @@ function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles,motion){
     p.setAttribute("transform",`translate(${cx} ${cy})`);
     face.setAttribute("x",-w/2);face.setAttribute("y",-h/2);
     face.setAttribute("width",w);face.setAttribute("height",h);
+    face.setAttribute("rx",h/2);face.setAttribute("ry",h/2);
     // In narrow channels spend the side padding before condensing the glyphs.
     if(sizes[i]>w-10){
       label.setAttribute("lengthAdjust","spacingAndGlyphs");
       label.setAttribute("textLength",w-10);
     }
     let line;
-    if(b.leader||Math.abs(y-cy)>h/2){
+    const anchorY=b.anchorY??y,anchorX=dock?cx:x;
+    if(b.leader||(!b.sharedWith&&Math.abs(anchorY-cy)>h/2)){
       line=document.createElementNS(scene.namespaceURI,"path");
       line.setAttribute("class","packet-leader");
       line.setAttribute("stroke",p.style.getPropertyValue("--ink"));
-      line.setAttribute("d",b.leader??`M${x} ${y}V${cy-Math.sign(cy-y)*h/2}`);
+      line.setAttribute("d",b.leader??`M${anchorX} ${anchorY}V${cy-Math.sign(cy-anchorY)*h/2}`);
       scene.insertBefore(line,p);
     }
-    if(motion){
-      const points=packetStops(motion.captions[i],motion.routes,edge,b,cx,cy);
-      if(points)glide(scene,p,line,points,b,motion.duration);
-    }
+    if(!motion?.duration)return;
+    // CLAIM and COMPLETE follow just the PLIC leg on a parallel lane.
+    // Start at the sending port, offset vertically from the AXI payload.
+    const leg=plic&&route?.runs[1];
+    const points=leg?[[leg.at(route.reverse?-1:0)[0],cy],[cx,cy]]:route&&packetStops(route,edge,b,cx,cy);
+    const path=points&&flightPath(points,b);
+    if(path?.length>1)jobs.push({packet:p,line,box:b,path,forward});
+    else fixed.push({x:cx,y:cy,w:w+6,h:h+6});
   });
+  planFlights(jobs,fixed);
+  // The pipeline curve clears the fabric too early on outbound trips.
+  // Keep concurrent packets on one clock so planned clearances hold.
+  const easing=jobs.some(j=>j.forward)?"cubic-bezier(.34,.29,.57,1)":"cubic-bezier(.22,.61,.36,1)";
+  for(const job of jobs)glide(scene,job,motion.duration,easing);
 }
 
 // One layout per mounted scene. Zoom changes replace the previous entry
@@ -617,9 +759,9 @@ const labelLayouts=new WeakMap();
 export function layoutLabels(scene,k,motion){
   cancelPacketMotion(scene);
   const downsizerActive=!!scene.querySelector(".active-downsizer");
-  const sheet=replaySheet({downsizerActive});
+  const sheet=motion?.sheet??replaySheet();
   const root=scene.ownerDocument.documentElement;
-  const key=[k,downsizerActive,root.lang,root.dataset.theme,fontRevision()].join("|");
+  const key=[k,!!motion,downsizerActive,root.lang,root.dataset.theme,fontRevision()].join("|");
   let cache=labelLayouts.get(scene);
   if(cache?.key!==key){
     cache={key,titles:new Map()};
@@ -675,7 +817,13 @@ export function layoutLabels(scene,k,motion){
       el.setAttribute("textLength",w);
     }
   }
-  layoutPackets(scene,eventSize,sheet,packets,obstacles,motion);
+  const keepClear=motion?.duration&&packets.length?titles.map(el=>{
+    const id=el.parentNode.dataset.node,n=nodes[id],size=Math.max(16,Math.min(21,11/k));
+    const w=Math.min(cache.titles.get(id).width??n.w,n.w-10);
+    const y=n.y+Number(el.getAttribute("y"))+(compact?(id==="xbar"?22:id==="core"?10:0):-size*.32);
+    return {x:n.x+n.w/2,y,w:w+10,h:size+10};
+  }):[];
+  layoutPackets(scene,eventSize,sheet,packets,obstacles,motion,keepClear);
 }
 
 // Presets fit the new space. Manual views retain their world-space centre.

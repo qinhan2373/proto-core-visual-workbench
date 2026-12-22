@@ -1,7 +1,7 @@
 import {nodes,aliases} from "./soc-map.js?v=soc-sta-5";
 import {addressConfig,romSummary} from "./soc-lessons.js?v=soc-address-a2";
 import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=wide-programs-1";
-import {downsizerMode,scenarios,decodeFrames,describe,command,byte,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=packet-motion-1";
+import {downsizerMode,scenarios,decodeFrames,describe,command,byte,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=packet-motion-3";
 import {hasIfuRequest} from "./soc-core-focus.js?v=drill15-1";
 import {programBase,programArch,isProgramScene,programNames,sceneForArch,supportsArch,captureField,accessFault,responses,i2cPhase,tcmAction} from "./soc-single-programs.js?v=wide-programs-1";
 
@@ -726,12 +726,13 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     const {start,end}=currentWindow();
     if(start===end)return;
     if(index===end)seek(start);
+    const delay=Math.max(16,450/speed);
     const step=()=>{
       if(!timer)return;
       scrub(index+1);
-      if(timer&&index<currentWindow().end)timer=setTimeout(step,Math.max(16,250/speed));
+      if(timer&&index<currentWindow().end)timer=setTimeout(step,delay);
     };
-    timer=setTimeout(step,Math.max(16,250/speed));
+    timer=setTimeout(step,delay);
     updatePlay();
   }
   // Only phase and window navigation can cross a gap in the capture.
@@ -810,8 +811,9 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       if(wide.length||narrow.length)lit.add("down");
       if(wide.length)lit.add("core");
     }
-    const duration=glide?Math.round(Math.min(820,Math.max(100,(250/speed)*.78))):0;
-    paintGraph({...d,speed,duration,ids:[...lit],handshakes,coreDrilldown,flows,meta:trace.meta});
+    const duration=glide?Math.round(Math.min(1600,Math.max(160,360/speed))):0;
+    const captions=d.captions.flatMap(packet=>packet.parts??packet);
+    paintGraph({...d,captions,speed,duration,ids:[...lit],handshakes,coreDrilldown,flows,meta:trace.meta});
     app.dataset.cycle=t;app.dataset.scenario=name;app.dataset.program=programBase(name);
   }
   function render(){
