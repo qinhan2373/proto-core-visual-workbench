@@ -75,11 +75,11 @@ class ArchitectureWorkbench {
     this.pins = (edge, logic) => architecture.wirePins?.(edge, logic, this) ?? edge.pins ?? (edge.sample ? [edge.sample] : []);
   }
 
-  showView(name, force = false) {
+  showView(name, force = false, {deferFit = false} = {}) {
     this.requestedView = name;
     if (!this.designs[name]) {
       return this.loadDesign(name).then(() => {
-        if (this.requestedView === name) this.showView(name, force);
+        if (this.requestedView === name) this.showView(name, force, {deferFit});
       }, error => {
         if (this.requestedView === name) $("status").value = error.message;
       });
@@ -172,8 +172,9 @@ class ArchitectureWorkbench {
     });
     graph.cameraRegions = model.regions;
     graph.drawn = model.links;
-    const workbench = this.workbench ??= new DiagramCamera(graph, app);
-    workbench.sync();
+    if (this.workbench) this.workbench.sync();
+    else this.workbench = new DiagramCamera(graph, app);
+    const { workbench } = this;
     this.explorer.sync();
     $("moduleList").length = 1;
     for (const n of model.nodes.filter(n=>!n.representedBy)) {
@@ -197,12 +198,20 @@ class ArchitectureWorkbench {
     if (scope.id === architecture.scopes[0].id) url.searchParams.delete("scope");
     else url.searchParams.set("scope", scope.id);
     history.replaceState(null, "", url);
-    const { timing } = this;
-    if (timing?.active && timing.path) { timing.refresh(); timing.fit(); }
-    else graph.fit();
-    graph.installingView = false;
-    graph.labelWires();
+    if (!deferFit) this.finishView();
     this.showTopologyStatus();
+  }
+
+  finishView() {
+    const { graph, timing } = this;
+    // Suppress intermediate captions from applyView until the camera is fitted.
+    try {
+      if (timing?.active && timing.path) { timing.refresh(); timing.fit(); }
+      else graph.fit();
+    } finally {
+      graph.installingView = false;
+    }
+    graph.labelWires();
   }
 
   showTopologyStatus() {
@@ -763,7 +772,9 @@ class ArchitectureWorkbench {
     const scope = architecture.scopes.find(scope => scope.id === initial.get("scope"));
     if (scope) $("scopeSelect").value = scope.id;
     $("edit").checked = initial.get("edit") === "1";
-    this.showView(view.id);
+    // The activity strip and program panels determine the initial viewport.
+    const deferFit = Boolean(architecture.mountCycleActivity);
+    this.showView(view.id, false, {deferFit});
     this.layout.bindEditing();
     this.bindBrowsing();
     if (!this.graph.dataflow) {
@@ -785,8 +796,8 @@ class ArchitectureWorkbench {
       $("canvasCycle").textContent = "No trace";
       this.app.querySelector(".live-state span").textContent = "STRUCTURE READY";
     }
-    if (architecture.mountCycleActivity) {
-      this.graph.fit();
+    if (deferFit) {
+      this.finishView();
       let resizeTimer;
       window.addEventListener("resize",()=>{
         clearTimeout(resizeTimer);

@@ -193,6 +193,16 @@ export class ProgramControls {
     };
     $("tlZoomIn").onclick = () => this.zoom(1.25);
     $("tlZoomOut").onclick = () => this.zoom(0.8);
+    const refreshTimeline = () => {
+      if (this.app.classList.contains("timeline-collapsed") || this.replay.isOpen()) return;
+      if (this.detailVisible()) {
+        this.detail.ensureRendered();
+        if (this.detail.follow) this.detail.revealCycle(this.k);
+      } else {
+        this.matrix.setCycle(this.k, false);
+        this.matrix.resize();
+      }
+    };
     $("programViewToggle").onclick = () => {
       const on = document.querySelector(".timeline-wrap").classList.toggle("program-detail-on");
       $("timeline").parentElement.classList.toggle("detail-on", on);
@@ -200,12 +210,7 @@ export class ProgramControls {
       const label = on ? "Compact" : "Detail";
       $("programViewToggle").textContent = architecture.panelText?.(label) ?? label;
       $("programViewToggle").setAttribute("aria-pressed", on);
-      this.matrix.resize();
-      if (on && this.detailVisible()) {
-        this.detail.ensureRendered();
-        if (this.detail.follow) this.detail.revealCycle(this.k);
-      }
-      if (!on) this.matrix.setCycle(this.k);
+      refreshTimeline();
     };
     if (centeredTimeline) $("programViewToggle").click();
     const fold = this.fold = (name, force) => {
@@ -220,13 +225,8 @@ export class ProgramControls {
       else {
         $("timelineToggle").textContent = closed ? "⌃" : "⌄";
         $("cycleViewBtn").setAttribute("aria-pressed", String(!closed));
-        if (!closed && this.detailVisible()) {
-          this.detail.ensureRendered();
-          if (this.detail.follow) this.detail.revealCycle(this.k);
-        }
-        if (!closed && !this.detailVisible()) this.matrix.setCycle(this.k);
+        if (!closed) refreshTimeline();
       }
-      this.matrix.resize();
     };
     this.showTimeline = () => {
       if (this.replay.isOpen()) this.replay.close();

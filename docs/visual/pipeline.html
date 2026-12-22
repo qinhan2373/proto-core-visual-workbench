@@ -75,9 +75,9 @@
     "./js/single-panel-text.js?v=si-gate-copy-1": "./js/single-panel-text.js?v=drill15-1",
     "./js/workbench-inspector.js?v=dispatch-control-1": "./js/workbench-inspector.js?v=uxm1",
     "./js/workbench-state.js?v=5e832a8284d1e9ce": "./js/workbench-state.js?v=cache-19",
-    "./js/architecture-workbench.js": "./js/architecture-workbench.js?v=wide-programs-1",
-    "./js/architecture-workbench.js?v=pd-visible-row-1": "./js/architecture-workbench.js?v=wide-programs-1",
-    "./js/architecture-workbench.js?v=reader-b2": "./js/architecture-workbench.js?v=wide-programs-1",
+    "./js/architecture-workbench.js": "./js/architecture-workbench.js?v=startup-perf-2",
+    "./js/architecture-workbench.js?v=pd-visible-row-1": "./js/architecture-workbench.js?v=startup-perf-2",
+    "./js/architecture-workbench.js?v=reader-b2": "./js/architecture-workbench.js?v=startup-perf-2",
     "./js/multi-panel-text.js": "./js/multi-panel-text.js?v=step-reader-1",
     "./js/multi-panel-text.js?v=5e832a8284d1e9ce": "./js/multi-panel-text.js?v=step-reader-1",
     "./js/program-detail.js": "./js/program-detail.js?v=svg-perf-1",
@@ -102,8 +102,8 @@
     "./js/workbench-dataflow.js?v=si-canvas-2": "./js/workbench-dataflow.js?v=cache-19",
     "./js/graph.js?v=5e832a8284d1e9ce": "./js/graph.js?v=wide-programs-1",
     "./js/workbench-graph.js": "./js/workbench-graph.js?v=startup-perf-1",
-    "./js/workbench-program.js": "./js/workbench-program.js?v=wide-programs-1",
-    "./js/workbench-program.js?v=pd-visible-row-1": "./js/workbench-program.js?v=wide-programs-1",
+    "./js/workbench-program.js": "./js/workbench-program.js?v=startup-perf-2",
+    "./js/workbench-program.js?v=pd-visible-row-1": "./js/workbench-program.js?v=startup-perf-2",
     "./js/multi-cycle-activity.js": "./js/multi-cycle-activity.js?v=axi-cache-story-1",
     "./js/multi-cycle-activity.js?v=5e832a8284d1e9ce": "./js/multi-cycle-activity.js?v=axi-cache-story-1",
     "./js/multi-wire-reader.js": "./js/multi-wire-reader.js?v=cache-19",
@@ -112,8 +112,8 @@
     "./js/single-panel-text.js": "./js/single-panel-text.js?v=drill15-1",
     "./js/single-panel-text.js?v=si-replay-review": "./js/single-panel-text.js?v=drill15-1",
     "./js/isa-replay-library.js": "./js/isa-replay-library.js?v=issue-width-1",
-    "./js/timeline.js": "./js/timeline.js?v=cache-19",
-    "./js/timeline.js?v=5e832a8284d1e9ce": "./js/timeline.js?v=cache-19",
+    "./js/timeline.js": "./js/timeline.js?v=startup-perf-2",
+    "./js/timeline.js?v=5e832a8284d1e9ce": "./js/timeline.js?v=startup-perf-2",
     "./js/replay.js": "./js/replay.js?v=isa-replay-1",
     "./js/replay.js?v=si-canvas-2": "./js/replay.js?v=isa-replay-1",
     "./js/gating-panel.js": "./js/gating-panel.js?v=cache-19",
@@ -124,7 +124,7 @@
     "./js/single-wire-reader.js?v=si-gate-copy-1": "./js/single-wire-reader.js?v=cache-19",
     "./js/single-cache.js": "./js/single-cache.js?v=cache-19",
     "./js/single-cache.js?v=split-cache-1": "./js/single-cache.js?v=cache-19",
-    "./js/single-issue.js": "./js/single-issue.js?v=startup-perf-1",
+    "./js/single-issue.js": "./js/single-issue.js?v=startup-perf-2",
     "./js/single-timing.js": "./js/single-timing.js?v=sta-optimized-1",
     "./js/single-timing.js?v=si-replay-review": "./js/single-timing.js?v=sta-optimized-1",
     "./js/wide-program.js": "./js/wide-program.js?v=wide-internals-1",
@@ -137,7 +137,7 @@
 }
 </script>
 <link rel="modulepreload" href="js/workbench-shell.js?v=timeline-perf-1">
-<link rel="modulepreload" href="js/architecture-workbench.js?v=wide-programs-1">
+<link rel="modulepreload" href="js/architecture-workbench.js?v=startup-perf-2">
 <link rel="modulepreload" href="js/workbench-dom.js?v=5e832a8284d1e9ce">
 <link rel="modulepreload" href="js/workbench-i18n.js?v=5e832a8284d1e9ce">
 <link rel="modulepreload" href="js/data.js?v=cache-19">
@@ -148,7 +148,7 @@
 <link rel="modulepreload" href="js/workbench-model.js?v=5e832a8284d1e9ce">
 <link rel="modulepreload" href="js/workbench-inspector.js?v=uxm1">
 <link rel="modulepreload" href="js/workbench-state.js?v=cache-19">
-<link rel="modulepreload" href="js/workbench-program.js?v=wide-programs-1">
+<link rel="modulepreload" href="js/workbench-program.js?v=startup-perf-2">
 <link rel="modulepreload" href="js/workbench-dataflow.js?v=cache-19">
 <link rel="modulepreload" href="js/workbench.js?v=startup-perf-1">
 <link rel="modulepreload" href="js/symbols.js?v=startup-perf-1">
@@ -187,5 +187,5 @@
       (document.documentElement.lang === "en" ? "Workbench failed to load" : "工作台加载失败") + (message ? " · " + message : "");
   }
 </script>
-<script type="module" src="js/single-issue.js?v=startup-perf-1" onerror="showPipelineBootError()"></script>
+<script type="module" src="js/single-issue.js?v=startup-perf-2" onerror="showPipelineBootError()"></script>
 </body></html>

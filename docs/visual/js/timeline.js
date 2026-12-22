@@ -50,8 +50,9 @@ export class Timeline {
     });
     canvas.addEventListener("pointermove", event => this.onMove(event));
     canvas.addEventListener("pointerleave", () => { this.hover = null; this.tooltip.hidden = true; this.draw(); });
-    new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
-    this.resize();
+    new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width && entry.contentRect.height && this.isVisible()) this.resize();
+    }).observe(canvas.parentElement);
   }
 
   get COL() { return Math.round(BASE_COL * this.zoom); }
@@ -134,13 +135,20 @@ export class Timeline {
   visibleCols() { return Math.max(1, Math.floor((this.canvas.width / devicePixelRatio - GUTTER) / this.COL)); }
   visibleRows() { return Math.max(1, Math.floor((this.canvas.height / devicePixelRatio - HEAD) / this.ROW)); }
 
+  isVisible() {
+    return !this.canvas.closest(".timeline-collapsed, .detail-on, .replay-on");
+  }
+
   resize() {
-    const rect = this.canvas.parentElement.getBoundingClientRect();
+    const host = this.canvas.parentElement;
+    if (!host || !this.isVisible() || host.offsetParent === null) return;
+    const rect = host.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
     this.canvas.width = Math.max(1, rect.width * devicePixelRatio);
     this.canvas.height = Math.max(1, rect.height * devicePixelRatio);
     this.canvas.style.width = rect.width + "px";
     this.canvas.style.height = rect.height + "px";
-    if (this.follow && this.cb.instructionAt && this.canvas.clientHeight) this.ensureVisible(this.cycle);
+    if (this.follow && this.trace) this.ensureVisible(this.cycle);
     this.draw();
   }
 
@@ -313,6 +321,7 @@ export class Timeline {
   }
 
   draw() {
+    if (!this.isVisible()) return;
     const ctx = this.ctx, trace = this.trace;
     const W = this.canvas.width / devicePixelRatio, H = this.canvas.height / devicePixelRatio;
     ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);

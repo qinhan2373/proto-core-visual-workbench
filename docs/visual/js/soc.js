@@ -525,7 +525,8 @@ async function start() {
   await render();
   app.dataset.ready="true";
   const boot=$("#boot");
-  await boot.animate([{opacity:1},{opacity:0}],{duration:matchMedia("(prefers-reduced-motion: reduce)").matches?0:160}).finished;
+  boot.style.pointerEvents="none";
+  await boot.animate([{opacity:1},{opacity:0}],{duration:matchMedia("(prefers-reduced-motion: reduce)").matches?0:60}).finished;
   boot.remove();
 }
 start().catch(error=>window.showSocBootError(error.message));

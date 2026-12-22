@@ -1,4 +1,4 @@
-import { startArchitectureWorkbench } from "./architecture-workbench.js?v=wide-programs-1";
+import { startArchitectureWorkbench } from "./architecture-workbench.js";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
 import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 import { singleText, singleCaption, bindSinglePanels, nodeRole } from "./single-panel-text.js?v=si-replay-review";
@@ -464,7 +464,7 @@ async function start() {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) boot.remove();
   else {
     boot.style.pointerEvents = "none";
-    boot.animate([{opacity:1},{opacity:0}], {duration:150,easing:"ease-out"}).finished.then(() => boot.remove());
+    boot.animate([{opacity:1},{opacity:0}], {duration:60,easing:"ease-out"}).finished.then(() => boot.remove());
   }
 }
 start().catch(error=>{
