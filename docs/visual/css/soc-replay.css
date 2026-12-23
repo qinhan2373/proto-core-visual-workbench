@@ -188,6 +188,14 @@ body.soc {
   & .sr-axis div>:nth-child(3) {grid-column:11}
   & .sr-axis strong {grid-column:16;color:var(--focus-ink)}
   & .sr-wave path {stroke:var(--bus);stroke-width:1.5;fill:none}
+  & #socContent .sr-pin-demo {
+    display:grid;gap:5px;margin:8px 0;padding:10px;border-radius:6px;
+    background:var(--surface-2);color:var(--muted);font-size:12px;
+    & button {
+      justify-self:start;max-width:100%;height:auto;white-space:normal;text-align:left;
+      font:650 13px/1.5 var(--sans);padding:5px 9px;color:var(--focus-ink);
+    }
+  }
   & #socContent .sr-signals .kv {font:12px var(--mono);padding:6px;margin:0;border-bottom:1px solid var(--line)}
   & #socContent [data-changed=true] {background:color-mix(in srgb,var(--wire-writeback) 10%,var(--surface))}
   & #socContent [data-changed=true] strong::before {content:"Δ ";color:var(--active-ink)}
@@ -313,7 +321,17 @@ body.soc {
 
 /* Fixed sheet units keep the pin header separate from the instruments at every zoom. */
 body.soc #socGraph .device.pins.has-pin-widget {
-  & .outline {stroke-dasharray:none}
+  &.pin-widget-active .outline {stroke-dasharray:none}
+  &.pin-widget-active:not(.primary,:hover,.preview) .outline {stroke:var(--module-border);stroke-width:1.85}
+  &.pin-widget-idle {
+    & .outline {stroke-dasharray:5 3}
+    & .pin-widget {
+      & .pin-screen, & .pin-command.IDLE {fill:var(--surface-2);stroke:var(--line)}
+      & :is(.pin-axis,.pin-console,.pin-command-label,.pin-status,.pin-label,.pin-btn-label) {fill:var(--muted)}
+      & .pin-wave, & .pin-wave:last-of-type, & .pin-digits {stroke:var(--muted);opacity:.65}
+      & .pin-led:not(.on) {fill:color-mix(in srgb,var(--muted) 60%,var(--surface))}
+    }
+  }
   & .title {font:700 13px var(--sans);dominant-baseline:central}
   &.primary .selection-corner {display:none}
   & .pin-widget {

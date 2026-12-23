@@ -99,7 +99,7 @@ function symbol(n,tag,L,active,downCaption,handshake,drilldown,wide,widget) {
   if(id==="tcm"||id==="reset")pads=terminal(32,0,id==="reset"?"RST":"TCM",active.has(id+"-core"));
   if(id==="xbar"&&drilldown&&tag)body+=text(c,h-19,tag,"sr-strobe");
   else if(tag)body+=rect(c-51,h-7,102,14,"metric",3)+text(c,h+4,tag,"number");
-  return `<g class="device ${pins?"interface":"symbol-node"} ${group}${widget?" has-pin-widget":""}" data-module-role="${roles[id]??"memory"}"
+  return `<g class="device ${pins?"interface":"symbol-node"} ${group}${widget?` has-pin-widget pin-widget-${widget.active?"active":"idle"}`:""}" data-module-role="${roles[id]??"memory"}"
     transform="translate(${x} ${y})" data-node="${id}" tabindex="0" role="button" aria-label="${title}">
     <title>${title} · ${n.instance??(id==="down"?downCaption:null)??sub}</title>${shell("halo")}${shell("outline box")}
     <path class="selection-corner" d="M2 16V9L10 2H17Z"/>

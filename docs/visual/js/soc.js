@@ -1,6 +1,6 @@
 import {programArch} from "./soc-single-programs.js?v=wide-programs-1";
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,cancelPacketMotion,setBeadSpeed,mountCamera,inks} from "./soc-drawing.js?v=pin-widgets-1";
+import {drawing,layoutLabels,cancelPacketMotion,setBeadSpeed,mountCamera,inks} from "./soc-drawing.js?v=pin-widgets-2";
 import {mountAtlas} from "./soc-atlas.js?v=pin-widgets-1";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a2";
 import {panel,downsizerWidth} from "./soc-panels.js?v=soc-parity-02";
@@ -499,7 +499,7 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=pin-widgets-1");
+  const {mountReplay}=await import("./soc-replay.js?v=pin-widgets-2");
   if(state.mode!=="replay")return;
   replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
     onSpeed(speed){setBeadSpeed(scene,speed);},

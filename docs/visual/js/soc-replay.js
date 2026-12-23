@@ -21,6 +21,7 @@ const group=(name,body,action="")=>`<section><h3>${name}${action}</h3>${body}</s
 const bits=(value,start=1)=>Array.from({length:6},(_,i)=>value&(1<<i)?i+start:null).filter(Boolean).join(", ")||"—";
 const bar=ratio=>`<progress max="1" value="${Math.min(1,ratio)}"></progress>`;
 const primary={"spi-i2c":"sys","dma-tcm":"tcm","uart-hello":"uart","gpio-led-irq":"gpio","bus-fault-trap":"xbar","timer-uart":"clint","plic-irq":"plic","dma-coherence":"dma","nor-sdram":"nor","core-datapath":"core"};
+const pinDemos={serial:"uart-hello",pads:"gpio-led-irq",sd:"spi-i2c",twi:"spi-i2c",flash:"nor-sdram",dramio:"nor-sdram"};
 const snapshotGroup={clock:"reset",dramio:"sdram",flash:"nor",pads:"gpio",sd:"spi",twi:"i2c",serial:"uart"};
 const numeric=new Intl.NumberFormat("en-US");
 const cycleLabel=(t,L)=>L("仿真周期 ","Sim cycle ")+numeric.format(t);
@@ -146,13 +147,22 @@ function captureScope(trace,L){
     `${numeric.format(trace.cycles)} cycles in the full run. ${n} captured windows retain original cycle numbers for waveform lookup.`);
 }
 
-function snapshot(id,frame,L){
+function pinDemo(id,widget,name,L){
+  if(!widget||widget.active)return "";
+  const demo=pinDemos[id],scene=sceneForArch(demo,programArch(name));
+  if(scene===name)return "";
+  const title=L(...(programNames[demo]??scenarios[demo]));
+  return `<div class="sr-pin-demo">${L("此引脚当前空闲","This pin is idle")}
+    <button type="button" data-pin-demo="${scene}">${esc(L(`切换到${title}演示`,`Open ${title} demo`))} →</button></div>`;
+}
+
+function snapshot(id,frame,L,widget,name){
   const key=aliases[id]??snapshotGroup[id]??id;
   const {s,changed}=frame;
   const keys=Object.keys(s).filter(k=>k.startsWith(key+".")||key==="xbar"&&/^m[01]\./.test(k)||
     key==="core"&&/^[id]cache\./.test(k)||
     k==="plic."+key+"_irq"||key==="clint"&&["core.irq_timer","core.irq_software"].includes(k));
-  const heading=replayHeading(nodes[id].title);
+  const heading=replayHeading(nodes[id].title)+pinDemo(id,widget,name,L);
   if(!keys.length)return heading+L("当前配置未启用此模块。","Inactive in this configuration.");
   return `${heading}
     <p>${nodes[aliases[id]??id].instance??nodes[id].sub} · ${L("上升沿前","Before rising edge")} · ${frame.start?L("窗口首拍","Window start"):L("Δ 相比上一拍变化","Δ since last cycle")}</p>
@@ -275,31 +285,36 @@ function dramWidget(s,cmd){
 
 function pinWidgets(frames,index,name,L){
   const {s,program,io,tx,consoleText=""}=frames[index],widgets={};
-  if(s["reset.rst"]||s["straps.rst_n"]===0)return widgets;
-  const txd=s["uart.uart_txd"],busy=s["uart.tx_busy"]&&!s["uart.loopback"];
-  if(txd!=null&&(program==="uart-hello"||consoleText||busy)){
+  const inReset=!!(s["reset.rst"]||s["straps.rst_n"]===0);
+  const txd=s["uart.uart_txd"],busy=!!s["uart.tx_busy"]&&!s["uart.loopback"];
+  if(txd!=null){
+    const active=!inReset&&(program==="uart-hello"||!!consoleText||busy);
     const bit=tx&&(tx.bit===0?"Start":tx.bit===9?"Stop":"D"+(tx.bit-1));
     const status=bit?bit+"="+txd:busy?"TXD="+txd:s["uart.lcr"]===3?"IDLE · 8N1":"IDLE";
-    widgets.serial={lamp:"TXD",on:txd===0,status,console:esc(consoleText.replace(/[^ -~]/g,"").slice(-6))};
+    widgets.serial={active,lamp:"TXD",on:txd===0,status,console:esc(consoleText.replace(/[^ -~]/g,"").slice(-6))};
   }
   const leds=s["gpio.gpio_out"],seg=s["gpio.seg_out"],input=s["gpio.gpio_in"];
-  if((program==="gpio-led-irq"||leds||seg||input)&&leds!=null&&seg!=null&&input!=null)
-    widgets.pads={leds,digits:(seg&65535).toString(16).padStart(4,"0"),pressed:input&1};
+  if(leds!=null&&seg!=null&&input!=null){
+    const active=!inReset&&(program==="gpio-led-irq"||!!(leds||seg||input));
+    widgets.pads={active,leds,digits:(seg&65535).toString(16).padStart(4,"0"),pressed:input&1};
+  }
 
   // Right-align a partial capture. Never extend a trace over a window boundary.
   let recent;
   const samples=()=>recent??=recentSamples(frames,index);
   const track=(label,key,mask=1)=>({label,values:samples().map(row=>row[key]==null?null:!!(row[key]&mask))});
   const ss=s["spi.spi_ss_n"],selected=ss!=null&&(ss&1)===0;
-  if(ss!=null&&(program==="spi-i2c"||s["spi.busy"]||selected)){
+  if(ss!=null&&s["spi.spi_sck"]!=null&&s["spi.spi_mosi"]!=null){
+    const active=!inReset&&(program==="spi-i2c"||!!s["spi.busy"]||selected);
     const loop=program==="spi-i2c"&&samples().every(row=>
       row["spi.spi_mosi"]!=null&&row["spi.spi_mosi"]===row["spi.spi_miso"]);
     const status=s["spi.busy"]?(loop?"LOOP · SCK":"SCK"):io?.rx!=null?"RX "+hex(io.rx,2):"IDLE";
-    widgets.sd={lamp:"CS",on:selected,status,tracks:[track("SCK","spi.spi_sck"),track(loop?"I/O":"MOSI","spi.spi_mosi")]};
+    widgets.sd={active,lamp:"CS",on:selected,status,tracks:[track("SCK","spi.spi_sck"),track(loop?"I/O":"MOSI","spi.spi_mosi")]};
   }
-  if(program==="spi-i2c"||s["i2c.tip"]||s["i2c.busy"]){
+  if(s["i2c.i2c_scl_in"]!=null&&s["i2c.i2c_sda_in"]!=null&&s["i2c.state"]!=null){
+    const active=!inReset&&(program==="spi-i2c"||!!s["i2c.tip"]||!!s["i2c.busy"]);
     const status=twiStatus(s,io?.condition);
-    widgets.twi={note:L("开漏上拉","OD pull-up"),status,warn:status.startsWith("NACK"),
+    widgets.twi={active,note:L("开漏上拉","OD pull-up"),status,warn:status.startsWith("NACK"),
       tracks:[track("SCL","i2c.i2c_scl_in"),track("SDA","i2c.i2c_sda_in")]};
   }
   const cs=s["nor.nor_cs_n"],state=s["nor.state"];
@@ -307,13 +322,14 @@ function pinWidgets(frames,index,name,L){
   // still contains activity. A stale opcode or address alone means nothing.
   const norActive=row=>row["nor.nor_cs_n"]===0||row["nor.state"]>0;
   const norScene=name==="nor-sdram"||name==="timer-uart"||name==="plic-irq";
-  if(cs!=null&&state!=null&&(norActive(s)||norScene&&samples().some(norActive))){
+  if(cs!=null&&state!=null&&s["nor.nor_sck"]!=null&&s["nor.nor_io_in"]!=null){
+    const active=!inReset&&(norActive(s)||norScene&&samples().some(norActive));
     const opcode=s["nor.opcode"],read=s["nor.owner_xip"];
     const phase=state===1?(read?"XIP RD":"CMD"):state===2?"DATA":state?"END":"IDLE";
     const status=state&&opcode!=null?phase+" · "+hex(opcode,2):phase;
     // Sample one resolved pin throughout the strip. Single-lane reads return on IO1.
     const lane=state===2&&read&&(opcode===0x03||opcode===0x0b)?1:0;
-    widgets.flash={lamp:"CS",on:cs===0,status,
+    widgets.flash={active,lamp:"CS",on:cs===0,status,
       tracks:[track("SCK","nor.nor_sck"),track("IO"+lane,"nor.nor_io_in",1<<lane)]};
   }
   const dramActive=row=>{
@@ -322,8 +338,10 @@ function pinWidgets(frames,index,name,L){
   };
   const dramScene=name==="nor-sdram"||name==="dma-coherence";
   const cmd=command(s);
-  if(cmd!=="—"&&(dramActive(s)||dramScene&&samples().some(dramActive)))
-    widgets.dramio=dramWidget(s,cmd);
+  if(cmd!=="—"&&s["sdram.sdram_dq_oe"]!=null){
+    const active=!inReset&&(dramActive(s)||dramScene&&samples().some(dramActive));
+    widgets.dramio={active,...dramWidget(s,cmd)};
+  }
   return widgets;
 }
 
@@ -868,6 +886,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     summary.textContent=d.summary;
     summary.title=L(...eventNames[d.kind])+" · "+d.notes.join(" · ");
     $("#srDetails").textContent=L("本拍详情","Details")+" ("+d.events.length+")";
+    const widgets=pinWidgets(frames,index,name,L);
     const flows=replayFlows(f,d);
     const query=new URLSearchParams({arch:programArch(name),socScene:name,t:cycle,lang,theme});
     const local=f.tcm&&(f.tcm.fetch||f.tcm.executing||f.tcm.jump||f.tcm.load||f.tcm.localReturn);
@@ -881,7 +900,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       consoleScroll.disconnect();
       if(screen)consoleScroll.observe(screen);
     }else{
-      if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L);
+      if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L,widgets[state.node],name);
       $("#srSampleCycle").textContent=cycleLabel(t,L);
     }
     const handshakes=handshakeEndpoints(d),lit=new Set(d.ids);
@@ -899,7 +918,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     }
     const duration=glide?Math.round(Math.min(1600,Math.max(160,360/speed))):0;
     const captions=d.captions.flatMap(packet=>packet.parts??packet);
-    paintGraph({...d,pinWidgets:pinWidgets(frames,index,name,L),captions,speed,duration,ids:[...lit],handshakes,coreDrilldown,flows,meta:trace.meta});
+    paintGraph({...d,pinWidgets:widgets,captions,speed,duration,ids:[...lit],handshakes,coreDrilldown,flows,meta:trace.meta});
     app.dataset.cycle=t;app.dataset.scenario=name;app.dataset.program=programBase(name);
   }
   function render(){
@@ -1035,8 +1054,9 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     const arch=e.target.closest("#srArch button")?.dataset.arch;
     if(arch&&state.mode==="replay"&&trace&&arch!==programArch(name))
       return load(sceneForArch(name,arch),showLive,null,cursor.i);
-    const b=e.target.closest("[data-tick],[data-replay]");
+    const b=e.target.closest("[data-tick],[data-replay],[data-pin-demo]");
     if(state.mode!=="replay"||!b||!trace)return;
+    if(b.dataset.pinDemo)return load(b.dataset.pinDemo,showLive);
     if(b.dataset.tick!==undefined)jump(frames.findIndex(f=>f.t===Number(b.dataset.tick)));
     else move(b.dataset.replay);
   });
