@@ -293,179 +293,241 @@ function reference({rows, pins, id}) {
     <summary>RTL 端口 · ${pins.length} · ${id === "rom" ? "axi_ram.v" : "timing.json"}</summary>${ports}</details>`;
 }
 
-// All symbols use the same pin rails. Keep labels outside the shell so
-// hiding the port group or the interior never moves a wire.
-const label = (x, y, value, size = 19) =>
-  text(x, y, value, size, "currentColor", 'text-anchor="middle"');
-const wire = d => `<path d="${d}" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" fill="none"/>`;
-const dot = (x, y) => `<circle cx="${x}" cy="${y}" r="4" fill="currentColor"/>`;
-const arrow = (x, y, end) => {
-  const dx = end > x ? -7 : 7;
-  return wire(`M${x} ${y}H${end}m${dx} -5l${-dx} 5l${dx} 5`);
+// The five silhouettes share a 520 × 310 canvas. Coordinates below are
+// drawing units, including the pins so a label toggle never moves a wire.
+const pillar = [164, 284], strip = [316, 132], bridge = [248, 196];
+const horizontal = [320, 180], external = [320, 198], island = [260, 190];
+
+const line = d => `<path d="${d}"/>`;
+const label = (x, y, value, size = 19, cls = "") =>
+  text(x, y, value, size, "currentColor", `class="${cls}" text-anchor="middle"`);
+const circle = (x, y, r, cls = "") =>
+  `<circle class="${cls}" cx="${x}" cy="${y}" r="${r}"/>`;
+const box = (x, y, w, h) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+const repeat = (n, draw) => Array.from({length: n}, (_, i) => draw(i)).join("");
+const flow = (x, y, end, inset = 0) => {
+  const direction = Math.sign(end - x);
+  const dx = -7 * direction;
+  const tip = end - direction * inset;
+  return line(`M${x} ${y}H${end}M${tip + dx} ${y - 5}l${-dx} 5l${dx} 5`);
 };
-const block = (x, y, w, h, ...lines) =>
-  `<rect class="soc-block" x="${x}" y="${y - h / 2}" width="${w}" height="${h}" rx="4"/>` +
-  lines.map((line, i) => label(x + w / 2, y + (i - (lines.length - 1) / 2) * 31, line)).join("");
-const row = (y, ...lines) => block(118, y, 284, 44, ...lines);
-const pair = (y, a, b, reverse = false) => block(118, y, 126, 48, a) +
-  (reverse ? arrow(276, y, 244) : arrow(244, y, 276)) + block(276, y, 126, 48, b);
-const join = (x, y, end) => wire(`M${x} ${y}V${end}m-5 -7l5 7l5 -7`);
+const bothWays = (x, y, end) => flow(x, y, end) + line(`M${x + 7} ${y - 5}l-7 5l7 5`);
+const cells = (x, y, count, width, height) =>
+  box(x, y, count * width, height) +
+  repeat(count - 1, i => line(`M${x + (i + 1) * width} ${y}v${height}`));
 
-function pins(list, right, length = 14) {
-  const x = right ? 420 : 100, step = right ? 1 : -1;
-  return list.map(([y, name]) =>
-    wire(`M${x} ${y}h${step * length}`) +
-    `<rect class="soc-block" x="${x - 3.5}" y="${y - 3.5}" width="7" height="7"/>` +
-    text(x + step * (length + 6), y, name, Math.min(18, 121 / name.length), "currentColor",
-      `class="mono" text-anchor="${right ? "start" : "end"}"`)).join("");
-}
-
-const xbarOutputs = Array.from({length: 8}, (_, i) => [58 + i * 22, "S" + i]);
-
+// Follow the vertical order of the AXI links in soc-map.js. The two
+// masters enter from opposite ends of the matrix, outside the select rows.
+const outputs = [0, 4, 1, 2, 5, 7, 6, 3].map((s, i) => [99 + 20 * i, "S" + s]);
 function crossbar() {
-  // Feed the two columns from opposite ends, outside the eight select rows.
-  const select = (x, y) =>
-    `<circle cx="${x}" cy="${y}" r="7" fill="var(--soc-face)" stroke="currentColor" stroke-width="2.2"/>`;
-  const routes = xbarOutputs.map(([y]) =>
-    wire(`M278 ${y}H420`) + select(278, y) + select(346, y)).join("");
-  return block(122, 130, 126, 134, "轮询仲裁", "2 × 8", "空心圈可选") +
-    wire("M100 46H278V212 M100 226H346V58") + routes +
-    label(260, 248, "(addr & MASK) == BASE");
+  return line("M178 84H234V239 M178 254H286V99") +
+    outputs.map(([y]) => line(`M234 ${y}H342`) +
+      circle(234, y, 5.5, "soc-select") + circle(286, y, 5.5, "soc-select")).join("") +
+    label(260, 276, "RR / DECERR", 18);
 }
 
 function downsizer() {
-  return row(60, "INCR · LEN / SIZE") + join(181, 82, 99) + join(339, 82, 99) +
-    block(118, 132, 126, 66, "写拆拍", "WSTRB") + block(276, 132, 126, 66, "读拼接", "rd_acc") +
-    join(181, 165, 186) + wire("M339 186V165m-5 7l5 -7l5 7") +
-    [0,1,2,3].map(i => block(120 + i * 70, 210, 70, 48, "字 " + i)).join("");
+  return line("M102 160H138m-9 -8l-8 16 M138 138H304L374 153V167L304 182H138Z M374 160H418") +
+    cells(150, 148, 4, 36, 24) +
+    bothWays(170, 201, 211) + label(260, 201, "4 × 32b", 18) + bothWays(309, 201, 350);
+}
+
+function apbBridge() {
+  return line("M136 127H187m-18 -7l-8 14 M275 127H384") +
+    label(231, 127, "[15:12]") +
+    label(188, 168, "SETUP") + flow(229, 168, 266) + label(320, 168, "ACCESS") +
+    line("M320 147V138H370V158H384") + line("M384 207H320V188l-5 7m5 -7l5 7");
+}
+
+function synchronizer() {
+  const dff = x => box(x, 143, 88, 63) + circle(x + 44, 138, 5) +
+    line(`M${x} 184l9 7l-9 7`) + label(x + 17, 161, "D", 17) + label(x + 71, 161, "Q", 17);
+  return line("M100 122H340V133 M195 122V133") + circle(195, 122, 3, "soc-dot") +
+    dff(151) + dff(296) + label(128, 161, "0") + line("M140 161H151") +
+    flow(239, 161, 296) + flow(384, 161, 420, 8) +
+    line("M100 216H278V191H296 M136 216V191H151") + circle(136, 216, 3, "soc-dot") +
+    label(195, 233, "sync[0]", 17) + label(340, 233, "sync[1]", 17);
+}
+
+const arrayRows = () => box(160, 116, 200, 42) +
+  line("M160 130H360 M160 144H360 M210 116V158 M260 116V158 M310 116V158");
+
+function sram() {
+  return arrayRows() + line("M100 137H160 M360 137H420") +
+    label(260, 180, "2048 × 64b") +
+    line("M260 158v4 M260 196v4H180v5 M260 200H340v5") +
+    label(180, 225, "[31:0]") + label(340, 225, "[63:32]");
+}
+
+function bootRom() {
+  return arrayRows() + line("M100 137H160 M360 137H420") +
+    label(260, 181, "READ_ONLY") +
+    line("M100 214H193 M199 204l-12 20 M211 204l-12 20") + flow(234, 214, 420, 8);
+}
+
+function tcm() {
+  return box(142, 130, 102, 36) + label(193, 148, "ITCM", 18) +
+    box(276, 130, 102, 36) + label(327, 148, "DTCM", 18) +
+    line("M100 121H327V130 M193 121V130") + circle(193, 121, 3, "soc-dot") +
+    label(205, 187, "ext_valid") + flow(260, 187, 420, 8) +
+    label(205, 218, "ext_grant") + flow(420, 218, 260);
+}
+
+function nor() {
+  return label(192, 143, "XIP 1 KiB") + label(192, 205, "CMD 256 B") +
+    flow(100, 143, 140) + flow(100, 205, 132) + line("M243 143H270 M252 205H270") +
+    line("M270 117L332 142V206L270 231Z") + label(299, 174, "MUX", 17) +
+    line("M332 152H363V133H420 M332 174H420 M332 196H363V215H420");
+}
+
+function sdram() {
+  return cells(137, 109, 3, 82, 37) +
+    ["Row", "Bank", "Col"].map((v, i) => label(178 + 82 * i, 128, v)).join("") +
+    line("M100 128H137 M383 128H420 M260 146v16l-5 -6m5 6l5 -6") +
+    label(250, 181, "ACT · RD · WR · PRE", 18) + line("M364 181H420") +
+    label(260, 222, "2 × 16b") + flow(316, 222, 420, 8) + flow(204, 222, 100, 8) +
+    line("M323 217l-7 5l7 5 M197 217l7 5l-7 5");
+}
+
+function clint() {
+  return label(201, 137, "mtime") + line("M140 137V115H254V137") +
+    flow(140, 137, 160) + label(123, 117, "+1", 17) + circle(254, 137, 3, "soc-dot") +
+    label(196, 181, "mtimecmp") + line("M240 137H292 M251 181H292 M100 181H136") +
+    line("M292 116L363 139V179L292 202Z") + label(326, 159, "≥", 28) +
+    flow(363, 159, 420, 8) + label(196, 221, "MSIP[0]") + flow(243, 221, 420, 8);
+}
+
+// IRQ7 and IRQ8 are tied low. Draw each of the six connected sources.
+const irqPins = Array.from({length: 6}, (_, i) => [126 + i * 12, "IRQ" + (i + 1)]);
+function plic() {
+  return irqPins.map(([y]) => line(`M100 ${y}H190`)).join("") +
+    line("M190 118L263 140V172L190 194Z") + label(221, 156, "PRI", 18) +
+    flow(263, 156, 292) + label(333, 156, "> thr") + flow(371, 156, 420, 8) +
+    line("M100 219H156") + label(260, 219, "CLAIM / COMPLETE");
+}
+
+function dma() {
+  return label(260, 134, "8 × 32b", 18) + cells(202, 155, 8, 14.5, 38) +
+    label(143, 174, "RD 8W", 17) + label(377, 174, "WR 8W", 17) +
+    flow(175, 174, 202) + flow(318, 174, 344) + line("M377 190V207H420m-16 -5l7 5l-7 5");
+}
+
+function sysctrl() {
+  return ["RESET_VECTOR", "CORE_CTRL", "STATUS"].map((v, i) => {
+    const y = 124 + 47 * i;
+    return box(157, y - 17, 206, 34) + label(260, y, v, 18, "mono");
+  }).join("") + line("M130 124H157 M363 124H390 M363 171H390 M130 218H157");
+}
+
+function uart() {
+  return line("M130 132H151 M151 176H130") +
+    label(171, 132, "TX") + cells(199, 120, 16, 9, 24) + flow(343, 132, 390, 8) +
+    label(171, 176, "RX") + cells(199, 164, 16, 9, 24) + flow(390, 176, 343) +
+    line("M157 222h17v-13h17v13h17 M312 222h17v-13h17v13h17") +
+    label(260, 216, "DLL/DLM", 18);
+}
+
+function gpio() {
+  return repeat(16, i => circle(155 + 14 * i, 128, 4.5)) +
+    repeat(8, i => line(`M${153 + 27 * i} 168l2 -14h16l-4 28h-16z m0 0h16`)) +
+    line("M130 216H185V200H216 M369.5 128H390 M358 168H390") + flow(226, 209, 282) + label(326, 209, "IRQ3");
+}
+
+function spi() {
+  return cells(156, 122, 8, 26, 25) + flow(130, 134, 156) + flow(364, 134, 390, 8) +
+    label(260, 169, "128b") + line("M159 203h21v-14h22v14h22v-14h22v14h22v-14h22v14h100") +
+    label(225, 231, "SS", 17) + flow(249, 231, 390, 8);
 }
 
 function i2c(right) {
-  // Each pad has an NMOS pull-down inside the die and its own pull-up outside.
-  const openDrain = y =>
-    label(292, y + 8, "开漏") +
-    wire(`M246 ${y + 30}H337m0 -13v26 M344 ${y + 17}v26h22v10m-12 0h24m-20 5h16m-12 5h8`) +
-    wire(`M344 ${y + 17}H366V${y}H420`);
-  const pullup = y =>
-    label(446, y - 72, "VDD", 17) +
-    wire(`M434 ${y - 56}h24m-12 0v8l-6 4l12 8l-12 8l12 8l-6 4V${y}`) + dot(446, y);
-  return block(116, 62, 130, 44, "PRER 分频") + join(181, 84, 104) +
-    block(116, 166, 130, 124, "CR / SR", "状态机", "TXR / RXR") +
-    label(181, 247, "IF ∧ IEN") +
-    right.map(([y]) => openDrain(y) + pullup(y)).join("");
+  // Each pad has its own external pull-up and an isolated NMOS gate.
+  const pad = (y, gate) =>
+    line(`M255 ${gate}H278V${y + 22}H310m0 -11v22 M317 ${y + 11}v22h20v9m-12 0h24m-20 5h16m-12 5h8`) +
+    line(`M317 ${y + 11}H337V${y}H390`) +
+    label(424, y - 59, "VDD", 18) +
+    line(`M412 ${y - 40}h24m-12 0v5l-6 3l12 6l-12 6l12 6l-6 3V${y}`) + circle(424, y, 4, "soc-dot");
+  return box(156, 113, 99, 36) + label(205, 131, "PRER") +
+    line("M205 149V166l-5 -6m5 6l5 -6") + box(156, 166, 99, 62) + label(205, 197, "FSM") +
+    line("M130 197H156") + pad(right[0][0], 180) + pad(right[1][0], 213);
 }
 
 const symbols = {
-  xbar: {
-    left: [[46,"M0"],[226,"M1"]], right: [...xbarOutputs,[243,"DECERR"]],
-    draw: crossbar,
-  },
-  down: {
-    left: [[110,"64 bit"],[156,"128 bit"]], right: [[132,"32 bit"]],
-    draw: downsizer,
-  },
-  bridge: {
-    left: [[63,"AXI4"],[207,"R / B"]], right: [[63,"PSEL"],[142,"PENABLE"],[207,"PREADY"]],
-    draw: () => row(63, "地址译码 [15:12]") + join(260, 85, 118) +
-      pair(142, "SETUP", "ACCESS") + join(339, 166, 185) + row(207, "读数据 / 错误响应"),
-  },
-  reset: {
-    left: [[72,"rst_n"],[221,"clk"]], right: [[145,"rst"]],
-    draw: () => label(260, 52, "异步置 1") + wire("M100 72H340V106 M181 72V106 M100 221H340V184 M181 221V184") +
-      dot(181,72) + dot(181,221) + block(123,145,116,78,"D    Q","sync[0]") +
-      block(282,145,116,78,"D    Q","sync[1]") + arrow(239,145,282) + wire("M398 145H420") +
-      label(260,245,"同步移入 0",17),
-  },
-  sram: {
-    left: [[64,"AXI4"],[211,"WSTRB"]], right: [[211,"RDATA"]],
-    draw: () => row(64,"读优先 · 单端口") + join(260,86,108) +
-      block(118,139,284,62,"2048 × 64 bit") + join(260,170,189) +
-      block(118,211,142,44,"低 32 位") + block(260,211,142,44,"高 32 位"),
-  },
-  rom: {
-    left: [[64,"AR"],[224,"AW / W"]], right: [[142,"RDATA"],[224,"SLVERR"]],
-    draw: () => row(64,"对齐 / 范围检查") + join(260,86,111) +
-      block(118,142,284,62,"启动固件 · 只读") + row(224,"写请求 → 丢弃数据"),
-  },
-  tcm: {
-    left: [[65,"AXI4"],[218,"R / B"]], right: [[65,"valid"],[142,"grant"],[218,"rdata"]],
-    draw: () => pair(65,"逐拍请求","ext_valid") + join(339,89,118) +
-      pair(142,"授权","等待空拍",true) + join(181,166,196) + row(218,"读返回 / 写响应"),
-  },
-  nor: {
-    left: [[72,"XIP"],[186,"APB 1"]], right: [[76,"CS_N"],[132,"SCK"],[188,"IO[3:0]"]],
-    draw: () => block(118,72,144,64,"读响应","1 KiB") + block(118,186,144,70,"命令缓冲","256 B") +
-      arrow(262,72,292) + arrow(262,186,292) + block(292,129,110,174,"串行口","仲裁","SPI") + label(260,243,"LOCK / QUAD",17),
-  },
-  sdram: {
-    left: [[62,"AXI4"],[220,"32 bit"]], right: [[62,"BA / A"],[140,"CMD"],[220,"DQ16"]],
-    draw: () => row(62,"行 / 存储体 / 列") + join(260,84,118) + row(140,"激活 · 读写 · 预充电") +
-      join(339,162,196) + pair(220,"读队列","2 × 16 位",true),
-  },
-  clint: {
-    left: [[64,"clk"],[143,"AXI4"]], right: [[103,"MTIP"],[222,"MSIP"]],
-    draw: () => block(118,64,167,46,"mtime + 1") + block(118,143,167,46,"mtimecmp") +
-      wire("M285 64H353V73 M285 143H353V133") + block(313,103,80,60,"≥") + wire("M393 103H420") + row(222,"MSIP[0]"),
-  },
-  plic: {
-    left: [[64,"IRQ1–6"],[222,"AXI4"]], right: [[143,"MEIP"],[222,"ID"]],
-    draw: () => pair(64,"挂起 ∧ 使能","优先级") + wire("M339 88V103H181") + join(181,103,119) + pair(143,"> 阈值","Best ID") +
-      join(339,167,200) + row(222,"Claim / Complete"),
-  },
-  dma: {
-    left: [[64,"APB 14"]], right: [[144,"M1"]],
-    draw: () => row(64,"SRC · DST · LEN") + join(181,86,120) + pair(144,"突发读","突发写") +
-      join(181,168,200) + wire("M339 200V168m-5 7l5 -7l5 7") + row(222,"8 字缓冲区"),
-  },
-  sys: {
-    left: [[64,"boot"],[144,"APB 15"],[222,"halted"]], right: [[64,"向量"],[144,"核复位"]],
-    draw: () => row(64,"RESET_VECTOR") + row(144,"CORE_CTRL[0]") + pair(222,"STATUS","读回"),
-  },
-  uart: {
-    left: [[64,"THR"],[143,"RBR"],[222,"APB 0"]], right: [[64,"TXD"],[143,"RXD"]],
-    draw: () => pair(64,"TX FIFO","移位发送") + pair(143,"RX FIFO","移位接收",true) + row(222,"波特率分频 · DLL / DLM"),
-  },
-  gpio: {
-    left: [[84,"APB 2"],[166,"gpio_in"]], right: [[61,"gpio_out"],[112,"seg_out"]],
-    draw: () => row(61,"LED · 16 位") + row(112,"SEG · 32 位") + pair(166,"上升沿","PENDING") +
-      join(339,190,205) + row(227,"PENDING ∧ ENABLE"),
-  },
-  spi: {
-    left: [[65,"APB 3"],[216,"MISO"]], right: [[65,"SCK"],[141,"SS_N"],[216,"MOSI"]],
-    draw: () => pair(65,"分频器","时钟") + pair(141,"SS","片选") + row(216,"128 位移位寄存器"),
-  },
-  i2c: {
-    left: [[62,"APB 4"]], right: [[92,"SCL"],[190,"SDA"]], pinLength: 42,
-    draw: i2c,
-  },
+  xbar: {shape: pillar, role: "compute", draw: crossbar,
+    left: [[84,"M0"],[254,"M1"]], right: outputs},
+  down: {shape: strip, role: "compute", draw: downsizer,
+    left: [[160,"64 / 128","bit"]], right: [[160,"32 bit"]]},
+  bridge: {shape: bridge, role: "compute", draw: apbBridge,
+    left: [[127,"AXI4"]], right: [[127,"PSEL"],[158,"PENABLE"],[207,"PREADY"]]},
+  reset: {shape: [320, 186], role: "control", draw: synchronizer,
+    left: [[122,"rst_n"],[216,"clk"]], right: [[161,"rst"]], pad: [156,"RST"]},
+  sram: {shape: horizontal, draw: sram, left: [[137,"AXI4"]], right: [[137,"RDATA"]]},
+  rom: {shape: horizontal, draw: bootRom,
+    left: [[137,"AR"],[214,"AW / W"]], right: [[137,"RDATA"],[214,"SLVERR"]]},
+  tcm: {shape: horizontal, draw: tcm, left: [[121,"AXI4"]], pad: [156,"TCM"],
+    right: [[187,"valid"],[218,"grant"]]},
+  nor: {shape: external, draw: nor, pad: [260,"APB +0x1000"],
+    left: [[143,"XIP"],[205,"APB 1"]], right: [[133,"CS_N"],[174,"SCK"],[215,"IO[3:0]"]]},
+  sdram: {shape: external, draw: sdram, left: [[128,"AXI4"],[222,"32 bit"]],
+    right: [[128,"BA / A"],[181,"CMD"],[222,"DQ"]]},
+  clint: {shape: horizontal, role: "control", draw: clint,
+    left: [[181,"AXI4"]], right: [[159,"MTIP"],[221,"MSIP"]]},
+  plic: {shape: horizontal, role: "control", draw: plic, pad: [364,"IRQ"],
+    left: [...irqPins, [219,"AXI4"]], right: [[156,"MEIP"]]},
+  dma: {shape: horizontal, role: "frontend", draw: dma, pad: [260,"APB +0xe000"],
+    right: [[207,"M1"]]},
+  sys: {shape: island, draw: sysctrl, left: [[124,"boot"],[218,"halted"]],
+    right: [[124,"vector"],[171,"reset req"]]},
+  uart: {shape: island, draw: uart,
+    left: [[132,"THR"],[176,"RBR"]], right: [[132,"TXD"],[176,"RXD"]]},
+  gpio: {shape: island, draw: gpio, left: [[216,"gpio_in"]],
+    right: [[128,"gpio_out"],[168,"seg_out"]]},
+  spi: {shape: island, draw: spi, left: [[134,"MISO"]],
+    right: [[134,"MOSI"],[203,"SCK"],[231,"SS_N"]]},
+  i2c: {shape: island, draw: i2c, left: [[197,"APB 4"]],
+    right: [[105,"SCL"],[191,"SDA"]]},
 };
 
-// Match soc-drawing.js independently of the catalog's functional filters.
-const roles = {
-  xbar: "compute", down: "compute", bridge: "compute", dma: "frontend",
-  reset: "control", clint: "control", plic: "control",
-};
+function pins(id, list, x, side) {
+  return list.map(([y, name, unit]) => {
+    const bend = id === "xbar" && name === "S3";
+    const length = bend ? 46 : id === "i2c" && side > 0 ? 56 : 15;
+    const tip = x + side * length;
+    const space = Math.min(tip, 520 - tip) - 10;
+    const size = Math.min(id === "xbar" ? 17 : 19, space / (0.61 * name.length));
+    const contact = line(`M${x} ${y}` + (bend ? "h24v27h22" : `H${tip}`)) +
+      box(x - 3.5, y - 3.5, 7, 7);
+    if (id === "plic" && name.startsWith("IRQ")) {
+      return contact + (name === "IRQ1" ? label(45, 156, "IRQ1–6", 18, "mono") : "");
+    }
+    if (unit) return contact + label(46, y - 15, name) + label(46, y + 16, unit, 17);
+    return contact + text(tip + side * 6, bend ? y + 27 : y, name, size, "currentColor",
+      `class="mono" text-anchor="${side > 0 ? "start" : "end"}"`);
+  }).join("");
+}
 
-function terminal(id) {
-  const pad = {
-    nor: [260, "APB +0x1000"], dma: [260, "APB +0xe000"],
-    reset: [163, "RST"], tcm: [163, "TCM"], plic: [362, "IRQ"],
-  }[id] ?? (nodes[id].irq && [362, "IRQ" + nodes[id].irq]);
+function terminal(y, pad) {
   if (!pad) return "";
   const [x, code] = pad, width = code.length * 11 + 18;
-  return `<g class="soc-terminal"><rect class="soc-block" x="${x - width / 2}" y="10" width="${width}" height="24" rx="4"/>` +
-    text(x, 22, code, 17, "currentColor", 'class="mono" text-anchor="middle"') + "</g>";
+  return `<g class="soc-terminal"><rect x="${x - width / 2}" y="${y - 12}" width="${width}" height="24" rx="4"/>` +
+    label(x, y, code, 17, "mono") + "</g>";
 }
 
 function renderSymbol({id, title, family}, {labels, interior}) {
-  const {left, right, pinLength, draw} = symbols[id];
-  // Scale the 11 × 8 corners by 2 and the bridge's 12 × 10 bevel by 2.5.
+  const node = nodes[id];
+  const {shape: [w, h], role = "memory", draw, left = [], right = [], pad} = symbols[id];
+  const x = (520 - w) / 2, y = (310 - h) / 2, end = x + w, bottom = y + h;
+  const badge = node.irq ? [335, "IRQ" + node.irq] : pad;
   const shell = id === "bridge"
-    ? "M100 22H390L420 47V238L100 268Z"
-    : "M100 38L122 22H398L420 38V252L398 268H122L100 252Z";
+    ? `M${x} ${y}h${w - 24}l24 20V${bottom - 24}L${x} ${bottom}Z`
+    : `M${x} ${y + 12}l16.5 -12H${end - 16.5}l16.5 12V${bottom - 12}l-16.5 12H${x + 16.5}l-16.5 -12Z`;
+  const heading = interior ? y + (badge ? 36 : 28) : 137;
+  const sub = id === "xbar" ? "2M × 8S" : node.sub;
   return `<svg class="symbol-svg soc-symbol${labels ? "" : " no-port-labels"}${interior ? "" : " outline-only"}"
-    data-module-role="${roles[id] ?? "memory"}" data-family="${family}" role="img" aria-label="${escape(title)} 结构图" viewBox="0 0 520 290">
+    data-module-role="${role}" data-family="${family}" role="img" aria-label="${escape(title)} 结构图" viewBox="0 0 520 310">
     <path class="symbol-shell" d="${shell}"/>
+    ${label(260, heading, node.title, 24, "soc-shell-title")}
+    ${!interior || id === "xbar" ? label(260, interior ? 66 : 175, sub, 19, "soc-shell-sub mono") : ""}
     <g class="symbol-interior">${draw(right)}</g>
-    <g class="symbol-ports">${pins(left, false)}${pins(right, true, pinLength)}${terminal(id)}</g></svg>`;
+    <g class="symbol-ports">${pins(id, left, x, -1)}${pins(id, right, end, 1)}${terminal(y, badge)}</g></svg>`;
 }

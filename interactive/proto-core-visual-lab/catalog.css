@@ -697,8 +697,18 @@ body:has(.catalog-dialog[open]) {
 .soc-symbol {
   color: var(--soc-tone);
   & .symbol-shell { fill: var(--soc-fill); stroke: var(--soc-border); stroke-width: 2.8; }
-  & .soc-block { fill: var(--soc-face); stroke: currentColor; stroke-width: 1.6; }
-  & text { fill: var(--soc-label); font-weight: 550; }
+  & :is(.symbol-interior, .symbol-ports) {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+  }
+  & .symbol-ports rect { fill: var(--soc-face); }
+  & .soc-select { fill: var(--soc-fill); }
+  & .soc-dot { fill: currentColor; stroke: none; }
+  & text { fill: var(--soc-label); stroke: none; font-weight: 550; }
+  & .soc-shell-title { font-weight: 700; letter-spacing: -.02em; }
+  & .soc-shell-sub { font-weight: 500; }
   &.no-port-labels .soc-terminal { display: none; }
 }
 .soc-specs {
