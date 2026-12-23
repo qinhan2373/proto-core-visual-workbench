@@ -1,4 +1,4 @@
-import { initCatalog } from "./catalog.js?v=reader-b2";
+import { initCatalog } from "./catalog.js?v=soc-catalog-1";
 import { initHome } from "./home.js?v=soc-a1";
 
 initHome();

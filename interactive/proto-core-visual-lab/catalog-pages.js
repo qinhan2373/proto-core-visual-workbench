@@ -24,11 +24,21 @@ export const pages = {
     entries: [...coreCommon, ...sharedSystem],
   },
   multi: {
-    title: "Multi", description: "浏览多周期核心的局部逻辑、寄存器和接口。搜索模块名可直接查看本核实现。",
+    title: "Multi", load: loadMultiPage, resource: "多周期拓扑", description: "浏览多周期核心的局部逻辑、寄存器和接口。搜索模块名可直接查看本核实现。",
     groups: [{id: "units", label: "核内实例"}, {id: "logic", label: "局部逻辑",
       order: ["branch", "npc", "instruction_class", "address", "load", "csr_new", "ex_result", "wb", "trap", "pc_write"]},
       {id: "registers", label: "状态寄存器"}, {id: "ports", label: "接口"},
       {id: "system", label: "存储系统"}, {id: "integration", label: "集成与可选配置"}],
+  },
+  "proto-soc": {
+    title: "Proto-SoC", description: "按总线、存储器和外设查阅地址窗口、寄存器与 RTL 端口。",
+    groups: [
+      {id: "fabric", label: "总线与复位"},
+      {id: "memory", label: "片上与外部存储"},
+      {id: "control", label: "中断、DMA 与系统控制"},
+      {id: "peripherals", label: "APB4 片上外设"},
+    ],
+    load: loadSocPage, resource: "SoC 综合数据",
   },
   "single-issue": {
     title: "Single-Issue", description: "按流水区域查阅单发射实现的模块、实例层次与端口。", groups, entries: configuredCatalog, revision,
@@ -112,4 +122,12 @@ export function loadMultiPage() {
     }).catch(error => { loading = undefined; throw error; });
   }
   return loading;
+}
+
+let socLoading;
+function loadSocPage() {
+  return socLoading ??= import("./soc-catalog.js?v=soc-catalog-1")
+    .then(soc => soc.loadCatalog())
+    .then(data => Object.assign(pages["proto-soc"], data))
+    .catch(error => { socLoading = undefined; throw error; });
 }
