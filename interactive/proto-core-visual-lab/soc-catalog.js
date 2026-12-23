@@ -320,14 +320,17 @@ function pins(list, right) {
       `class="mono" text-anchor="${right ? "start" : "end"}"`)).join("");
 }
 
+const xbarOutputs = Array.from({length: 8}, (_, i) => [50 + i * 23, "S" + i]);
+
 function crossbar() {
-  const routes = Array.from({length: 8}, (_, i) => {
-    const y = 50 + i * 24;
-    return wire(`M238 ${y}H379`) + dot(i % 2 ? 304 : 265, y);
-  }).join("");
-  return block(116, 132, 103, 188, "轮询", "仲裁", "2 × 8") +
-    wire("M219 86H265 M219 182H304 M265 40V228 M304 40V228") + routes +
-    label(260, 247, "(addr & MASK) = BASE", 17);
+  // Feed the two columns from opposite ends, outside the eight select rows.
+  const select = (x, y) =>
+    `<circle cx="${x}" cy="${y}" r="7" fill="var(--soc-face)" stroke="currentColor" stroke-width="2.2"/>`;
+  const routes = xbarOutputs.map(([y]) =>
+    wire(`M278 ${y}H420`) + select(278, y) + select(346, y)).join("");
+  return block(122, 130, 126, 134, "轮询仲裁", "2 × 8", "空心圈可选") +
+    wire("M100 35H278V211 M100 226H346V50") + routes +
+    label(260, 248, "(addr & MASK) == BASE");
 }
 
 function downsizer() {
@@ -350,7 +353,7 @@ function i2c() {
 
 const symbols = {
   xbar: {
-    left: [[86,"M0"],[182,"M1"]], right: [[126,"S0–S7"],[247,"DECERR"]],
+    left: [[35,"M0"],[226,"M1"]], right: [...xbarOutputs,[248,"DECERR"]],
     draw: crossbar,
   },
   down: {
