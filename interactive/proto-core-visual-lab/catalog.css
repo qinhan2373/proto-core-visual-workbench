@@ -656,8 +656,12 @@ body:has(.catalog-dialog[open]) {
   & .catalog-card-body { padding: 14px 16px; }
   & .catalog-card-body > p { color: var(--soc-copy); margin: 8px 0 0; }
   & .catalog-specimen { padding: 36px 3px 12px; }
-  & .catalog-card-index, & .catalog-stage-badge { color: var(--soc-copy); }
-  & .catalog-stage-badge { font: 10px var(--mono); }
+  & :is(.catalog-card-index, .catalog-stage-badge, .catalog-family) { color: var(--soc-label); }
+  & .catalog-stage-badge {
+    font: 10px var(--mono);
+    background: color-mix(in srgb, var(--soc-tone) 12%, var(--soc-paper));
+  }
+  & .catalog-figure-caption > span { color: var(--soc-label) !important; }
   & .catalog-figure-caption { padding: 12px 24px; color: var(--soc-copy); }
   & .catalog-detail-graphic { min-width: 0; }
   & .catalog-figure-toolbar { color: var(--soc-copy); }
@@ -680,18 +684,22 @@ body:has(.catalog-dialog[open]) {
     & .catalog-detail-graphic { margin: auto; }
   }
 }
+/* Use the same role colors, face and border mixtures as atlas.css. */
+:is([data-page="proto-soc"] .catalog-card, .catalog-dialog[data-page="proto-soc"]) {
+  --soc-tone: #367b69;
+  &:has([data-module-role="frontend"]) { --soc-tone: #3c7199; }
+  &:has([data-module-role="compute"]) { --soc-tone: #776297; }
+  &:has([data-module-role="control"]) { --soc-tone: #a37c3d; }
+  --soc-label: color-mix(in srgb, var(--soc-tone) 66%, #152230);
+  --soc-fill: color-mix(in srgb, var(--soc-tone) 22%, #fafaf8);
+  --soc-border: color-mix(in srgb, var(--soc-tone) 45%, #79838d);
+}
 .soc-symbol {
-  color: #317c79;
-  &[data-family="control"] { color: #93682c; }
-  &[data-family="composite"] { color: #456e9b; }
-  &[data-family="storage"] { color: #466b88; }
-  & .symbol-shell {
-    fill: color-mix(in srgb, currentColor 9%, var(--soc-face));
-    stroke: currentColor;
-    stroke-width: 2.4;
-  }
+  color: var(--soc-tone);
+  & .symbol-shell { fill: var(--soc-fill); stroke: var(--soc-border); stroke-width: 2.8; }
   & .soc-block { fill: var(--soc-face); stroke: currentColor; stroke-width: 1.6; }
-  & text { font-weight: 550; }
+  & text { fill: var(--soc-label); font-weight: 550; }
+  &.no-port-labels .soc-terminal { display: none; }
 }
 .soc-specs {
   margin: 0 24px;
@@ -738,17 +746,19 @@ html[data-theme="dark"]:has(#catalog-view[data-page="proto-soc"]:not(.hidden)) {
   & :is(.catalog-specimen, .catalog-figure-pane) { background-color: var(--soc-paper); }
   & :is(.nav-item, .side-label, .breadcrumbs, .catalog-pages a, #catalog-description, .catalog-option,
     .catalog-results, .catalog-figure-toolbar, .catalog-dialog-footer, .eyebrow, #catalog-side-nav button,
-    .catalog-dialog-header h2 span, .catalog-card-index, .brand-row button, .catalog-group-heading h2 span) { color: var(--muted); }
+    .catalog-dialog-header h2 span, .brand-row button, .catalog-group-heading h2 span) { color: var(--muted); }
   & :is(.nav-item[aria-current], .nav-item:hover, #catalog-side-nav button.active, #catalog-side-nav button:hover,
-    .catalog-stage-badge, .catalog-stage-filters button, .catalog-enlarge) { background: #314956; color: var(--ink); }
+    .catalog-stage-filters button, .catalog-enlarge) { background: #314956; color: var(--ink); }
   & :is(.brand, .breadcrumbs strong, .catalog-group-heading h2, .catalog-card h3 button, .catalog-detail-copy h3,
     .catalog-search input, .catalog-bindings summary) { color: var(--ink); }
   & .catalog-search input::placeholder { color: var(--muted); }
   & #catalog-view .catalog-pages a[aria-current] { color: var(--soc-link); border-color: currentColor; }
   & :is(.catalog-pages, .catalog-dialog-footer, .catalog-dialog-header, .catalog-dialog-header h2 span,
     .catalog-specimen, .catalog-figure-pane), & #catalog-view .catalog-tools { border-color: var(--line); }
-  & .soc-symbol { color: #89d9cc; }
-  & .soc-symbol[data-family="control"] { color: #efc47e; }
-  & .soc-symbol:is([data-family="storage"],[data-family="composite"]) { color: #9ec9ed; }
-  & .catalog-family { color: color-mix(in srgb, var(--family-color), white 55%); }
+  & :is(.catalog-card, .catalog-dialog) {
+    --soc-label: color-mix(in srgb, var(--soc-tone) 44%, white);
+    --soc-fill: color-mix(in srgb, var(--soc-tone) 30%, #272d34);
+    --soc-border: color-mix(in srgb, var(--soc-tone) 35%, #a1aeb8);
+  }
+  & .soc-symbol { color: var(--soc-label); }
 }

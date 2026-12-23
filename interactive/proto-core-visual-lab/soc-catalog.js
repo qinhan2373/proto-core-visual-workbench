@@ -311,16 +311,16 @@ const pair = (y, a, b, reverse = false) => block(118, y, 126, 48, a) +
   (reverse ? arrow(276, y, 244) : arrow(244, y, 276)) + block(276, y, 126, 48, b);
 const join = (x, y, end) => wire(`M${x} ${y}V${end}m-5 -7l5 7l5 -7`);
 
-function pins(list, right) {
+function pins(list, right, length = 14) {
   const x = right ? 420 : 100, step = right ? 1 : -1;
   return list.map(([y, name]) =>
-    wire(`M${x} ${y}h${step * 14}`) +
+    wire(`M${x} ${y}h${step * length}`) +
     `<rect class="soc-block" x="${x - 3.5}" y="${y - 3.5}" width="7" height="7"/>` +
-    text(x + step * 20, y, name, Math.min(18, 121 / name.length), "currentColor",
+    text(x + step * (length + 6), y, name, Math.min(18, 121 / name.length), "currentColor",
       `class="mono" text-anchor="${right ? "start" : "end"}"`)).join("");
 }
 
-const xbarOutputs = Array.from({length: 8}, (_, i) => [50 + i * 23, "S" + i]);
+const xbarOutputs = Array.from({length: 8}, (_, i) => [58 + i * 22, "S" + i]);
 
 function crossbar() {
   // Feed the two columns from opposite ends, outside the eight select rows.
@@ -329,7 +329,7 @@ function crossbar() {
   const routes = xbarOutputs.map(([y]) =>
     wire(`M278 ${y}H420`) + select(278, y) + select(346, y)).join("");
   return block(122, 130, 126, 134, "轮询仲裁", "2 × 8", "空心圈可选") +
-    wire("M100 35H278V211 M100 226H346V50") + routes +
+    wire("M100 46H278V212 M100 226H346V58") + routes +
     label(260, 248, "(addr & MASK) == BASE");
 }
 
@@ -340,20 +340,24 @@ function downsizer() {
     [0,1,2,3].map(i => block(120 + i * 70, 210, 70, 48, "字 " + i)).join("");
 }
 
-function i2c() {
-  // Separate pull-ups and return paths for the two open-drain pads.
-  const pullup = (x, y) => wire(`M${x - 10} ${y - 70}h20m-10 0v8l-6 5l12 8l-12 8l12 8l-6 5V${y}H420`) + dot(x, y);
-  return block(116, 66, 130, 48, "PRER 分频") + join(181, 90, 114) +
-    block(116, 164, 130, 100, "CR / SR", "状态机", "TXR / RXR") +
-    wire("M246 137H265V105H375 M246 190H266V218H375") +
-    label(306, 88, "开漏") + label(306, 201, "开漏") +
-    pullup(375, 105) + pullup(375, 218) +
-    label(193, 244, "IF ∧ IEN");
+function i2c(right) {
+  // Each pad has an NMOS pull-down inside the die and its own pull-up outside.
+  const openDrain = y =>
+    label(292, y + 8, "开漏") +
+    wire(`M246 ${y + 30}H337m0 -13v26 M344 ${y + 17}v26h22v10m-12 0h24m-20 5h16m-12 5h8`) +
+    wire(`M344 ${y + 17}H366V${y}H420`);
+  const pullup = y =>
+    label(446, y - 72, "VDD", 17) +
+    wire(`M434 ${y - 56}h24m-12 0v8l-6 4l12 8l-12 8l12 8l-6 4V${y}`) + dot(446, y);
+  return block(116, 62, 130, 44, "PRER 分频") + join(181, 84, 104) +
+    block(116, 166, 130, 124, "CR / SR", "状态机", "TXR / RXR") +
+    label(181, 247, "IF ∧ IEN") +
+    right.map(([y]) => openDrain(y) + pullup(y)).join("");
 }
 
 const symbols = {
   xbar: {
-    left: [[35,"M0"],[226,"M1"]], right: [...xbarOutputs,[248,"DECERR"]],
+    left: [[46,"M0"],[226,"M1"]], right: [...xbarOutputs,[243,"DECERR"]],
     draw: crossbar,
   },
   down: {
@@ -361,9 +365,9 @@ const symbols = {
     draw: downsizer,
   },
   bridge: {
-    left: [[63,"AXI4"],[216,"R / B"]], right: [[63,"PSEL"],[142,"PENABLE"],[216,"PREADY"]],
+    left: [[63,"AXI4"],[207,"R / B"]], right: [[63,"PSEL"],[142,"PENABLE"],[207,"PREADY"]],
     draw: () => row(63, "地址译码 [15:12]") + join(260, 85, 118) +
-      pair(142, "SETUP", "ACCESS") + join(339, 166, 194) + row(216, "读数据 / 错误响应"),
+      pair(142, "SETUP", "ACCESS") + join(339, 166, 185) + row(207, "读数据 / 错误响应"),
   },
   reset: {
     left: [[72,"rst_n"],[221,"clk"]], right: [[145,"rst"]],
@@ -390,8 +394,8 @@ const symbols = {
   },
   nor: {
     left: [[72,"XIP"],[186,"APB 1"]], right: [[76,"CS_N"],[132,"SCK"],[188,"IO[3:0]"]],
-    draw: () => block(118,72,144,70,"读响应","1 KiB") + block(118,186,144,70,"命令缓冲","256 B") +
-      arrow(262,72,292) + arrow(262,186,292) + block(292,129,110,178,"串行口","仲裁","SPI") + label(260,243,"LOCK / QUAD",17),
+    draw: () => block(118,72,144,64,"读响应","1 KiB") + block(118,186,144,70,"命令缓冲","256 B") +
+      arrow(262,72,292) + arrow(262,186,292) + block(292,129,110,174,"串行口","仲裁","SPI") + label(260,243,"LOCK / QUAD",17),
   },
   sdram: {
     left: [[62,"AXI4"],[220,"32 bit"]], right: [[62,"BA / A"],[140,"CMD"],[220,"DQ16"]],
@@ -418,12 +422,12 @@ const symbols = {
     draw: () => row(64,"RESET_VECTOR") + row(144,"CORE_CTRL[0]") + pair(222,"STATUS","读回"),
   },
   uart: {
-    left: [[61,"THR"],[143,"RBR"],[222,"APB 0"]], right: [[61,"TXD"],[143,"RXD"]],
-    draw: () => pair(61,"TX FIFO","移位发送") + pair(143,"RX FIFO","移位接收",true) + row(222,"波特率分频 · DLL / DLM"),
+    left: [[64,"THR"],[143,"RBR"],[222,"APB 0"]], right: [[64,"TXD"],[143,"RXD"]],
+    draw: () => pair(64,"TX FIFO","移位发送") + pair(143,"RX FIFO","移位接收",true) + row(222,"波特率分频 · DLL / DLM"),
   },
   gpio: {
-    left: [[84,"APB 2"],[166,"gpio_in"]], right: [[55,"gpio_out"],[109,"seg_out"],[227,"IRQ3"]],
-    draw: () => row(55,"LED · 16 位") + row(109,"SEG · 32 位") + pair(166,"上升沿","PENDING") +
+    left: [[84,"APB 2"],[166,"gpio_in"]], right: [[61,"gpio_out"],[112,"seg_out"]],
+    draw: () => row(61,"LED · 16 位") + row(112,"SEG · 32 位") + pair(166,"上升沿","PENDING") +
       join(339,190,205) + row(227,"PENDING ∧ ENABLE"),
   },
   spi: {
@@ -431,16 +435,37 @@ const symbols = {
     draw: () => pair(65,"分频器","时钟") + pair(141,"SS","片选") + row(216,"128 位移位寄存器"),
   },
   i2c: {
-    left: [[66,"APB 4"],[244,"IRQ5"]], right: [[105,"SCL"],[218,"SDA"]],
+    left: [[62,"APB 4"]], right: [[92,"SCL"],[190,"SDA"]], pinLength: 42,
     draw: i2c,
   },
 };
 
+// Match soc-drawing.js independently of the catalog's functional filters.
+const roles = {
+  xbar: "compute", down: "compute", bridge: "compute", dma: "frontend",
+  reset: "control", clint: "control", plic: "control",
+};
+
+function terminal(id) {
+  const pad = {
+    nor: [260, "APB +0x1000"], dma: [260, "APB +0xe000"],
+    reset: [163, "RST"], tcm: [163, "TCM"], plic: [362, "IRQ"],
+  }[id] ?? (nodes[id].irq && [362, "IRQ" + nodes[id].irq]);
+  if (!pad) return "";
+  const [x, code] = pad, width = code.length * 11 + 18;
+  return `<g class="soc-terminal"><rect class="soc-block" x="${x - width / 2}" y="10" width="${width}" height="24" rx="4"/>` +
+    text(x, 22, code, 17, "currentColor", 'class="mono" text-anchor="middle"') + "</g>";
+}
+
 function renderSymbol({id, title, family}, {labels, interior}) {
-  const {left, right, draw} = symbols[id];
+  const {left, right, pinLength, draw} = symbols[id];
+  // Scale the 11 × 8 corners by 2 and the bridge's 12 × 10 bevel by 2.5.
+  const shell = id === "bridge"
+    ? "M100 22H390L420 47V238L100 268Z"
+    : "M100 38L122 22H398L420 38V252L398 268H122L100 252Z";
   return `<svg class="symbol-svg soc-symbol${labels ? "" : " no-port-labels"}${interior ? "" : " outline-only"}"
-    data-family="${family}" role="img" aria-label="${escape(title)} 结构图" viewBox="0 0 520 290">
-    <rect class="symbol-shell" x="100" y="22" width="320" height="246" rx="6"/>
-    <g class="symbol-interior">${draw()}</g>
-    <g class="symbol-ports">${pins(left, false)}${pins(right, true)}</g></svg>`;
+    data-module-role="${roles[id] ?? "memory"}" data-family="${family}" role="img" aria-label="${escape(title)} 结构图" viewBox="0 0 520 290">
+    <path class="symbol-shell" d="${shell}"/>
+    <g class="symbol-interior">${draw(right)}</g>
+    <g class="symbol-ports">${pins(left, false)}${pins(right, true, pinLength)}${terminal(id)}</g></svg>`;
 }
