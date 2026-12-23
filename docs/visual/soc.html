@@ -48,7 +48,7 @@
 <link rel="stylesheet" href="css/single-issue.css?v=cache-19">
 <link rel="stylesheet" href="css/pipeline-chrome.css?v=uxm1">
 <link rel="stylesheet" href="css/soc.css?v=perip-tcm-1">
-<link rel="stylesheet" href="css/soc-replay.css?v=packet-motion-3">
+<link rel="stylesheet" href="css/soc-replay.css?v=pin-widgets-1">
 </head>
 <body class="single-issue rtl-workbench soc">
 <main id="boot" role="status">
@@ -96,7 +96,7 @@
       <label class="atlas-search"><span>⌕</span><input id="atlasSearch" type="search"></label>
       <div class="atlas-modules"></div>
       <div class="atlas-map-wrap"><div><span></span><small></small></div>
-        <svg id="atlasMap" viewBox="-8 -8 1262 841"></svg>
+        <svg id="atlasMap" viewBox="-8 -8 1262 867"></svg>
       </div>
     </aside>
     <svg id="socGraph" role="group" aria-label="Proto-SoC" tabindex="0"><g id="socScene"></g></svg>
@@ -114,8 +114,8 @@
 </div>
 <dialog id="socModal"></dialog>
 <script type="importmap">
-{"imports":{"./js/soc-transactions.js?v=wide-programs-1":"./js/soc-transactions.js?v=packet-motion-3"}}
+{"imports":{"./js/soc-map.js?v=soc-sta-5":"./js/soc-map.js?v=pin-widgets-1","./js/soc-transactions.js?v=wide-programs-1":"./js/soc-transactions.js?v=pin-widgets-1"}}
 </script>
-<script type="module" src="js/soc.js?v=packet-motion-3" onerror="showSocBootError()"></script>
+<script type="module" src="js/soc.js?v=pin-widgets-1" onerror="showSocBootError()"></script>
 </body>
 </html>

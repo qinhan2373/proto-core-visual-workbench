@@ -2,7 +2,7 @@
 export const regions = [
   ["axi",8,6,1230,479,"高速 AXI4","High-speed AXI4"],
   ["apb",8,500,1100,181,"APB4 外设岛","APB4 peripheral island"],
-  ["pin",8,699,1230,119,"芯片引脚边界","Chip I/O boundary"]
+  ["pin",8,699,1230,145,"芯片引脚边界","Chip I/O boundary"]
 ];
 export const nodes = {};
 function box(id,group,x,y,w,h,title,sub,ip,instance) {
@@ -50,7 +50,7 @@ const terminals = [
   ["sd","microSD SPI","spi_*"],["twi","I2C","i2c_*"],["mem","External RAM","mem_* · off",982],
   ["dramio","SDRAM Pins","sdram_*",1110]
 ];
-for(const [i,[id,title,sub,x,w]] of terminals.entries()) box(id,"pins",x??214+(i-2)*128,750,w??114,52,title,sub);
+for(const [i,[id,title,sub,x,w]] of terminals.entries()) box(id,"pins",x??214+(i-2)*128,750,w??114,78,title,sub);
 
 export const links=[];
 function wire(a,b,kind,points,folded=false) {

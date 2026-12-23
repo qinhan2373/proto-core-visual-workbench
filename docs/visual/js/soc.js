@@ -1,7 +1,7 @@
 import {programArch} from "./soc-single-programs.js?v=wide-programs-1";
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,cancelPacketMotion,setBeadSpeed,mountCamera,inks} from "./soc-drawing.js?v=packet-motion-3";
-import {mountAtlas} from "./soc-atlas.js?v=soc-parity-03";
+import {drawing,layoutLabels,cancelPacketMotion,setBeadSpeed,mountCamera,inks} from "./soc-drawing.js?v=pin-widgets-1";
+import {mountAtlas} from "./soc-atlas.js?v=pin-widgets-1";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a2";
 import {panel,downsizerWidth} from "./soc-panels.js?v=soc-parity-02";
 
@@ -109,7 +109,7 @@ function syncCoreLink(coreDrilldown){
   }
   coreLink.setAttribute("href","pipeline.html?"+query);
 }
-function paintGraph({metric,ids,edges,fault,segments,captions,reverse,forward,waiting,bus,handshakes,coreDrilldown,flows,meta,speed,duration}) {
+function paintGraph({metric,ids,edges,fault,segments,captions,reverse,forward,waiting,bus,handshakes,pinWidgets,coreDrilldown,flows,meta,speed,duration}) {
   // Keep the directed lanes for camera re-layout, even on a scrub or at 4×.
   const motion=captions?{duration,captions,routes:[]}:null;
   const {mode,allWires}=state,primary=primaryNode();
@@ -119,7 +119,7 @@ function paintGraph({metric,ids,edges,fault,segments,captions,reverse,forward,wa
   const sta=mode==="sta";
   const downCaption=sta?(state.view==="top"?L("顶层未实例化","Not instantiated"):L("独立","IP")+" · "+downsizerWidth(timing)+L(" 位"," bits")):null;
   const focused=document.activeElement?.id==="socCoreGraphLink";
-  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,forward,waiting,bus,handshakes,hidden,L,sta,allWires,downCaption,meta:motion?meta??{}:null,coreDrilldown,flows,speed,motion});
+  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,forward,waiting,bus,handshakes,pinWidgets,hidden,L,sta,allWires,downCaption,meta:motion?meta??{}:null,coreDrilldown,flows,speed,motion});
   scene.querySelector('[data-node="down"]')?.classList.toggle("active-downsizer",active);
   if(mode!=="replay")scene.querySelector('[data-node="core"] a')?.setAttribute("href",coreLink.getAttribute("href"));
   if(focused)$("#socCoreGraphLink")?.focus({preventScroll:true});
@@ -499,7 +499,7 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=packet-motion-3");
+  const {mountReplay}=await import("./soc-replay.js?v=pin-widgets-1");
   if(state.mode!=="replay")return;
   replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
     onSpeed(speed){setBeadSpeed(scene,speed);},

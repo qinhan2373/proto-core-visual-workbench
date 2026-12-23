@@ -91,7 +91,7 @@ export function mountAtlas(app,camera,L,getConfig){
     // Fit may include whitespace outside the chip bounds.
     map.setAttribute("viewBox",[-8+Math.min(0,box.x),-8+Math.min(0,box.y),
       Math.max(1246,box.x+box.width)-Math.min(0,box.x)+16,
-      Math.max(825,box.y+box.height)-Math.min(0,box.y)+16].join(" "));
+      Math.max(851,box.y+box.height)-Math.min(0,box.y)+16].join(" "));
   }
   return {render,viewport,revealSelected,get match(){return match;},get previewId(){return previewId;},toggle(){
     const closed=app.classList.toggle("atlas-collapsed");

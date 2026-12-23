@@ -18,7 +18,49 @@ function handshakeCorner({id,group,w,h}){
   if(group==="island")return `M8 ${h-10}l6 4H25`;
   return `M7 ${h-19}V${h-11}l6 4H24`;
 }
-function symbol(n,tag,L,active,downCaption,handshake,drilldown,wide) {
+
+// Seven segments, ordered clockwise from the top, then the middle bar.
+const digitMasks=[0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f,0x77,0x7c,0x39,0x5e,0x79,0x71];
+const bars=["M2 0h6","M10 2v5","M10 11v5","M8 18H2","M0 16v-5","M0 7V2","M2 9h6"];
+function gpioDisplay({leds,digits,pressed}){
+  const lamps=Array.from({length:16},(_,i)=>
+    `<circle cx="${12+i*6}" cy="30" r="2.1" class="pin-led${leds&(1<<(15-i))?" on":""}"/>`).join("");
+  const display=[...digits].map((d,i)=>{
+    const mask=digitMasks[parseInt(d,16)];
+    return `<path transform="translate(${13+i*15} 47)" d="${bars.filter((_,j)=>mask&(1<<j)).join("")}"/>`;
+  }).join("");
+  return rect(6,23,102,14,"pin-board",4)+lamps+rect(6,41,69,30,"pin-screen",4)+
+    `<g class="pin-digits" aria-label="${digits}">${display}</g>`+
+    rect(79,41,29,30,pressed?"pin-button pressed":"pin-button",5)+text(93.5,60,"BTN","pin-btn-label");
+}
+
+function pinWidget(widget){
+  const {lamp,on,note,tracks,badge,status,warn}=widget;
+  let svg="";
+  if(lamp)svg+=text(lamp==="TXD"?83:90,16,lamp,"pin-label")+`<circle class="pin-led${on?" on":""}" cx="105" cy="12" r="3"/>`;
+  if(note)svg+=text(78,16,note,"pin-label");
+  if(widget.digits)svg+=gpioDisplay(widget);
+  else if(widget.console!=null)
+    svg+=rect(6,23,102,30,"pin-screen",4)+text(12,44,"&gt; "+widget.console+"_","pin-console");
+  else if(badge)svg+=rect(6,23,102,30,"pin-command "+badge,5)+text(57,44,badge,"pin-command-label");
+  else {
+    svg+=rect(6,22,102,33,"pin-screen",4);
+    tracks.forEach(({label,values},i)=>{
+      let path="";
+      values.forEach((high,j)=>{
+        if(high==null)return;
+        const start=values[j-1]==null?"M"+(104-4*(values.length-j))+" ":"V";
+        path+=start+(26+16*i+(high?0:9))+"h4";
+      });
+      svg+=text(23,35+i*16,label,"pin-axis")+`<path class="pin-wave" d="${path}"/>`;
+    });
+  }
+  if(warn)svg+=rect(6,57,102,17,"pin-alert",4);
+  if(status)svg+=text(57,70,status,"pin-status");
+  return `<g class="pin-widget">${svg}</g>`;
+}
+
+function symbol(n,tag,L,active,downCaption,handshake,drilldown,wide,widget) {
   const {x,y,w,h,id,group,title,sub}=n,c=w/2,m=h/2-(tag&&h<=54?3:0);
   const pins=group==="pins";
   const cut=id==="bridge"?`M0 0H${w-12}L${w} 10V${h-12}L0 ${h}Z`:
@@ -26,7 +68,13 @@ function symbol(n,tag,L,active,downCaption,handshake,drilldown,wide) {
   const shell=cls=>pins||id==="down"&&!wide?rect(0,0,w,h,cls,4):`<path class="${cls}" d="${cut}"/>`;
   const caption=(v,yy)=>text(c,yy,v,"detail");
   let body=text(c,m-3,title,"title")+caption(sub,m+15),pads="";
-  if(id==="core"){
+  if(widget){
+    // Reserve the right end for CS and its LED, even in the compact view.
+    const header=widget.lamp==="CS"?
+      `<text x="42" y="12" class="title" textLength="72" lengthAdjust="spacingAndGlyphs">${title}</text>`:
+      text(widget.lamp?39:widget.note?27:c,12,title,"title");
+    body=header+pinWidget(widget);
+  }else if(id==="core"){
     body=text(c,34,title,"title")+caption(n.sub,56)+
       (drilldown?
         `<a id="socCoreGraphLink" tabindex="0" href="${drilldown.href.replaceAll("&","&amp;")}">${text(wide?c-13:c,wide?78:81,drilldown.label,"jump")}</a>`+
@@ -51,7 +99,7 @@ function symbol(n,tag,L,active,downCaption,handshake,drilldown,wide) {
   if(id==="tcm"||id==="reset")pads=terminal(32,0,id==="reset"?"RST":"TCM",active.has(id+"-core"));
   if(id==="xbar"&&drilldown&&tag)body+=text(c,h-19,tag,"sr-strobe");
   else if(tag)body+=rect(c-51,h-7,102,14,"metric",3)+text(c,h+4,tag,"number");
-  return `<g class="device ${pins?"interface":"symbol-node"} ${group}" data-module-role="${roles[id]??"memory"}"
+  return `<g class="device ${pins?"interface":"symbol-node"} ${group}${widget?" has-pin-widget":""}" data-module-role="${roles[id]??"memory"}"
     transform="translate(${x} ${y})" data-node="${id}" tabindex="0" role="button" aria-label="${title}">
     <title>${title} · ${n.instance??(id==="down"?downCaption:null)??sub}</title>${shell("halo")}${shell("outline box")}
     <path class="selection-corner" d="M2 16V9L10 2H17Z"/>
@@ -395,7 +443,7 @@ function packetText(label){
     .map((part,i)=>part?`<tspan class="${i%2?"packet-value":"packet-name"}">${part}</tspan>`:"").join("");
 }
 
-export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiting,bus,handshakes,hidden,L,sta,allWires,segments,downCaption,coreDrilldown,flows=[],meta,speed=1,motion}) {
+export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiting,bus,handshakes,pinWidgets,hidden,L,sta,allWires,segments,downCaption,coreDrilldown,flows=[],meta,speed=1,motion}) {
   const sheet=replaySheet(meta),{nodes,links}=sheet,wide=meta?.downsizerActive===true;
   if(motion)motion.sheet=sheet;
   const byId=new Map(links.map(edge=>[edge.id,edge]));
@@ -463,10 +511,10 @@ export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiti
   const flowOverlay=flows.length?'<g aria-hidden="true" class="sr-flows">'+drawFlows(flows,links,groupedFlows,speed,motion)+'</g>':"";
   return `<defs>${defs}</defs>${groups}${wires}${dots}${pairLink}${timingOverlay(segments)}${flowOverlay?"":notes}
     ${text(243,524,"0x1000_0000 · 16 × 4 KiB","island-label")}
-    ${Object.values(nodes).map(n=>symbol(n,metric(n),L,active,downCaption,handshakes?.has(n.id),coreDrilldown,wide)).join("")}${flowOverlay}${flowOverlay?notes:""}${chips}`;
+    ${Object.values(nodes).map(n=>symbol(n,metric(n),L,active,downCaption,handshakes?.has(n.id),coreDrilldown,wide,pinWidgets?.[n.id])).join("")}${flowOverlay}${flowOverlay?notes:""}${chips}`;
 }
 
-const frames={all:[0,0,1246,825],axi:[0,0,1246,489],apb:[0,491,1118,199],pins:[0,575,1246,250]};
+const frames={all:[0,0,1246,851],axi:[0,0,1246,489],apb:[0,491,1118,199],pins:[0,575,1246,276]};
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 
 // The channel is the anchor. Prefer a short vertical leader over moving the
@@ -604,10 +652,11 @@ function packetStops(route,edge,box,cx,cy){
 }
 
 function flightPath(points,{w,h}){
-  const [,,width,height]=frames.all,stops=[],path=[];
+  const [,,width]=frames.all,stops=[],path=[];
   roundedPath(points,stops);
   for(const [u,v] of stops){
-    const x=clamp(u,w/2,width-w/2),y=clamp(v,h/2,height-h/2);
+    // The pin link ends at the rim. Keep the travelling face above it.
+    const x=clamp(u,w/2,width-w/2),y=clamp(v,h/2,nodes.serial.y-h/2-3);
     const prev=path.at(-1),span=prev?Math.hypot(x-prev.x,y-prev.y):0;
     if(!prev||span)path.push({x,y,d:prev?prev.d+span:0});
   }
@@ -776,7 +825,7 @@ export function layoutLabels(scene,k,motion){
   scene.style.setProperty("--name-size",Math.min(21,11/k)+"px");
   scene.style.setProperty("--port-size",Math.min(17.2,9/k)+"px");
   for(const line of scene.querySelectorAll(".packet-leader"))line.remove();
-  for(const label of scene.querySelectorAll("[textLength]"))label.removeAttribute("textLength");
+  for(const label of scene.querySelectorAll("[textLength]:not(.has-pin-widget .title)"))label.removeAttribute("textLength");
   for(const g of scene.querySelectorAll(".pipeline-terminal")){
     const pad=g.querySelector("rect"),label=g.querySelector("text");
     const size=Math.min(17.2,Math.max(10.5,9/k)),h=Math.ceil(size)+6;
@@ -785,7 +834,8 @@ export function layoutLabels(scene,k,motion){
     pad.setAttribute("width",width);pad.setAttribute("x",cx-width/2);
     pad.setAttribute("height",h);pad.setAttribute("y",+label.getAttribute("y")-3.5-h/2);
   }
-  const titles=[...scene.querySelectorAll(".device .title")];
+  // Instrument headers have a fixed single line, independent of compact labels.
+  const titles=[...scene.querySelectorAll(".device:not(.has-pin-widget) .title")];
   for(const el of titles){
     const n=nodes[el.parentNode.dataset.node];
     let layout=cache.titles.get(n.id);
@@ -871,7 +921,9 @@ export function mountCamera(svg,scene,onZoom) {
     const top=nav.getBoundingClientRect().bottom;
     const bottom=Math.min(foot.getBoundingClientRect().top,transport.hidden?box.bottom:transport.getBoundingClientRect().top);
     const old=area;
-    area={l:left+12,t:top-box.top+10,w:Math.max(1,right-box.left-left-24),h:Math.max(1,bottom-top-20)};
+    // The replay sheet includes its own top and bottom zone margins.
+    const inset=transport.hidden?10:2;
+    area={l:left+12,t:top-box.top+inset,w:Math.max(1,right-box.left-left-24),h:Math.max(1,bottom-top-2*inset)};
     Object.assign(legend.style,{right:box.right-right+12+"px",bottom:box.bottom-bottom+10+"px",
       maxWidth:area.w+"px",maxHeight:area.h+"px"});
     legend.classList.toggle("compact",area.w<290||area.h<410);

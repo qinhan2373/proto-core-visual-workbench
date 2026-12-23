@@ -119,16 +119,23 @@ export function decodeFrames(trace){
     if(program==="spi-i2c"){
       const bus=apb(s);
       const readId=bus?.id==="sys"&&bus.fire&&!bus.write&&bus.offset===16;
+      // SR0 also holds the TX preload. Only a completed byte can be shown
+      // as RX. Keep it after IRQ clear, until the next transfer or gap.
+      const complete=prev?.s["spi.busy"]===1&&s["spi.busy"]===0&&s["spi.bits_left"]===0;
+      const rx=complete&&s["spi.char_len"]===8&&s["spi.sr0"]!=null?s["spi.sr0"]&255:null;
       frame.io={...serialSample(s,prev?.s),
+        rx:s["spi.busy"]||s["reset.rst"]?null:rx??prev?.io.rx,
         id:readId?bus.value:prev?.io.id,
         focus:bus?.id??prev?.io.focus??"sys"};
     }
-    if(program==="uart-hello"){
+    // THR acceptance and the physical TXD phase are separate observations.
+    if(start||s["reset.rst"])consoleText="";
+    if(s["uart.thr_wr"]&&s["uart.thr_push"]&&!s["uart.loopback"]&&!s["reset.rst"]){
       const bus=apb(s);
-      if(start)consoleText="";
-      if(bus?.id==="uart"&&bus.fire&&bus.write&&s["uart.thr_wr"]&&s["uart.thr_push"]&&!s["uart.loopback"])
-        consoleText+=String.fromCharCode(s["uart.wbyte"]);
-      frame.consoleText=consoleText;
+      if(bus?.id==="uart"&&bus.fire&&bus.write)consoleText+=String.fromCharCode(s["uart.wbyte"]);
+    }
+    if(consoleText||program==="uart-hello")frame.consoleText=consoleText;
+    if(program==="uart-hello"){
       // A FIFO pop precedes the first low bit. Do not reuse the previous
       // byte while TX is loading the next frame.
       if(s["uart.tx_busy"]&&!s["uart.loopback"]){
