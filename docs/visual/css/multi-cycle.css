@@ -609,3 +609,34 @@ body.mc {
 [data-theme="dark"] body.mc .mc-timing #inspector :is(select,.mc-sta-toolbar button,.mc-delay-legend button) {
   background-color:var(--surface);color:var(--text)
 }
+
+body.mc #graph {
+  & .core-flow {color:var(--bundle-color);pointer-events:none}
+  & .core-flow.secondary {opacity:.72}
+  & .core-flow-arrow {
+    fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;
+  }
+  & .core-flow-dot {transform:scale(var(--core-dot-scale,1));fill:currentColor;stroke:var(--canvas);stroke-width:1.35}
+  & .core-flow-center {fill:color-mix(in srgb,white 92%,currentColor);stroke:none}
+  &.core-flow-on {--mc-chip-enter:none}
+  &.core-flow-on :is(.flow-packet.static,.flow-trail),
+  &:not(.mc-cycle-focus) .core-flow,
+  &.editing-wiring .core-flow {display:none}
+  &.core-flow-on.mc-cycle-focus .edge.cycle-wait .line {stroke:var(--mc-wait);stroke-dasharray:7 4}
+}
+body.mc .mc-timing .core-flow {display:none}
+@media (prefers-reduced-motion: no-preference) {
+  body.mc #graph.core-flow-on.mc-cycle-focus .core-chip-flash .flow-chip-body rect {
+    animation:mc-chip-flash 360ms ease-out;
+  }
+  body.mc .app:not(.mc-timing) #graph.core-flow-on.mc-cycle-focus:not(.editing-wiring) .edge.cycle-wait .line {
+    animation:mc-wait-pulse 2s ease-in-out infinite alternate;
+  }
+}
+@keyframes mc-chip-flash {
+  20% {stroke:color-mix(in srgb,var(--bundle-color,var(--accent)) 78%,white);stroke-width:1.9}
+}
+@keyframes mc-wait-pulse {
+  from {stroke-opacity:.56}
+  to {stroke-opacity:1}
+}

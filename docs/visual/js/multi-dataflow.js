@@ -3,6 +3,7 @@ import { WorkbenchDataflow, inspectionOnly } from "./workbench-dataflow.js?v=5e8
 import { parsePathPoints } from "./dataflow.js?v=5e832a8284d1e9ce";
 import { sampledState } from "./workbench-state.js?v=5e832a8284d1e9ce";
 import { draw } from "./workbench-dom.js?v=5e832a8284d1e9ce";
+import { animateCoreChips, cancelCoreChips, drawCoreFlows, placeCoreArrows, retimeCoreFlows } from "./core-flow-beads.js";
 import { refillPosition } from "./multi-cache.js?v=5e832a8284d1e9ce";
 
 const latched = new Set([
@@ -41,6 +42,14 @@ export class MultiDataflow extends WorkbenchDataflow {
   }
 
   chipTitle(item, data, macro) {
+    const relay = item.captionRelay;
+    if (relay && !this.replayStepData) {
+      return [relay.source,relay.sink].map(hop=>this.signalTitle(hop)).join("\n");
+    }
+    return this.signalTitle(item,data,macro);
+  }
+
+  signalTitle(item,data,macro) {
     const title = super.chipTitle(item,data,macro);
     const values = (item.row?.payload ?? []).filter(pin=>/^[\da-f]+$/i.test(pin.value)).map(pin=>{
       const n = BigInt("0x"+pin.value);
@@ -49,44 +58,69 @@ export class MultiDataflow extends WorkbenchDataflow {
     return [title,...values].join("\n");
   }
 
-  render() {
-    const freshFastBeat = this.lastCycle !== this.k && !this.replayStepData &&
-      this.graph.session.app.classList.contains("mc-fast-playback");
-    super.render();
-    if (freshFastBeat && this.raf && this.sweeps.some(hop => hop.relay)) {
-      // Paint the source immediately. Inspector/layout work must not consume
-      // the first half of a short two-hop handshake before the browser paints.
-      this.fastRelayProgress = 0;
-      for (const hop of this.sweeps) this.applySweep(hop, 0, hop.window[0] > 0);
-    }
+  constructor(graph,pins) {
+    super(graph,pins);
+    // Hash navigation synchronously restyles the SVG. Coalesce the bookmark
+    // during a slider drag, keeping explicit seeks and release synchronous.
+    const {session} = graph, sync = session.syncLocation.bind(session);
+    session.syncLocation = () => {
+      clearTimeout(session.locationTimer);
+      if (session.player?.scrubbing) session.locationTimer = setTimeout(sync,80);
+      else sync();
+    };
+    globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").addEventListener("change",event=>{
+      this.reduced = event.matches;
+      this.sync(true);
+    });
+    const refresh = () => { if (!this.replayStepData) this.sync(true); };
+    document.getElementById("cycleFocusToggle").addEventListener("click",refresh);
+    document.getElementById("wireContrast").addEventListener("change",refresh);
+    document.getElementById("speedSelect").addEventListener("change",event=>{
+      if (!graph.svg.classList.contains("core-flow-on")) return;
+      if (+event.target.value>=4 && this.glidingChips?.length) {
+        cancelCoreChips(this);
+        placeCoreArrows(this,this.coreArrows);
+      }
+      retimeCoreFlows(this);
+    });
   }
 
-  tick(now) {
-    if (this.fastRelayProgress != null) {
-      // One sampled transfer, two visible legs. After a long render, advance
-      // at most half a leg per paint so neither leg jumps straight to its sink.
-      const elapsed = Math.max(0, (performance.now() - this.startedAt) / this.runDuration);
-      this.fastRelayProgress = Math.min(elapsed, this.fastRelayProgress + .25);
-      now = this.startedAt + this.fastRelayProgress * this.runDuration;
+  paint(snapshot,animate) {
+    // Replay owns the step windows and scrubbing. Park overview chips first.
+    super.paint(snapshot,animate && !!this.replayStepData);
+  }
+
+  placeWireCaptions() {
+    super.placeWireCaptions();
+    // Parking can move an initially obstructed chip clear of the receiver.
+    if (!this.replayStepData && this.chipLayer) {
+      for (const chip of this.chipLayer.children)
+        if (chip.classList.contains("mc-live-token") && chip.style.display!=="none") chip.style.pointerEvents = "auto";
     }
-    super.tick(now);
-    if (!this.raf && !this.replayStepData) {
-      // Park just the captions. Keep the completed transfer and its sink marker.
-      for (const hop of this.sweeps) {
-        const chip = hop.relay?.chip ?? hop.chip;
-        if (!chip?._follow || hop.handoff) continue;
-        chip._follow = false;
-        chip._station = hop.dir > 0 ? hop.track.points.at(-1) : hop.track.points[0];
-      }
-      this.placeWireCaptions();
-      this.syncWireCaptions();
-    }
+    const travel = animateCoreChips(this,{includeLevel:true});
+    if (!this.coreArrows?.length) return;
+    placeCoreArrows(this,this.coreArrows,travel);
+    // A short run can be completely occupied until the chips have parked.
+    if (travel?.size && this.coreArrows.some(({arrow})=>arrow.style.display==="none"))
+      this.glidingChips[0]._glideAnim.onfinish = () => placeCoreArrows(this,this.coreArrows);
   }
 
   clear() {
-    this.fastRelayProgress = null;
-    if(this.graph.tooltip?.hasAttribute("data-token")) this.graph.hideTip();
+    cancelCoreChips(this);
+    this.coreArrows = [];
+    this.graph.svg.classList.remove("core-flow-on");
+    if (this.graph.tooltip?.hasAttribute("data-token")) this.graph.hideTip();
     super.clear();
+  }
+
+  chipMagnification() {
+    return this.replayStepData ? super.chipMagnification() : 1.30;
+  }
+
+  chipData(item) {
+    const data = super.chipData(item);
+    if (!this.replayStepData) data.chipHeight = 16;
+    return data;
   }
 
   makeChip(item, mode) {
@@ -94,7 +128,10 @@ export class MultiDataflow extends WorkbenchDataflow {
     chip._flowItem = item;
     if (item.view.state !== "stalled") {
       const relay = item.captionRelay;
-      chip._arrivalRoutes = (relay ? [relay.sink,relay.source] : [item]).map(hop=>({
+      // In overview the source leg is for travel only. Let both parking
+      // radii try the sink before a nearby sender can steal the caption.
+      const hops = relay && this.replayStepData ? [relay.sink,relay.source] : [relay?.sink ?? item];
+      chip._arrivalRoutes = hops.map(hop=>({
         item:hop, points:hop.track?.points ?? parsePathPoints(hop.d)
       }));
     }
@@ -116,7 +153,7 @@ export class MultiDataflow extends WorkbenchDataflow {
     chip._chipWidth = width;
     box.setAttribute("x",left);
     box.setAttribute("width",width);
-    box.setAttribute("rx",6);
+    box.setAttribute("rx",chip._chipHeight/2);
     for (const line of body.querySelectorAll("text")) line.setAttribute("x",4.5);
     draw(body,"circle",{class:"mc-token-dot",cx:left+5,cy:chip._chipTop+chip._chipHeight/2,r:2.5});
     chip.classList.add("mc-live-token");
@@ -260,6 +297,12 @@ export class MultiDataflow extends WorkbenchDataflow {
       second.window = [.5,1];
       if (!first.inspected && !second.inspected)
         first.captionRelay = second.captionRelay = {source:first,sink:second};
+    }
+    const frame = this.program.frames[this.k];
+    if (!this.replayStepData && frame.phase!=="reset" && frame.name!=="Reset" &&
+        !this.graph.session.timing?.active && this.graph.svg.classList.contains("mc-cycle-focus")) {
+      this.graph.svg.classList.add("core-flow-on");
+      this.coreArrows = drawCoreFlows(this,visible,frame,{includeLevel:true});
     }
     return visible.sort((a,b) => (a.priority ?? 0) - (b.priority ?? 0));
   }
