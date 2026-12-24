@@ -587,6 +587,7 @@ body:has(.catalog-dialog[open]) {
 
 .catalog-pages {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin: 0 0 20px;
   border-bottom: 1px solid #cad8df;
@@ -636,4 +637,138 @@ body:has(.catalog-dialog[open]) {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* SoC specimens share the catalog toolbar, pin toggles and zoom viewport. */
+@media (min-width: 1320px) {
+  #catalog-view[data-page="proto-soc"] .catalog-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 15px;
+  }
+}
+[data-page="proto-soc"] {
+  --soc-face: #fff;
+  --soc-paper: #f7fafc;
+  --soc-ink: #35546a;
+  --soc-copy: #526d80;
+  --soc-link: #216d78;
+  --soc-line: #dce6ec;
+  & .catalog-card-body { padding: 14px 16px; }
+  & .catalog-card-body > p { color: var(--soc-copy); margin: 8px 0 0; }
+  & .catalog-specimen { padding: 36px 3px 12px; }
+  & :is(.catalog-card-index, .catalog-stage-badge, .catalog-family) { color: var(--soc-label); }
+  & .catalog-stage-badge {
+    font: 10px var(--mono);
+    background: color-mix(in srgb, var(--soc-tone) 12%, var(--soc-paper));
+  }
+  & .catalog-figure-caption > span { color: var(--soc-label) !important; }
+  & .catalog-figure-caption { padding: 12px 24px; color: var(--soc-copy); }
+  & .catalog-detail-graphic { min-width: 0; }
+  & .catalog-figure-toolbar { color: var(--soc-copy); }
+  & .catalog-detail-copy { padding: 22px 24px; }
+  & .catalog-detail-copy ul { color: var(--soc-copy); font-size: 13px; line-height: 1.75; }
+  & .catalog-detail-copy h3 { margin: 16px 0 10px; }
+  & .catalog-detail-summary { margin: 10px 0 15px; color: var(--soc-ink); }
+  & .catalog-bindings { padding-top: 13px; border-top: 1px solid var(--soc-line); font-size: 13px; }
+  & .catalog-bindings :is(th, td) { line-height: 1.45; border-color: var(--soc-line); }
+  & .catalog-bindings th { font-family: var(--font); color: var(--soc-copy); }
+  & .catalog-bindings td:nth-child(3) { white-space: nowrap; color: var(--soc-link); }
+  & .catalog-bindings td:last-child { font-family: var(--font); color: var(--soc-copy); }
+  & .catalog-dialog-header { padding-block: 18px; }
+}
+@media (min-width: 901px) {
+  .catalog-dialog[data-page="proto-soc"] {
+    & .catalog-dialog-layout { grid-template-columns: 1.12fr 1fr; }
+    & .catalog-detail-copy { max-height: min(660px, calc(100dvh - 235px)); overflow: auto; }
+    & .catalog-figure-scroll { height: clamp(230px, 42dvh, 385px); display: grid; grid-template-columns: 100%; }
+    & .catalog-detail-graphic { margin: auto; }
+  }
+}
+/* Use the same role colors, face and border mixtures as atlas.css. */
+:is([data-page="proto-soc"] .catalog-card, .catalog-dialog[data-page="proto-soc"]) {
+  --soc-tone: #367b69;
+  &:has([data-module-role="frontend"]) { --soc-tone: #3c7199; }
+  &:has([data-module-role="compute"]) { --soc-tone: #776297; }
+  &:has([data-module-role="control"]) { --soc-tone: #a37c3d; }
+  --soc-label: color-mix(in srgb, var(--soc-tone) 66%, #152230);
+  --soc-fill: color-mix(in srgb, var(--soc-tone) 22%, #fafaf8);
+  --soc-border: color-mix(in srgb, var(--soc-tone) 45%, #79838d);
+}
+.soc-symbol {
+  color: var(--soc-tone);
+  & .symbol-shell { fill: var(--soc-fill); stroke: var(--soc-border); stroke-width: 2.8; }
+  & :is(.symbol-interior, .symbol-ports) {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+  }
+  & .symbol-ports rect { fill: var(--soc-face); }
+  & .soc-select { fill: var(--soc-fill); }
+  & .soc-dot { fill: currentColor; stroke: none; }
+  & text { fill: var(--soc-label); stroke: none; font-weight: 550; }
+  & .soc-shell-title { font-weight: 700; letter-spacing: -.02em; }
+  & .soc-shell-sub { font-weight: 500; }
+  &.no-port-labels .soc-terminal { display: none; }
+}
+.soc-specs {
+  margin: 0 24px;
+  padding: 12px 0 20px;
+  border-top: 1px solid var(--soc-line);
+  font-size: 12px;
+  & code { display: block; font: 13px/1.7 var(--mono); }
+  & h3, & .soc-stats { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+  & h3 { margin: 8px 0; font-size: 13px; }
+  & .catalog-source { color: var(--soc-link); }
+  & b { margin-left: 5px; font: 600 14px var(--mono); }
+  & .soc-replay {
+    background: var(--soc-link);
+    color: var(--soc-face);
+    margin-top: 18px;
+    white-space: normal;
+  }
+  & a:hover { text-decoration: underline; }
+}
+.soc-ports {
+  & h4 { margin: 14px 0 6px; font-size: 12px; }
+  & div { display: flex; flex-wrap: wrap; gap: 5px; }
+  & code { font: 12px/1.6 var(--mono); padding: 1px 5px; background: var(--soc-paper); overflow-wrap: anywhere; }
+}
+html[data-theme="dark"]:has(#catalog-view[data-page="proto-soc"]:not(.hidden)) {
+  color-scheme: dark;
+  --bg: #131e26;
+  --surface: #1c2933;
+  --line: #364953;
+  & .reader-portal { --ink: #edf3f5; }
+  --muted: #adbec8;
+  & [data-page="proto-soc"] {
+    --soc-face: var(--surface);
+    --soc-paper: #16232c;
+    --soc-ink: var(--ink);
+    --soc-copy: #b6cbd6;
+    --soc-link: #8edbd2;
+    --soc-line: var(--line);
+  }
+  & :is(.sidebar, .topbar, .catalog-card, .catalog-dialog, .catalog-search, .catalog-tools select,
+    .button.subtle, .catalog-figure-toolbar > div, .catalog-figure-toolbar button, .catalog-close) {
+    background: var(--surface); color: var(--ink); border-color: var(--line);
+  }
+  & :is(.catalog-specimen, .catalog-figure-pane) { background-color: var(--soc-paper); }
+  & :is(.nav-item, .side-label, .breadcrumbs, .catalog-pages a, #catalog-description, .catalog-option,
+    .catalog-results, .catalog-figure-toolbar, .catalog-dialog-footer, .eyebrow, #catalog-side-nav button,
+    .catalog-dialog-header h2 span, .brand-row button, .catalog-group-heading h2 span) { color: var(--muted); }
+  & :is(.nav-item[aria-current], .nav-item:hover, #catalog-side-nav button.active, #catalog-side-nav button:hover,
+    .catalog-stage-filters button, .catalog-enlarge) { background: #314956; color: var(--ink); }
+  & :is(.brand, .breadcrumbs strong, .catalog-group-heading h2, .catalog-card h3 button, .catalog-detail-copy h3,
+    .catalog-search input, .catalog-bindings summary) { color: var(--ink); }
+  & .catalog-search input::placeholder { color: var(--muted); }
+  & #catalog-view .catalog-pages a[aria-current] { color: var(--soc-link); border-color: currentColor; }
+  & :is(.catalog-pages, .catalog-dialog-footer, .catalog-dialog-header, .catalog-dialog-header h2 span,
+    .catalog-specimen, .catalog-figure-pane), & #catalog-view .catalog-tools { border-color: var(--line); }
+  & :is(.catalog-card, .catalog-dialog) {
+    --soc-label: color-mix(in srgb, var(--soc-tone) 44%, white);
+    --soc-fill: color-mix(in srgb, var(--soc-tone) 30%, #272d34);
+    --soc-border: color-mix(in srgb, var(--soc-tone) 35%, #a1aeb8);
+  }
+  & .soc-symbol { color: var(--soc-label); }
 }

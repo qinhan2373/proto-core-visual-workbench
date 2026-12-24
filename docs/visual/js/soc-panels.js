@@ -157,7 +157,9 @@ export function panel(state,timing,rules,L) {
     const intro=id==="xbar"?`<p class="xbar-intro">${L(
       "CPU 和 DMA 发出读写地址，Xbar 按地址选择目标。访问 UART 时，请求先到 APB 桥，再由桥选中串口。",
       "The CPU and DMA issue addresses. The Xbar routes each access to its target. For UART, it selects the APB bridge, which selects the serial port.")}</p>`:"";
-    let result=heading(n.title,rtl(id))+`<div class="overline">${bus}${n.irq?" · IRQ "+n.irq:""}</div>`+intro+searchNote()+description(id);
+    const catalog=key||origin==="rom"
+      ? `<a href="../../interactive/proto-core-visual-lab/#catalog/proto-soc/${origin}">${L("模块图鉴","Catalog")} ↗</a>` : "";
+    let result=heading(n.title,catalog+rtl(id))+`<div class="overline">${bus}${n.irq?" · IRQ "+n.irq:""}</div>`+intro+searchNote()+description(id);
     if(["dma","nor","dmactl","norctl"].includes(id)){
       const pair=aliases[id]??id+"ctl";
       result+=`<button class="cta" data-node="${pair}">${L("查看 "+n.instance+" 的另一接口 → "+nodes[pair].title,"View "+nodes[pair].title+" on "+n.instance+" →")}</button>`;

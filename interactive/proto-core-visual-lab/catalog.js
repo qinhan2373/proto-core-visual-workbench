@@ -1,6 +1,6 @@
 import { escape } from "./svg-text.js?v=5e832a8284d1e9ce";
 import { families } from "./catalog-model.js?v=reader-b2";
-import { pages, loadMultiPage, catalogHash, implementationId, commonEntry } from "./catalog-pages.js?v=reader-b2";
+import { pages, catalogHash, implementationId, commonEntry } from "./catalog-pages.js?v=soc-catalog-1";
 import { renderSymbol } from "./module-symbols.js?v=reader-b2";
 
 export function initCatalog({allowSingle=true}={}) {
@@ -22,7 +22,7 @@ export function initCatalog({allowSingle=true}={}) {
   const page = () => pages[pageId];
   const entries = () => page().entries ?? [];
   const isShared = module => Boolean(commonEntry(pageId, module.id));
-  const symbol = module => renderSymbol(module, {
+  const symbol = module => (page().renderSymbol ?? renderSymbol)(module, {
     cachePath: true, labels: state.labels, interior: state.interior, multiCycle: pageId === "multi",
     orientation: pageId === "multi" && module.id === "decode" ? -90 : 0,
   });
@@ -38,7 +38,7 @@ export function initCatalog({allowSingle=true}={}) {
           normalize([
             module.id, module.title, module.alias, module.stage, commonEntry(pageId, module.id)?.title,
             module.type,
-            module.summary,
+            module.summary, module.keywords,
             module.file,
             ...module.paths, ...(module.equations ?? []),
             ...(module.pins ?? []).map(([pin]) => pin),
@@ -135,24 +135,30 @@ export function initCatalog({allowSingle=true}={}) {
 
   function showDetail(id) {
     const module = entries().find(entry => entry.id === id);
-    if (!module) return;
+    if (!module) {
+      if (dialog.open) dialog.close();
+      return;
+    }
     if (!dialog.open) returnFocus = document.activeElement;
     state.selected = id;
     state.zoom = 1;
     const matches = visible().filter(m => isShared(m) === isShared(module));
     const index = matches.indexOf(module);
     const details = module.details.filter(item => item !== module.summary);
+    dialog.dataset.page = pageId;
     dialog.innerHTML = `<div class="catalog-dialog-header"><div><span class="eyebrow">${escape(page().title)}</span><h2 id="catalog-detail-title">${escape(module.title)}<span>${escape(module.stage)}</span></h2></div><button class="catalog-close" data-catalog-close aria-label="关闭模块详情">×</button></div>
       <div class="catalog-dialog-layout"><div class="catalog-figure-pane">
         <div class="catalog-figure-toolbar"><span>${escape(module.stage)}</span><div><button data-catalog-zoom="out" aria-label="缩小模块">−</button><button id="catalog-zoom-value" data-catalog-zoom="reset" aria-label="还原缩放">100%</button><button data-catalog-zoom="in" aria-label="放大模块">＋</button></div></div>
         <div class="catalog-figure-scroll" tabindex="0" aria-label="模块图形，可滚动查看放大后的内容"><div class="catalog-detail-graphic" data-symbol-id="${module.symbol ?? module.id}">${symbol(module)}</div></div>
         <div class="catalog-figure-caption"><span style="color:${families[module.family].color}">●</span>${escape(module.shape)}</div>
+        ${page().specs?.(module) ?? ""}
       </div><div class="catalog-detail-copy">${familyTag(module)}<p class="catalog-detail-summary">${escape(module.summary)}</p>${details.length ? `<h3>功能说明</h3><ul>${details.map(item => `<li>${escape(item)}</li>`).join("")}</ul>` : ""}
         ${module.equations?.length ? `<h3>core.v 分类信号</h3><div class="catalog-equations">${module.equations.map(eq => `<code>${escape(eq)}</code>`).join("")}</div>` : ""}
-        ${bindingTable(module)}${reference(module)}</div></div>
+        ${page().reference ? page().reference(module) : bindingTable(module) + reference(module)}</div></div>
       <footer class="catalog-dialog-footer"><span>${page().revision ? page().title + " @ " + page().revision.slice(0, 7) : page().title}</span><div><button class="button subtle small" data-catalog-step="-1" ${index === 0 ? "disabled" : ""}>← 上一个</button><button class="button subtle small" data-catalog-step="1" ${index === matches.length - 1 ? "disabled" : ""}>下一个 →</button></div></footer>`;
     if (!dialog.open) dialog.showModal();
     else dialog.querySelector(".catalog-close").focus({ preventScroll: true });
+    dialog.scrollTop = 0;
     applyZoom();
     history.replaceState(null, "", catalogHash(pageId, id));
   }
@@ -185,21 +191,27 @@ export function initCatalog({allowSingle=true}={}) {
     }
     if (dialog.open && (pageId !== next || !id)) dialog.close();
     pageId = next;
+    root.dataset.page = pageId;
+    root.dataset.ready = "false";
+    root.querySelector("[data-soc-workbench]").hidden = pageId !== "proto-soc";
+    root.querySelector("#catalog-search").placeholder = pageId === "proto-soc"
+      ? "查找模块、基址、寄存器、IRQ 或端口" : "查找模块、职责或 RTL 路径";
     document.querySelector("#catalog-description").textContent = page().description;
     root.querySelectorAll("[data-catalog-page]").forEach(a => {
       if (a.dataset.catalogPage === pageId) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     });
-    if (pageId === "multi" && !page().entries) {
+    if (page().load && !page().entries) {
+      const {resource, load} = page();
       grid.replaceChildren();
       sharedIndex.hidden = true;
       buildFilters();
       document.querySelector("#catalog-empty").hidden = true;
       const status = document.querySelector("#catalog-result-count");
-      status.textContent = "正在读取多周期拓扑…";
-      try { await loadMultiPage(); }
+      status.textContent = `正在读取${resource}…`;
+      try { await load(); }
       catch {
-        if (generation === turn) status.innerHTML = '读取多周期拓扑失败。 <button class="button subtle small" data-catalog-retry>重试</button>';
+        if (generation === turn) status.innerHTML = `读取${resource}失败。 <button class="button subtle small" data-catalog-retry>重试</button>`;
         return;
       }
       if (generation !== turn) return;
@@ -295,6 +307,7 @@ export function initCatalog({allowSingle=true}={}) {
       history.replaceState(null, "", catalogHash(pageId));
     }
     state.selected = null;
+    dialog.replaceChildren();
     const focus = returnFocus?.isConnected && returnFocus !== document.body ? returnFocus : root.querySelector('[aria-current="page"]');
     if (!root.classList.contains("hidden")) focus?.focus({ preventScroll: true });
     returnFocus = null;
