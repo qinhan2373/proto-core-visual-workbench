@@ -499,7 +499,7 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=pin-widgets-2");
+  const {mountReplay}=await import("./soc-replay.js?v=panel-fsm-1");
   if(state.mode!=="replay")return;
   replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
     onSpeed(speed){setBeadSpeed(scene,speed);},

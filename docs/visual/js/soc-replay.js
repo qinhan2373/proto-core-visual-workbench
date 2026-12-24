@@ -1,4 +1,4 @@
-import {nodes,aliases} from "./soc-map.js?v=soc-sta-5";
+import {nodes,aliases,slots} from "./soc-map.js?v=soc-sta-5";
 import {addressConfig,romSummary} from "./soc-lessons.js?v=soc-address-a2";
 import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=wide-programs-1";
 import {downsizerMode,scenarios,decodeFrames,describe,command,byte,hex,pair,sources,norPhase,dramStates,dmaStates,eventNames,sramWord} from "./soc-transactions.js?v=pin-widgets-1";
@@ -27,7 +27,7 @@ const numeric=new Intl.NumberFormat("en-US");
 const cycleLabel=(t,L)=>L("仿真周期 ","Sim cycle ")+numeric.format(t);
 const windowLabel=(i,L)=>L("窗口 ","Window ")+(i+1);
 const cycleRange=({first,last},L)=>cycleLabel(first,L)+"–"+numeric.format(last);
-const replayHeading=title=>`<div class="drawer-heading sr-meta"><h2>${title}</h2><small id="srSampleCycle"></small></div>`;
+const replayHeading=(title,link="")=>`<div class="drawer-heading sr-meta"><h2>${title}</h2><small id="srSampleCycle"></small>${link}</div>`;
 
 function coreFocus(scene,{s,instructions,t,tcm}){
   if(tcm?.fetch)return "IFU · ITCM";
@@ -156,19 +156,251 @@ function pinDemo(id,widget,name,L){
     <button type="button" data-pin-demo="${scene}">${esc(L(`切换到${title}演示`,`Open ${title} demo`))} →</button></div>`;
 }
 
+// Drawer only. Node order follows the localparams in Proto-SoC 1b76001.
+// Coordinates are [label, left, centre Y, width] in a 320-unit viewBox.
+// Show changes of state, omitting reset, disable and wait-in-place cycles.
+const splitPaths=[
+  "M49 61H58V32H68","M49 79H58V108H68", // AR wins over AW
+  "M134 32H158","M226 32H250",
+  "M283 20V4H25V56","M283 44V57H101V46", // last R / another beat
+  "M298 120V136H25V84" // B accepted
+];
+const controllers={
+  bridge:{
+    height:140,
+    labels:[["空闲","Idle"],["读建立","Read setup"],["读访问","Read access"],["读响应","Read response"],
+      ["等待写数据","Wait for write data"],["写建立","Write setup"],["写访问","Write access"],["写响应","Write response"]],
+    nodes:[["IDLE",2,70,47],["RSETUP",70,32,64],["RACC",160,32,66],["RRESP",252,32,66],
+      ["WWAIT",70,108,50],["WSETUP",136,108,58],["WACC",210,108,50],["B",276,108,42]],
+    paths:[...splitPaths,"M120 108H134","M194 108H208","M260 108H274","M235 96V83H95V94"],
+    // An absent APB device skips RACC on reads but skips WSETUP on writes.
+    alternate:["M101 20V12H267V18","M95 120V128H235V122"],
+    note:["虚线表示槽位未实现","Dashed paths skip absent slots"]
+  },
+  tcm:{
+    height:140,
+    nodes:[["IDLE",2,70,47],["RREQ",70,32,64],["RWAIT",160,32,66],["RRESP",252,32,66],
+      ["W",70,108,64],["WREQ",160,108,66],["B",252,108,66]],
+    paths:[...splitPaths,"M134 108H158","M226 108H250","M193 96V83H101V94"]
+  },
+  dma:{
+    height:82,labels:dmaStates,
+    nodes:[["IDLE",2,34,56],["AR",74,34,48],["R",140,34,46],["W",204,34,46],["B",268,34,50]],
+    paths:["M58 34H72","M122 34H138","M186 34H202","M250 34H266",
+      "M306 46V77H30V48","M281 46V62H98V48"],
+    alternate:["M163 22V6H30V20"],
+    note:["读突发出错时直接回到 IDLE","A read error ends the burst in IDLE"]
+  },
+  nor:{
+    height:82,
+    nodes:[["IDLE",2,34,52],["CMD+ADDR",73,34,86],["DATA",178,34,55],["FINISH",252,34,66]],
+    paths:["M54 34H71","M159 34H176","M233 34H250","M286 46V77H20V48","M116 22V6H286V20"],
+    alternate:["M116 46V56H44V48","M205 46V66H32V48"],
+    note:["无数据时跳过 DATA，超时返回 IDLE","Skip DATA for an empty payload. Timeout returns to IDLE."]
+  },
+  sdram:{
+    height:108,labels:dramStates,
+    nodes:[["PWR",2,16,50],["INIT_PRE",70,16,78],["INIT_REF",166,16,78],["LMR",262,16,56],
+      ["IDLE",74,74,52],["REF",2,74,48],["RUN",148,74,46],["PRE",212,74,46],["RP",276,74,42]],
+    paths:["M52 16H68","M148 16H164","M244 16H260","M290 28V44H100V60",
+      "M74 69H52","M50 79H72","M126 74H146","M194 74H210","M258 74H274","M297 86V103H100V88"]
+  },
+  i2c:{
+    height:98,
+    nodes:[["IDLE",2,45,51],["START",70,45,56],["BIT",143,45,45],["ACK",205,45,44],["STOP",266,45,52]],
+    paths:["M53 45H68","M126 45H141","M188 45H203","M249 45H264",
+      "M302 57V93H14V59","M227 57V81H28V59","M14 33V5H302V31","M28 33V17H165V31",
+      "M98 33V20M98 14V11H282V31"],
+    alternate:["M165 57V69H42V59"],
+    note:["仲裁丢失时从 BIT 返回 IDLE","Arbitration loss returns BIT to IDLE"]
+  }
+};
+function stateGraph(spec,state,L){
+  const name=spec.nodes[state]?.[0]??"—";
+  const edges=paths=>paths.map(d=>`<path d="${d}" marker-end="url(#srArrow)"/>`).join("");
+  return `<svg class="sr-fsm" role="img" aria-label="${L("当前状态","Current state")} · ${name}" viewBox="0 0 320 ${spec.height}">
+    <defs><marker id="srArrow" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0L6 3L0 6Z"/></marker></defs>
+    <g class="sr-edges">${edges(spec.paths)}${spec.alternate?`<g stroke-dasharray="3 2"><title>${L(...spec.note)}</title>${edges(spec.alternate)}</g>`:""}</g>
+    ${spec.nodes.map(([label,x,y,w],i)=>`<g data-state="${i}"${state===i?' class="current"':""}>
+      <rect x="${x}" y="${y-12}" width="${w}" height="24" rx="5"/><text x="${x+w/2}" y="${y+4}">${label}</text></g>`).join("")}
+  </svg>`;
+}
+
+const show=v=>v??"—";
+const word=(v,width)=>v==null?"—":hex(v,width);
+const line=(...items)=>`<div class="sr-status-line">${items.filter(item=>item!=="").map(item=>
+  typeof item==="string"&&item.startsWith("<")?item:`<span>${item}</span>`).join("")}</div>`;
+const flag=(label,v)=>v==null?`<span>${label} —</span>`:lamp(v,label);
+const segments=(labels,current)=>`<div class="sr-segments-state">${labels.map((label,i)=>
+  `<span${i===current?' class="current"':""}>${label}</span>`).join("")}</div>`;
+function gauge(label,value,max){
+  return `<div class="sr-gauge"><span>${label}</span>${value==null||!max?"—":bar(value/max)}<b>${show(value)} / ${show(max)}</b></div>`;
+}
+
+function controllerDetail(key,s,L){
+  const get=k=>s[key+"."+k],state=get("state");
+  switch(key){
+    case "bridge":{
+      const selected=get("psel")>0?get("win"):null;
+      const fault=get("penable")&&get("p_err");
+      const target=slots.find(([,n])=>n===selected);
+      const slot=target?`APB ${selected} · ${target[2]}`:"APB —";
+      return line(fault?'<b class="sr-fault">SLVERR</b>':`<b>${slot}</b>`,flag("PENABLE",get("penable")));
+    }
+    case "dma":{
+      // Counters retain the preceding burst until AR or the last R handshake.
+      const count=state===2?"rbeat":"wbeat";
+      const progress=state>=2&&state<=4?gauge(state===2?L("读突发","Read burst"):L("写突发","Write burst"),get(count),get("chunk")):
+        state===1?line(get("chunk")===0?L("计算突发长度","Preparing burst"):"AR · "+show(get("chunk"))+L(" 拍"," beats")):"";
+      return progress+line(...["start","busy_r","done_r","err_r"].map(k=>flag(k.split("_")[0].toUpperCase(),get(k))));
+    }
+    case "sdram":{
+      const rb=get("open_rb"),open=(state===6||state===7)&&rb!=null;
+      return line(`<b>CMD=${command(s)}</b>`,open?`Bank ${rb&3} · ${L("行","Row")} ${rb>>2}`:"",
+        flag(L("待刷新","REF due"),get("ref_due")));
+    }
+    case "nor":{
+      const xip=get("owner_xip"),active=state>0&&state<=3;
+      return line(active&&xip!=null?`<b>${xip?"XIP":"APB"}</b>`:"",active?"Opcode "+word(get("opcode"),2):"",flag("LOCK",get("lock")));
+    }
+    case "i2c":{
+      // SDA is sampled on the upcoming edge. RxACK still holds the previous bit.
+      const phase=get("phase"),rx=get("rxack"),sda=get("i2c_sda_in");
+      const sampling=state===3&&get("sample")&&get("i2c_scl_in")&&sda!=null;
+      const steps=phase==null?"":line(L("相位","Phase"),segments(["0","1","2","3",L("4 收尾","4 End")],state===0?null:phase));
+      return steps+line("RxACK = "+show(rx),sampling?L("即将采样 ","Sampling ")+(sda?"NACK":"ACK"):
+        rx===1?L("已锁存 NACK","NACK latched"):"",flag("TIP",get("tip")));
+    }
+    case "tcm":{
+      const target=get("ext_itcm_go")?"ITCM":get("ext_dtcm_go")?"DTCM":"—";
+      return line(flag("ext_valid",get("ext_valid")),flag("ext_grant",get("ext_grant")),
+        get("ext_valid")?`<b>${get("ext_grant")&&get("ext_fault")?"ext_fault":target}</b>`:"");
+    }
+  }
+}
+
+// axi_ram_sp samples r_addr[2] on rd_go. Track only accepted S2 addresses
+// within a continuous window. Without ARSIZE only the first beat is known.
+function trackSramReads(frames){
+  let address,step;
+  for(const frame of frames){
+    const {s,start}=frame;
+    if(start||!s["sram.r_busy"])address=null;
+    if(s["sram.rd_go"]&&address!=null){
+      frame.readHalf=address>>2&1;
+      address=step==null?null:address+step;
+    }
+    if(s["xbar.ar_fire"]&&s["xbar.ar_t"]===2){
+      const master="m"+s["xbar.ar_g"]+".";
+      address=s[master+"araddr"];
+      step=s[master+"arsize"]==null?null:2**s[master+"arsize"];
+    }
+  }
+}
+
+function arrayStatus({s,readHalf},L){
+  const en=s["sram.a_en"],we=s["sram.a_we"],ws=s["sram.a_ws"];
+  // a_we can remain set with the array disabled. Older captures only
+  // expose rd_go and transaction occupancy, not the write handshake.
+  const port=en===0?0:en===1&&we!=null?1+we:s["sram.rd_go"]?1:null;
+  const half=port===1?readHalf:port===2&&ws>0?s["sram.w_hi"]:null;
+  const unknown=port==null?L("端口状态未采集","Port state unavailable"):
+    port===1&&half==null?L("读选通未知","Read half unknown"):"";
+  const row=port>0?show(s["sram.a_idx"]):"—";
+  return segments([L("空闲","Idle"),L("读","Read"),L("写","Write")],port)+
+    line("64b · "+L("阵列行 ","Row ")+row,port===2?"WSTRB "+word(ws,2):unknown)+
+    segments([L("低 32b","Low 32b"),L("高 32b","High 32b")],half)+
+    line(...["r_busy","w_busy","b_pend"].map(k=>flag(k,s["sram."+k])));
+}
+
+function statusStrip(key,frame,L){
+  const {s,ds}=frame,get=k=>s[key+"."+k];
+  switch(key){
+    case "sram":return arrayStatus(frame,L);
+    case "xbar":{
+      const route=(m,t)=>m==null||t==null?"—":`M${m} → ${t===8?"DECERR":"S"+t}`;
+      const responses=[0,1].filter(m=>s["m"+m+".rvalid"]).map(m=>{
+        const t=get("r_sel"+m);
+        return t==null?"—":(t===8?"DECERR":"S"+t)+" → M"+m;
+      });
+      return line(flag("AR",get("ar_fire")),get("ar_fire")?route(get("ar_g"),get("ar_t")):"—")+
+        line(L("读返回","Read data"),responses.join(" · ")||"—")+
+        line(segments(["IDLE","WR_BUSY"],get("wr_busy")),get("wr_busy")?route(get("wr_g"),get("wr_t")):"");
+    }
+    case "down":
+      if(!ds)return L("单发射核直连 32 位总线，未实例化 Downsizer。","Single-Issue connects directly to the 32-bit bus. No downsizer is instantiated.");
+      return line(L("窄端剩余拍数","Narrow beats left"))+
+        line(L("读拼接 ","Read assembly ")+show(s["dsProgress.readRemaining"]),L("写拆拍 ","Write split ")+show(s["dsProgress.writeRemaining"]))+
+        line("WSTRB",s["ds.s_wstrb"]!=null&&s["ds.m_wstrb"]!=null&&ds.mask||"—");
+    case "uart":{
+      const lsr=get("lsr"),bit=n=>lsr==null?null:lsr>>n&1;
+      return gauge("TX FIFO",get("tx_cnt"),16)+gauge("RX FIFO",get("rx_cnt"),16)+
+        line(flag("TX BUSY",get("tx_busy")),"LSR "+word(lsr,2))+line(flag("DR",bit(0)),flag("THRE",bit(5)),flag("TEMT",bit(6)));
+    }
+    case "spi":{
+      const len=get("char_len"),ss=get("spi_ss_n");
+      return segments(["IDLE","SHIFTING"],get("busy"))+gauge(L("剩余位数","Bits left"),get("bits_left"),len===0?128:len)+
+        line("SS_N "+word(ss,2),flag(L("SS0 选中","SS0 selected"),ss==null?null:!(ss&1)));
+    }
+    case "plic":{
+      const irq=sources.map(k=>get(k+"_irq"));
+      const ids=mask=>mask==null?"—":mask&63?bits(mask):L("无","None");
+      const active=irq.some(v=>v==null)?"—":ids(irq.reduce((mask,v,i)=>mask|(v<<i),0));
+      const stages=[["IRQ1–6",active],[L("待处理","Pending"),ids(get("pending"))],
+        [L("使能","Enable"),ids(get("enable"))],[L("已领取","Claimed"),ids(get("claimed"))]];
+      return `<div class="sr-irq-stages">${stages.map(([label,value])=>
+        `<span>${label}<b>${value}</b></span>`).join("")}</div>`+
+        line("Best ID "+show(get("best_id")),L("阈值 ","Threshold ")+show(get("threshold")),flag("MEIP",s["core.irq_external"]));
+    }
+    case "clint":{
+      const counter=k=>get(k)==null||get(k+"_hi")==null?null:pair(s,"clint."+k);
+      const t=counter("mtime"),cmp=counter("mtimecmp");
+      return line("mtime",show(t))+(t==null||cmp==null?"":bar(cmp?Number(t)/Number(cmp):1))+
+        line("mtimecmp",show(cmp))+line(flag("MTIP",s["core.irq_timer"]),flag("MSIP",s["core.irq_software"]));
+    }
+    case "reset":{
+      const stage=(name,v,asserted)=>v==null?`<span>${name} —</span>`:
+        `<span class="sr-lamp${v===asserted?"":" on"}">${name} ${v}</span>`;
+      return line(stage("rst_n",s["straps.rst_n"],0),"→",stage("rst",get("rst"),1),"→",stage("rst_core",get("rst_core"),1))+
+        L("亮起表示复位已释放","Lit when reset is released");
+    }
+    case "rom":return segments(["IDLE","READ"],get("rd_busy"));
+    case "sys":return line(flag("core_rst",get("core_rst")))+line("RESET_VECTOR",word(get("rvec")))+line("SCRATCH",word(get("scratch")));
+    case "gpio":return line("LED (16b)",word(get("led"),4))+line("SEG (32b)",word(get("seg")))+
+      line(flag("PENDING",get("pending")),"∧",flag("ENABLE",get("enable")),"→",flag("IRQ3",s["plic.gpio_irq"]));
+  }
+}
+
+function moduleStatus(key,frame,L){
+  const spec=controllers[key],state=frame.s[key+".state"];
+  const role=key==="dma"?"frontend":nodes[key].group==="fabric"?"compute":
+    ["clint","plic","reset"].includes(key)?"control":"memory";
+  const title=spec?L("状态机","State machine"):key==="sram"?L("单端口阵列","Single-port array"):L("运行状态","Status");
+  const description=spec?.labels?.[state];
+  const current=spec?`<b>${spec.nodes[state]?.[0]??"—"} · ${show(state)}</b>`:"";
+  const body=spec?stateGraph(spec,state,L)+controllerDetail(key,frame.s,L):statusStrip(key,frame,L);
+  return `<div class="sr-status" data-module="${key}" data-module-role="${role}">
+    <div class="sr-status-title">${title}${description?" · "+L(...description):""}${current}</div>${body}</div>`;
+}
+
 function snapshot(id,frame,L,widget,name){
   const key=aliases[id]??snapshotGroup[id]??id;
   const {s,changed}=frame;
   const keys=Object.keys(s).filter(k=>k.startsWith(key+".")||key==="xbar"&&/^m[01]\./.test(k)||
+    key==="down"&&/^(ds|dsProgress)\./.test(k)||
     key==="core"&&/^[id]cache\./.test(k)||
     k==="plic."+key+"_irq"||key==="clint"&&["core.irq_timer","core.irq_software"].includes(k));
-  const heading=replayHeading(nodes[id].title)+pinDemo(id,widget,name,L);
-  if(!keys.length)return heading+L("当前配置未启用此模块。","Inactive in this configuration.");
+  // Same eligibility as the architecture panel. Boot ROM has no IP report.
+  const catalog=nodes[key].ip||key==="rom";
+  const link=catalog?`<a href="../../interactive/proto-core-visual-lab/#catalog/proto-soc/${key}">${L("模块图鉴","Catalog")} ↗</a>`:"";
+  const heading=replayHeading(id==="bridge"?"AXI → APB Bridge":nodes[id].title,link)+pinDemo(id,widget,name,L)+(catalog?moduleStatus(key,frame,L):"");
+  if(!keys.length)return catalog?heading:heading+L("当前配置未启用此模块。","Inactive in this configuration.");
   return `${heading}
     <p>${nodes[aliases[id]??id].instance??nodes[id].sub} · ${L("上升沿前","Before rising edge")} · ${frame.start?L("窗口首拍","Window start"):L("Δ 相比上一拍变化","Δ since last cycle")}</p>
     <div class="sr-signals">${keys.map(k=>{
       const name=k.startsWith(key+".")?k.slice(key.length+1):k;
-      const value=k==="tcm.itcm_rdata"&&frame.tcm?hex(s[k],frame.tcm.fetchBits/4):
+      const value=s[k]==null?"—":k==="tcm.itcm_rdata"&&frame.tcm?hex(s[k],frame.tcm.fetchBits/4):
         k==="bridge.prdata"&&!s["bridge.psel"]?"—":s[k]<10?s[k]:hex(s[k],2);
       return `<div class="kv" data-changed="${changed.has(k)}"><span>${name}</span><strong>${value}</strong></div>`;
     }).join("")}</div>`;
@@ -983,6 +1215,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       const result=await capture.pending;
       if(request!==version)return;
       trace=result;frames=decodeFrames(trace);
+      trackSramReads(frames);
       // Preserve the lesson, never the old architecture's cycle number.
       if(phase>=0)index=replayGuide(trace,frames,L).phases[phase].index;
       onTraceLoaded();
