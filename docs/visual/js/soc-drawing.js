@@ -1,5 +1,5 @@
 import {textWidth,fontRevision} from "./svg-metrics.js?v=svg-perf-1";
-import {nodes,regions,links,slots,timingSegments} from "./soc-map.js?v=soc-sta-5";
+import {wireEndpoint,nodes,regions,links,slots,timingSegments} from "./soc-map.js?v=soc-sta-5";
 
 export const inks={axi:"var(--bus)",apb:"var(--wire-writeback)",irq:"var(--bad)",tcm:"var(--active)",control:"var(--stall)",pin:"var(--muted)"};
 const text=(x,y,value,cls="")=>`<text x="${x}" y="${y}" class="${cls}">${value}</text>`;
@@ -443,7 +443,9 @@ function packetText(label){
     .map((part,i)=>part?`<tspan class="${i%2?"packet-value":"packet-name"}">${part}</tspan>`:"").join("");
 }
 
-export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiting,bus,handshakes,pinWidgets,hidden,L,sta,allWires,segments,downCaption,coreDrilldown,flows=[],meta,speed=1,motion}) {
+const oneWay=w=>w.kind==="irq"||w.a==="clock"||w.a==="straps"||w.a==="reset";
+
+export function drawing({ids,edges,metric,interactive=false,link,captions,reverse:returns,forward,waiting,bus,handshakes,pinWidgets,hidden,L,sta,allWires,segments,downCaption,coreDrilldown,flows=[],meta,speed=1,motion}) {
   const sheet=replaySheet(meta),{nodes,links}=sheet,wide=meta?.downsizerActive===true;
   if(motion)motion.sheet=sheet;
   const byId=new Map(links.map(edge=>[edge.id,edge]));
@@ -453,13 +455,19 @@ export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiti
   const paired=segments.some(s=>s.edge.a==="flash");
   const groups=regions.map(([kind,x,y,w,h,zh,en])=>
     `<g style="--tone:${inks[kind]}">${rect(x,y,w,h,"zone",9)}${text(x+(kind==="axi"?15:25),y+24,L(zh,en),"region")}</g>`).join("");
-  const shown=links.filter(w=>active.has(w.id)||flowLinks.has(w.id)||(!hidden.has(w.kind)&&(allWires||!w.folded)));
+  const shown=links.filter(w=>w.id===link||active.has(w.id)||flowLinks.has(w.id)||(!hidden.has(w.kind)&&(allWires||!w.folded)));
   const arrow=(kind,ink)=>`<marker id="arrow-${kind}" markerWidth="9" markerHeight="9" refX="8.5" refY="4.5"
     orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0L9 4.5L0 9Z" fill="${ink}"/></marker>`;
   const defs=Object.entries({...inks,sta:"var(--soc-sta)",faint:"var(--line-dark)"}).map(a=>arrow(...a)).join("");
+  const hint=w=>{
+    const protocol=w.kind==="axi"?"AXI4 "+(w.id==="core-down"?meta.coreAxiDw:32)+"-bit":
+      w.kind==="apb"?"APB4":w.kind==="pin"?"Chip I/O":w.kind==="control"?L("控制","Control"):w.kind.toUpperCase();
+    return wireEndpoint(w.a,L)+" "+(oneWay(w)?"→":"⇄")+" "+wireEndpoint(w.b,L)+" · "+protocol+" · "+L("点击查看信号束","Click to inspect signals");
+  };
   const wires=shown.toSorted((a,b)=>Number(active.has(a.id))-Number(active.has(b.id))).map(w=>{
     const hot=active.has(w.id),faint=focused&&!hot;
-    if(flowLinks.has(w.id))return "";
+    const flowing=flowLinks.has(w.id);
+    if(flowing&&!interactive)return "";
     if(sta&&hot)return ""; // The directed overlay replaces this undirected base edge.
     if(sta&&paired&&w.id==="norctl-nor")return "";
     const kind=faint?"faint":w.kind;
@@ -473,8 +481,14 @@ export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiti
     // Align the six IRQ dashes at the PLIC end of the shared spine.
     const phase=w.kind==="irq"&&w.b==="plic"?
       -(Math.abs(w.points[1][1]-w.points[0][1])+Math.abs(w.points[1][0]-w.points[2][0])):0;
-    return `<g class="trace ${w.kind}${hot?" hot":faint?" faint":""}" data-link="${w.id}" style="--ink:${ink};stroke-dashoffset:${phase}">
-      <path d="${path}" ${marker} ${both}/></g>`;
+    // A live flow replaces the base trace. Follow each displaced lane, stopping
+    // at the module boundary even when a flow continues through the crossbar.
+    const lanes=groupedFlows?.uses.get(w.id);
+    const route=flowing?lanes.map((_,i)=>roundedPath(passPoints({edge:w,lane:(i-(lanes.length-1)/2)*flowLaneScale}))).join(""):path;
+    const hit=interactive?`<path class="trace-hit" data-wire-hit="${w.id}" d="${route}"><title>${hint(w)}</title></path>`:"";
+    const style=flowing?" flow-lanes":hot?" hot":faint?" faint":"";
+    return `<g class="trace ${w.kind}${style}${link===w.id?" wire-selected":""}" data-link="${w.id}" style="--ink:${ink};stroke-dashoffset:${phase}">
+      <path d="${route}" ${flowing?"":marker+" "+both}/>${hit}</g>`;
   }).join("");
   const apb=shown.filter(w=>w.kind==="apb");
   const reach=Math.max(...apb.filter(w=>active.has(w.id)).map(w=>w.points[1][0]));
@@ -492,11 +506,17 @@ export function drawing({ids,edges,metric,captions,reverse:returns,forward,waiti
     if(repeated&&w.b==="bridge")return text(573,385,label,"wire-note sta");
     if(hot&&sta&&w.b==="tcm")return text(583,359,label,"wire-note sta");
     if(repeated&&w.b==="sram")return text(524,235,label,"wire-note sta");
-    if(w.b==="bridge"&&!repeated)return text(532,401,label,"wire-note "+(hot&&sta?"sta":focused&&!hot?"dimmed":"axi"));
+    // A data packet may cover most of a short lane. Its port label stays
+    // accessible. Keep the tooltip outside the measured text element.
+    const note=(x,y)=>{
+      const tag=text(x,y,label,"wire-note "+(hot&&sta?"sta":focused&&!hot&&link!==w.id?"dimmed":"axi"));
+      return interactive?`<g data-wire-label="${w.id}"><title>${hint(w)}</title>${tag}</g>`:tag;
+    };
+    if(w.b==="bridge"&&!repeated)return note(532,401);
     const spread=flowHalfSpread(groupedFlows?.uses.get(w.id)?.length??0);
     const sending=captions&&!fromMaster&&w.b!=="tcm"&&groupedFlows?.uses.get(w.id)?.some(r=>!r.wait&&!r.reverse);
     const lift=hot&&sta&&(fromMaster||repeated)?25:Math.max(fromMaster&&captions?10:7,Math.ceil(spread+(sending?21:8)));
-    return text(fromMaster?315:532,w.points[0][1]-lift,label,"wire-note "+(hot&&sta?"sta":focused&&!hot?"dimmed":"axi"));
+    return note(fromMaster?315:532,w.points[0][1]-lift);
   }).join("");
   const chips=(captions??[]).map(({x,y,kind,label,maxWidth=322,link,channel,wire})=>{
     if(wide&&link==="core-xbar"){
@@ -982,18 +1002,27 @@ export function mountCamera(svg,scene,onZoom) {
   },{passive:false});
   svg.addEventListener("pointerdown",e=>{
     if(e.button || e.target.closest("[data-node]")) return;
-    svg.setPointerCapture(e.pointerId);
-    drag={dx:e.clientX-x,dy:e.clientY-y};
+    // Delay capture on a wire so a stationary click reaches its path.
+    const wire=e.target.closest("[data-wire-hit],[data-wire-label]");
+    if(!wire)svg.setPointerCapture(e.pointerId);
+    drag={dx:e.clientX-x,dy:e.clientY-y,wire,id:e.pointerId};
   });
   svg.addEventListener("pointermove",e=>{
-    if(!drag)return;
+    if(!drag||drag.id!==e.pointerId)return;
+    if(!e.buttons){drag=null;return;}
+    if(drag.wire){
+      if(Math.hypot(e.clientX-drag.dx-x,e.clientY-drag.dy-y)<4)return;
+      svg.setPointerCapture(e.pointerId);
+      drag.wire=null;
+    }
     preset=null;
     const cx=area.l+area.w/2,cy=area.t+area.h/2;
     x=clamp(e.clientX-drag.dx,cx-frames.all[2]*k,cx);
     y=clamp(e.clientY-drag.dy,cy-frames.all[3]*k,cy);
     paint();
   });
-  svg.addEventListener("lostpointercapture",()=>{drag=null;});
+  for(const event of ["pointerup","pointercancel","lostpointercapture"])
+    svg.addEventListener(event,()=>{drag=null;});
   const observer=new ResizeObserver(layout);
   for(const el of [svg,nav,rail,drawer,foot,transport])observer.observe(el);
   return {activate,fit,layout,zoom,reveal,center(cx,cy){preset=null;position(cx,cy);}};

@@ -52,6 +52,15 @@ const terminals = [
 ];
 for(const [i,[id,title,sub,x,w]] of terminals.entries()) box(id,"pins",x??214+(i-2)*128,750,w??114,78,title,sub);
 
+// A pin group and its controller can share the same short canvas label.
+export function wireEndpoint(id,L){
+  if(id==="twi")return L("I²C 引脚","I²C pins");
+  if(id==="i2c")return L("I²C 控制器","I²C controller");
+  if(id==="bridge")return L("AXI–APB 桥","AXI–APB bridge");
+  const {title,group}=nodes[id];
+  return group==="pins"&&id!=="dramio"?title+L(" 引脚"," pins"):title;
+}
+
 export const links=[];
 function wire(a,b,kind,points,folded=false) {
   links.push({a,b,kind,points,id:a+"-"+b,folded});

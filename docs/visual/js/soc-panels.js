@@ -1,4 +1,4 @@
-import {nodes,links,windows,slots,aliases,ipNodes,ruleNodes,pathNodes,route,timingSegments} from "./soc-map.js?v=soc-sta-5";
+import {wireEndpoint,nodes,links,windows,slots,aliases,ipNodes,ruleNodes,pathNodes,route,timingSegments} from "./soc-map.js?v=soc-sta-5";
 import {lessons,registers,irqSources,boot,bootPaths,addressValue,hexAddress,lookupLabel,
   addressConfig,romCapacity,romSummary,memorySize,registerAccess} from "./soc-lessons.js?v=soc-address-a2";
 
@@ -218,6 +218,11 @@ export function panel(state,timing,rules,L) {
     select("irq",L("中断链路","IRQs"));select("boot",L("启动流程","Boot"));
     band=`<strong>Proto-SoC</strong><b>Single-Issue · AXI4 32-bit</b><span>2 ${L("主设备","masters")} · 8 ${L("从端口","slaves")} · 7 APB · 6 IRQ</span>
       <span class="tail">${source("soc/docs/address-map.md",null,"Address map v3")} · ${timing.revisions.soc.slice(0,7)}</span>`;
+    if(state.link){
+      ids=state.link.split("-");
+      edges=links.filter(w=>w.id===state.link);
+      return "";
+    }
     if(view==="modules"){
       // The initial Xbar inspector is a real selection, just like a manual pick.
       edges=links.filter(e=>[e.a,e.b].includes(node)||(node==="nor"&&e.a==="flash"));
@@ -474,4 +479,261 @@ export function panel(state,timing,rules,L) {
   }
   content=mode==="arch"?architecture():mode==="sta"?timingPanel():sdcPanel();
   return {ids,edges,segments,tabs,band,content,metric};
+}
+
+// protosoc.v @ 1b76001. Arrows follow the ordered endpoints in the drawing.
+// Slave ports are projections of the routed master channels, not x_* probes.
+function routedMaster(s,port,ch){
+  const x=k=>s["xbar."+k];
+  if(ch==="r")return [0,1].find(m=>x("r_sel"+m)===port&&s["m"+m+".rvalid"]===1);
+  if(ch==="ar")return x("ar_v")===1&&x("ar_t")===port?x("ar_g"):null;
+  if(ch==="aw")return x("aw_v")===1&&x("w_t")===port?x("w_g"):null;
+  const m=x("wr_g");
+  if(x("wr_busy")===1&&x("wr_t")===port&&s["m"+m+"."+ch+"valid"]===1)return m;
+}
+
+function axiBundle(id,L,width){
+  const [a,b]=id.split("-"),wide=b==="down",slave=a==="xbar",dma=a==="dma";
+  const port=slave?Number(nodes[b].port.slice(1)):null;
+  const data=wide?width:32,bits=slave?5:4,prefix=wide||slave?"s_":dma?"d_":"c_";
+  const title="AXI4 · "+(slave?"S"+port:dma?"M1":"M0")+" · "+data+"-bit · ID "+bits+"-bit";
+  const about=slave?
+    L("Xbar 在主侧 4 位事务号前加一位，ID[4] 标识主设备。","The Xbar prefixes the 4-bit master ID with the master number in ID[4]."):
+    wide?L("降宽器将宽口突发拆成 32 位传输，并拼回读数据。","The downsizer splits wide bursts into 32-bit transfers and reassembles read data."):
+    dma?L("DMA 通过 M1 复制数据。地址 ID 仅低 4 位接入 Xbar。","DMA copies data over M1. Only the low four address ID bits enter the Xbar."):
+    L("M0 向 Xbar 发起 32 位访问。保护属性止于 c_*，Xbar 不接收。","M0 issues 32-bit accesses. The protection bits terminate at c_* before the Xbar.");
+  const groups=["aw","w","b","ar","r"].map((ch,i)=>{
+    const returning=ch==="r"||ch==="b",key=ch.toUpperCase();
+    const label=L(["写地址","写数据","写响应","读地址","读数据"][i],
+      ["Write address","Write data","Write response","Read address","Read data"][i]);
+    const fields=[];
+    function field(suffix,n,zh,en){
+      const name=ch+suffix;
+      fields.push({name:prefix+name,bits:n,dir:returning!==(suffix==="ready")?"←":"→",desc:L(zh,en),
+        read(s,m){
+          if(wide)return s["ds.s_"+name];
+          if(m==null)return;
+          let value=s["m"+m+"."+name];
+          // ds.m_* includes attributes omitted from the standard m0 capture.
+          if(value===undefined&&m===0&&["size","burst","prot"].includes(suffix))value=s["ds.m_"+name];
+          if(value==null||suffix!=="id")return value;
+          return (value&15)+(slave?m*16:0);
+        }});
+    }
+    field("valid",1,"有效","Valid");
+    field("ready",1,"可接收","Ready");
+    if(ch!=="w")field("id",bits,slave?"主设备位 + 事务号":"事务号",slave?"Master bit + ID":"Transaction ID");
+    if(ch==="ar"||ch==="aw"){
+      field("addr",32,"起始地址","Start address");
+      field("len",8,"拍数减一","Beats minus one");
+      field("size",3,"log₂ 每拍字节数","log₂ bytes per beat");
+      field("burst",2,"突发类型","Burst type");
+      if(!slave&&!dma)field("prot",3,"保护属性","Protection");
+    }
+    if(ch==="r"||ch==="w"){
+      field("data",data,ch==="r"?"读数据":"写数据",label);
+      if(ch==="w")field("strb",data/8,"字节选通","Byte enables");
+      field("last",1,"突发末拍","Final beat");
+    }
+    if(returning)field("resp",2,"响应码","Response code");
+    return {key,label,fields,master:s=>slave?routedMaster(s,port,ch):Number(dma)};
+  });
+  return {title,about,groups,slave};
+}
+
+function apbBundle(id,L){
+  const node=nodes[id],slot=node.port.split(" ")[1];
+  const bit=(s,key)=>s[key]==null?undefined:(s[key]>>>slot)&1;
+  const selected=s=>bit(s,"bridge.psel");
+  const signal=(name,bits,zh,en,dir="→")=>{
+    const vector=["psel","pready","pslverr"].includes(name);
+    return {name:name+(vector?"["+slot+"]":""),bits,dir,desc:L(zh,en),read(s){
+      if(name==="psel"||name==="pready")return bit(s,"bridge."+name);
+      if(!selected(s))return;
+      // capture_replay.py already slices PRDATA. p_err is the bridge mux,
+      // including its absent-window error, not a sampled PSLVERR vector.
+      if(name==="pslverr")return s["bridge.win"]===Number(slot)&&s["bridge.present"]===1?s["bridge.p_err"]:undefined;
+      return s["bridge."+name];
+    }};
+  };
+  return {title:"APB4 · Slot "+slot+" · "+addr(id),
+    about:L("桥按地址位 [15:12] 选槽，低 12 位寻址槽内寄存器。","Address bits [15:12] select the slot. The low 12 bits address its registers."),
+    groups:[
+      {label:L("地址与控制","Address and control"),fields:[
+        signal("psel",1,"槽位选通","Slot select"),signal("penable",1,"访问阶段","Access phase"),
+        signal("pwrite",1,"写入为 1","High for write"),signal("paddr",12,"寄存器偏移","Register offset")]},
+      {label:L("写数据","Write data"),fields:[
+        signal("pwdata",32,"写入值","Write value"),signal("pstrb",4,"字节选通","Byte enables")]},
+      {label:L("返回与应答","Response"),fields:[
+        signal("pready",1,"本槽就绪","Slot ready","←"),signal("prdata",32,"本槽读数据","Slot read data","←"),
+        signal("pslverr",1,"本槽错误","Slot error","←")]}
+    ]};
+}
+
+export function wireBundle(id,L,{CORE_AXI_DW,SDRAM_DQ}){
+  const [a,b]=id.split("-");
+  if(a==="xbar"||b==="xbar"||b==="down")return axiBundle(id,L,CORE_AXI_DW);
+  if(a==="bridge")return apbBundle(b,L);
+  const groups=[];
+  function group(zh,en,source,...rows){
+    groups.push({label:L(zh,en),fields:rows.map(([dir,name,bits,cn,english,key=source+"."+name])=>
+      ({dir,name,bits,desc:L(cn,english),read:s=>s[key]}))});
+  }
+  const bundle=(title,zh,en)=>({title,about:L(zh,en),groups});
+  const high=L("高电平有效","Active high");
+  if(b==="plic"){
+    const irq=nodes[a].irq,name=({norctl:"nor",dmactl:"dma"}[a]??a)+"_irq";
+    group("外设中断","Peripheral interrupt","plic",["→",name,1,"送至 PLIC","To PLIC"]);
+    return {title:"IRQ"+irq+" · u_plic.src["+irq+"] · "+high,about:irqSources[a].map(pair=>L(...pair)).join(" "),groups};
+  }
+  switch(id){
+    case "clint-core":
+      group("本地中断","Local interrupts","core",
+        ["→","irq_timer",1,"计时器到期","Timer expired"],["→","irq_software",1,"软件置位","Software request"]);
+      return bundle("CLINT · "+high,"mtime ≥ mtimecmp 时触发计时器中断。将比较值推迟可撤销。写 msip=0 清软件中断。",
+        "The timer asserts when mtime ≥ mtimecmp. Advance the deadline to clear it. Write msip=0 to clear the software interrupt.");
+    case "plic-core":
+      group("外部中断","External interrupt","core",["→","irq_external",1,"优先级超过阈值","Above threshold"]);
+      return bundle("PLIC · "+high,"已使能的挂起源超过阈值时置位。读 claim 领取，清外设源后写 complete。",
+        "An enabled pending source above threshold asserts IRQ. Read claim, clear the peripheral source and write complete.");
+    case "tcm-core":
+      group("ITCM / DTCM 共享端口","Shared ITCM / DTCM port","tcm",
+        ["→","ext_valid",1,"外部请求","External request"],["→","ext_write",1,"写入为 1","High for write"],
+        ["→","ext_addr",32,"字节地址","Byte address"],["→","ext_wdata",32,"写数据","Write data"],
+        ["→","ext_wmask",4,"字节选通","Byte enables"],["←","ext_grant",1,"请求已接收","Request accepted"],
+        ["←","ext_fault",1,"地址越界","Address fault"],["←","ext_rdata",32,"次拍读回","Next-cycle data"]);
+      for(const bank of ["itcm","dtcm"]){
+        const label=bank.toUpperCase(),base=bank==="itcm"?"8000":"8010";
+        group(label+" · 核内旁路",label+" · Core bypass","tcm",
+          ["→","ext_"+bank,1,"命中 "+label,label+" hit"],["→","ext_"+bank+"_go",1,"获准访问","Access granted"],
+          ["→","ext_"+bank[0]+"off",32,"相对 0x"+base+"_0000","Offset from 0x"+base+"_0000"]);
+      }
+      group("读回选择 · 核内","Read mux · Core","tcm",["←","ext_rsel",1,"1 选 DTCM","1 selects DTCM"]);
+      group("辅助观测 · 核内外访请求","Core probes · External requests","tcm",
+        ["←","iext_valid",1,"取指总线外访","I-bus request"],["←","dext_valid",1,"数据总线外访","D-bus request"]);
+      return bundle("TCM Bypass","S6 共用一个外部端口。ext_*_go 指示获准的存储体，核内 I/D 外访独立采样。",
+        "S6 shares one external port. ext_*_go identifies the granted bank. Core I/D requests are independent probes.");
+    case "reset-core":
+      group("复位输入","Reset input","reset",["→","rst_core",1,"高有效","Active high"]);
+      return bundle("Reset · u_top.rst","rst 与 core_reset_req 取或，任一置位即复位内核。","Either rst or core_reset_req resets the core.");
+    case "reset-tcm":
+      group("复位输入","Reset input","reset",["→","rst",1,"高有效","Active high"]);
+      return bundle("Reset · u_tcm_slave.rst","TCM 从端随系统复位，独立于内核软复位。","System reset clears the TCM slave independently of core soft reset.");
+    case "sys-core":
+      group("启动与状态","Boot and status","reset",
+        ["→","core_reset_req",1,"请求内核复位","Request core reset","sys.core_rst"],
+        ["→","reset_vector",32,"复位入口","Reset PC"],["←","halted",1,"接 core_halted","To core_halted","core.halted"]);
+      return bundle("SYSCTRL · u_sysctrl","SYSCTRL 设置启动地址和软复位，并从 halted 读取停机状态。",
+        "SYSCTRL sets the reset vector and soft reset, and reads back halted.");
+    case "norctl-nor":
+      group("命令与状态","Command and status","nor",
+        ["→","lock",1,"命令锁","Command lock"],["→","cmd_addr",32,"命令地址","Command address"],
+        ["→","cmd_len",32,"命令长度","Command length"],["→","start",1,"启动命令","Start command"],
+        ["←","state",2,"串行状态","Serial state"],["←","owner_xip",1,"XIP 占用","XIP owner"],
+        ["←","done",1,"完成","Complete"],["←","error",1,"错误","Error"]);
+      return bundle("u_nor · "+L("实例内部","Internal state"),"APB 控制口与 AXI XIP 共用串行引擎。箭头表示内部控制和状态反馈，顶层无独立线束。",
+        "APB control and AXI XIP share a serial engine. Arrows show internal control and feedback within one instance.");
+    case "dmactl-dma":
+      group("传输与状态","Transfer and status","dma",
+        ["→","src_r",32,"源地址","Source address"],["→","dst_r",32,"目的地址","Destination address"],
+        ["→","len_r",32,"字节数","Byte count"],["→","start",1,"启动传输","Start transfer"],
+        ["←","state",3,"引擎状态","Engine state"],["←","busy_r",1,"忙","Busy"],
+        ["←","done_r",1,"完成","Complete"],["←","err_r",1,"错误","Error"]);
+      return bundle("u_dma · "+L("实例内部","Internal state"),"APB 寄存器驱动 AXI 主口。箭头表示内部控制和状态反馈，顶层无独立线束。",
+        "APB registers drive the AXI master. Arrows show internal control and feedback within one instance.");
+  }
+  const pins=(zh,en)=>bundle("Chip I/O · "+nodes[a].title,zh,en);
+  switch(a){
+    case "clock":
+      group("时钟与复位","Clock and reset","straps",["→","clk",1,"系统时钟","System clock"],["→","rst_n",1,"低有效","Active low"]);
+      return pins("rst_n 异步拉低复位，释放经两级触发器同步。","Reset asserts asynchronously on rst_n low and releases through two flip-flops.");
+    case "straps":
+      group("启动配置","Boot configuration","straps",["→","boot_vector",32,"初始入口","Initial PC"]);
+      return pins("系统复位期间 SYSCTRL 将 boot_vector 装入 rvec。","SYSCTRL loads boot_vector into rvec during system reset.");
+    case "serial":
+      group("串行数据","Serial data","uart",["→","uart_rxd",1,"接收","Receive"],["←","uart_txd",1,"发送","Transmit"]);
+      return pins("UART16550 从 RXD 采样，在 TXD 上逐位发送。","The UART samples RXD and shifts output bits onto TXD.");
+    case "pads":
+      group("板级接口","Board I/O","gpio",["→","gpio_in",16,"数字输入","Digital inputs"],
+        ["←","gpio_out",16,"LED 输出","LED outputs"],["←","seg_out",32,"数码管输出","Display outputs"]);
+      return pins("GPIO 采样外部输入，分别驱动 LED 与数码管。","GPIO samples the inputs and drives LEDs and the segment display.");
+    case "flash":
+      group("串行控制","Serial control","nor",["←","nor_cs_n",1,"低有效片选","Active-low select"],["←","nor_sck",1,"串行时钟","Serial clock"]);
+      group("三态数据","Tri-state data","nor",["→","nor_io_in",4,"引脚采样","Pin input"],["←","nor_io_out",4,"驱动数据","Output data"],["←","nor_io_oe",4,"逐位使能","Per-bit enable"]);
+      return pins("专用 NOR 端口按位控制驱动方向，未使能时释放引脚。","Each NOR data pin is driven only when its enable bit is high.");
+    case "sd":
+      group("主机端口","Master port","spi",["←","spi_sck",1,"串行时钟","Serial clock"],["←","spi_ss_n",8,"低有效片选","Active-low selects"],
+        ["←","spi_mosi",1,"主机发送","Master output"],["→","spi_miso",1,"主机接收","Master input"]);
+      return pins("SPI 主机输出时钟和片选，按位交换数据。","The SPI master drives clock and chip selects and exchanges data one bit at a time.");
+    case "twi":
+      for(const line of ["scl","sda"])group(line==="scl"?"SCL · 时钟":"SDA · 数据",line==="scl"?"SCL · Clock":"SDA · Data","i2c",
+        ["→","i2c_"+line+"_in",1,"总线电平","Line level"],["←","i2c_"+line+"_oe",1,"拉低使能","Pull low"]);
+      return pins("SCL 和 SDA 均为开漏。oe=1 拉低，oe=0 释放，由上拉电阻拉高。",
+        "Both lines are open drain. An enable of 1 pulls the line low. With 0 the driver releases it to the pull-up.");
+    case "dramio":
+      group("命令与地址","Command and address","sdram",
+        ["←","sdram_cke",1,"时钟使能","Clock enable"],["←","sdram_cs_n",1,"片选","Chip select"],
+        ["←","sdram_ras_n",1,"行选通","Row strobe"],["←","sdram_cas_n",1,"列选通","Column strobe"],
+        ["←","sdram_we_n",1,"写使能","Write enable"],["←","sdram_ba",2,"存储体","Bank"],["←","sdram_addr",13,"行列地址","Row / column"]);
+      group("三态数据","Tri-state data","sdram",["←","sdram_dqm",SDRAM_DQ/8,"字节掩码","Byte masks"],
+        ["→","sdram_dq_in",SDRAM_DQ,"数据输入","Data input"],["←","sdram_dq_out",SDRAM_DQ,"数据输出","Data output"],
+        ["←","sdram_dq_oe",1,"总线驱动","Drive enable"]);
+      group("时序配置","Timing inputs","sdram",["→","sdram_rd_lat_sel",2,"读延迟选择","Read latency"],["→","sdram_wr_lag",1,"写延迟","Write lag"]);
+      return pins("控制器复用行列地址，写入时驱动 DQ，读取时释放。","The controller multiplexes row and column addresses and drives DQ during writes.");
+  }
+}
+
+// Keep the disclosure elements mounted while seeking. A manual choice takes
+// precedence over automatic expansion, including on a language/theme redraw.
+export function mountWire(content,state,L,parameters,replay){
+  const {link,wireFolds}=state,[a,b]=link.split("-");
+  const {title,about,groups,slave}=wireBundle(link,L,parameters);
+  const arrow=groups.some(g=>g.fields.some(f=>f.dir==="←"))?"⇄":"→";
+  const endpoint=id=>`<button data-node="${id}">${wireEndpoint(id,L)} ↗</button>`;
+  const signal=({name,dir,bits,desc})=>`<div class="wire-row" data-signal="${name}">
+    <i>${dir}</i><code>${name}${bits>1?"["+(bits-1)+":0]":""}</code><span>${desc}</span>${replay?"<b></b>":""}</div>`;
+  const group=({key,label,fields},i)=>`<details data-group="${key??i}">
+    <summary>${key?key+" · ":""}${label} <small>${fields.length}</small><strong></strong></summary>
+    ${replay&&slave?'<div class="wire-route"></div>':""}${fields.map(signal).join("")}</details>`;
+  const note=slave?L("从端值按各通道的仲裁与返回源从主侧还原。","Slave values follow the routed master for each channel. "):
+    a==="bridge"?L("PREADY 逐槽取位，读数据和错误仅显示选中槽。","PREADY is per slot. Read data and errors require selection. "):"";
+  content.innerHTML=`<article class="wire-panel" data-wire="${link}">
+    <div class="wire-caption">${L("RTL 信号束","RTL signals")}${replay?"<b id=srSampleCycle></b>":""}</div>
+    <h2>${wireEndpoint(a,L)} ${arrow} ${wireEndpoint(b,L)}</h2><strong class="wire-protocol">${title}</strong>
+    <div class="connections">${endpoint(a)}${endpoint(b)}</div><p>${about}</p>
+    ${groups.map(group).join("")}
+    <footer>${L("无位宽范围表示 1 位。","A single bit has no range. ")}${replay?note+L("Δ 较上一拍变化，— 无采样或未路由。","Δ changed since the prior cycle. — unavailable or unrouted."):""}</footer></article>`;
+  const sections=content.querySelectorAll("details");
+  const updates=groups.map(({fields,key,master},i)=>{
+    const el=sections[i],badge=el.querySelector("summary strong");
+    el.querySelector("summary").addEventListener("click",()=>wireFolds.set(i,!el.open));
+    const cells=el.querySelectorAll(".wire-row b"),route=el.querySelector(".wire-route");
+    if(!replay)el.open=wireFolds.get(i)??(!key||key==="AW"||key==="W");
+    return (s,prev)=>{
+      const m=master?.(s),before=prev&&master?.(prev);
+      const values=fields.map(f=>f.read(s,m));
+      if(key){
+        const active=values[0]===1;
+        badge.textContent=active?(slave?"M"+m+" · ":"")+(values[1]===1?L("握手","Transfer"):values[1]===0?L("等待","Wait"):"VALID"):"";
+        el.classList.toggle("wire-active",active);
+        if(route){
+          const selector={AW:"w_t",W:"wr_t",B:"wr_t",AR:"s"+m+"_art",R:"r_sel"+m}[key];
+          const target=s["xbar."+selector];
+          route.textContent=m==null?L("本拍未路由","No routed transfer"):
+            "xbar."+selector+" = "+(target??"—")+" · "+(key==="R"||key==="B"?"→ M":"← M")+m;
+        }
+      }
+      el.open=wireFolds.get(i)??(!key||values[0]===1);
+      fields.forEach(({bits,read},j)=>{
+        const value=values[j],old=prev&&read(prev,before),cell=cells[j];
+        const delta=value!=null&&old!=null&&before===m&&old!==value;
+        // Wide DATA samples are already hexadecimal strings, including digit-only words.
+        const text=value==null?"—":bits===1?String(value):"0x"+value.toString(16);
+        cell.textContent=(delta?"Δ ":"")+text;
+        cell.classList.toggle("wire-delta",delta);
+        cell.classList.toggle("wire-wide",text.length>12);
+      });
+    };
+  });
+  return (s,prev)=>updates.forEach(update=>update(s,prev));
 }

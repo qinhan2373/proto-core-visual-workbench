@@ -332,3 +332,54 @@ body.soc {
   body.soc #socLens button {padding-inline:4px}
   body.soc #socDrawer {top:84px}
 }
+
+body.soc #socGraph {
+  & .trace-hit {
+    fill:none;stroke:transparent;stroke-width:14;stroke-dasharray:none;
+    pointer-events:stroke;cursor:pointer;
+  }
+  & .soc-packet .packet-face {pointer-events:visiblePainted;cursor:default}
+  & .wire-inspection .sr-flow:not(.wire-flow) {opacity:.36}
+  & .wire-inspection .sr-flow.wire-flow {opacity:.8}
+  & [data-wire-label] .wire-note {pointer-events:bounding-box;cursor:pointer}
+  & [data-wire-label]:hover .wire-note {fill:var(--focus-ink);text-decoration:underline}
+  & .trace.flow-lanes {stroke:transparent}
+  & .trace:has(.trace-hit:hover) {stroke:var(--ink);opacity:1;stroke-width:4.3}
+  & .wire-inspection {
+    & .trace:not(.wire-selected,:hover) {opacity:.48}
+    & .trace.wire-selected {
+      stroke:var(--focus-ink);stroke-width:5;opacity:1;
+      filter:drop-shadow(0 0 3px color-mix(in srgb,var(--focus-ink) 44%,transparent));
+    }
+    & .device.wire-end.lit .outline {stroke:var(--focus-ink);stroke-width:3}
+    & .device.wire-end .halo {stroke:color-mix(in srgb,var(--focus-ink) 18%,transparent)}
+    & .device.muted-out:not(:hover,:focus-visible,.preview) {opacity:.78}
+  }
+}
+body.soc #socContent .wire-panel {
+  & .wire-caption {
+    display:flex;align-items:center;justify-content:space-between;
+    color:var(--muted);font:650 11.5px var(--sans);margin-bottom:6px;
+  }
+  & .wire-caption b {font:650 12px var(--mono);color:var(--focus-ink)}
+  & .wire-protocol {display:block;color:var(--focus-ink);font:650 12px/1.5 var(--mono);margin:4px 0 8px}
+  & .connections button {height:auto;white-space:normal;min-width:0;box-shadow:none}
+  & details {padding:0;border:0;margin:0 0 6px}
+  & summary {padding:7px 9px;border-radius:5px;background:var(--surface-2);line-height:16px}
+  & summary small {margin-left:4px;font:550 11px var(--mono)}
+  & summary strong {float:right;font-size:11px}
+  & .wire-active summary {color:var(--active-ink);background:color-mix(in srgb,var(--active) 11%,var(--surface))}
+  & summary:hover {color:var(--focus-ink)}
+  & .wire-row {
+    display:grid;grid-template-columns:16px minmax(0,1.55fr) minmax(0,1fr) auto;
+    align-items:center;column-gap:5px;min-height:27px;padding:3px 3px;border-bottom:1px solid var(--line);
+  }
+  & .wire-route {font:550 11px var(--mono);padding:6px 5px 2px;color:var(--muted)}
+  & .wire-row i {font:650 14px var(--sans);color:var(--focus-ink)}
+  & .wire-row code {margin:0;font:600 12px/1.4 var(--mono)}
+  & .wire-row span {font-size:11.5px;color:var(--muted)}
+  & .wire-row b {font:650 12px/1.45 var(--mono);min-width:28px;text-align:right;padding:1px 3px}
+  & .wire-row .wire-wide {grid-column:2/-1;justify-self:end;margin-top:2px;max-width:100%}
+  & .wire-delta {color:var(--active-ink);background:color-mix(in srgb,var(--active) 13%,var(--surface));border-radius:4px}
+  & footer {color:var(--muted);font:11px/1.55 var(--sans);margin-top:11px}
+}

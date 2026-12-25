@@ -1,3 +1,4 @@
+import {mountWire} from "./soc-panels.js?v=soc-parity-02";
 import {nodes,aliases,slots} from "./soc-map.js?v=soc-sta-5";
 import {addressConfig,romSummary} from "./soc-lessons.js?v=soc-address-a2";
 import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=wide-programs-1";
@@ -920,6 +921,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   const rawCycle=url.searchParams.get("t");
   let initialCycle=Object.hasOwn(scenarios,requested)&&/^\d+$/.test(rawCycle)&&Number.isSafeInteger(Number(rawCycle))
     ? Number(rawCycle) : null;
+  let updateWire;
   let timer=null,speed=1,expanded=false,guide,cursor,details,detailsLang,scrubFrame=0,pendingScrub=null,urlTimer=null;
   const options=()=>[
     [L("连续教学程序","Continuous programs"),Object.entries(programNames)],
@@ -1132,7 +1134,8 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       consoleScroll.disconnect();
       if(screen)consoleScroll.observe(screen);
     }else{
-      if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L,widgets[state.node],name);
+      if(state.link)updateWire(f.s,adjacentSample(frames,index,-1));
+      else if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L,widgets[state.node],name);
       $("#srSampleCycle").textContent=cycleLabel(t,L);
     }
     const handshakes=handshakeEndpoints(d),lit=new Set(d.ids);
@@ -1189,6 +1192,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       <span id="srRange"></span><select id="srSpeed" aria-label="${L("倍速","Speed")}">${[.25,.5,1,2,4].map(v=>
         `<option value="${v}" ${v===speed?"selected":""}>${v}×</option>`).join("")}</select>
       <button data-replay="timeline" aria-expanded="${expanded}">${timelineLabel()}</button>`;
+    updateWire=state.link?mountWire(content,state,L,trace.parameters,true):null;
     if(state.view==="live")content.innerHTML=livePanel();
     if(state.view==="capture")content.innerHTML=provenance(trace,guide.windows,L);
     seek(index??(initialCycle===null?guide.phases[0].index:frames.reduce((nearest,frame,i)=>
@@ -1199,7 +1203,11 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   async function load(scene,redraw=render,requestedCycle=null,phase=-1){
     const request=++version;
     stop();name=scene;trace=null;details=null;index=null;
-    state.view="live";state.node=primary[programBase(name)];
+    if(phase<0)state.link=null;
+    else if(programArch(name)==="single"){
+      if(["core-down","down-xbar"].includes(state.link))state.link="core-xbar";
+    }else if(state.link==="core-xbar")state.link="core-down";
+    state.view=state.link?"samples":"live";state.node=primary[programBase(name)];
     url.searchParams.set("scene",name);
     initialCycle=requestedCycle??(supportsArch(name)?0:null);
     if(initialCycle===null)url.searchParams.delete("t");
@@ -1277,7 +1285,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   // Keep both the link and the history entry on the sample the user chose.
   app.addEventListener("pointerdown",e=>{
     if(e.target.id==="srSlider"){stop();preview.hidden=true;}
-    else if(e.target.closest("#socCoreGraphLink,#socCoreMonitorLink,#socCoreStages"))stop();
+    else if(e.target.closest("#socCoreGraphLink,#socCoreMonitorLink,#socCoreStages,[data-wire-hit],[data-wire-label]"))stop();
   });
   window.addEventListener("pagehide",stop);
   window.addEventListener("pageshow",e=>{
@@ -1323,7 +1331,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   });
   document.addEventListener("keydown",e=>{
     if(e.defaultPrevented||state.mode!=="replay"||e.target.closest("input,select,dialog")||document.querySelector("dialog[open]"))return;
-    if(e.key===" "&&e.target.closest("button,a"))return;
+    if(e.key===" "&&e.target.closest("button,a,summary"))return;
     const action=({ArrowLeft:"prev",ArrowRight:"next"," ":"play"})[e.key];
     if(action){e.preventDefault();move(action);}
   });
@@ -1336,7 +1344,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       <small>${L("每格颜色表示主事件。斜纹表示等待或建立，灰色表示未观测到 AXI VALID 或 APB 选通。✓ 仅表示该通道握手。打开「本拍详情」可查看全部并发活动。","Each cell shows its main event. Stripes mark setup or wait. Gray means no AXI VALID or APB select. ✓ marks one channel handshake. Open Details for all concurrent activity.")}</small></section>`,
     tabs:()=>[["live",L("实时监视","Live")],["samples",L("寄存器","Signals")],["capture",L("采集信息","Capture")]],
     get trace(){return trace;},
-    render,stop,layout,refresh:()=>seek(index),
+    render,stop,layout,refresh:()=>trace&&seek(index),
     enter:()=>load(name,render,initialCycle),
     leave(){
       stop();preview.hidden=true;version++;

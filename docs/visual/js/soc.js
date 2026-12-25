@@ -1,9 +1,9 @@
 import {programArch} from "./soc-single-programs.js?v=wide-programs-1";
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,cancelPacketMotion,setBeadSpeed,mountCamera,inks} from "./soc-drawing.js?v=pin-widgets-2";
+import {drawing,layoutLabels,cancelPacketMotion,setBeadSpeed,mountCamera,inks} from "./soc-drawing.js?v=wire-1";
 import {mountAtlas} from "./soc-atlas.js?v=pin-widgets-1";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a2";
-import {panel,downsizerWidth} from "./soc-panels.js?v=soc-parity-02";
+import {panel,downsizerWidth,mountWire} from "./soc-panels.js?v=soc-parity-02";
 
 const $=selector=>document.querySelector(selector);
 const root=document.documentElement, app=$("#app"), modal=$("#socModal");
@@ -20,7 +20,7 @@ if(mode!=="replay"&&resume?.scene&&!url.searchParams.has("scene")&&!url.searchPa
   if(resume.t!=null)url.searchParams.set("t",resume.t);
 }
 const state={mode,view:defaults[mode],node:"xbar",step:0,rule:"sdram_in",mhz:"40",corner:"ss",check:"setup",
-  ip:"axi_xbar",query:"all",sort:"area",lens:"all",selected:false,allWires:false};
+  ip:"axi_xbar",query:"all",sort:"area",lens:"all",selected:false,allWires:false,link:null,wireFolds:new Map()};
 const hidden=new Set();
 const scene=$("#socScene"),graph=$("#socGraph");
 let camera,atlas,replay,replayLoading,timing,rules,savedLesson,level=100,scale=1;
@@ -37,7 +37,7 @@ function flyout(which){
   $("#socLegend")?.setAttribute("aria-expanded",!legend.hidden);
 }
 function primaryNode(){
-  if(app.classList.contains("closed"))return null;
+  if(state.link||app.classList.contains("closed"))return null;
   const {mode,view,node,ip}=state;
   if(mode==="sta"&&view==="ip")return ipNodes[ip];
   if(mode==="arch"||mode==="replay"&&view==="samples")return node;
@@ -45,9 +45,11 @@ function primaryNode(){
 }
 const device=id=>scene.querySelector(`.device[data-node="${id}"]`);
 function revealActivity(focus=false){
+  if(state.link)return camera.reveal([...scene.querySelectorAll(".device.wire-end,.trace.wire-selected")],focus);
   camera.reveal([...scene.querySelectorAll(".device.lit,.trace.hot,.sta-pass,.sta-pair,.soc-packet,.packet-leader")],focus);
 }
 function revealSelection(id,focus=false){
+  if(state.link)return revealActivity(focus);
   // A click in STA chooses a report. Its endpoints can differ from the
   // clicked module, particularly on an input pin or the APB face of an IP.
   if(id&&state.mode!=="sta")return camera.reveal([device(id)],focus);
@@ -119,13 +121,16 @@ function paintGraph({metric,ids,edges,fault,segments,captions,reverse,forward,wa
   const sta=mode==="sta";
   const downCaption=sta?(state.view==="top"?L("顶层未实例化","Not instantiated"):L("独立","IP")+" · "+downsizerWidth(timing)+L(" 位"," bits")):null;
   const focused=document.activeElement?.id==="socCoreGraphLink";
-  scene.innerHTML=drawing({metric,ids,edges,segments,captions,reverse,forward,waiting,bus,handshakes,pinWidgets,hidden,L,sta,allWires,downCaption,meta:motion?meta??{}:null,coreDrilldown,flows,speed,motion});
+  scene.classList.toggle("wire-inspection",!!state.link);
+  scene.innerHTML=drawing({metric,ids,edges,interactive:mode==="arch"||mode==="replay"&&!!motion,link:state.link,segments,captions,reverse,forward,waiting,bus,handshakes,pinWidgets,hidden,L,sta,allWires,downCaption,meta:motion?meta??{}:null,coreDrilldown,flows,speed,motion});
+  if(state.link)for(const flow of scene.querySelectorAll(".sr-flow"))
+    flow.classList.toggle("wire-flow",flow.dataset.links.split(" ").includes(state.link));
   scene.querySelector('[data-node="down"]')?.classList.toggle("active-downsizer",active);
   if(mode!=="replay")scene.querySelector('[data-node="core"] a')?.setAttribute("href",coreLink.getAttribute("href"));
   if(focused)$("#socCoreGraphLink")?.focus({preventScroll:true});
   // The current drawer owns selection. Layer redraws retain it, a new report resets it.
   if(segments?.length)focusPass($('#socContent [data-pass][aria-pressed="true"]')?.dataset.pass);
-  const lit=new Set(ids);
+  const lit=new Set(state.link?state.link.split("-"):ids);
   for(const segment of segments??[]){
     lit.add(segment.source);
     lit.add(segment.target);
@@ -136,6 +141,7 @@ function paintGraph({metric,ids,edges,fault,segments,captions,reverse,forward,wa
     const id=device.dataset.node;
     device.classList.toggle("muted-out",id!==primary&&(mode==="replay"||!!lit.size)&&!lit.has(id));
     device.classList.toggle("lit",lit.has(id));
+    device.classList.toggle("wire-end",!!state.link&&lit.has(id));
     device.classList.toggle("sr-error",fault?.node===id);
     device.classList.toggle("primary",id===primary);
     device.classList.toggle("preview",id===atlas.previewId);
@@ -233,16 +239,19 @@ async function render(keepInspection=false,requestedMode) {
     control.title=label;control.setAttribute("aria-label",label);
   }
   if(!live)$("#socBand").innerHTML=band;
-  $("#socTabs").innerHTML=tabs.map(([v,title])=>`<button data-view="${v}" aria-pressed="${view===v}">${title}</button>`).join("")+
+  $("#socTabs").innerHTML=tabs.map(([v,title])=>`<button data-view="${v}" aria-pressed="${!state.link&&view===v}">${title}</button>`).join("")+
     `<button id="collapse" title="${L("收起并保留选择","Collapse and keep selection")}">›</button><button id="dismiss" title="${L("关闭并清除选择","Close and clear selection")}">×</button>`;
-  if(!live)$("#socContent").innerHTML=content;
+  if(!live){
+    if(state.link)mountWire($("#socContent"),state,L,timing.designs.protosoc.parameters,false);
+    else $("#socContent").innerHTML=content;
+  }
   const lenses={all:L("全芯片","Whole SoC"),axi:"AXI",apb:"APB",pins:L("引脚","Pins")};
   $("#socLens").innerHTML=`<div class="camera-switch">${Object.entries(lenses).map(([k,v])=>
     `<button data-lens="${k}" aria-pressed="${lens===k}" class="${lens===k?"on":""}">${v}</button>`).join("")}</div>
     <button data-zoom="focus" title="${L("聚焦选中模块或当前路径","Focus selected module or current path")}">${L("聚焦","Focus")}</button>
     <span id="zoomLevel">${level}%</span><button data-zoom="out">−</button><button data-zoom="in">+</button><button data-zoom="fit" title="${L("适配全芯片","Fit the whole SoC")}">Fit</button>`;
   $("#atlasToggle").textContent=L("模块","Modules");
-  $("#socTryUart").hidden=mode!=="arch"||view!=="modules"||state.selected||state.node!=="xbar";
+  $("#socTryUart").hidden=!!state.link||mode!=="arch"||view!=="modules"||state.selected||state.node!=="xbar";
   $("#socTryUart").textContent=L("跟踪 CPU 访问 UART","Trace CPU access to UART")+" →";
   atlas.render(primaryNode());
   if(!live)paintGraph(app.classList.contains("closed")?{metric:()=>"",ids:[],edges:[]}:{metric,ids,edges,segments});
@@ -286,7 +295,10 @@ function toggleInspector(action){
   drawer(action==="socExpand",close);
   // Collapsing changes only the available space. Closing removes inspection
   // styling, keeping the live transaction and report intact for restoration.
-  if(close||restore){
+  if(close&&state.link){
+    state.link=null;
+    render();
+  }else if(close||restore){
     atlas.render(primaryNode());
     if(state.mode==="replay")replay?.refresh();
     else paintGraph(close?{metric:()=>"",ids:[],edges:[]}:panel(state,timing,rules,L));
@@ -295,7 +307,7 @@ function toggleInspector(action){
   $(action==="socExpand"?"#collapse":"#socExpand").focus({preventScroll:true});
 }
 function choose(view) {
-  Object.assign(state,{view,selected:false,query:"all",slot:null,hit:null,candidate:null,returnTo:null});
+  Object.assign(state,{view,link:null,selected:false,query:"all",slot:null,hit:null,candidate:null,returnTo:null});
 }
 function bootStep(step){
   Object.assign(state,{step,node:boot[step][0],candidate:null,hit:null,selected:true});
@@ -337,6 +349,7 @@ function showIP(ip) {
   if(ip!=="protosoc"){state.view="ip";state.ip=ip;}
 }
 function pick(id,hit=null) {
+  state.link=null;
   if(state.mode==="replay"){state.node=id;choose("samples");return;}
   if(state.mode==="sta") {
     const ip=nodes[aliases[id]??id].ip;
@@ -390,13 +403,22 @@ app.addEventListener("change",e=>{
 });
 app.addEventListener("click",async e=>{
   if(e.target.closest("a"))return;
-  const button=e.target.closest("button,[data-node],[data-ip]");
+  const button=e.target.closest("button,[data-node],[data-ip],[data-wire-hit],[data-wire-label]");
   if(button?.id==="atlasToggle")return atlas.toggle();
   if(button?.id==="socLegend")return flyout(legend.hidden?legend:null);
   if(!legend.contains(e.target))flyout(null);
   if(!button)return;
   const d=button.dataset;
   if(["collapse","socExpand","dismiss"].includes(button.id))return toggleInspector(button.id);
+  if(d.wireHit||d.wireLabel){
+    drawer(true);
+    choose(state.mode==="arch"?"modules":"samples");
+    state.link=d.wireHit??d.wireLabel;
+    state.wireFolds.clear();
+    await render();
+    revealActivity();
+    return;
+  }
   if(button.id==="socHelp")return guide();
   if(button.id==="allWiresBtn"||d.layer) {
     if(d.layer)hidden.has(d.layer)?hidden.delete(d.layer):hidden.add(d.layer);
@@ -447,6 +469,7 @@ app.addEventListener("click",async e=>{
     drawer(true);choose("map");pick("uart");
   }
   else if(d.view){
+    state.link=null;
     if(state.mode==="arch")lessonTab(d.view);
     else choose(d.view);
   }
@@ -499,12 +522,12 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=panel-fsm-1");
+  const {mountReplay}=await import("./soc-replay.js?v=wire-1");
   if(state.mode!=="replay")return;
   replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
     onSpeed(speed){setBeadSpeed(scene,speed);},
     onTraceLoaded(){atlas.render(primaryNode());},
-    showLive(){drawer(true);choose("live");render();}
+    showLive(){drawer(true);if(!state.link)choose("live");render();}
   });
   return render();
 }
