@@ -844,24 +844,64 @@ export function handshakeEndpoints({axi,bus}){
   return ends;
 }
 
-// AXI lanes are sampled alongside their routed inspector fields. For the
-// remaining bundles distinguish handshakes, sustained levels and pin edges.
-function sampleLanes({link,wireLanes},frame,bus,prev){
+// Use the same per-channel owner as the inspector. AW and W need not
+// belong to the same target, and the two sides of the downsizer differ.
+function axiPacket(link,{name,status},s,bits){
+  if(status!=="fire"&&status!=="wait")return;
+  const [from,to]=link.split("-"),ch=name.toLowerCase();
+  const m=from==="xbar"?routedMaster(s,Number(nodes[to].port.slice(1)),ch):Number(from==="dma");
+  const key=(to==="down"?"ds.s_":"m"+m+".")+ch;
+  const resp=s[key+"resp"];
+  if(name==="B"||name==="R"&&resp>=2){
+    if(responses[resp])return {value:responses[resp],error:resp>=2};
+    return;
+  }
+  const data=name==="R"||name==="W";
+  const raw=s[key+(data?"data":"addr")];
+  if(raw==null)return;
+  // Wide captures are unpadded hex strings. Never round-trip through Number.
+  if(data&&to==="down"){
+    const digits=raw.toString(16);
+    if(!/^[a-f0-9]+$/i.test(digits))return;
+    const value=digits.length>8?"0x"+digits.slice(0,4)+"…"+digits.slice(-4):hex(raw);
+    return {value,title:bits+"-bit · 0x"+digits};
+  }
+  return {value:hex(raw)};
+}
+
+function sampleLanes({link,wireLanes},frame,bus,prev,prior,bits){
   const {s,changed}=frame;
+  const [a,b,c]=wireLanes;
+  for(const lane of wireLanes)lane.packet=undefined;
+  if(wireLanes.length===5){
+    for(const lane of wireLanes)lane.packet=axiPacket(link,lane,s,bits);
+    return;
+  }
   if(link.startsWith("bridge-")){
     const selected=bus&&link==="bridge-"+bus.id;
     for(const lane of wireLanes){
-      const enabled=selected&&(lane.name!=="WDATA"||bus.write)&&(lane.name!=="RESP"||bus.access);
+      const enabled=selected&&(lane!==b||bus.write)&&(lane!==c||bus.access);
       lane.status=!enabled?"idle":bus.fire?"fire":bus.access?"wait":"setup";
     }
+    if(!selected)return;
+    // PWDATA is held through setup and stalls. PRDATA and the selected
+    // slot's error are meaningful only on the completing access.
+    if(bus.write&&bus.value!=null&&s["bridge.pstrb"]){
+      const byte=bus.offset&3;
+      if(bus.id!=="uart")b.packet={value:hex(bus.value)};
+      else if(bus.offset!=null&&(s["bridge.pstrb"]&(1<<byte)))
+        b.packet={value:hex((bus.value>>>(8*byte))&255,2)};
+    }
+    if(bus.fire&&s["bridge.present"]===1&&s["bridge.win"]===bus.slot&&s["bridge.p_err"]===1)
+      c.packet={value:"SLVERR",error:true};
+    else if(!bus.write&&bus.fire&&bus.value!=null)c.packet={name:"RDATA",value:hex(bus.value)};
+    else if(!bus.write&&!bus.fire&&bus.offset!=null)a.packet={value:hex(bus.offset,3)};
     return;
   }
-  if(wireLanes.length===5)return;
   for(const lane of wireLanes){
     lane.status="idle";
     lane.reverse=lane.dir==="←";
   }
-  const [a,b,c]=wireLanes;
   function fire(lane,on,reverse=lane.reverse){
     if(on){lane.status="fire";lane.reverse=reverse;}
   }
@@ -872,10 +912,20 @@ function sampleLanes({link,wireLanes},frame,bus,prev){
     case "tcm-core":
       if(s["tcm.ext_valid"]){
         a.status=s["tcm.ext_grant"]?"fire":"wait";
+        const address=s["tcm.ext_addr"],data=s["tcm.ext_wdata"];
+        if(address!=null){
+          const write=s["tcm.ext_write"]&&data!=null&&s["tcm.ext_wmask"];
+          a.packet={name:write?"WR":s["tcm.ext_write"]?"REQ":"RD",
+            value:hex(address)+(write?" · "+hex(data):"")};
+        }
+        if(s["tcm.ext_grant"]&&s["tcm.ext_fault"])b.packet={value:"FAULT",error:true};
         if(s["tcm.ext_grant"])b.status=s["tcm.ext_write"]||s["tcm.ext_fault"]?"fire":"grant";
       }
       // Synchronous read data belongs to the preceding accepted request.
-      fire(b,s["tcm.state"]===2&&prev?.["tcm.ext_valid"]&&prev["tcm.ext_grant"]&&!prev["tcm.ext_write"]&&!prev["tcm.ext_fault"]);
+      if(s["tcm.state"]===2&&prev?.["tcm.ext_valid"]&&prev["tcm.ext_grant"]&&prev["tcm.ext_write"]===0&&prev["tcm.ext_fault"]===0){
+        fire(b,true);
+        if(s["tcm.ext_rdata"]!=null)b.packet={value:hex(s["tcm.ext_rdata"])};
+      }
       break;
     case "clint-core":
       level(a,"core.irq_timer");level(b,"core.irq_software");
@@ -890,14 +940,23 @@ function sampleLanes({link,wireLanes},frame,bus,prev){
     case "serial-uart":
       fire(a,s["uart.tx_busy"]&&!s["uart.loopback"]);
       fire(b,changed.has("uart.uart_rxd"));
+      if(frame.tx?.byte!=null)a.packet={value:hex(frame.tx.byte,2)};
       break;
     case "pads-gpio":
       fire(a,changed.has("gpio.gpio_out")||changed.has("gpio.seg_out"));
       fire(b,changed.has("gpio.gpio_in"));
+      if(changed.has("gpio.gpio_out"))a.packet={name:"OUT",value:hex(s["gpio.gpio_out"],4)};
+      if(changed.has("gpio.seg_out"))a.packet={name:"SEG",value:hex(s["gpio.seg_out"])};
+      if(changed.has("gpio.gpio_in"))b.packet={value:hex(s["gpio.gpio_in"],4)};
       break;
     case "sd-spi":{
       const shift=changed.has("spi.spi_sck")&&s["spi.spi_ss_n"]<255;
       fire(a,shift||changed.has("spi.spi_ss_n"));fire(b,shift);fire(c,shift);
+      // io.rx persists for the monitor. Only the completion edge owns a byte.
+      if(prev?.["spi.busy"]===1&&prev["spi.spi_ss_n"]<255&&s["spi.busy"]===0&&frame.io?.rx!=null){
+        fire(c,true);
+        c.packet={value:hex(frame.io.rx,2)};
+      }
       break;
     }
     case "twi-i2c":
@@ -919,11 +978,20 @@ function sampleLanes({link,wireLanes},frame,bus,prev){
       }
       break;
     }
-    case "dramio-sdram":
-      fire(a,!["NOP","—"].includes(command(s)));
-      fire(b,s["sdram.rd_busy"]&&!s["sdram.sdram_dq_oe"]&&changed.has("sdram.sdram_dq_in"),false);
-      fire(b,s["sdram.sdram_dq_oe"],true);
+    case "dramio-sdram":{
+      const cmd=command(s),addr=s["sdram.sdram_addr"];
+      fire(a,!["NOP","—"].includes(cmd));
+      if(["ACT","WR","RD"].includes(cmd)&&addr!=null)a.packet={name:cmd,value:hex(addr,4)};
+      // The CL2 x16 model drives the two halfwords at the next two
+      // pre-edge samples after RD, even if consecutive values are equal.
+      const write=s["sdram.sdram_dq_oe"]===1;
+      const read=s["sdram.sdram_dq_oe"]===0&&[prev,prior].some(row=>row&&command(row)==="RD");
+      const value=s[write?"sdram.sdram_dq_out":"sdram.sdram_dq_in"];
+      fire(b,write||read,write);
+      if((read||write&&s["sdram.sdram_dqm"]!==3)&&value!=null)
+        b.packet={name:write?"DQ16 OUT":"DQ16 IN",value:hex(value,4)};
       break;
+    }
   }
 }
 
@@ -1301,7 +1369,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       if(state.link){
         const prev=adjacentSample(frames,index,-1);
         updateWire(f.s,prev,state.endpoint?snapshot(state.node,f,L,widgets[state.node],name,d):null);
-        if(state.corridor)sampleLanes(state,f,d.bus,prev);
+        if(state.corridor)sampleLanes(state,f,d.bus,prev,adjacentSample(frames,index,-2),trace.meta?.coreAxiDw);
       }
       else if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L,widgets[state.node],name);
       $("#srSampleCycle").textContent=cycleLabel(t,L);
@@ -1331,6 +1399,8 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       const master=wire=>f.ds&&wire==="core-xbar"?"down-xbar":wire;
       captions=captions.filter(({wire,channel})=>{
         if(master(wire)===state.link)return false;
+        // The dimmed M0 captions occupy the only bay below the wide port.
+        if(state.link==="core-down"&&master(wire)==="down-xbar"&&state.wireLanes.some(l=>l.packet))return false;
         // A master packet can travel all the way to the selected slave.
         return !flows.some(flow=>flow.links.includes(state.link)&&flow.links.includes(master(wire))&&
           (!channel||flow.channel===channel));
@@ -1469,7 +1539,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   // Keep both the link and the history entry on the sample the user chose.
   app.addEventListener("pointerdown",e=>{
     if(e.target.id==="srSlider"){stop();preview.hidden=true;}
-    else if(e.target.closest("#socCoreGraphLink,#socCoreMonitorLink,#socCoreStages,[data-wire-hit],[data-wire-label],[data-corridor-lane],[data-lane-tag]"))stop();
+    else if(e.target.closest("#socCoreGraphLink,#socCoreMonitorLink,#socCoreStages,[data-wire-hit],[data-wire-label],[data-corridor-lane],[data-lane-tag],[data-packet-lane]"))stop();
   });
   window.addEventListener("pagehide",stop);
   window.addEventListener("pageshow",e=>{

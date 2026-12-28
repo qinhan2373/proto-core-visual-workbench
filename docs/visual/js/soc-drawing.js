@@ -508,7 +508,7 @@ function corridorRuns({points,a,b},nodes,count){
   return {center:path(0),tracks:offsets.map(path),span,axis:longest.axis,index:runs.indexOf(longest)};
 }
 
-function drawCorridor(edge,{lanes,selected},speed,{center,tracks,span,axis,index}){
+function drawCorridor(edge,{lanes,selected},speed,{center,tracks,span,axis,index,tags}){
   const path=points=>"M"+points.join("L");
   const band=cls=>`<path class="${cls}" d="${path(center)}" stroke-width="${2*span+18}"/>`;
   const length=Math.abs(center[index+1][axis]-center[index][axis]);
@@ -517,9 +517,8 @@ function drawCorridor(edge,{lanes,selected},speed,{center,tracks,span,axis,index
   const height=narrow||lanes.length===3?10.2:12;
   const scale=lanes.length===3 ? .72 : narrow||lanes.length===2 ? .83 : .92;
   const hit=stagger?8:span*2/(lanes.length-1);
-  // Reserve room for concurrent status/value suffixes on long AXI runs.
-  const column=length<80?13.5:length<120?17:22;
-  const labels=[],rails=lanes.map(({name,dir,data,status="static",reverse=dir==="←",value},i)=>{
+  const column=length>=120?22:length>=80?17:13.5;
+  const labels=[],packets=[],rails=lanes.map(({name,dir,data,status="static",reverse=dir==="←",packet},i)=>{
     const points=tracks[i],d=path(points),active=status==="fire";
     const size=points.slice(1).reduce((sum,[x,y],j)=>sum+Math.hypot(x-points[j][0],y-points[j][1]),0);
     const base=Math.max(850,Math.round(size*4)),dur=Math.round(base/speed);
@@ -531,27 +530,32 @@ function drawCorridor(edge,{lanes,selected},speed,{center,tracks,span,axis,index
     const along=(center[index][axis]+center[index+1][axis])/2;
     const at=points[index].slice();
     const direction=Math.sign(center[index+1][axis]-center[index][axis])*(axis?-1:1)*(dir==="←"?-1:1);
-    const suffix=length<120?"":active?" ✓"+(value&&value.length<=3?" 0x"+value:""):
-      status==="wait"||status==="setup"||status==="grant"?" "+status.toUpperCase():"";
-    const label=name+suffix;
-    const width=label.length*(narrow?6:7)+(dir==="⇄"?24:narrow?10:14);
-    const offset=suffix?Math.max(column,width/2+2):column;
-    const shift=narrow?(i%2?8:-13):stagger?(i%2?offset:-offset):0;
+    const width=name.length*(narrow?6:7)+(dir==="⇄"?24:narrow?10:14);
+    const shift=narrow?(i%2?8:-13):stagger?(i%2?column:-column):0;
     // An inside bend shortens just this lane (notably the TCM approach).
     const ends=[points[index][axis],points[index+1][axis]],margin=width/2+2;
     at[axis]=clamp(along+shift,Math.min(...ends)+margin,Math.max(...ends)-margin);
     const arrow=sign=>`<path transform="scale(${sign} 1) translate(${width/2-(narrow?3:4.5)} 0)" d="M-2 -3.5L3 0L-2 3.5Z"/>`;
     const props=`data-state="${status}"${selected===name?' class="lane-selected"':""}`;
+    const w=axis?height:width,h=axis?width:height;
+    tags.push({x:at[0]-w/2,y:at[1]-h/2,w,h});
+    if(packet){
+      const prefix=(packet.name??name)+" "+(active?(packet.error?"!":"✓"):status.toUpperCase());
+      const ink=packet.error?"var(--bad)":active?inks[edge.kind]:"var(--stall)";
+      packets.push(`<g class="soc-packet${packet.error?" sr-error":""}" data-packet-lane="${name}" data-track="${i}" data-state="${status}" style="--ink:${ink}">
+        <title>${prefix} ${packet.title??packet.value}</title>${rect(0,0,0,0,"packet-face",0)}
+        ${text(0,0,`<tspan class="packet-name">${prefix} </tspan><tspan class="packet-value">${packet.value}</tspan>`,"packet-text")}</g>`);
+    }
     labels.push(`<g data-lane-tag="${name}" ${props} transform="translate(${at.join(" ")}) rotate(${axis?-90:0})">
       ${rect(-width/2,-height/2,width,height,"lane-tag",2.5)}
-      <text class="lane-name" x="${dir==="⇄"?0:-direction*(narrow?2.8:3.5)}" transform="scale(1 ${scale})" style="font-size:${narrow?9.5:11.5}px">${label}</text>
+      <text class="lane-name" x="${dir==="⇄"?0:-direction*(narrow?2.8:3.5)}" transform="scale(1 ${scale})" style="font-size:${narrow?9.5:11.5}px">${name}</text>
       ${arrow(direction)}${dir==="⇄"?arrow(-direction):""}</g>`);
     return `<g data-corridor-lane="${name}" ${props} data-dir="${dir}" data-base-dur="${base}">
-      <title>${name} ${dir}${suffix}</title><path class="lane-rail${data?" payload":""}" d="${d}"/>${motion}
+      <title>${name} ${dir}</title><path class="lane-rail${data?" payload":""}" d="${d}"/>${motion}
       <path class="lane-hit" d="${d}" stroke-width="${hit}"/></g>`;
   });
   return `<g class="wire-corridor" style="--bus-ink:${inks[edge.kind]}">
-    ${band("lane-sheet")}${band("lane-tint")}${rails.join("")}${labels.join("")}</g>`;
+    ${band("lane-sheet")}${band("lane-tint")}${rails.join("")}${labels.join("")}${packets.join("")}</g>`;
 }
 
 const oneWay=w=>w.kind==="irq"||w.a==="clock"||w.a==="straps"||w.a==="reset";
@@ -567,6 +571,16 @@ export function drawing({ids,edges,metric,interactive=false,link,corridor,captio
   const secondary=new Set([...legs].flatMap(id=>id.split("-")));
   secondary.delete(edge?.a);
   secondary.delete(edge?.b);
+  if(layout){
+    layout.tags=[];
+    // Keep the latched APB guide visible where it turns into the bridge.
+    if(edge.kind==="apb"&&legs.has("xbar-bridge")){
+      const tail=byId.get("xbar-bridge").points.slice(-4);
+      tail.slice(1).forEach((p,i)=>layout.tags.push(packetSegment(...tail[i],...p)));
+    }
+    if(motion)motion.corridor={...layout,link,foreground:new Set([edge.a,edge.b,...secondary]),
+      count:corridor.lanes.filter(l=>l.packet).length,first:corridor.lanes.findIndex(l=>l.packet)};
+  }
   const guides=context.length?drawFlows(context,links,null,speed,null,guide):"";
   // The guide owns its legs, including any shared with an unrelated beat.
   // Never run background beads through a latched source or the open bundle.
@@ -670,11 +684,12 @@ const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 
 // The channel is the anchor. Prefer a short vertical leader over moving the
 // packet sideways onto the next port. Obstacles are in sheet coordinates.
-export function placePacket({x,y,w,h},obstacles){
+export function placePacket({x,y,w,h},obstacles,search){
   const pad=3,dx=w/2+pad,dy=h/2+pad;
   const free=(cx,cy)=>cx>=dx&&cx<=frames.all[2]-dx&&cy>=dy&&cy<=frames.all[3]-dy&&
     !obstacles.some(b=>cx+dx>b.x&&cx-dx<b.x+b.w&&cy+dy>b.y&&cy-dy<b.y+b.h);
   const box=(cx,cy)=>({x:cx-w/2,y:cy-h/2,w,h});
+  if(search)return search(free,box,dx,dy);
   // First allow fine adjustment within the channel, then clear the wire
   // completely, with room for a visible leader back to its anchor.
   for(let d=0;d<=80;d++){
@@ -738,7 +753,7 @@ function packetObstacles(scene,nodes,k){
   const obstacles=Object.values(nodes);
   for(const rect of scene.querySelectorAll(".pipeline-terminal rect")){
     const n=nodes[rect.closest(".device").dataset.node];
-    obstacles.push({x:n.x+Number(rect.getAttribute("x")),y:n.y+Number(rect.getAttribute("y")),
+    obstacles.push({owner:n.id,x:n.x+Number(rect.getAttribute("x")),y:n.y+Number(rect.getAttribute("y")),
       w:+rect.getAttribute("width"),h:+rect.getAttribute("height")});
   }
   const port=Math.min(17.2,9/k);
@@ -887,6 +902,112 @@ function glide(scene,{packet,line,box,samples},duration,easing){
   flights.set(scene,running);
 }
 
+function mountPacket(scene,p,b,size,anchorX,anchorY){
+  const label=p.querySelector("text"),face=p.querySelector("rect");
+  const {w,h}=b,cx=b.x+w/2,cy=b.y+h/2;
+  p.setAttribute("transform",`translate(${cx} ${cy})`);
+  face.setAttribute("x",-w/2);face.setAttribute("y",-h/2);
+  face.setAttribute("width",w);face.setAttribute("height",h);
+  face.setAttribute("rx",h/2);face.setAttribute("ry",h/2);
+  // In narrow channels spend the side padding before condensing the glyphs.
+  if(size>w-10){
+    label.setAttribute("lengthAdjust","spacingAndGlyphs");
+    label.setAttribute("textLength",w-10);
+  }
+  let line;
+  if(b.leader||(anchorY!=null&&!b.sharedWith&&Math.abs(anchorY-cy)>h/2)){
+    line=document.createElementNS(scene.namespaceURI,"path");
+    line.setAttribute("class","packet-leader");
+    line.setAttribute("stroke",p.style.getPropertyValue("--ink"));
+    line.setAttribute("d",b.leader??`M${anchorX} ${anchorY}V${cy-Math.sign(cy-anchorY)*h/2}`);
+    p.before(line);
+  }
+  return {cx,cy,line};
+}
+
+function packetSegment(x,y,u,v){
+  return {x:Math.min(x,u)-1.5,y:Math.min(y,v)-1.5,w:Math.abs(x-u)+3,h:Math.abs(y-v)+3};
+}
+
+// Search the free rows immediately above and below the bundle. Keep both
+// legs of each leader clear, reserving them for the next simultaneous beat.
+function lanePacket({tracks,tags,index,link,count,first},track,w,obstacles){
+  const points=tracks[track],wide=link==="core-down",master=link.endsWith("-xbar");
+  const blocked=[...obstacles,...tags];
+  const bands=tracks.flatMap(run=>run.slice(1).map(([x,y],i)=>packetSegment(x,y,...run[i])));
+  const hits=(a,b)=>a.x+a.w>b.x&&a.x<b.x+b.w&&a.y+a.h>b.y&&a.y<b.y+b.h;
+  // The gap between the core and downsizer is 22 units high. Park the
+  // first of several M0 packets there and stagger the lower leaders.
+  const upper=link==="down-xbar"&&count>1&&track===first;
+  const stack=master&&count===3;
+  const elbow=stack&&(link==="core-xbar"?track===first:track===1);
+  const h=upper?16:wide&&count===3?15:stack?19:22;
+  // Side docking beyond an APB elbow would put the value over the next slot.
+  const turnCost=link.startsWith("bridge-")?32:6;
+  const anchors=[];
+  points.slice(1).forEach(([u,v],i)=>{
+    const [x,y]=points[i],length=Math.abs(x-u)+Math.abs(y-v);
+    const n=Math.max(1,Math.floor(length/4));
+    for(let j=1;j<=n;j++){
+      const t=j/(n+1);
+      anchors.push({x:x+(u-x)*t,y:y+(v-y)*t,cost:(i===index?0:8)+Math.abs(t-.5)*20});
+    }
+  });
+  anchors.sort((a,b)=>a.cost-b.cost);
+  const walls=[...blocked,...bands].sort((a,b)=>a.x-b.x);
+  return placePacket({w,h},blocked,(free,box,dx,dy)=>{
+    let best,score=Infinity;
+    const rows=new Map(),levels=new Set(walls.flatMap(b=>[b.y-dy,b.y+b.h+dy]));
+    // A row is shared by all candidate attachment points on a straight run.
+    function spans(cy){
+      if(!rows.get(cy))rows.set(cy,walls.filter(b=>cy+dy>b.y&&cy-dy<b.y+b.h));
+      return rows.get(cy);
+    }
+    for(const {x,y,cost} of anchors){
+      if(cost>=score)break;
+      const anchor=packetSegment(x,y,x,y);
+      if(blocked.some(b=>hits(b,anchor)))continue;
+      if(!wide&&free(x,y)&&!bands.some(b=>hits(box(x,y),b)&&b.h>b.w))
+        return {...box(x,y),segments:[]};
+      for(const cy of [y,y-dy-8,y+dy+8,...levels]){
+        const distance=cost+Math.abs(y-cy);
+        if(distance>=score||cy<dy||cy>frames.all[3]-dy||upper&&cy>y)continue;
+        const vertical=packetSegment(x,y,x,cy);
+        if(blocked.some(b=>hits(b,vertical)))continue;
+        // The nearest free centre on this row is either x or at the
+        // padded boundary of one of the obstacles intersecting the row.
+        let left=Math.min(x,frames.all[2]-dx),right=Math.max(x,dx);
+        const row=spans(cy);
+        for(const b of row)if(right>b.x-dx&&right<b.x+b.w+dx)right=b.x+b.w+dx;
+        for(let i=row.length-1;i>=0;i--){
+          const b=row[i];
+          if(left>b.x-dx&&left<b.x+b.w+dx)left=b.x-dx;
+        }
+        const cxList=[left,right,x-w/2-7,x+w/2+7];
+        for(const cx of cxList){
+          const delta=Math.abs(cx-x),side=delta>w/2-h/2;
+          // Leave space at the rim for the remaining parallel leaders.
+          if(wide&&count>1&&cx<x+w/2+5)continue;
+          if(elbow&&cx>x-w/2-5)continue;
+          const penalty=distance+delta*.36+(side?turnCost:0)+(elbow?x-points[0][0]:0);
+          if(penalty>=score||!free(cx,cy))continue;
+          const candidate=box(cx,cy);
+          if(bands.some(b=>hits(b,candidate)))continue;
+          const rim=cx-Math.sign(cx-x)*w/2;
+          if(side&&delta<w/2+5)continue;
+          const end=side?cy:cy-Math.sign(cy-y)*h/2;
+          const segments=[packetSegment(x,y,x,end)];
+          if(side)segments.push(packetSegment(x,cy,rim,cy));
+          if(segments.some(s=>blocked.some(b=>hits(b,s))))continue;
+          score=penalty;
+          best={...candidate,segments,leader:`M${x} ${y}V${end}${side?"H"+rim:""}`};
+        }
+      }
+    }
+    return best;
+  });
+}
+
 function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles,motion,fixed){
   if(!packets.length)return;
   const visible=new Set([...scene.querySelectorAll(".trace")].map(g=>g.dataset.link));
@@ -902,7 +1023,22 @@ function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles,motion,fix
     sum+textWidth(part.textContent,Math.max(13,fontSize),part.classList.contains("packet-value")?700:600),0)));
   const jobs=[],h=clamp(Math.round(fontSize*2.1),22,25);
   packets.forEach((p,i)=>{
-    const label=p.querySelector("text"),face=p.querySelector("rect");
+    if(p.dataset.packetLane){
+      const layout=motion.corridor,track=+p.dataset.track;
+      const dock=walls=>lanePacket(layout,track,sizes[i]+14,walls);
+      let b=dock(obstacles);
+      // A faded device or pad may be in the only nearby bay. Keep the
+      // endpoints, context devices, captions and earlier leaders protected.
+      if(!b||b.segments.some(s=>s.w+s.h>100)){
+        const foreground=obstacles.filter(o=>!(o.owner||o.id)||layout.foreground.has(o.owner??o.id));
+        b=dock(foreground)??b;
+      }
+      if(!b){p.setAttribute("visibility","hidden");return;}
+      p.removeAttribute("visibility");
+      obstacles.push(b,...b.segments);
+      mountPacket(scene,p,b,sizes[i]);
+      return;
+    }
     const x=Number(p.dataset.x),y=Number(p.dataset.y);
     const caption=motion?.captions[i],edge=p.dataset.link&&wires.find(e=>e.id===p.dataset.link);
     const plic=caption?.wire==="xbar-plic";
@@ -916,25 +1052,7 @@ function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles,motion,fix
     if(!b){p.setAttribute("visibility","hidden");return;}
     p.removeAttribute("visibility");
     obstacles.push(b);
-    const {w}=b,cx=b.x+w/2,cy=b.y+h/2;
-    p.setAttribute("transform",`translate(${cx} ${cy})`);
-    face.setAttribute("x",-w/2);face.setAttribute("y",-h/2);
-    face.setAttribute("width",w);face.setAttribute("height",h);
-    face.setAttribute("rx",h/2);face.setAttribute("ry",h/2);
-    // In narrow channels spend the side padding before condensing the glyphs.
-    if(sizes[i]>w-10){
-      label.setAttribute("lengthAdjust","spacingAndGlyphs");
-      label.setAttribute("textLength",w-10);
-    }
-    let line;
-    const anchorY=b.anchorY??y,anchorX=dock?cx:x;
-    if(b.leader||(!b.sharedWith&&Math.abs(anchorY-cy)>h/2)){
-      line=document.createElementNS(scene.namespaceURI,"path");
-      line.setAttribute("class","packet-leader");
-      line.setAttribute("stroke",p.style.getPropertyValue("--ink"));
-      line.setAttribute("d",b.leader??`M${anchorX} ${anchorY}V${cy-Math.sign(cy-anchorY)*h/2}`);
-      p.before(line);
-    }
+    const {cx,cy,line}=mountPacket(scene,p,b,sizes[i],dock?b.x+b.w/2:x,b.anchorY??y);
     if(!motion?.duration)return;
     // CLAIM and COMPLETE follow just the PLIC leg on a parallel lane.
     // Start at the sending port, offset vertically from the AXI payload.
@@ -1147,7 +1265,7 @@ export function mountCamera(svg,scene,onZoom) {
   svg.addEventListener("pointerdown",e=>{
     if(e.button || e.target.closest("[data-node]")) return;
     // Delay capture on a wire so a stationary click reaches its path.
-    const wire=e.target.closest("[data-wire-hit],[data-wire-label],[data-corridor-lane],[data-lane-tag]");
+    const wire=e.target.closest("[data-wire-hit],[data-wire-label],[data-corridor-lane],[data-lane-tag],[data-packet-lane]");
     if(!wire)svg.setPointerCapture(e.pointerId);
     drag={dx:e.clientX-x,dy:e.clientY-y,wire,id:e.pointerId};
   });

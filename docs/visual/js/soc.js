@@ -1,6 +1,6 @@
 import {programArch} from "./soc-single-programs.js?v=wide-programs-1";
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,cancelPacketMotion,setBeadSpeed,mountCamera,inks} from "./soc-drawing.js?v=corridor-2";
+import {drawing,layoutLabels,cancelPacketMotion,setBeadSpeed,mountCamera,inks} from "./soc-drawing.js?v=corridor-3";
 import {mountAtlas} from "./soc-atlas.js?v=pin-widgets-1";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a2";
 import {panel,downsizerWidth,mountWire} from "./soc-panels.js?v=soc-parity-02";
@@ -440,7 +440,7 @@ function pickLane(name){
 }
 app.addEventListener("click",async e=>{
   if(e.target.closest("a"))return;
-  const button=e.target.closest("button,[data-node],[data-ip],[data-wire-hit],[data-wire-label],[data-corridor-lane],[data-lane-tag]");
+  const button=e.target.closest("button,[data-node],[data-ip],[data-wire-hit],[data-wire-label],[data-corridor-lane],[data-lane-tag],[data-packet-lane]");
   if(button?.id==="atlasToggle")return atlas.toggle();
   if(button?.id==="socLegend")return flyout(legend.hidden?legend:null);
   if(!legend.contains(e.target))flyout(null);
@@ -449,9 +449,9 @@ app.addEventListener("click",async e=>{
   if(["collapse","socExpand","dismiss"].includes(button.id))return toggleInspector(button.id);
   if(button.id==="wireToggle")return toggleCorridor();
   if(button.id==="wireReturn")return showWire();
-  if(d.corridorLane||d.laneTag){
+  if(d.corridorLane||d.laneTag||d.packetLane){
     if(e.detail===2)return toggleCorridor();
-    return pickLane(d.corridorLane??d.laneTag);
+    return pickLane(d.corridorLane??d.laneTag??d.packetLane);
   }
   if(d.wireHit||d.wireLabel){
     // The first click rebuilds the SVG. Use the second click's count and
@@ -575,7 +575,7 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=corridor-2");
+  const {mountReplay}=await import("./soc-replay.js?v=corridor-3");
   if(state.mode!=="replay")return;
   replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
     onSpeed(speed){setBeadSpeed(scene,speed);},
