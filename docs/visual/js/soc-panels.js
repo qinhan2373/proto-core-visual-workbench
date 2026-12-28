@@ -221,7 +221,7 @@ export function panel(state,timing,rules,L) {
     if(state.link){
       ids=state.link.split("-");
       edges=links.filter(w=>w.id===state.link);
-      return "";
+      return state.endpoint?modulePanel(node):"";
     }
     if(view==="modules"){
       // The initial Xbar inspector is a real selection, just like a manual pick.
@@ -483,7 +483,7 @@ export function panel(state,timing,rules,L) {
 
 // protosoc.v @ 1b76001. Arrows follow the ordered endpoints in the drawing.
 // Slave ports are projections of the routed master channels, not x_* probes.
-function routedMaster(s,port,ch){
+export function routedMaster(s,port,ch){
   const x=k=>s["xbar."+k];
   if(ch==="r")return [0,1].find(m=>x("r_sel"+m)===port&&s["m"+m+".rvalid"]===1);
   if(ch==="ar")return x("ar_v")===1&&x("ar_t")===port?x("ar_g"):null;
@@ -711,13 +711,36 @@ function bundleLanes(link,groups){
 
 // Keep the disclosure elements mounted while seeking. A manual choice takes
 // precedence over automatic expansion, including on a language/theme redraw.
-export function mountWire(content,state,L,parameters,replay){
+export function mountWire(content,state,L,parameters,replay,detail=""){
   const {link,wireFolds}=state,[a,b]=link.split("-");
   const {title,about,groups,slave}=wireBundle(link,L,parameters);
   const lanes=state.wireLanes=bundleLanes(link,groups);
   const toggle=lanes.length?`<button id="wireToggle" aria-pressed="${state.corridor}">${state.corridor?
     L("收起通道","Collapse lanes"):L("展开通道","Expand lanes")}</button>`:"";
   const arrow=groups.some(g=>g.fields.some(f=>f.dir==="←"))?"⇄":"→";
+  if(state.endpoint){
+    content.innerHTML=`<div class="wire-context">
+      <span>${L("已展开：","Expanded: ")}${wireEndpoint(a,L)} ${arrow} ${wireEndpoint(b,L)}</span>
+      <button id="wireReturn">${L("查看连线","Wire")}</button>
+      <button id="wireToggle">${L("收起通道","Collapse")}</button>
+    </div><div class="wire-detail">${detail}</div>`;
+    // Keep sampling the same lanes without mounting a hidden signal table.
+    const body=content.querySelector(".wire-detail");
+    return (s,prev,html)=>{
+      groups.forEach(({key,fields,master},i)=>{
+        if(!key)return;
+        const m=master(s);
+        sampleAxi(i,fields,fields.map(f=>f.read(s,m)));
+      });
+      body.innerHTML=html;
+    };
+  }
+  function sampleAxi(i,fields,values){
+    const lane=lanes[i];
+    lane.status=values[0]!==1?"idle":values[1]===1?"fire":"wait";
+    const data=fields.findIndex(f=>f.name.endsWith("data"));
+    lane.value=values[data]?.toString(16);
+  }
   const endpoint=id=>`<button data-node="${id}">${wireEndpoint(id,L)} ↗</button>`;
   const signal=({name,dir,bits,desc})=>`<div class="wire-row" data-signal="${name}">
     <i>${dir}</i><code>${name}${bits>1?"["+(bits-1)+":0]":""}</code><span>${desc}</span>${replay?"<b></b>":""}</div>`;
@@ -746,12 +769,7 @@ export function mountWire(content,state,L,parameters,replay){
       const values=fields.map(f=>f.read(s,m));
       if(key){
         const active=values[0]===1;
-        if(state.corridor){
-          const lane=lanes[i];
-          lane.status=!active?"idle":values[1]===1?"fire":"wait";
-          const data=fields.findIndex(f=>f.name.endsWith("data"));
-          lane.value=values[data]?.toString(16);
-        }
+        if(state.corridor)sampleAxi(i,fields,values);
         badge.textContent=active?(slave?"M"+m+" · ":"")+(values[1]===1?L("握手","Transfer"):values[1]===0?L("等待","Wait"):"VALID"):"";
         el.classList.toggle("wire-active",active);
         if(route){

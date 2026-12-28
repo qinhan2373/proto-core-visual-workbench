@@ -1,4 +1,4 @@
-import {mountWire} from "./soc-panels.js?v=soc-parity-02";
+import {mountWire,routedMaster} from "./soc-panels.js?v=soc-parity-02";
 import {nodes,aliases,slots} from "./soc-map.js?v=soc-sta-5";
 import {addressConfig,romSummary} from "./soc-lessons.js?v=soc-address-a2";
 import {adjacentSample,replayGuide} from "./soc-replay-guide.js?v=wide-programs-1";
@@ -385,7 +385,7 @@ function moduleStatus(key,frame,L){
     <div class="sr-status-title">${title}${description?" · "+L(...description):""}${current}</div>${body}</div>`;
 }
 
-function snapshot(id,frame,L,widget,name){
+function snapshot(id,frame,L,widget,name,detail){
   const key=aliases[id]??snapshotGroup[id]??id;
   const {s,changed}=frame;
   const keys=Object.keys(s).filter(k=>k.startsWith(key+".")||key==="xbar"&&/^m[01]\./.test(k)||
@@ -394,8 +394,11 @@ function snapshot(id,frame,L,widget,name){
     k==="plic."+key+"_irq"||key==="clint"&&["core.irq_timer","core.irq_software"].includes(k));
   // Same eligibility as the architecture panel. Boot ROM has no IP report.
   const catalog=nodes[key].ip||key==="rom";
-  const link=catalog?`<a href="../../interactive/proto-core-visual-lab/#catalog/proto-soc/${key}">${L("模块图鉴","Catalog")} ↗</a>`:"";
-  const heading=replayHeading(id==="bridge"?"AXI → APB Bridge":nodes[id].title,link)+pinDemo(id,widget,name,L)+(catalog?moduleStatus(key,frame,L):"");
+  const core=detail&&id==="core";
+  const path=core?"common/top":catalog?"proto-soc/"+key:null;
+  const link=path?`<a href="../../interactive/proto-core-visual-lab/#catalog/${path}">${L("模块图鉴","Catalog")} ↗</a>`:"";
+  const status=core?stageStrip(coreStages(name,frame,detail,L),L):catalog?moduleStatus(key,frame,L):"";
+  const heading=replayHeading(id==="bridge"?"AXI → APB Bridge":nodes[id].title,link)+pinDemo(id,widget,name,L)+status;
   if(!keys.length)return catalog?heading:heading+L("当前配置未启用此模块。","Inactive in this configuration.");
   return `${heading}
     <p>${nodes[aliases[id]??id].instance??nodes[id].sub} · ${L("上升沿前","Before rising edge")} · ${frame.start?L("窗口首拍","Window start"):L("Δ 相比上一拍变化","Δ since last cycle")}</p>
@@ -976,6 +979,84 @@ function replayFlows({s,changed,program},{edges,axi,bus,fault}){
   return flows;
 }
 
+// Follow the bridge FSM backwards only within the current contiguous capture.
+// The address pins and even the active M0 route may already name another job.
+function bridgeSource(frames,details,index,bus){
+  const {write,slot,offset}=bus,addr=0x10000000+slot*4096+offset;
+  const setup=write?5:1,access=setup+1; // axi2apb RSETUP/RACC or WSETUP/WACC
+  if(!Number.isInteger(offset)||offset<0||offset>=4096)return;
+  const now=frames[index].s;
+  let phase=bus.access?access:setup,owner,needData=write;
+  for(let i=index;i>=0&&index-i<64;i--){
+    const {s,segment}=frames[i],d=details[i];
+    if(segment!==frames[index].segment||s["reset.rst"]||s["bridge.state"]!==phase)return;
+    const accepted=ch=>d.axi.find(x=>x.fire&&x.id==="bridge"&&x.ch===ch&&
+      s["xbar."+ch.toLowerCase()+"_fire"]===1&&routedMaster(s,3,ch.toLowerCase())===x.m);
+    if(phase===0){
+      const req=accepted(write?"AW":"AR");
+      if(req?.value!==addr||write&&req.m!==owner)return;
+      if(frames[i].ds&&!req.m&&!frames[i].ds.wide.some(c=>c.ch===req.ch&&c.fire))return;
+      return req.m;
+    }
+    if(s["bridge.addr"]!==addr)return;
+    if(write){
+      if(owner==null)owner=s["xbar.wr_g"];
+      if(s["xbar.wr_busy"]!==1||s["xbar.wr_t"]!==3||s["xbar.wr_g"]!==owner)return;
+    }
+    const prev=adjacentSample(frames,i,-1);
+    if(!prev)return;
+    if(phase===4){ // WWAIT follows AW and ends with the W captured for SETUP.
+      const w=accepted("W");
+      if(needData){
+        if(!w||w.m!==owner||w.value==null||w.value!==now["bridge.pwdata"]||
+          now["bridge.pstrb"]==null||s["m"+owner+".wstrb"]!==now["bridge.pstrb"])return;
+        if(frames[i].ds&&!owner&&s["ds.s_wvalid"]!==1)return;
+        needData=false;
+      }else if(w)return;
+      phase=prev["bridge.state"]===4?4:0;
+      continue;
+    }
+    if(d.bus?.slot!==slot||d.bus.write!==write||d.bus.access!==(phase===access)||
+      s["bridge.win"]!==slot||d.bus.offset!==offset||i!==index&&d.bus.fire)return;
+    if(write&&(s["bridge.pwdata"]!==now["bridge.pwdata"]||s["bridge.pstrb"]!==now["bridge.pstrb"]))return;
+    phase=phase===setup?(write?4:0):prev["bridge.state"]===access?access:setup;
+  }
+}
+
+// Keep the two sides of the downsizer separate. A narrow read can be
+// accumulating while the wide port has no RVALID, or is accepting a write.
+function corridorFlows(link,frames,details,index,flows){
+  const {s,ds}=frames[index],{bus}=details[index],context=[];
+  if(bus?.id&&link==="bridge-"+bus.id){
+    const m=bridgeSource(frames,details,index,bus);
+    if(m==null)return context;
+    const channel=bus.write?"W":"AR";
+    context.push({links:[m?"dma-xbar":ds?"down-xbar":"core-xbar","xbar-bridge"],m,channel,latched:true});
+    if(ds&&!m)context.push({links:["core-down"],m,channel,latched:true});
+    return context;
+  }
+  for(const flow of flows){
+    const {m,channel,links}=flow;
+    if(links.length!==2)continue;
+    const port=Number(nodes[links[1].split("-")[1]].port.slice(1));
+    if(routedMaster(s,port,channel.toLowerCase())!==m)continue;
+    const wide=ds&&m===0&&ds.narrow.some(c=>c.ch===channel)&&ds.wide.find(c=>c.ch===channel);
+    if(!links.includes(link)&&!(link==="core-down"&&wide))continue;
+    context.push(flow);
+    if(!ds||m||link==="core-down")continue;
+    if(wide)context.push({...flow,links:["core-down"],wait:!wide.fire});
+    else if(channel==="R"&&s["ds.rd_busy"]&&s["ds.rd_last_w"]===0){
+      // No wide beat yet. Only show the accepted request if its ID and
+      // routed slave are known in this uninterrupted read assembly.
+      const ar=ds.requests.find(r=>r.ch==="AR");
+      const prior=ar&&adjacentSample(frames,index,ar.t-frames[index].t);
+      if(prior&&prior["m0.arid"]!=null&&prior["m0.arid"]===s["m0.rid"]&&routedMaster(prior,port,"ar")===0)
+        context.push({links:["core-down"],m,channel:"AR",latched:true});
+    }
+  }
+  return context;
+}
+
 function quietCore({datapath,instructions},{axi,bus,edges},L){
   if(axi.length||bus||edges.some(edge=>["irq","pin","tcm","control"].includes(edge.kind)))return "";
   const executing=instructions.find(i=>i.stage==="ex");
@@ -1219,7 +1300,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     }else{
       if(state.link){
         const prev=adjacentSample(frames,index,-1);
-        updateWire(f.s,prev);
+        updateWire(f.s,prev,state.endpoint?snapshot(state.node,f,L,widgets[state.node],name,d):null);
         if(state.corridor)sampleLanes(state,f,d.bus,prev);
       }
       else if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L,widgets[state.node],name);
@@ -1240,7 +1321,13 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     }
     const duration=glide?Math.round(Math.min(1600,Math.max(160,360/speed))):0;
     let captions=d.captions.flatMap(packet=>packet.parts??packet);
+    const context=state.corridor?corridorFlows(state.link,frames,details,index,flows):[];
     if(state.corridor){
+      for(const flow of context)if(flow.latched){
+        if(flow.links.includes("core-down")||flow.links.includes("core-xbar"))handshakes.delete("core");
+        if(flow.links.includes("dma-xbar"))handshakes.delete("dma");
+        if(flow.links.includes("down-xbar"))handshakes.delete("down");
+      }
       const master=wire=>f.ds&&wire==="core-xbar"?"down-xbar":wire;
       captions=captions.filter(({wire,channel})=>{
         if(master(wire)===state.link)return false;
@@ -1249,7 +1336,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
           (!channel||flow.channel===channel));
       });
     }
-    paintGraph({...d,pinWidgets:widgets,captions,speed,duration,ids:[...lit],handshakes,coreDrilldown,flows,meta:trace.meta});
+    paintGraph({...d,context,pinWidgets:widgets,captions,speed,duration,ids:[...lit],handshakes,coreDrilldown,flows,meta:trace.meta});
     app.dataset.cycle=t;app.dataset.scenario=name;app.dataset.program=programBase(name);
   }
   function render(){
@@ -1299,6 +1386,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   async function load(scene,redraw=render,requestedCycle=null,phase=-1){
     const request=++version;
     stop();name=scene;trace=null;details=null;index=null;
+    state.endpoint=false;
     if(phase<0)state.link=null;
     else if(programArch(name)==="single"){
       if(["core-down","down-xbar"].includes(state.link))state.link="core-xbar";

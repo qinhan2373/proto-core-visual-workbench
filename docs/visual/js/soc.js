@@ -1,6 +1,6 @@
 import {programArch} from "./soc-single-programs.js?v=wide-programs-1";
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,cancelPacketMotion,setBeadSpeed,mountCamera,inks} from "./soc-drawing.js?v=corridor-1";
+import {drawing,layoutLabels,cancelPacketMotion,setBeadSpeed,mountCamera,inks} from "./soc-drawing.js?v=corridor-2";
 import {mountAtlas} from "./soc-atlas.js?v=pin-widgets-1";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a2";
 import {panel,downsizerWidth,mountWire} from "./soc-panels.js?v=soc-parity-02";
@@ -20,7 +20,7 @@ if(mode!=="replay"&&resume?.scene&&!url.searchParams.has("scene")&&!url.searchPa
   if(resume.t!=null)url.searchParams.set("t",resume.t);
 }
 const state={mode,view:defaults[mode],node:"xbar",step:0,rule:"sdram_in",mhz:"40",corner:"ss",check:"setup",
-  ip:"axi_xbar",query:"all",sort:"area",lens:"all",selected:false,allWires:false,link:null,corridor:false,lane:null,wireFolds:new Map()};
+  ip:"axi_xbar",query:"all",sort:"area",lens:"all",selected:false,allWires:false,link:null,corridor:false,endpoint:false,lane:null,wireFolds:new Map()};
 const hidden=new Set();
 const scene=$("#socScene"),graph=$("#socGraph");
 let camera,atlas,replay,replayLoading,timing,rules,savedLesson,level=100,scale=1;
@@ -37,7 +37,7 @@ function flyout(which){
   $("#socLegend")?.setAttribute("aria-expanded",!legend.hidden);
 }
 function primaryNode(){
-  if(state.link||app.classList.contains("closed"))return null;
+  if(state.link&&!state.endpoint||app.classList.contains("closed"))return null;
   const {mode,view,node,ip}=state;
   if(mode==="sta"&&view==="ip")return ipNodes[ip];
   if(mode==="arch"||mode==="replay"&&view==="samples")return node;
@@ -111,7 +111,7 @@ function syncCoreLink(coreDrilldown){
   }
   coreLink.setAttribute("href","pipeline.html?"+query);
 }
-function paintGraph({metric,ids,edges,fault,segments,captions,reverse,forward,waiting,bus,handshakes,pinWidgets,coreDrilldown,flows,meta,speed,duration}) {
+function paintGraph({metric,ids,edges,fault,segments,captions,reverse,forward,waiting,bus,handshakes,pinWidgets,coreDrilldown,flows,context,meta,speed,duration}) {
   // Keep the directed lanes for camera re-layout, even on a scrub or at 4×.
   const motion=captions?{duration,captions,routes:[]}:null;
   const {mode,allWires}=state,primary=primaryNode();
@@ -122,7 +122,7 @@ function paintGraph({metric,ids,edges,fault,segments,captions,reverse,forward,wa
   const downCaption=sta?(state.view==="top"?L("顶层未实例化","Not instantiated"):L("独立","IP")+" · "+downsizerWidth(timing)+L(" 位"," bits")):null;
   const focused=document.activeElement?.id==="socCoreGraphLink";
   scene.classList.toggle("wire-inspection",!!state.link);
-  const corridor=state.corridor&&(mode==="arch"||motion)&&{lanes:state.wireLanes,selected:state.lane};
+  const corridor=state.corridor&&(mode==="arch"||motion)&&{lanes:state.wireLanes,selected:state.lane,context};
   scene.innerHTML=drawing({corridor,metric,ids,edges,interactive:mode==="arch"||mode==="replay"&&!!motion,link:state.link,segments,captions,reverse,forward,waiting,bus,handshakes,pinWidgets,hidden,L,sta,allWires,downCaption,meta:motion?meta??{}:null,coreDrilldown,flows,speed,motion});
   if(state.link)for(const flow of scene.querySelectorAll(".sr-flow"))
     flow.classList.toggle("wire-flow",flow.dataset.links.split(" ").includes(state.link));
@@ -140,7 +140,8 @@ function paintGraph({metric,ids,edges,fault,segments,captions,reverse,forward,wa
     wire.classList.toggle("sr-waiting",waiting.has(wire.dataset.link));
   for(const device of scene.querySelectorAll("[data-node]")){
     const id=device.dataset.node;
-    device.classList.toggle("muted-out",id!==primary&&(mode==="replay"||!!lit.size)&&!lit.has(id));
+    const secondary=corridor&&device.parentNode.classList.contains("corridor-context");
+    device.classList.toggle("muted-out",!secondary&&id!==primary&&(mode==="replay"||!!lit.size)&&!lit.has(id));
     device.classList.toggle("lit",lit.has(id));
     device.classList.toggle("wire-end",!!state.link&&lit.has(id));
     device.classList.toggle("sr-error",fault?.node===id);
@@ -219,6 +220,7 @@ async function render(keepInspection=false,requestedMode) {
     changeMode(requestedMode);
   }
   if(!state.link){state.corridor=false;state.lane=null;}
+  if(!state.corridor)state.endpoint=false;
   const {mode,view,lens}=state;
   const switching=app.dataset.mode!==mode;
   const live=mode==="replay";
@@ -241,10 +243,10 @@ async function render(keepInspection=false,requestedMode) {
     control.title=label;control.setAttribute("aria-label",label);
   }
   if(!live)$("#socBand").innerHTML=band;
-  $("#socTabs").innerHTML=tabs.map(([v,title])=>`<button data-view="${v}" aria-pressed="${!state.link&&view===v}">${title}</button>`).join("")+
+  $("#socTabs").innerHTML=tabs.map(([v,title])=>`<button data-view="${v}" aria-pressed="${(!state.link||state.endpoint)&&view===v}">${title}</button>`).join("")+
     `<button id="collapse" title="${L("收起并保留选择","Collapse and keep selection")}">›</button><button id="dismiss" title="${L("关闭并清除选择","Close and clear selection")}">×</button>`;
   if(!live){
-    if(state.link)mountWire($("#socContent"),state,L,timing.designs.protosoc.parameters,false);
+    if(state.link)mountWire($("#socContent"),state,L,timing.designs.protosoc.parameters,false,content);
     else $("#socContent").innerHTML=content;
   }
   const lenses={all:L("全芯片","Whole SoC"),axi:"AXI",apb:"APB",pins:L("引脚","Pins")};
@@ -351,6 +353,11 @@ function showIP(ip) {
   if(ip!=="protosoc"){state.view="ip";state.ip=ip;}
 }
 function pick(id,hit=null) {
+  if(state.corridor&&state.link?.split("-").includes(id)){
+    state.endpoint=true;
+    Object.assign(state,selectLesson(state,id,hit));
+    return;
+  }
   state.link=null;
   if(state.mode==="replay"){state.node=id;choose("samples");return;}
   if(state.mode==="sta") {
@@ -374,7 +381,7 @@ function pick(id,hit=null) {
 function selectDevice(id){
   const learning=state.mode==="arch";
   drawer(true);pick(id);render();
-  revealSelection(id);
+  if(!state.endpoint)revealSelection(id);
   if(learning)atlas.revealSelected(id);
 }
 function popup(title,body,actions="") {
@@ -404,12 +411,20 @@ app.addEventListener("change",e=>{
   if(state.mode==="sdc"||state.mode==="sta")app.querySelector(`select[data-field="${key}"]`)?.focus({preventScroll:true});
 });
 function toggleCorridor(){
+  if(state.endpoint)state.link=null;
   state.corridor=!state.corridor;
   state.lane=null;
   render();
 }
-function pickLane(name){
+function showWire(){
   drawer(true);
+  if(state.endpoint){
+    state.endpoint=false;
+    render();
+  }
+}
+function pickLane(name){
+  showWire();
   state.lane=name;
   for(const el of scene.querySelectorAll("[data-corridor-lane],[data-lane-tag]"))
     el.classList.toggle("lane-selected",(el.dataset.corridorLane??el.dataset.laneTag)===name);
@@ -433,6 +448,7 @@ app.addEventListener("click",async e=>{
   const d=button.dataset;
   if(["collapse","socExpand","dismiss"].includes(button.id))return toggleInspector(button.id);
   if(button.id==="wireToggle")return toggleCorridor();
+  if(button.id==="wireReturn")return showWire();
   if(d.corridorLane||d.laneTag){
     if(e.detail===2)return toggleCorridor();
     return pickLane(d.corridorLane??d.laneTag);
@@ -501,6 +517,7 @@ app.addEventListener("click",async e=>{
     drawer(true);choose("map");pick("uart");
   }
   else if(d.view){
+    if(state.endpoint&&d.view===state.view)return;
     state.link=null;
     if(state.mode==="arch")lessonTab(d.view);
     else choose(d.view);
@@ -530,7 +547,7 @@ app.addEventListener("click",async e=>{
   if(d.mode&&e.detail===0&&document.activeElement===document.body)
     $('.mode-switch [aria-pressed="true"]')?.focus({preventScroll:true});
   if(d.mode&&state.mode!=="replay")revealSelection(primaryNode());
-  else if(d.module||d.node)revealSelection(d.module??d.node);
+  else if((d.module||d.node)&&!state.endpoint)revealSelection(d.module??d.node);
   else if(d.resume||d.inspect||d.pick||d.step!=null)revealSelection(primaryNode());
   else if(d.view&&state.mode!=="replay"||d.ip||d.query||d.rule||button.id==="socTryUart")revealSelection();
   if(!d.mode&&state.mode==="arch"&&e.detail===0&&(!button.isConnected||button.hidden)){
@@ -558,7 +575,7 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=corridor-1");
+  const {mountReplay}=await import("./soc-replay.js?v=corridor-2");
   if(state.mode!=="replay")return;
   replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
     onSpeed(speed){setBeadSpeed(scene,speed);},

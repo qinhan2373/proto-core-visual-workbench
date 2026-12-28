@@ -396,6 +396,14 @@ body.soc #socGraph {
   & .wire-background {
     opacity:.16;
     & :is(.trace.wire-selected,.sr-flow.wire-flow) {display:none}
+    & .device.muted-out:not(:hover,:focus-visible,.preview) {opacity:1}
+  }
+  & .wire-inspection .corridor-context {
+    opacity:.62;
+    & .sr-flow:not(.wire-flow), & .sr-flow.moving .sr-flow-path {opacity:1}
+    & .sr-flow.latched .sr-flow-path {stroke-dasharray:8 5;stroke-width:2.7}
+    & .sr-flow .sr-bead-rim {r:3.4}
+    & .sr-flow .sr-bead-center {r:1.45}
   }
   & .wire-corridor {
     --lane:var(--bus-ink);
@@ -431,4 +439,12 @@ body.soc #socGraph {
 @media (prefers-reduced-motion:reduce) {
   body.soc #socGraph .wire-corridor .lane-bead {display:none}
   body.soc #socGraph .wire-corridor [data-state] .lane-rail {animation:none}
+}
+
+body.soc #socContent .wire-context {
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px;
+  margin-bottom:10px;padding:6px;border-radius:7px;background:var(--surface-2);
+  color:var(--focus-ink);font:600 11px/1.4 var(--sans);
+  & span {flex:1 1 156px;letter-spacing:-.12px;overflow-wrap:anywhere;text-wrap:balance}
+  & button {height:26px;padding:0 5px;font:600 12px var(--sans);box-shadow:none}
 }
