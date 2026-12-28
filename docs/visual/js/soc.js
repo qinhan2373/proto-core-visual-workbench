@@ -1,6 +1,6 @@
 import {programArch} from "./soc-single-programs.js?v=wide-programs-1";
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,cancelPacketMotion,setBeadSpeed,mountCamera,inks} from "./soc-drawing.js?v=wire-1";
+import {drawing,layoutLabels,cancelPacketMotion,setBeadSpeed,mountCamera,inks} from "./soc-drawing.js?v=corridor-1";
 import {mountAtlas} from "./soc-atlas.js?v=pin-widgets-1";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a2";
 import {panel,downsizerWidth,mountWire} from "./soc-panels.js?v=soc-parity-02";
@@ -20,7 +20,7 @@ if(mode!=="replay"&&resume?.scene&&!url.searchParams.has("scene")&&!url.searchPa
   if(resume.t!=null)url.searchParams.set("t",resume.t);
 }
 const state={mode,view:defaults[mode],node:"xbar",step:0,rule:"sdram_in",mhz:"40",corner:"ss",check:"setup",
-  ip:"axi_xbar",query:"all",sort:"area",lens:"all",selected:false,allWires:false,link:null,wireFolds:new Map()};
+  ip:"axi_xbar",query:"all",sort:"area",lens:"all",selected:false,allWires:false,link:null,corridor:false,lane:null,wireFolds:new Map()};
 const hidden=new Set();
 const scene=$("#socScene"),graph=$("#socGraph");
 let camera,atlas,replay,replayLoading,timing,rules,savedLesson,level=100,scale=1;
@@ -45,7 +45,7 @@ function primaryNode(){
 }
 const device=id=>scene.querySelector(`.device[data-node="${id}"]`);
 function revealActivity(focus=false){
-  if(state.link)return camera.reveal([...scene.querySelectorAll(".device.wire-end,.trace.wire-selected")],focus);
+  if(state.link)return camera.reveal([...scene.querySelectorAll(".device.wire-end,.trace.wire-selected,.wire-corridor")],focus);
   camera.reveal([...scene.querySelectorAll(".device.lit,.trace.hot,.sta-pass,.sta-pair,.soc-packet,.packet-leader")],focus);
 }
 function revealSelection(id,focus=false){
@@ -122,7 +122,8 @@ function paintGraph({metric,ids,edges,fault,segments,captions,reverse,forward,wa
   const downCaption=sta?(state.view==="top"?L("顶层未实例化","Not instantiated"):L("独立","IP")+" · "+downsizerWidth(timing)+L(" 位"," bits")):null;
   const focused=document.activeElement?.id==="socCoreGraphLink";
   scene.classList.toggle("wire-inspection",!!state.link);
-  scene.innerHTML=drawing({metric,ids,edges,interactive:mode==="arch"||mode==="replay"&&!!motion,link:state.link,segments,captions,reverse,forward,waiting,bus,handshakes,pinWidgets,hidden,L,sta,allWires,downCaption,meta:motion?meta??{}:null,coreDrilldown,flows,speed,motion});
+  const corridor=state.corridor&&(mode==="arch"||motion)&&{lanes:state.wireLanes,selected:state.lane};
+  scene.innerHTML=drawing({corridor,metric,ids,edges,interactive:mode==="arch"||mode==="replay"&&!!motion,link:state.link,segments,captions,reverse,forward,waiting,bus,handshakes,pinWidgets,hidden,L,sta,allWires,downCaption,meta:motion?meta??{}:null,coreDrilldown,flows,speed,motion});
   if(state.link)for(const flow of scene.querySelectorAll(".sr-flow"))
     flow.classList.toggle("wire-flow",flow.dataset.links.split(" ").includes(state.link));
   scene.querySelector('[data-node="down"]')?.classList.toggle("active-downsizer",active);
@@ -217,6 +218,7 @@ async function render(keepInspection=false,requestedMode) {
     if(requestedMode===state.mode&&$("#socDrawer").hidden)return toggleInspector("socExpand");
     changeMode(requestedMode);
   }
+  if(!state.link){state.corridor=false;state.lane=null;}
   const {mode,view,lens}=state;
   const switching=app.dataset.mode!==mode;
   const live=mode==="replay";
@@ -401,16 +403,46 @@ app.addEventListener("change",e=>{
   if(["ip","query","rule","mhz","corner","check"].includes(key))revealSelection();
   if(state.mode==="sdc"||state.mode==="sta")app.querySelector(`select[data-field="${key}"]`)?.focus({preventScroll:true});
 });
+function toggleCorridor(){
+  state.corridor=!state.corridor;
+  state.lane=null;
+  render();
+}
+function pickLane(name){
+  drawer(true);
+  state.lane=name;
+  for(const el of scene.querySelectorAll("[data-corridor-lane],[data-lane-tag]"))
+    el.classList.toggle("lane-selected",(el.dataset.corridorLane??el.dataset.laneTag)===name);
+  const groups=[...app.querySelectorAll(".wire-panel details")];
+  for(const [i,group] of groups.entries()){
+    const match=group.dataset.group===name;
+    group.classList.toggle("lane-selected",match);
+    if(!match)continue;
+    state.wireFolds.set(i,true);
+    group.open=true;
+    group.scrollIntoView({block:"nearest"});
+  }
+}
 app.addEventListener("click",async e=>{
   if(e.target.closest("a"))return;
-  const button=e.target.closest("button,[data-node],[data-ip],[data-wire-hit],[data-wire-label]");
+  const button=e.target.closest("button,[data-node],[data-ip],[data-wire-hit],[data-wire-label],[data-corridor-lane],[data-lane-tag]");
   if(button?.id==="atlasToggle")return atlas.toggle();
   if(button?.id==="socLegend")return flyout(legend.hidden?legend:null);
   if(!legend.contains(e.target))flyout(null);
   if(!button)return;
   const d=button.dataset;
   if(["collapse","socExpand","dismiss"].includes(button.id))return toggleInspector(button.id);
+  if(button.id==="wireToggle")return toggleCorridor();
+  if(d.corridorLane||d.laneTag){
+    if(e.detail===2)return toggleCorridor();
+    return pickLane(d.corridorLane??d.laneTag);
+  }
   if(d.wireHit||d.wireLabel){
+    // The first click rebuilds the SVG. Use the second click's count and
+    // logical wire identity instead of relying on the removed DOM target.
+    if(e.detail===2&&state.link===(d.wireHit??d.wireLabel)&&state.wireLanes.length)return toggleCorridor();
+    state.corridor=false;
+    state.lane=null;
     drawer(true);
     choose(state.mode==="arch"?"modules":"samples");
     state.link=d.wireHit??d.wireLabel;
@@ -508,7 +540,11 @@ app.addEventListener("click",async e=>{
     ($(target)??$("#socTabs [aria-pressed=true]")).focus({preventScroll:true});
   }
 });
-document.addEventListener("keydown",e=>{if(e.key==="Escape")flyout(null);});
+document.addEventListener("keydown",e=>{
+  if(e.key!=="Escape")return;
+  flyout(null);
+  if(state.corridor&&!modal.open)toggleCorridor();
+});
 graph.addEventListener("keydown",e=>{
   if(e.target.matches("[data-node]")&&["Enter"," "].includes(e.key)){
     const id=e.target.dataset.node;
@@ -522,7 +558,7 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=wire-1");
+  const {mountReplay}=await import("./soc-replay.js?v=corridor-1");
   if(state.mode!=="replay")return;
   replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
     onSpeed(speed){setBeadSpeed(scene,speed);},

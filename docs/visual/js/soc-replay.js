@@ -841,6 +841,89 @@ export function handshakeEndpoints({axi,bus}){
   return ends;
 }
 
+// AXI lanes are sampled alongside their routed inspector fields. For the
+// remaining bundles distinguish handshakes, sustained levels and pin edges.
+function sampleLanes({link,wireLanes},frame,bus,prev){
+  const {s,changed}=frame;
+  if(link.startsWith("bridge-")){
+    const selected=bus&&link==="bridge-"+bus.id;
+    for(const lane of wireLanes){
+      const enabled=selected&&(lane.name!=="WDATA"||bus.write)&&(lane.name!=="RESP"||bus.access);
+      lane.status=!enabled?"idle":bus.fire?"fire":bus.access?"wait":"setup";
+    }
+    return;
+  }
+  if(wireLanes.length===5)return;
+  for(const lane of wireLanes){
+    lane.status="idle";
+    lane.reverse=lane.dir==="←";
+  }
+  const [a,b,c]=wireLanes;
+  function fire(lane,on,reverse=lane.reverse){
+    if(on){lane.status="fire";lane.reverse=reverse;}
+  }
+  function level(lane,key,high=1){
+    if(s[key]===high)lane.status=changed.has(key)?"fire":"level";
+  }
+  switch(link){
+    case "tcm-core":
+      if(s["tcm.ext_valid"]){
+        a.status=s["tcm.ext_grant"]?"fire":"wait";
+        if(s["tcm.ext_grant"])b.status=s["tcm.ext_write"]||s["tcm.ext_fault"]?"fire":"grant";
+      }
+      // Synchronous read data belongs to the preceding accepted request.
+      fire(b,s["tcm.state"]===2&&prev?.["tcm.ext_valid"]&&prev["tcm.ext_grant"]&&!prev["tcm.ext_write"]&&!prev["tcm.ext_fault"]);
+      break;
+    case "clint-core":
+      level(a,"core.irq_timer");level(b,"core.irq_software");
+      break;
+    case "sys-core":
+      level(a,"sys.core_rst");fire(a,changed.has("reset.reset_vector"));level(b,"core.halted");
+      break;
+    case "clock-reset":
+      // clk is implicit in the pre-edge capture, not a sampled data beat.
+      level(b,"straps.rst_n",0);fire(b,changed.has("straps.rst_n"));
+      break;
+    case "serial-uart":
+      fire(a,s["uart.tx_busy"]&&!s["uart.loopback"]);
+      fire(b,changed.has("uart.uart_rxd"));
+      break;
+    case "pads-gpio":
+      fire(a,changed.has("gpio.gpio_out")||changed.has("gpio.seg_out"));
+      fire(b,changed.has("gpio.gpio_in"));
+      break;
+    case "sd-spi":{
+      const shift=changed.has("spi.spi_sck")&&s["spi.spi_ss_n"]<255;
+      fire(a,shift||changed.has("spi.spi_ss_n"));fire(b,shift);fire(c,shift);
+      break;
+    }
+    case "twi-i2c":
+      for(const lane of wireLanes){
+        const line="i2c.i2c_"+lane.name.toLowerCase();
+        fire(lane,changed.has(line+"_in")||lane===b&&s["i2c.sample"],false);
+        fire(lane,changed.has(line+"_oe"),true);
+      }
+      break;
+    case "flash-norctl":{
+      const shift=s["nor.nor_cs_n"]===0&&[1,2].includes(s["nor.state"]);
+      fire(a,shift||changed.has("nor.nor_cs_n"));
+      // Single SPI drives IO0 even while IO1 returns data (OE = 0xd).
+      // XIP always reads. The indirect command's op_read is not captured.
+      if(shift&&s["nor.state"]===1)fire(b,s["nor.nor_io_oe"]&1,true);
+      if(shift&&s["nor.state"]===2){
+        if(s["nor.owner_xip"])fire(b,true,false);
+        else b.status="level";
+      }
+      break;
+    }
+    case "dramio-sdram":
+      fire(a,!["NOP","—"].includes(command(s)));
+      fire(b,s["sdram.rd_busy"]&&!s["sdram.sdram_dq_oe"]&&changed.has("sdram.sdram_dq_in"),false);
+      fire(b,s["sdram.sdram_dq_oe"],true);
+      break;
+  }
+}
+
 function replayFlows({s,changed,program},{edges,axi,bus,fault}){
   const flows=[];
   const add=(links,channel,options={})=>flows.push({links,channel,reverse:false,wait:false,background:false,...options});
@@ -1134,7 +1217,11 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       consoleScroll.disconnect();
       if(screen)consoleScroll.observe(screen);
     }else{
-      if(state.link)updateWire(f.s,adjacentSample(frames,index,-1));
+      if(state.link){
+        const prev=adjacentSample(frames,index,-1);
+        updateWire(f.s,prev);
+        if(state.corridor)sampleLanes(state,f,d.bus,prev);
+      }
       else if(state.view==="samples")content.innerHTML=snapshot(state.node,f,L,widgets[state.node],name);
       $("#srSampleCycle").textContent=cycleLabel(t,L);
     }
@@ -1152,7 +1239,16 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       if(wide.length)lit.add("core");
     }
     const duration=glide?Math.round(Math.min(1600,Math.max(160,360/speed))):0;
-    const captions=d.captions.flatMap(packet=>packet.parts??packet);
+    let captions=d.captions.flatMap(packet=>packet.parts??packet);
+    if(state.corridor){
+      const master=wire=>f.ds&&wire==="core-xbar"?"down-xbar":wire;
+      captions=captions.filter(({wire,channel})=>{
+        if(master(wire)===state.link)return false;
+        // A master packet can travel all the way to the selected slave.
+        return !flows.some(flow=>flow.links.includes(state.link)&&flow.links.includes(master(wire))&&
+          (!channel||flow.channel===channel));
+      });
+    }
     paintGraph({...d,pinWidgets:widgets,captions,speed,duration,ids:[...lit],handshakes,coreDrilldown,flows,meta:trace.meta});
     app.dataset.cycle=t;app.dataset.scenario=name;app.dataset.program=programBase(name);
   }
@@ -1285,7 +1381,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   // Keep both the link and the history entry on the sample the user chose.
   app.addEventListener("pointerdown",e=>{
     if(e.target.id==="srSlider"){stop();preview.hidden=true;}
-    else if(e.target.closest("#socCoreGraphLink,#socCoreMonitorLink,#socCoreStages,[data-wire-hit],[data-wire-label]"))stop();
+    else if(e.target.closest("#socCoreGraphLink,#socCoreMonitorLink,#socCoreStages,[data-wire-hit],[data-wire-label],[data-corridor-lane],[data-lane-tag]"))stop();
   });
   window.addEventListener("pagehide",stop);
   window.addEventListener("pageshow",e=>{

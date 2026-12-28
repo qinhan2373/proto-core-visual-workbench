@@ -383,8 +383,9 @@ const beadDuration=(base,speed)=>Math.round(base/Math.min(2,Math.max(.25,speed))
 // each bead's stagger) when changing duration on an already running route.
 export function setBeadSpeed(scene,speed){
   const now=scene.ownerSVGElement.getCurrentTime()*1000;
-  for(const flow of scene.querySelectorAll(".sr-flow.moving")){
-    const duration=beadDuration(+flow.dataset.baseDur,speed);
+  for(const flow of scene.querySelectorAll(".sr-flow.moving,.wire-corridor [data-base-dur]")){
+    const base=+flow.dataset.baseDur;
+    const duration=flow.hasAttribute("data-corridor-lane")?Math.round(base/speed):beadDuration(base,speed);
     for(const bead of flow.querySelectorAll("animateMotion")){
       const old=parseFloat(bead.getAttribute("dur"));
       if(old===duration)continue;
@@ -443,9 +444,100 @@ function packetText(label){
     .map((part,i)=>part?`<tspan class="${i%2?"packet-value":"packet-name"}">${part}</tspan>`:"").join("");
 }
 
+// Offset the supporting lines, then intersect each adjacent pair. Adjust
+// only corridor axes. The sheet and its crossing/packet routes stay intact.
+function corridorRuns({points,a,b},nodes,count){
+  const offsets=count===5?[-17,-9,-1,9,17]:count===3?[-11,0,11]:[-6.5,6.5];
+  const span=offsets.at(-1);
+  const runs=points.slice(1).map((p,i)=>{
+    const start=points[i],axis=Number(start[0]===p[0]),cross=1-axis;
+    const sign=Math.sign(p[axis]-start[axis]);
+    return {axis,cross,sign,normal:axis?-sign:sign,center:start[cross],span,
+      length:Math.abs(p[axis]-start[axis])};
+  });
+  // Straight sides start after the chamfers. Leave room for a thick stroke
+  // and keep the innermost turn clear of a short terminal stub.
+  function dock(node,run,end,neighbor,inward){
+    const {cross}=run,bridge=node.id==="bridge";
+    const base=cross?node.y:node.x,size=cross?node.h:node.w;
+    const cut=bridge?(cross?10:12):cross?8:11;
+    let lo=base+cut+2,hi=base+size-cut-2;
+    if(neighbor){
+      const limit=end[cross]+neighbor.sign*inward*6;
+      if(neighbor.sign*inward>0)lo=Math.max(lo,limit);
+      else hi=Math.min(hi,limit);
+    }
+    run.span=Math.min(span,(hi-lo)/2);
+    run.center=clamp(run.center,lo+run.span,hi-run.span);
+  }
+  dock(nodes[a],runs[0],points.at(-1),runs.length===2?runs[1]:null,-1);
+  dock(nodes[b],runs.at(-1),points[0],runs.length===2?runs[0]:null,1);
+  for(const i of [0,runs.length-1]){
+    const run=runs[i],other=runs[i===0?1:i-1];
+    if(!other)continue;
+    const end=points[i===0?0:points.length-1][run.axis];
+    const sign=i===0?run.sign:-run.sign;
+    other.center=end+sign*Math.max(sign*(other.center-end),other.span+6);
+  }
+  const path=offset=>points.map((p,i)=>{
+    const q=p.slice();
+    for(const r of [runs[i-1],runs[i]])if(r)q[r.cross]=r.center+r.normal*offset*r.span/span;
+    return q;
+  });
+  const longest=runs.reduce((a,b)=>a.length>=b.length?a:b);
+  return {center:path(0),tracks:offsets.map(path),span,axis:longest.axis,index:runs.indexOf(longest)};
+}
+
+function drawCorridor(edge,nodes,{lanes,selected},speed){
+  const {center,tracks,span,axis,index}=corridorRuns(edge,nodes,lanes.length);
+  const path=points=>"M"+points.join("L");
+  const band=cls=>`<path class="${cls}" d="${path(center)}" stroke-width="${2*span+18}"/>`;
+  const length=Math.abs(center[index+1][axis]-center[index][axis]);
+  const stagger=lanes.length===5;
+  const narrow=length<60;
+  const height=narrow||lanes.length===3?10.2:12;
+  const scale=lanes.length===3 ? .72 : narrow||lanes.length===2 ? .83 : .92;
+  const hit=stagger?8:span*2/(lanes.length-1);
+  // Reserve room for concurrent status/value suffixes on long AXI runs.
+  const column=length<80?13.5:length<120?17:22;
+  const labels=[],rails=lanes.map(({name,dir,data,status="static",reverse=dir==="←",value},i)=>{
+    const points=tracks[i],d=path(points),active=status==="fire";
+    const size=points.slice(1).reduce((sum,[x,y],j)=>sum+Math.hypot(x-points[j][0],y-points[j][1]),0);
+    const base=Math.max(850,Math.round(size*4)),dur=Math.round(base/speed);
+    const count=Math.max(2,Math.ceil(size/90));
+    const motion=active?Array.from({length:count},(_,j)=>
+      `<g class="lane-bead"><circle r="3.1"/><circle r="1.45"/>
+        <animateMotion path="${reverse?path(points.toReversed()):d}" dur="${dur}ms" begin="-${(j+.25)*dur/count}ms" repeatCount="indefinite"/></g>`).join(""):"";
+    // Two columns keep the glyphs larger than the rail pitch, even at Fit.
+    const along=(center[index][axis]+center[index+1][axis])/2;
+    const at=points[index].slice();
+    const direction=Math.sign(center[index+1][axis]-center[index][axis])*(axis?-1:1)*(dir==="←"?-1:1);
+    const suffix=length<120?"":active?" ✓"+(value&&value.length<=3?" 0x"+value:""):
+      status==="wait"||status==="setup"||status==="grant"?" "+status.toUpperCase():"";
+    const label=name+suffix;
+    const width=label.length*(narrow?6:7)+(dir==="⇄"?24:narrow?10:14);
+    const offset=suffix?Math.max(column,width/2+2):column;
+    const shift=narrow?(i%2?8:-13):stagger?(i%2?offset:-offset):0;
+    // An inside bend shortens just this lane (notably the TCM approach).
+    const ends=[points[index][axis],points[index+1][axis]],margin=width/2+2;
+    at[axis]=clamp(along+shift,Math.min(...ends)+margin,Math.max(...ends)-margin);
+    const arrow=sign=>`<path transform="scale(${sign} 1) translate(${width/2-(narrow?3:4.5)} 0)" d="M-2 -3.5L3 0L-2 3.5Z"/>`;
+    const props=`data-state="${status}"${selected===name?' class="lane-selected"':""}`;
+    labels.push(`<g data-lane-tag="${name}" ${props} transform="translate(${at.join(" ")}) rotate(${axis?-90:0})">
+      ${rect(-width/2,-height/2,width,height,"lane-tag",2.5)}
+      <text class="lane-name" x="${dir==="⇄"?0:-direction*(narrow?2.8:3.5)}" transform="scale(1 ${scale})" style="font-size:${narrow?9.5:11.5}px">${label}</text>
+      ${arrow(direction)}${dir==="⇄"?arrow(-direction):""}</g>`);
+    return `<g data-corridor-lane="${name}" ${props} data-dir="${dir}" data-base-dur="${base}">
+      <title>${name} ${dir}${suffix}</title><path class="lane-rail${data?" payload":""}" d="${d}"/>${motion}
+      <path class="lane-hit" d="${d}" stroke-width="${hit}"/></g>`;
+  });
+  return `<g class="wire-corridor" style="--bus-ink:${inks[edge.kind]}">
+    ${band("lane-sheet")}${band("lane-tint")}${rails.join("")}${labels.join("")}</g>`;
+}
+
 const oneWay=w=>w.kind==="irq"||w.a==="clock"||w.a==="straps"||w.a==="reset";
 
-export function drawing({ids,edges,metric,interactive=false,link,captions,reverse:returns,forward,waiting,bus,handshakes,pinWidgets,hidden,L,sta,allWires,segments,downCaption,coreDrilldown,flows=[],meta,speed=1,motion}) {
+export function drawing({ids,edges,metric,interactive=false,link,corridor,captions,reverse:returns,forward,waiting,bus,handshakes,pinWidgets,hidden,L,sta,allWires,segments,downCaption,coreDrilldown,flows=[],meta,speed=1,motion}) {
   const sheet=replaySheet(meta),{nodes,links}=sheet,wide=meta?.downsizerActive===true;
   if(motion)motion.sheet=sheet;
   const byId=new Map(links.map(edge=>[edge.id,edge]));
@@ -498,7 +590,7 @@ export function drawing({ids,edges,metric,interactive=false,link,captions,revers
     return `<circle cx="${x}" cy="${y}" r="4" fill="${color}"/>`;
   }).join("");
   const notes=shown.filter(w=>w.kind==="axi").map(w=>{
-    if(w.id==="core-down")return "";
+    if(w.id==="core-down"||corridor&&w.id===link)return "";
     const fromMaster=w.b==="xbar",n=nodes[fromMaster?w.a:w.b];
     const label=fromMaster?(w.a==="dma"?"M1":"M0"):n.port;
     const hot=active.has(w.id)||flowLinks.has(w.id);
@@ -529,9 +621,13 @@ export function drawing({ids,edges,metric,interactive=false,link,captions,revers
   const pairLink=paired?`<g class="sta-pair" data-instance="u_nor"><path d="M${links.find(e=>e.id==="norctl-nor").points.join("L")}"/>
     ${text(898,242,"u_nor","wire-note sta")}</g>`:"";
   const flowOverlay=flows.length?'<g aria-hidden="true" class="sr-flows">'+drawFlows(flows,links,groupedFlows,speed,motion)+'</g>':"";
-  return `<defs>${defs}</defs>${groups}${wires}${dots}${pairLink}${timingOverlay(segments)}${flowOverlay?"":notes}
+  const device=n=>symbol(n,metric(n),L,active,downCaption,handshakes?.has(n.id),coreDrilldown,wide,pinWidgets?.[n.id]);
+  const edge=corridor&&byId.get(link);
+  const background=`${groups}${wires}${dots}${pairLink}${timingOverlay(segments)}${flowOverlay?"":notes}
     ${text(243,524,"0x1000_0000 · 16 × 4 KiB","island-label")}
-    ${Object.values(nodes).map(n=>symbol(n,metric(n),L,active,downCaption,handshakes?.has(n.id),coreDrilldown,wide,pinWidgets?.[n.id])).join("")}${flowOverlay}${flowOverlay?notes:""}${chips}`;
+    ${Object.values(nodes).filter(n=>!edge||n.id!==edge.a&&n.id!==edge.b).map(device).join("")}${flowOverlay}${flowOverlay?notes:""}${chips}`;
+  const layer=edge?`<g class="wire-background">${background}</g>${drawCorridor(edge,nodes,corridor,speed)}${device(nodes[edge.a])}${device(nodes[edge.b])}`:background;
+  return `<defs>${defs}</defs>${layer}`;
 }
 
 const frames={all:[0,0,1246,851],axi:[0,0,1246,489],apb:[0,491,1118,199],pins:[0,575,1246,276]};
@@ -802,7 +898,7 @@ function layoutPackets(scene,fontSize,{nodes,links},packets,obstacles,motion,fix
       line.setAttribute("class","packet-leader");
       line.setAttribute("stroke",p.style.getPropertyValue("--ink"));
       line.setAttribute("d",b.leader??`M${anchorX} ${anchorY}V${cy-Math.sign(cy-anchorY)*h/2}`);
-      scene.insertBefore(line,p);
+      p.before(line);
     }
     if(!motion?.duration)return;
     // CLAIM and COMPLETE follow just the PLIC leg on a parallel lane.
@@ -924,7 +1020,9 @@ export function mountCamera(svg,scene,onZoom) {
   const app=svg.closest("#app");
   const [nav,rail,drawer,foot,transport]=[".mc-canvas-nav",".atlas-rail","#socDrawer","#socFoot","#socTransport"].map(s=>app.querySelector(s));
   const legend=app.querySelector("#socLegendCard");
+  let flight;
   const paint=()=>{
+    flight?.cancel();
     scene.setAttribute("transform",`translate(${x} ${y}) scale(${k})`);
     const {l,t,w,h}=area;
     onZoom(Math.round(100*k),{x:(l-x)/k,y:(t-y)/k,width:w/k,height:h/k},preset,k);
@@ -966,6 +1064,13 @@ export function mountCamera(svg,scene,onZoom) {
     layout();
   }
   function reveal(elements,focus=false){
+    const transform=()=>`translate(${x}px,${y}px) scale(${k})`;
+    const start=transform();
+    frame(elements,focus);
+    if(focus&&scene.querySelector(".wire-corridor")&&!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      flight=scene.animate({transform:[start,transform()]},{duration:280,easing:"ease-out"});
+  }
+  function frame(elements,focus){
     if(!elements.length)return;
     layout();
     const box=svg.getBoundingClientRect();
@@ -979,6 +1084,10 @@ export function mountCamera(svg,scene,onZoom) {
       const left=edge("left",Math.min),top=edge("top",Math.min);
       const target={l:(left-box.left-x)/k,t:(top-box.top-y)/k,
         w:(edge("right",Math.max)-left)/k,h:(edge("bottom",Math.max)-top)/k};
+      if(focus&&scene.querySelector(".wire-corridor")){
+        // Include the outline, halo and overhanging terminal pads at Focus.
+        target.l-=12;target.t-=12;target.w+=24;target.h+=24;
+      }
       const next=frameTarget(area,{x,y,k},target,focus&&pass===0);
       const resized=Math.abs(next.k-k)>1e-6;
       if(!resized&&Math.abs(next.x-x)<.01&&Math.abs(next.y-y)<.01)return;
@@ -1003,7 +1112,7 @@ export function mountCamera(svg,scene,onZoom) {
   svg.addEventListener("pointerdown",e=>{
     if(e.button || e.target.closest("[data-node]")) return;
     // Delay capture on a wire so a stationary click reaches its path.
-    const wire=e.target.closest("[data-wire-hit],[data-wire-label]");
+    const wire=e.target.closest("[data-wire-hit],[data-wire-label],[data-corridor-lane],[data-lane-tag]");
     if(!wire)svg.setPointerCapture(e.pointerId);
     drag={dx:e.clientX-x,dy:e.clientY-y,wire,id:e.pointerId};
   });

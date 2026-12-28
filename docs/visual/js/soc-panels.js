@@ -588,8 +588,9 @@ export function wireBundle(id,L,{CORE_AXI_DW,SDRAM_DQ}){
   }
   switch(id){
     case "clint-core":
-      group("本地中断","Local interrupts","core",
-        ["→","irq_timer",1,"计时器到期","Timer expired"],["→","irq_software",1,"软件置位","Software request"]);
+      group("计时器中断","Timer interrupt","core",
+        ["→","irq_timer",1,"计时器到期","Timer expired"]);
+      group("软件中断","Software interrupt","core",["→","irq_software",1,"软件置位","Software request"]);
       return bundle("CLINT · "+high,"mtime ≥ mtimecmp 时触发计时器中断。将比较值推迟可撤销。写 msip=0 清软件中断。",
         "The timer asserts when mtime ≥ mtimecmp. Advance the deadline to clear it. Write msip=0 to clear the software interrupt.");
     case "plic-core":
@@ -597,10 +598,11 @@ export function wireBundle(id,L,{CORE_AXI_DW,SDRAM_DQ}){
       return bundle("PLIC · "+high,"已使能的挂起源超过阈值时置位。读 claim 领取，清外设源后写 complete。",
         "An enabled pending source above threshold asserts IRQ. Read claim, clear the peripheral source and write complete.");
     case "tcm-core":
-      group("ITCM / DTCM 共享端口","Shared ITCM / DTCM port","tcm",
+      group("共享端口请求","Shared port request","tcm",
         ["→","ext_valid",1,"外部请求","External request"],["→","ext_write",1,"写入为 1","High for write"],
         ["→","ext_addr",32,"字节地址","Byte address"],["→","ext_wdata",32,"写数据","Write data"],
-        ["→","ext_wmask",4,"字节选通","Byte enables"],["←","ext_grant",1,"请求已接收","Request accepted"],
+        ["→","ext_wmask",4,"字节选通","Byte enables"]);
+      group("授权与读回","Grant and readback","tcm",["←","ext_grant",1,"请求已接收","Request accepted"],
         ["←","ext_fault",1,"地址越界","Address fault"],["←","ext_rdata",32,"次拍读回","Next-cycle data"]);
       for(const bank of ["itcm","dtcm"]){
         const label=bank.toUpperCase(),base=bank==="itcm"?"8000":"8010";
@@ -620,9 +622,10 @@ export function wireBundle(id,L,{CORE_AXI_DW,SDRAM_DQ}){
       group("复位输入","Reset input","reset",["→","rst",1,"高有效","Active high"]);
       return bundle("Reset · u_tcm_slave.rst","TCM 从端随系统复位，独立于内核软复位。","System reset clears the TCM slave independently of core soft reset.");
     case "sys-core":
-      group("启动与状态","Boot and status","reset",
+      group("复位与启动","Reset and boot","reset",
         ["→","core_reset_req",1,"请求内核复位","Request core reset","sys.core_rst"],
-        ["→","reset_vector",32,"复位入口","Reset PC"],["←","halted",1,"接 core_halted","To core_halted","core.halted"]);
+        ["→","reset_vector",32,"复位入口","Reset PC"]);
+      group("停机状态","Halt status","core",["←","halted",1,"接 core_halted","To core_halted","core.halted"]);
       return bundle("SYSCTRL · u_sysctrl","SYSCTRL 设置启动地址和软复位，并从 halted 读取停机状态。",
         "SYSCTRL sets the reset vector and soft reset, and reads back halted.");
     case "norctl-nor":
@@ -645,25 +648,29 @@ export function wireBundle(id,L,{CORE_AXI_DW,SDRAM_DQ}){
   const pins=(zh,en)=>bundle("Chip I/O · "+nodes[a].title,zh,en);
   switch(a){
     case "clock":
-      group("时钟与复位","Clock and reset","straps",["→","clk",1,"系统时钟","System clock"],["→","rst_n",1,"低有效","Active low"]);
+      group("时钟","Clock","straps",["→","clk",1,"系统时钟","System clock"]);
+      group("复位","Reset","straps",["→","rst_n",1,"低有效","Active low"]);
       return pins("rst_n 异步拉低复位，释放经两级触发器同步。","Reset asserts asynchronously on rst_n low and releases through two flip-flops.");
     case "straps":
       group("启动配置","Boot configuration","straps",["→","boot_vector",32,"初始入口","Initial PC"]);
       return pins("系统复位期间 SYSCTRL 将 boot_vector 装入 rvec。","SYSCTRL loads boot_vector into rvec during system reset.");
     case "serial":
-      group("串行数据","Serial data","uart",["→","uart_rxd",1,"接收","Receive"],["←","uart_txd",1,"发送","Transmit"]);
+      group("串行发送","Transmit","uart",["←","uart_txd",1,"发送","Transmit"]);
+      group("串行接收","Receive","uart",["→","uart_rxd",1,"接收","Receive"]);
       return pins("UART16550 从 RXD 采样，在 TXD 上逐位发送。","The UART samples RXD and shifts output bits onto TXD.");
     case "pads":
-      group("板级接口","Board I/O","gpio",["→","gpio_in",16,"数字输入","Digital inputs"],
+      group("板级输出","Board outputs","gpio",
         ["←","gpio_out",16,"LED 输出","LED outputs"],["←","seg_out",32,"数码管输出","Display outputs"]);
+      group("数字输入","Digital inputs","gpio",["→","gpio_in",16,"数字输入","Digital inputs"]);
       return pins("GPIO 采样外部输入，分别驱动 LED 与数码管。","GPIO samples the inputs and drives LEDs and the segment display.");
     case "flash":
       group("串行控制","Serial control","nor",["←","nor_cs_n",1,"低有效片选","Active-low select"],["←","nor_sck",1,"串行时钟","Serial clock"]);
       group("三态数据","Tri-state data","nor",["→","nor_io_in",4,"引脚采样","Pin input"],["←","nor_io_out",4,"驱动数据","Output data"],["←","nor_io_oe",4,"逐位使能","Per-bit enable"]);
       return pins("专用 NOR 端口按位控制驱动方向，未使能时释放引脚。","Each NOR data pin is driven only when its enable bit is high.");
     case "sd":
-      group("主机端口","Master port","spi",["←","spi_sck",1,"串行时钟","Serial clock"],["←","spi_ss_n",8,"低有效片选","Active-low selects"],
-        ["←","spi_mosi",1,"主机发送","Master output"],["→","spi_miso",1,"主机接收","Master input"]);
+      group("时钟与片选","Clock and select","spi",["←","spi_sck",1,"串行时钟","Serial clock"],["←","spi_ss_n",8,"低有效片选","Active-low selects"]);
+      group("主机发送","Master output","spi",["←","spi_mosi",1,"主机发送","Master output"]);
+      group("主机接收","Master input","spi",["→","spi_miso",1,"主机接收","Master input"]);
       return pins("SPI 主机输出时钟和片选，按位交换数据。","The SPI master drives clock and chip selects and exchanges data one bit at a time.");
     case "twi":
       for(const line of ["scl","sda"])group(line==="scl"?"SCL · 时钟":"SDA · 数据",line==="scl"?"SCL · Clock":"SDA · Data","i2c",
@@ -683,22 +690,47 @@ export function wireBundle(id,L,{CORE_AXI_DW,SDRAM_DQ}){
   }
 }
 
+// Each lane owns a disclosure. The remaining groups are auxiliary probes.
+// Direction follows the physical endpoints, including pins drawn board first.
+const laneKeys={
+  "tcm-core":["REQ","RSP"],"clint-core":["MTIP","MSIP"],"sys-core":["RST/VEC","HALTED"],
+  "clock-reset":["clk","rst_n"],"serial-uart":["TXD","RXD"],"sd-spi":["SCK/CS","MOSI","MISO"],
+  "twi-i2c":["SCL","SDA"],"flash-norctl":["CS/SCK","IO[3:0]"],
+  "pads-gpio":["OUT/SEG","IN"],"dramio-sdram":["CMD/ADDR","DQ16"]
+};
+function bundleLanes(link,groups){
+  const keys=link.startsWith("bridge-")?["CTRL","WDATA","RESP"]:laneKeys[link];
+  return groups.flatMap(({key,fields},i)=>{
+    const name=key??keys?.[i];
+    if(!name)return [];
+    const dir=fields[0].dir;
+    const both=!key&&fields.some(f=>f.dir!==dir);
+    return [{name,dir:both?"⇄":dir,data:["W","R","WDATA","RESP","DQ16","IO[3:0]"].includes(name)}];
+  });
+}
+
 // Keep the disclosure elements mounted while seeking. A manual choice takes
 // precedence over automatic expansion, including on a language/theme redraw.
 export function mountWire(content,state,L,parameters,replay){
   const {link,wireFolds}=state,[a,b]=link.split("-");
   const {title,about,groups,slave}=wireBundle(link,L,parameters);
+  const lanes=state.wireLanes=bundleLanes(link,groups);
+  const toggle=lanes.length?`<button id="wireToggle" aria-pressed="${state.corridor}">${state.corridor?
+    L("收起通道","Collapse lanes"):L("展开通道","Expand lanes")}</button>`:"";
   const arrow=groups.some(g=>g.fields.some(f=>f.dir==="←"))?"⇄":"→";
   const endpoint=id=>`<button data-node="${id}">${wireEndpoint(id,L)} ↗</button>`;
   const signal=({name,dir,bits,desc})=>`<div class="wire-row" data-signal="${name}">
     <i>${dir}</i><code>${name}${bits>1?"["+(bits-1)+":0]":""}</code><span>${desc}</span>${replay?"<b></b>":""}</div>`;
-  const group=({key,label,fields},i)=>`<details data-group="${key??i}">
-    <summary>${key?key+" · ":""}${label} <small>${fields.length}</small><strong></strong></summary>
+  const group=({key,label,fields},i)=>{
+    const name=key??(state.corridor?lanes[i]?.name:null);
+    return `<details data-group="${name??i}"${name&&name===state.lane?' class="lane-selected"':""}>
+    <summary>${name&&!label.startsWith(name)?name+" · ":""}${label} <small>${fields.length}</small><strong></strong></summary>
     ${replay&&slave?'<div class="wire-route"></div>':""}${fields.map(signal).join("")}</details>`;
+  };
   const note=slave?L("从端值按各通道的仲裁与返回源从主侧还原。","Slave values follow the routed master for each channel. "):
     a==="bridge"?L("PREADY 逐槽取位，读数据和错误仅显示选中槽。","PREADY is per slot. Read data and errors require selection. "):"";
   content.innerHTML=`<article class="wire-panel" data-wire="${link}">
-    <div class="wire-caption">${L("RTL 信号束","RTL signals")}${replay?"<b id=srSampleCycle></b>":""}</div>
+    <div class="wire-caption">${L("RTL 信号束","RTL signals")}${replay?"<b id=srSampleCycle></b>":""}${toggle}</div>
     <h2>${wireEndpoint(a,L)} ${arrow} ${wireEndpoint(b,L)}</h2><strong class="wire-protocol">${title}</strong>
     <div class="connections">${endpoint(a)}${endpoint(b)}</div><p>${about}</p>
     ${groups.map(group).join("")}
@@ -714,6 +746,12 @@ export function mountWire(content,state,L,parameters,replay){
       const values=fields.map(f=>f.read(s,m));
       if(key){
         const active=values[0]===1;
+        if(state.corridor){
+          const lane=lanes[i];
+          lane.status=!active?"idle":values[1]===1?"fire":"wait";
+          const data=fields.findIndex(f=>f.name.endsWith("data"));
+          lane.value=values[data]?.toString(16);
+        }
         badge.textContent=active?(slave?"M"+m+" · ":"")+(values[1]===1?L("握手","Transfer"):values[1]===0?L("等待","Wait"):"VALID"):"";
         el.classList.toggle("wire-active",active);
         if(route){

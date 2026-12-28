@@ -383,3 +383,52 @@ body.soc #socContent .wire-panel {
   & .wire-delta {color:var(--active-ink);background:color-mix(in srgb,var(--active) 13%,var(--surface));border-radius:4px}
   & footer {color:var(--muted);font:11px/1.55 var(--sans);margin-top:11px}
 }
+
+body.soc #socContent .wire-panel {
+  & #wireToggle {
+    height:28px;padding:0 10px;font:650 12px var(--sans);border-radius:6px;
+    color:var(--sheet);background:var(--focus-ink);border-color:var(--focus-ink);
+  }
+  & #wireToggle[aria-pressed=true] {color:var(--focus-ink);background:var(--surface-2)}
+  & .lane-selected summary {box-shadow:inset 3px 0 var(--focus-ink);color:var(--focus-ink)}
+}
+body.soc #socGraph {
+  & .wire-background {
+    opacity:.16;
+    & :is(.trace.wire-selected,.sr-flow.wire-flow) {display:none}
+  }
+  & .wire-corridor {
+    --lane:var(--bus-ink);
+    & .lane-sheet, & .lane-tint {fill:none;stroke:var(--sheet);stroke-opacity:.94;pointer-events:none}
+    & .lane-tint {stroke:var(--focus-ink);stroke-opacity:.055}
+    & [data-state] {cursor:pointer;color:var(--lane)}
+    & [data-state=idle] {--lane:var(--muted)}
+    & [data-state=fire], & [data-state=level], & [data-state=grant] {--lane:var(--active-ink)}
+    & :is([data-state=wait],[data-state=setup]) {--lane:var(--stall)}
+    & .lane-rail {fill:none;stroke:currentColor;stroke-width:1.7}
+    & .lane-rail.payload {stroke-width:3.2}
+    & [data-state=idle] .lane-rail {stroke-width:1.15;opacity:.52}
+    & [data-state=fire] .lane-rail {stroke-width:2.6}
+    & [data-state=fire] .payload {stroke-width:3.7}
+    & :is([data-state=wait],[data-state=setup]) .lane-rail {
+      stroke-dasharray:6 4;animation:sr-wait-pulse 1s ease-in-out infinite alternate;
+    }
+    & .lane-hit {pointer-events:stroke;stroke:transparent;fill:none}
+    & .lane-selected .lane-hit {stroke:currentColor;stroke-opacity:.18}
+    & .lane-bead {fill:currentColor;stroke:var(--sheet);stroke-width:1;pointer-events:none}
+    & .lane-bead circle+circle {fill:white;stroke:none}
+    & [data-lane-tag] {fill:currentColor}
+    & .lane-tag {fill:var(--sheet)}
+    & .lane-name {font:750 11px var(--mono);dominant-baseline:central;fill:currentColor}
+    & :is(.lane-selected,:hover)>.lane-rail {stroke-width:3.8;opacity:1}
+    & :is(.lane-selected,[data-state=fire],[data-lane-tag]:hover) {
+      & .lane-tag {fill:currentColor}
+      & .lane-name, & path:not(.lane-rail,.lane-hit) {fill:var(--sheet)}
+    }
+    & [data-state=idle]:is(.lane-selected,:hover) {--lane:var(--focus-ink)}
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  body.soc #socGraph .wire-corridor .lane-bead {display:none}
+  body.soc #socGraph .wire-corridor [data-state] .lane-rail {animation:none}
+}
