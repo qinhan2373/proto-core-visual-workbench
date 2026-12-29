@@ -112,7 +112,20 @@ body.soc {
   }
   & #socGraph .wire-note.dimmed {fill:var(--muted)}
   & #socGraph .wire-note.sta {fill:var(--soc-sta)}
-  & #socGraph .device {cursor:pointer;outline:none}
+  & #socGraph .device {cursor:pointer;outline:none;--node-focus:var(--focus-ink)}
+  & #app:is([data-mode=arch],[data-mode=replay]) #socGraph .device {
+    &[data-module-role=memory] {--node-focus:light-dark(#116956,#70d7bc)}
+    &[data-module-role=control] {--node-focus:light-dark(#89571e,#efbc78)}
+    &[data-module-role=compute] {--node-focus:light-dark(#684596,#c5a6f4)}
+    &[data-module-role=frontend] {--node-focus:light-dark(#255e89,#88c6f3)}
+    &.interface {--node-focus:light-dark(#466271,#a4c4d0)}
+    &:is(.primary,.wire-end) .pipeline-terminal.lit rect {stroke:var(--node-focus)}
+    &:not(.primary,.wire-end):is(:hover,.preview) .halo {stroke:var(--node-focus);stroke-opacity:.12}
+  }
+  /* Pin widgets retain their activity fill under the selection outline. */
+  & #app[data-mode=replay] #socGraph .device.interface.pins:is(.primary,.wire-end,:hover,.preview) .outline {
+    stroke:var(--node-focus);
+  }
   & #socGraph .device .halo {pointer-events:none;fill:none;stroke:transparent;stroke-linejoin:round;stroke-width:10}
   & #socGraph .symbol-node .outline {stroke:var(--module-border);stroke-width:1.55;fill:var(--module-fill)}
   & #socGraph [data-node=down] .outline {stroke-dasharray:5 4;fill:var(--surface-2)}
@@ -139,22 +152,22 @@ body.soc {
     & .pad {stroke:var(--line-dark)}
   }
   & #socGraph .device.lit:not(.primary) .outline {
-    stroke:color-mix(in srgb,var(--focus-ink) 48%,var(--module-border));stroke-width:1.85;
+    stroke:color-mix(in srgb,var(--node-focus) 48%,var(--module-border));stroke-width:1.85;
   }
-  & #socGraph .device:not(.primary):is(:hover,.preview) .outline {
-    stroke:var(--focus-ink);stroke-width:2.6;stroke-dasharray:7 4;
+  & #socGraph .device:not(.primary,.wire-end):is(:hover,.preview) .outline {
+    stroke:var(--node-focus);stroke-width:2.6;stroke-dasharray:7 4;
   }
   & #socGraph .device:focus-visible, & .atlas-key-preview #socGraph .device.preview {
     outline:2px dotted var(--atlas-blue)!important;outline-offset:3px;
   }
-  & #socGraph .selection-corner {display:none;pointer-events:none;fill:var(--focus-ink)}
+  & #socGraph .selection-corner {display:none;pointer-events:none;fill:var(--node-focus)}
   & #socGraph .device.primary {
     & .selection-corner {display:block}
-    filter:drop-shadow(0 4px 12px color-mix(in srgb,var(--focus-ink) 26%,transparent));
-    & .halo {stroke:var(--focus-ink);stroke-opacity:.24}
+    filter:drop-shadow(0 4px 12px color-mix(in srgb,var(--node-focus) 26%,transparent));
+    & .halo {stroke:var(--node-focus);stroke-opacity:.24}
     & .outline {
-      stroke:var(--focus-ink);stroke-width:3.2;
-      fill:color-mix(in srgb,var(--focus-ink) 11%,var(--module-fill));
+      stroke:var(--node-focus);stroke-width:3.2;
+      fill:color-mix(in srgb,var(--node-focus) 11%,var(--module-fill));
     }
   }
   & #socGraph .metric {fill:var(--surface);stroke:var(--soc-sta)}
@@ -305,7 +318,7 @@ body.soc {
 }
 [data-theme=dark] body.soc {--soc-sta:#d97eb4}
 [data-theme=dark] body.soc #socDrawer {box-shadow:0 5px 18px rgba(0,0,0,.22)}
-[data-theme=dark] body.soc #app:has(#allWiresBtn[aria-pressed=true]) #socGraph .trace.faint:is(.axi,.apb) {
+[data-theme=dark] body.soc #app:has(#allWiresBtn[aria-pressed=true]) #socGraph .trace.faint:is(.axi,.apb):not(.wire-selected) {
   stroke:color-mix(in srgb,var(--ink) 38%,var(--sheet))
 }
 [data-theme=dark] body.soc #socGraph .device.primary .halo {stroke-opacity:.30}
@@ -348,13 +361,23 @@ body.soc #socGraph {
   & .wire-inspection {
     & .trace:not(.wire-selected,:hover) {opacity:.48}
     & .trace.wire-selected {
-      stroke:var(--focus-ink);stroke-width:5;opacity:1;
-      filter:drop-shadow(0 0 3px color-mix(in srgb,var(--focus-ink) 44%,transparent));
+      stroke:var(--ink);stroke-width:5;opacity:1;
+      filter:drop-shadow(0 0 3px color-mix(in srgb,var(--ink) 44%,transparent));
+      &:is(.axi,.apb,.pin) {stroke-dasharray:none}
     }
-    & .device.wire-end.lit .outline {stroke:var(--focus-ink);stroke-width:3}
-    & .device.wire-end .halo {stroke:color-mix(in srgb,var(--focus-ink) 18%,transparent)}
+    /* The trace already follows each live lane. Keep arrows and beads, but
+       don't paint over the dash gaps or recolor the selected pin. */
+    & .trace.wire-selected:is(.irq,.control,.tcm,.pin) ~ .sr-flows .wire-flow .sr-flow-path {
+      stroke-opacity:0;
+    }
+    & .device.wire-end.lit .outline {stroke:var(--node-focus);stroke-width:3}
+    & .device.wire-end .halo {stroke:var(--node-focus);stroke-opacity:.18}
     & .device.muted-out:not(:hover,:focus-visible,.preview) {opacity:.78}
   }
+}
+/* Keep selected pins distinct even when replay marks an active pin green. */
+body.soc #app:is([data-mode=arch],[data-mode=replay]) #socGraph .wire-inspection .trace.pin.wire-selected {
+  stroke:color-mix(in srgb,var(--ink) 68%,var(--text));stroke-width:5;
 }
 body.soc #socContent .wire-panel {
   & .wire-caption {
@@ -408,7 +431,7 @@ body.soc #socGraph {
   & .wire-corridor {
     --lane:var(--bus-ink);
     & .lane-sheet, & .lane-tint {fill:none;stroke:var(--sheet);stroke-opacity:.94;pointer-events:none}
-    & .lane-tint {stroke:var(--focus-ink);stroke-opacity:.055}
+    & .lane-tint {stroke:var(--bus-ink);stroke-opacity:.055}
     & [data-state] {cursor:pointer;color:var(--lane)}
     & [data-state=idle] {--lane:var(--muted)}
     & [data-state=fire], & [data-state=level], & [data-state=grant] {--lane:var(--active-ink)}
@@ -433,7 +456,7 @@ body.soc #socGraph {
       & .lane-tag {fill:currentColor}
       & .lane-name, & path:not(.lane-rail,.lane-hit) {fill:var(--sheet)}
     }
-    & [data-state=idle]:is(.lane-selected,:hover) {--lane:var(--focus-ink)}
+    & [data-state=idle]:is(.lane-selected,:hover) {--lane:var(--bus-ink)}
   }
 }
 @media (prefers-reduced-motion:reduce) {
