@@ -252,7 +252,7 @@ function roundedPath(points,stops){
   return d+"L"+clean.at(-1);
 }
 
-function flowArrow(points,pos=.5){
+function flowArrow(points,pos=.5,vertical=false){
   // Use the longest straight run, clear of ports, bends and master packet leaders.
   let a,b,length=0;
   for(let i=1;i<points.length;i++){
@@ -261,6 +261,8 @@ function flowArrow(points,pos=.5){
   }
   if(length<18)return "";
   const x=a[0]+(b[0]-a[0])*pos,y=a[1]+(b[1]-a[1])*pos,angle=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;
+  if(vertical&&angle===-90)
+    return `<path class="sr-flow-arrow" transform="translate(${x} ${y})" d="M-4 4L0 -2L4 4"/>`;
   return '<path class="sr-flow-arrow" transform="translate('+x+' '+y+') rotate('+angle+')" d="M-4 -4L2 0L-4 4"/>';
 }
 
@@ -450,7 +452,7 @@ function flowPath({reverse,wait,m,background,channels,fault,latched},edges,runs,
   const arrows=wait?"":[
     ...runs.map((run,idx)=>{
       const isShortMaster=edges[idx].b==="xbar"&&edges[idx].a!=="xbar";
-      return flowArrow(directed(edges[idx].id==="xbar"?run.slice(2,4):run),isShortMaster?(reverse?.28:.72):.5);
+      return flowArrow(directed(edges[idx].id==="xbar"?run.slice(2,4):run),isShortMaster?(reverse?.28:.72):.5,motion?.corridor?.axis);
     }),
     ...(inside?[flowArrow(directed(inside.slice(2,4)),.5)]:[])
   ].join("");
@@ -535,6 +537,9 @@ function spreadLanes(edge,nodes,layout){
       return {index:2,points:[[run[0][0],y+11],[x,y+11],[x,y],[u,y],[u,run.at(-1)[1]]]};
     }
     const points=run.map(p=>p.slice()),line=origin+sign*(axis?-offset:offset);
+    // On wide cores the return leaves just above the TCM terminal.
+    if(axis&&edge.id==="tcm-core"&&i===1)
+      points.at(-1)[1]=points.at(-2)[1]=nodes.core.y+65;
     let stop=index;
     // Work backwards so inserting a dogleg cannot change the other index.
     for(const j of [index+1,index]){
@@ -564,7 +569,10 @@ function spreadLanes(edge,nodes,layout){
   }
 }
 
-function laneCapsule({name,status,packet},direction,room){
+// Leave four units beyond each end of the face for stroke and separation.
+const verticalFace=18,verticalClearance=verticalFace/2+4;
+
+function laneCapsule({name,status,packet},direction,room,vertical){
   const prefix=(packet.name??name)+" "+(status==="fire"?(packet.error?"!":"✓"):status.toUpperCase());
   const title=prefix+" "+(packet.title??packet.value);
   const font=room<72?10:room<100?10.5:11.5;
@@ -574,16 +582,57 @@ function laneCapsule({name,status,packet},direction,room){
     value=value.replace(/^0x0+(?=.)/,"0x");
     if(value.length>7&&measure(value)>room-12)value=packet.value.slice(0,4)+"…"+packet.value.slice(-2);
   }
-  const size=measure(value),w=Math.min(room,Math.ceil(size)+15),h=14.5;
-  const arrow=`<polygon fill="var(--ink)" transform="scale(${direction} 1) translate(${w/2-6} 0)" points="-2,-3.4 3,0 -2,3.4"/>`;
-  const label=`<text class="packet-text" x="${-direction*3}" y="0" style="font-size:${font}px;word-spacing:${room<80?-2.5:0}px" textLength="${Math.min(w-13,size)}" lengthAdjust="spacingAndGlyphs"><tspan class="packet-name">${prefix} </tspan><tspan class="packet-value">${value}</tspan></text>`;
+  const size=measure(value),w=Math.min(room,Math.ceil(size)+(vertical?21:15)),h=vertical?verticalFace:14.5;
+  const arrow=vertical?
+    `<polygon fill="var(--ink)" transform="translate(${w/2-9} 0) scale(1 ${direction})" points="-4,-3 0,3 4,-3"/>`:
+    `<polygon fill="var(--ink)" transform="scale(${direction} 1) translate(${w/2-6} 0)" points="-2,-3.4 3,0 -2,3.4"/>`;
+  const rendering=vertical?' text-rendering="geometricPrecision"':"";
+  const label=`<text class="packet-text"${rendering} x="${vertical?-5:-direction*3}" y="0" style="font-size:${font}px;word-spacing:${room<80?-2.5:0}px" textLength="${Math.min(w-(vertical?21:13),size)}" lengthAdjust="spacingAndGlyphs"><tspan class="packet-name">${prefix} </tspan><tspan class="packet-value">${value}</tspan></text>`;
   return {w,body:`<title>${title}</title>${rect(-w/2,-h/2,w,h,"packet-face",h/2)}${label}${arrow}`};
+}
+
+// Keep tags outside the entire sweep from either port. On a simultaneous
+// WR and DQ drive, different travel distances separate the growing faces.
+// Opposing RD and DQ transfers leave the middle free for CMD/ADDR.
+function verticalSlots(lanes,forward,length){
+  const packets=lanes.filter(l=>l.packet);
+  const direction=({dir,reverse=dir==="←"})=>reverse?-forward:forward;
+  const opposing=packets.length===2&&direction(packets[0])!==direction(packets[1]);
+  const inset=packets.length?6:7;
+  let top=inset,bottom=length-inset;
+  const docks=packets.map((lane,i)=>{
+    const fraction=packets.length===1 ? .46 : opposing ? .26 : .34+i*.2;
+    const travel=length<120?17:length*fraction;
+    if(direction(lane)>0){
+      top=Math.max(top,travel+verticalClearance);
+      return travel;
+    }
+    bottom=Math.min(bottom,length-travel-verticalClearance);
+    return length-travel;
+  });
+  return {top,bottom,docks};
+}
+
+function verticalTag({name,dir},direction,props,x,start,{top,bottom}){
+  const both=dir==="⇄",arrows=both?2:1;
+  const pitch=Math.min(13,(bottom-top-4)/(name.length+arrows));
+  const height=pitch*(name.length+arrows)+4,width=14;
+  // Scale a single type size so rounded font metrics cannot consume the
+  // leading between adjacent characters on the shortest pin runs.
+  const step=15,first=-(name.length-1+(both?0:direction))*step/2;
+  const letters=Array.from(name,(ch,i)=>`<tspan x="0" y="${first+i*step}">${ch}</tspan>`).join("");
+  const arrow=sign=>`<path transform="scale(1 ${sign}) translate(0 ${height/2-2-pitch/2})" d="M-3.5 -2L0 3L3.5 -2Z"/>`;
+  return `<g data-lane-tag="${name}" ${props} transform="translate(${x} ${start+(top+bottom)/2})">
+    ${rect(-width/2,-height/2,width,height,"lane-tag",4)}
+    <text class="lane-name" transform="scale(${pitch/step})" style="font-size:12px;text-rendering:geometricPrecision">${letters}</text>
+    ${arrow(direction)}${both?arrow(-direction):""}</g>`;
 }
 
 function drawCorridor(edge,{lanes,selected},speed,{center,tracks,span,axis,index,stops}){
   const path=points=>"M"+points.join("L");
   const band=cls=>`<path class="${cls}" d="${path(center)}" stroke-width="${2*span+18}"/>`;
   const length=Math.abs(center[index+1][axis]-center[index][axis]);
+  const slots=axis&&verticalSlots(lanes,Math.sign(center[index+1][1]-center[index][1]),length);
   const multiple=lanes.filter(l=>l.packet).length>1;
   const stagger=lanes.length===5;
   const narrow=length<60;
@@ -599,35 +648,39 @@ function drawCorridor(edge,{lanes,selected},speed,{center,tracks,span,axis,index
     const motion=active?Array.from({length:count},(_,j)=>
       `<g class="lane-bead"><circle r="3.1"/><circle r="1.45"/>
         <animateMotion path="${reverse?path(points.toReversed()):d}" dur="${dur}ms" begin="-${(j+.25)*dur/count}ms" repeatCount="indefinite"/></g>`).join(""):"";
-    // Two columns keep the glyphs larger than the rail pitch, even at Fit.
     const segment=stops?.[i].index??index;
     const ends=[points[segment][axis],points[segment+1][axis]];
     const along=stops?(ends[0]+ends[1])/2:(center[index][axis]+center[index+1][axis])/2;
     const at=points[segment].slice();
-    const forward=Math.sign(ends[1]-ends[0])*(axis?-1:1);
+    const forward=Math.sign(ends[1]-ends[0]);
     const direction=forward*(dir==="←"?-1:1);
-    const width=name.length*(narrow?6:7)+(dir==="⇄"?24:narrow?10:14);
-    const shift=narrow?(i%2?8:-13):stagger?(i%2?column:-column):0;
-    // An inside bend shortens just this lane (notably the TCM approach).
-    const margin=width/2+2;
-    at[axis]=clamp(along+shift,Math.min(...ends)+margin,Math.max(...ends)-margin);
-    const arrow=sign=>`<path transform="scale(${sign} 1) translate(${width/2-(narrow?3:4.5)} 0)" d="M-2 -3.5L3 0L-2 3.5Z"/>`;
     const props=`data-state="${status}"${selected===name?' class="lane-selected"':""}`;
+    if(axis&&(!packet||name==="CMD/ADDR"))
+      labels.push(verticalTag(lanes[i],direction,props,at[0],along-length/2,slots));
     if(packet){
       const ink=packet.error?"var(--bad)":active?"var(--active-ink)":"var(--stall)";
       // The core's TCM pad protrudes over the lower port at Fit.
       const pad=edge.id==="core-xbar"&&name==="R"?8:0;
       const room=Math.abs(ends[1]-ends[0])-6-pad;
       const staggerRoom=multiple?Math.min(3,room*.05):0;
-      const {w,body}=laneCapsule(lanes[i],reverse?-forward:forward,room-staggerRoom);
-      at[axis]=along+pad/2+(multiple?(i%2?1:-1)*Math.min(15,(room-w)/2):0);
+      // The rightmost DQ rail is 70.5 units from the sheet edge.
+      const {w,body}=laneCapsule(lanes[i],reverse?-forward:forward,axis?132:room-staggerRoom,axis);
+      at[axis]=axis?along-length/2+slots.docks[packets.length]:
+        along+pad/2+(multiple?(i%2?1:-1)*Math.min(15,(room-w)/2):0);
       if(active){
         const start=reverse?points.slice(segment+1).reverse():points.slice(0,segment+1);
         stops[i].trip={points:[...start,at],axis,w};
       }
-      packets.push(`<g class="soc-packet${selected===name?" lane-selected":""}${packet.error?" sr-error":""}" data-packet-lane="${name}" data-track="${i}" data-state="${status}" transform="translate(${at.join(" ")}) rotate(${axis?-90:0})" style="--ink:${ink}">${body}</g>`);
-    }else{
-      labels.push(`<g data-lane-tag="${name}" ${props} transform="translate(${at.join(" ")}) rotate(${axis?-90:0})">
+      packets.push(`<g class="soc-packet${selected===name?" lane-selected":""}${packet.error?" sr-error":""}" data-packet-lane="${name}" data-track="${i}" data-state="${status}" transform="translate(${at.join(" ")}) rotate(0)" style="--ink:${ink}">${body}</g>`);
+    }else if(!axis){
+      // Two columns keep the glyphs larger than the rail pitch, even at Fit.
+      const width=name.length*(narrow?6:7)+(dir==="⇄"?24:narrow?10:14);
+      const shift=narrow?(i%2?8:-13):stagger?(i%2?column:-column):0;
+      // An inside bend shortens just this lane (notably the TCM approach).
+      const margin=width/2+2;
+      at[axis]=clamp(along+shift,Math.min(...ends)+margin,Math.max(...ends)-margin);
+      const arrow=sign=>`<path transform="scale(${sign} 1) translate(${width/2-(narrow?3:4.5)} 0)" d="M-2 -3.5L3 0L-2 3.5Z"/>`;
+      labels.push(`<g data-lane-tag="${name}" ${props} transform="translate(${at.join(" ")}) rotate(0)">
         ${rect(-width/2,-height/2,width,height,"lane-tag",2.5)}
         <text class="lane-name" x="${dir==="⇄"?0:-direction*(narrow?2.8:3.5)}" transform="scale(1 ${scale})" style="font-size:${narrow?9.5:11.5}px">${name}</text>
         ${arrow(direction)}${dir==="⇄"?arrow(-direction):""}</g>`);
@@ -654,7 +707,7 @@ export function drawing({ids,edges,metric,interactive=false,link,corridor,captio
   secondary.delete(edge?.a);
   secondary.delete(edge?.b);
   if(layout){
-    if(motion||corridor.lanes.some(l=>l.packet))spreadLanes(edge,nodes,layout);
+    if(layout.axis||motion||corridor.lanes.some(l=>l.packet))spreadLanes(edge,nodes,layout);
     if(motion)motion.corridor=layout;
   }
   const guides=context.length?drawFlows(context,links,null,speed,null,guide):"";
@@ -1007,13 +1060,18 @@ function glideLane(scene,packet,{points,axis,w},duration){
   let distance=0;
   const keys=[];
   function add(x,y,scale){
-    keys.push({offset:distance,transform:`translate(${x}px,${y}px) rotate(${axis?-90:0}deg) scale(${scale})`});
+    keys.push({offset:distance,transform:`translate(${x}px,${y}px) rotate(0deg) scale(${scale})`});
   }
   add(...points[0],0);
   for(let i=1;i<points.length;i++){
     const [x,y]=points[i],[u,v]=points[i-1],leg=Math.hypot(x-u,y-v);
-    const last=i===points.length-1,clear=w/2+6;
-    if(last&&leg>clear){
+    const last=i===points.length-1,clear=axis?Math.max(verticalClearance,leg*.4):w/2+6;
+    if(last&&axis&&points.length>2){
+      // Stay narrow past the downsizer caption on the bent TCM route.
+      distance+=leg/2;
+      add(x,(v+y)/2,.1);
+      distance-=leg/2;
+    }else if(last&&leg>clear){
       distance+=clear;
       add(u+(x-u)*clear/leg,v+(y-v)*clear/leg,1);
       distance-=clear;
