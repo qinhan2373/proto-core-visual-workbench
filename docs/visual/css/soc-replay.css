@@ -41,8 +41,11 @@ body.soc {
   & #socGraph .packet-value {fill:var(--bus);font-weight:700}
   & #socGraph .packet-leader {fill:none;stroke-width:1.1;opacity:.55;stroke-linejoin:round;pointer-events:none}
   & #socGraph .wire-corridor {
-    & .packet-face {pointer-events:visiblePainted;cursor:pointer;fill:var(--surface)}
-    & .packet-leader {stroke-width:1.5;opacity:.9;stroke-linecap:round}
+    & .packet-face {
+      pointer-events:visiblePainted;cursor:pointer;fill:var(--surface);
+      stroke-width:1.15;filter:drop-shadow(0 1px 1px rgba(15,30,35,.16))
+    }
+    & :is(.lane-selected,:hover)>.packet-face {stroke-width:2}
     & :is([data-state=wait],[data-state=setup]) .packet-name {fill:var(--stall)}
   }
   & #socBand #srStep {font:650 12px/1.35 var(--sans);font-variant-numeric:tabular-nums}

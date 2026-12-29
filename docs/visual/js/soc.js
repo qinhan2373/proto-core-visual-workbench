@@ -1,6 +1,6 @@
 import {programArch} from "./soc-single-programs.js?v=wide-programs-1";
 import {nodes,links,ruleNodes,aliases,ipNodes} from "./soc-map.js?v=soc-sta-5";
-import {drawing,layoutLabels,cancelPacketMotion,setBeadSpeed,mountCamera,inks} from "./soc-drawing.js?v=corridor-3";
+import {drawing,layoutLabels,cancelPacketMotion,setBeadSpeed,mountCamera,inks} from "./soc-drawing.js?v=corridor-4";
 import {mountAtlas} from "./soc-atlas.js?v=pin-widgets-1";
 import {boot,selectLesson,addressConfig} from "./soc-lessons.js?v=soc-address-a2";
 import {panel,downsizerWidth,mountWire} from "./soc-panels.js?v=soc-parity-02";
@@ -426,8 +426,8 @@ function showWire(){
 function pickLane(name){
   showWire();
   state.lane=name;
-  for(const el of scene.querySelectorAll("[data-corridor-lane],[data-lane-tag]"))
-    el.classList.toggle("lane-selected",(el.dataset.corridorLane??el.dataset.laneTag)===name);
+  for(const el of scene.querySelectorAll("[data-corridor-lane],[data-lane-tag],[data-packet-lane]"))
+    el.classList.toggle("lane-selected",(el.dataset.corridorLane??el.dataset.laneTag??el.dataset.packetLane)===name);
   const groups=[...app.querySelectorAll(".wire-panel details")];
   for(const [i,group] of groups.entries()){
     const match=group.dataset.group===name;
@@ -575,9 +575,10 @@ async function read(path,json=true) {
   return json?response.json():response.text();
 }
 async function loadReplay() {
-  const {mountReplay}=await import("./soc-replay.js?v=corridor-3");
+  const {mountReplay}=await import("./soc-replay.js?v=corridor-4");
   if(state.mode!=="replay")return;
   replay=mountReplay({app,L,read,paintGraph,camera,state,url,popup,revealActivity,
+    cancelGlide(){if(state.corridor)cancelPacketMotion(scene);},
     onSpeed(speed){setBeadSpeed(scene,speed);},
     onTraceLoaded(){atlas.render(primaryNode());},
     showLive(){drawer(true);if(!state.link)choose("live");render();}

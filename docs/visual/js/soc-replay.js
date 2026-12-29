@@ -1134,10 +1134,11 @@ function quietCore({datapath,instructions},{axi,bus,edges},L){
   return "";
 }
 
-export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLive,onSpeed,onTraceLoaded,revealActivity}){
+export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLive,onSpeed,onTraceLoaded,cancelGlide,revealActivity}){
   const $=s=>app.querySelector(s),transport=$("#socTransport"),content=$("#socContent");
   const timeline=$(".sr-timeline"),controls=$(".sr-controls");
   const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+  reducedMotion.addEventListener("change",()=>{if(reducedMotion.matches)cancelGlide();});
   // The monitor is replaced on each seek. Follow its output after layout,
   // before paint, without forcing the new monitor to lay out during seek.
   const consoleScroll=new ResizeObserver(entries=>{
@@ -1287,6 +1288,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     }else flushUrl();
   }
   function stop(){
+    cancelGlide();
     clearTimeout(timer);timer=null;
     flushUrl();
     updatePlay();
@@ -1308,7 +1310,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
   // Only phase and window navigation can cross a gap in the capture.
   function scrub(i,dragging=false){
     const {start,end}=currentWindow();
-    seek(Math.max(start,Math.min(i,end)),dragging);
+    seek(Math.max(start,Math.min(i,end)),dragging,true);
   }
   function updateTransport({t,segment}){
     const {start,end,title}=currentWindow(),slider=$("#srSlider"),range=$("#srRange");
@@ -1331,7 +1333,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     if(index===end)stop();
     else if(!timer)updatePlay();
   }
-  function seek(i,dragging=false){
+  function seek(i,dragging=false,step=false){
     if(!trace)return;
     index=i;
     const f=frames[index],{t}=f;
@@ -1339,7 +1341,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
     // Only a new sample within this capture may travel.
     const cycle=String(t),lang=L("zh","en"),theme=document.documentElement.dataset.theme;
     const changed=app.dataset.cycle!=null&&app.dataset.cycle!==cycle;
-    const glide=changed&&!dragging&&speed<4&&!reducedMotion.matches;
+    const glide=changed&&(!state.corridor||step)&&!dragging&&speed<4&&!reducedMotion.matches;
     url.searchParams.set("t",cycle);
     url.searchParams.set("lang",lang);
     url.searchParams.set("theme",theme);
@@ -1576,7 +1578,7 @@ export function mountReplay({app,L,read,paintGraph,camera,state,url,popup,showLi
       if(target!==index)scrub(target,true);
       flushUrl();
     }
-    if(e.target.id==="srSpeed"){speed=Number(e.target.value);onSpeed(speed);if(timer){stop();play();}}
+    if(e.target.id==="srSpeed"){cancelGlide();speed=Number(e.target.value);onSpeed(speed);if(timer){stop();play();}}
     if(e.target.id==="srScene")load(sceneForArch(e.target.value,programArch(name)),showLive);
     if(e.target.id==="srBookmark"&&e.target.value){
       jump(frames.findIndex(f=>f.t===Number(e.target.value)));
