@@ -46,6 +46,7 @@ body.soc {
       stroke-width:1.15;filter:drop-shadow(0 1px 1px rgba(15,30,35,.16))
     }
     & :is(.lane-selected,:hover)>.packet-face {stroke-width:2}
+    & .vertical-data .packet-value {fill:var(--active-ink);font-weight:800}
     & :is([data-state=wait],[data-state=setup]) .packet-name {fill:var(--stall)}
   }
   & #socBand #srStep {font:650 12px/1.35 var(--sans);font-variant-numeric:tabular-nums}

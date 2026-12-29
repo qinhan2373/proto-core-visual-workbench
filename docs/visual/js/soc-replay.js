@@ -908,6 +908,15 @@ function sampleLanes({link,wireLanes},frame,bus,prev,prior,bits){
   function level(lane,key,high=1){
     if(s[key]===high)lane.status=changed.has(key)?"fire":"level";
   }
+  // An active pin can hold its level for many samples. Only a transition
+  // or a real sampling event launches a packet along the rail.
+  function pin(lane,name,value,event,reverse=lane.reverse){
+    if(value!==0&&value!==1)return;
+    lane.packet={name,value:String(value),sample:true};
+    lane.reverse=reverse;
+    lane.status=event?"fire":"level";
+  }
+  const reset=s["reset.rst"]!==0||s["straps.rst_n"]!==1;
   switch(link){
     case "tcm-core":
       if(s["tcm.ext_valid"]){
@@ -938,47 +947,80 @@ function sampleLanes({link,wireLanes},frame,bus,prev,prior,bits){
       level(b,"straps.rst_n",0);fire(b,changed.has("straps.rst_n"));
       break;
     case "serial-uart":
-      fire(a,s["uart.tx_busy"]&&!s["uart.loopback"]);
-      fire(b,changed.has("uart.uart_rxd"));
-      if(frame.tx?.byte!=null)a.packet={value:hex(frame.tx.byte,2)};
+      if(reset||s["uart.loopback"]!==0)break;
+      if(s["uart.tx_busy"]===1)
+        pin(a,"TXD",s["uart.uart_txd"],changed.has("uart.uart_txd"));
+      // No RX busy flag in the capture. Only report observed RX edges.
+      if(changed.has("uart.uart_rxd"))pin(b,"RXD",s["uart.uart_rxd"],true);
       break;
-    case "pads-gpio":
-      fire(a,changed.has("gpio.gpio_out")||changed.has("gpio.seg_out"));
-      fire(b,changed.has("gpio.gpio_in"));
-      if(changed.has("gpio.gpio_out"))a.packet={name:"OUT",value:hex(s["gpio.gpio_out"],4)};
-      if(changed.has("gpio.seg_out"))a.packet={name:"SEG",value:hex(s["gpio.seg_out"])};
-      if(changed.has("gpio.gpio_in"))b.packet={value:hex(s["gpio.gpio_in"],4)};
+    case "pads-gpio":{
+      if(reset)break;
+      const out=s["gpio.gpio_out"],seg=s["gpio.seg_out"],input=s["gpio.gpio_in"];
+      if(changed.has("gpio.gpio_out")&&out!=null)a.packet={name:"OUT",value:hex(out,4)};
+      if(changed.has("gpio.seg_out")&&seg!=null)a.packet={name:"SEG",value:hex(seg),short:hex(seg,4)};
+      fire(a,!!a.packet);
+      if(input!=null&&(input||changed.has("gpio.gpio_in"))){
+        b.packet={value:hex(input,4)};
+        b.status=changed.has("gpio.gpio_in")?"fire":"level";
+      }
       break;
+    }
     case "sd-spi":{
-      const shift=changed.has("spi.spi_sck")&&s["spi.spi_ss_n"]<255;
-      fire(a,shift||changed.has("spi.spi_ss_n"));fire(b,shift);fire(c,shift);
-      // io.rx persists for the monitor. Only the completion edge owns a byte.
-      if(prev?.["spi.busy"]===1&&prev["spi.spi_ss_n"]<255&&s["spi.busy"]===0&&frame.io?.rx!=null){
+      if(reset)break;
+      const selected=row=>Number.isInteger(row["spi.spi_ss_n"])&&(row["spi.spi_ss_n"]&1)===0;
+      const done=prev?.["spi.busy"]===1&&selected(prev)&&s["spi.busy"]===0;
+      if(selected(s)&&(s["spi.busy"]===1||done)){
+        const clock=changed.has("spi.spi_sck");
+        pin(a,"SCK",s["spi.spi_sck"],clock||changed.has("spi.spi_ss_n"));
+        pin(b,"MOSI",s["spi.spi_mosi"],clock||changed.has("spi.spi_mosi"));
+        pin(c,"MISO",s["spi.spi_miso"],clock||changed.has("spi.spi_miso")||s["spi.sample"]);
+      }
+      // The monitor retains rx. Only the completing eight-bit sample owns it.
+      if(done&&s["spi.bits_left"]===0&&s["spi.char_len"]===8&&s["spi.sr0"]!=null&&frame.io?.rx!=null){
         fire(c,true);
         c.packet={value:hex(frame.io.rx,2)};
       }
       break;
     }
     case "twi-i2c":
+      if(reset||s["i2c.en"]!==1||!(s["i2c.tip"]||s["i2c.busy"]))break;
       for(const lane of wireLanes){
-        const line="i2c.i2c_"+lane.name.toLowerCase();
-        fire(lane,changed.has(line+"_in")||lane===b&&s["i2c.sample"],false);
-        fire(lane,changed.has(line+"_oe"),true);
+        const line="i2c.i2c_"+lane.name.toLowerCase(),oe=s[line+"_oe"];
+        // Open drain: OE means pull low. Read the resolved line even on release.
+        if(oe===0||oe===1)pin(lane,lane.name,s[line+"_in"],
+          changed.has(line+"_in")||changed.has(line+"_oe")||lane===b&&s["i2c.sample"],oe===1);
       }
       break;
     case "flash-norctl":{
-      const shift=s["nor.nor_cs_n"]===0&&[1,2].includes(s["nor.state"]);
-      fire(a,shift||changed.has("nor.nor_cs_n"));
-      // Single SPI drives IO0 even while IO1 returns data (OE = 0xd).
-      // XIP always reads. The indirect command's op_read is not captured.
-      if(shift&&s["nor.state"]===1)fire(b,s["nor.nor_io_oe"]&1,true);
-      if(shift&&s["nor.state"]===2){
-        if(s["nor.owner_xip"])fire(b,true,false);
-        else b.status="level";
+      const state=s["nor.state"],oe=s["nor.nor_io_oe"];
+      if(reset||s["nor.nor_cs_n"]!==0||![1,2].includes(state))break;
+      const clock=changed.has("nor.nor_sck");
+      pin(a,"SCK",s["nor.nor_sck"],clock||changed.has("nor.nor_cs_n"));
+      const input=s["nor.nor_io_in"],out=s["nor.nor_io_out"];
+      // nor_spi drives IO0 with OE=0xd even on single-lane XIP reads.
+      // axi_nor releases all four pins for quad dummy clocks and quad RX.
+      if(state===1&&oe===0xd&&Number.isInteger(out))
+        pin(b,"IO0",out&1,clock||changed.has("nor.nor_io_out"),true);
+      if(state===2&&Number.isInteger(input)){
+        if(s["nor.owner_xip"]===1){
+          if(oe===0xd){
+            const last=prev?.["nor.nor_io_in"];
+            pin(b,"IO1",(input>>1)&1,clock||last!=null&&((last^input)&2),false);
+          }
+          if(oe===0){
+            b.packet={name:"IO",value:input.toString(16),sample:true};
+            b.status=clock||changed.has("nor.nor_io_in")?"fire":"level";
+          }
+        }else{
+          // Indirect op_read is absent. Show only the sensed nibble.
+          b.packet={name:"IO",value:input.toString(16),sample:true,undirected:true};
+          b.status="level";
+        }
       }
       break;
     }
     case "dramio-sdram":{
+      if(reset)break;
       const cmd=command(s),addr=s["sdram.sdram_addr"];
       fire(a,!["NOP","—"].includes(cmd));
       if(["ACT","WR","RD"].includes(cmd)&&addr!=null)a.packet={name:cmd,value:hex(addr,4)};
