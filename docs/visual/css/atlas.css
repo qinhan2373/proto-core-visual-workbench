@@ -21,13 +21,13 @@
   --accent-soft: #edf2ff;
   --accent-ink: #254c9b;
   --bus: #1f5d87;
-  --wire-data: #ad642b;
+  --wire-data: #b87630;
   --wire-response: #3978af;
   --wire-valid: #178578;
   --wire-ready: #178578;
   --wire-control: #5b6e80;
-  --wire-feedback: #955779;
-  --wire-writeback: #2d8a4e;
+  --wire-feedback: #826b94;
+  --wire-writeback: #318679;
   --timing: #a13e7b;
   --timing-ink: #823063;
   --timing-soft: #faf0f6;
@@ -47,17 +47,10 @@
   --module-border: #7d8996; --module-detail: #65717e;
   --muted: #a9b8cf; --faint: #8d9db6; --accent: #8aafff;
   --accent-soft: #202e4a; --accent-ink: #b9ceff;
-  --wire-data: #e4a46e; --wire-response: #7faee0; --wire-valid: #6bc8b4;
+  --wire-data: #dbac70; --wire-response: #7faee0; --wire-valid: #6bc8b4;
   --bus: #6ea9d6;
-  --wire-ready: #6bc8b4; --wire-control: #a4b4c5; --wire-feedback: #d399bc;
-  --wire-writeback: #68c884; --timing: #ec91c3; --timing-ink: #f2b5d6; --timing-soft: #35253a;
-}
-/* SoC replay uses the original atlas colors for APB, pins and lamps. */
-:root:has(> body.soc) {
-  --wire-data: #b87630; --wire-feedback: #826b94; --wire-writeback: #318679;
-  &[data-theme="dark"] {
-    --wire-data: #dbac70; --wire-feedback: #bf9ad4; --wire-writeback: #78c7b6;
-  }
+  --wire-ready: #6bc8b4; --wire-control: #a4b4c5; --wire-feedback: #bf9ad4;
+  --wire-writeback: #78c7b6; --timing: #ec91c3; --timing-ink: #f2b5d6; --timing-soft: #35253a;
 }
 button, summary, input, select { transition: background-color .14s, border-color .14s, color .14s; }
 :where(button, summary, input, select, [tabindex]):focus-visible { outline: 2px solid var(--atlas-blue) !important; outline-offset: 3px; }
@@ -185,8 +178,8 @@ button#timelineToggle { width: auto; height: 26px; padding: 0 14px; left: calc(5
 .app .module-art .symbol-shell { stroke: var(--module-border); }
 .app .module-art [fill="white"] { fill: var(--module-cell); }
 .app .module-art .symbol-interior { color: var(--module-muted); }
-.app .symbol-node.selected .module-outline { stroke: var(--node-focus, var(--module-border)); stroke-width: 2; }
-.app .symbol-node.selected .halo { stroke: var(--node-focus, var(--module-border)); stroke-opacity: .12; }
+.app .symbol-node.selected .module-outline { stroke: var(--atlas-blue); stroke-width: 2; }
+.app .symbol-node.selected .halo { stroke: var(--atlas-blue); stroke-opacity: .12; }
 .instance-label, .instance-family { display: none; }
 .app .symbol-node.camera-dim { opacity: .10; }
 .atlas-spotlight .symbol-node.atlas-muted { opacity: .15 !important; }
@@ -292,8 +285,8 @@ button.sta-path-card { grid-template-columns: 18px minmax(0,1fr) 80px; gap: 6px;
 .atlas-cards .atlas-faced.has-internals .atlas-face { display: none; }
 .app.zoom-far .atlas-face text { opacity: 0; }
 .atlas-cards .atlas-faced .module-outline { stroke: transparent; }
-.atlas-cards .atlas-faced.selected .face-surface { stroke: var(--node-focus, var(--module-border)); stroke-width: 2; }
-.atlas-cards .atlas-faced:hover .face-surface { stroke: var(--node-focus, var(--module-border)); }
+.atlas-cards .atlas-faced.selected .face-surface { stroke: var(--atlas-blue); stroke-width: 2; }
+.atlas-cards .atlas-faced:hover .face-surface { stroke: var(--atlas-blue); }
 .atlas-cards .atlas-faced.pipeline-active .face-surface { stroke: var(--active); stroke-width: 2; }
 .atlas-cards .atlas-faced.pipeline-stall .face-surface { stroke: var(--stall); stroke-width: 2; }
 /* Neutral idle internals; sampled read/busy/changed/active colors retain

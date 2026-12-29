@@ -187,7 +187,7 @@ body.single-issue {
   & .si-capacity {fill:var(--module-ink);opacity:.72;font:500 10px var(--mono);pointer-events:none}
   /* The wide cores have only 24 SVG units between D-Cache and its router.
      Use the compact memory marker at both ends, including during hover. */
-  html:is([data-arch=dual],[data-arch=quad]) & .directions-on #graph {
+  html:is([data-arch=dual],[data-arch=quad]) &:not(.soc) .directions-on #graph {
     & #overview-tip-memory > path {transform-origin:right center;scale:1 1.4;stroke-width:4.8}
     & [data-link="drouter--dcache"] > .line {
       &[marker-start] {marker-start:url(#overview-tip-memory)}

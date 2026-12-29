@@ -1,10 +1,11 @@
-/* The shell preloads atlas and workbench at fixed URLs. Keep the core
-   palette on this versioned sheet as well, including the nested MC import. */
+/* Both core readers load this versioned sheet. Leave the existing
+   single-issue and atlas colors inherited by SoC unchanged. */
 .rtl-workbench:not(.soc) {
+  --wire-writeback:light-dark(#2d8a4e,#68c884);
   --wire-data:light-dark(#ad642b,#e4a46e);
   --wire-feedback:light-dark(#955779,#d399bc);
 }
-.rtl-workbench .app #graph .stages rect {
+.rtl-workbench:not(.soc) .app #graph .stages rect {
   --zone-tone:var(--bus);
   fill:color-mix(in srgb,var(--zone-tone) 4%,var(--surface));
   fill-opacity:.68;
@@ -16,27 +17,22 @@
   &:is([data-region=memory],[data-region=writeback],[data-region=lanes]) {--zone-tone:var(--wire-writeback)}
 }
 
-/* Catalog roles drive activity. Focus follows the architectural function,
-   including the merged PC blocks and symbols with a different catalog role. */
-.rtl-workbench #graph :is(.node,.logic-block) {
+/* Match the atlas fill role. The merged PC blocks and the two tinted
+   Multi-Cycle nodes have no role, while local MUXes use a neutral fill. */
+.rtl-workbench:not(.soc) #graph :is(.node,.logic-block) {
   --node-focus:light-dark(#466271,#a4c4d0);
-  &:is([data-module-role=frontend],[data-node=pc],[data-node=npc],[data-node=npc_q],
-      [data-node=pc_write],[data-block=pc-registers],[data-block=next-pc-select]) {
-    --node-focus:light-dark(#255e89,#88c6f3);
-  }
-  &:is([data-module-role=memory],[data-node=wb],[data-node=wb0_select],[data-node=writeback]) {
-    --node-focus:light-dark(#116956,#70d7bc);
-  }
-  &:is([data-module-role=control],[data-symbol=decode],[data-node=controller]) {
+  &[data-module-role=frontend] {--node-focus:light-dark(#255e89,#88c6f3)}
+  &[data-module-role=compute] {--node-focus:light-dark(#684596,#c5a6f4)}
+  &:is([data-module-role=control],[data-block=pc-registers],[data-block=next-pc-select]) {
     --node-focus:light-dark(#89571e,#efbc78);
   }
-  &:is([data-module-role=compute],[data-symbol=bru],[data-symbol=csr],[data-symbol=lsu]) {
-    --node-focus:light-dark(#684596,#c5a6f4);
+  &:is([data-module-role=memory],[data-node=dbus],[data-node=wb]) {
+    --node-focus:light-dark(#116956,#70d7bc);
   }
   &:focus-visible {outline-color:var(--node-focus)!important}
 }
 .rtl-workbench #graph .node :is(.face-surface,.symbol-shell,.module-outline) {stroke-width:1.5}
-.rtl-workbench .app:not(.mc-timing) #graph :is(.node,.logic-block) {
+.rtl-workbench:where(:not(.soc)) .app:not(.mc-timing) #graph :is(.node,.logic-block) {
   &:is(:hover,.hover-focus,:focus-visible):not(.cycle-wait,.selected) {
     & :is(.box,.module-outline,.symbol-shell,.face-surface,.logic-block-shell) {stroke:var(--node-focus);stroke-width:2;filter:none}
     & > .halo {stroke:var(--node-focus);stroke-width:10;stroke-opacity:.14}
@@ -79,7 +75,7 @@
 .rtl-workbench .edge.layer-control .line {stroke-width:calc(2.8px * var(--overview-wire-scale,1));stroke-dasharray:8 4}
 .rtl-workbench .edge.layer-feedback .line {stroke-width:calc(2.8px * var(--overview-wire-scale,1));stroke-dasharray:9 4 2 4}
 .rtl-workbench .edge.blocked .line {stroke-dasharray:3 3}
-.rtl-workbench .edge.selected .line,.rtl-workbench .edge:hover .line {stroke:var(--wire-glow,var(--bundle-color))!important;stroke-width:4.4;filter:none}
+.rtl-workbench:where(:not(.soc)) .edge:is(.selected,:hover) .line {stroke:var(--wire-glow,var(--bundle-color))!important;stroke-width:4.4;filter:none}
 .rtl-workbench .edge.bundle-spine .line, .rtl-workbench .edge[data-pair-wire] .line {stroke-width:calc(4.8px * var(--overview-wire-scale,1))}
 .rtl-workbench .bundle-spine[aria-expanded="true"] .line {visibility:hidden}
 .rtl-workbench .bundle-spine[aria-expanded="true"] .hit {stroke-width:6}
@@ -447,11 +443,11 @@
 .rtl-workbench #graph.replay-focus-on .logic-block:not(.replay-focus) {opacity:.5}
 
 /* Trace a connection in its layer color, preserving wait and trap ink. */
-.rtl-workbench #graph :is(.edge,.node,.logic-block,.mc-caption).hover-focus {opacity:1;--wire-opacity:1}
-.rtl-workbench #graph .edge.hover-focus:not(.operand-logical,.class-logical,.audit-logical) > :is(.line,.conductor) {
+.rtl-workbench:where(:not(.soc)) #graph :is(.edge,.node,.logic-block,.mc-caption).hover-focus {opacity:1;--wire-opacity:1}
+.rtl-workbench:where(:not(.soc)) #graph .edge.hover-focus:not(.operand-logical,.class-logical,.audit-logical) > :is(.line,.conductor) {
   stroke:var(--wire-glow,var(--bundle-color));stroke-width:6.4;stroke-opacity:1
 }
-.rtl-workbench #graph .edge.hover-focus:not(.operand-logical,.class-logical,.audit-logical) > .wire-halo {
+.rtl-workbench:where(:not(.soc)) #graph .edge.hover-focus:not(.operand-logical,.class-logical,.audit-logical) > .wire-halo {
   display:inline;stroke:var(--wire-glow,var(--bundle-color));stroke-width:13;stroke-opacity:.34
 }
 
