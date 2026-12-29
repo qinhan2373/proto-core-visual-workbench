@@ -24,8 +24,8 @@ html:not([data-authoring="1"]) [data-authoring-only] { display: none !important;
   --stall: #b96828; --stall-soft: #fdf0e2; --stall-line: #e6c29e;
   --bad: #b94a44; --bad-soft: #fbecea; --bad-line: #e6b6b2;
   --timing: #a22b6d; --timing-ink: #7a1e50; --timing-soft: #fbeaf2; --timing-line: #e7b4cd;
-  --wire-data: #a95a1e; --wire-response: #346fa9; --wire-valid: #0b7d70; --wire-ready: #0b7d70;
-  --wire-control: #56656d; --wire-feedback: #8d4a79; --wire-writeback: #47764d; --wire-aux: #69777d;
+  --wire-data: #ad642b; --wire-response: #346fa9; --wire-valid: #0b7d70; --wire-ready: #0b7d70;
+  --wire-control: #56656d; --wire-feedback: #955779; --wire-writeback: #2d8a4e; --wire-aux: #69777d;
   --external-line: #71866f; --external-fill: #f7faf4; --external-ink: #52664f;
   --box-shadow: rgba(23, 42, 48, .10); --panel-shadow: rgba(14, 31, 37, .16);
   --comb-bg: #edf5fb; --comb-line: #c6d9e7; --comb-ink: #245d88;
@@ -47,8 +47,8 @@ html:not([data-authoring="1"]) [data-authoring-only] { display: none !important;
   --stall: #e0a05d; --stall-soft: #332517; --stall-line: #6f4b2b;
   --bad: #e88177; --bad-soft: #351d1d; --bad-line: #713a38;
   --timing: #ec8ab8; --timing-ink: #f3acce; --timing-soft: #321b27; --timing-line: #6b3a4e;
-  --wire-data: #e6a167; --wire-response: #7cadde; --wire-valid: #54c7b2; --wire-ready: #54c7b2;
-  --wire-control: #93a3aa; --wire-feedback: #c78bb0; --wire-writeback: #83b58b; --wire-aux: #8e9da2;
+  --wire-data: #e4a46e; --wire-response: #7cadde; --wire-valid: #54c7b2; --wire-ready: #54c7b2;
+  --wire-control: #93a3aa; --wire-feedback: #d399bc; --wire-writeback: #68c884; --wire-aux: #8e9da2;
   --external-line: #8aa188; --external-fill: #121c18; --external-ink: #a4bf9f;
   --box-shadow: rgba(0,0,0,.42); --panel-shadow: rgba(0,0,0,.52);
   --comb-bg: #152637; --comb-line: #2a455d; --comb-ink: #98c4e9;
@@ -216,7 +216,7 @@ button.fold { z-index: 5; border: 1px solid var(--line); background: color-mix(i
 .stage-line.band { stroke: var(--line-soft); }
 .symbol-node .module-art { filter: drop-shadow(0 3px 6px rgba(29,52,57,.055)); }
 .symbol-node .module-outline { fill: none; stroke: color-mix(in srgb, var(--box-line) 76%, var(--text)); stroke-width: 1.35; pointer-events: none; }
-.symbol-node:hover .module-outline, .symbol-node.selected .module-outline { stroke: color-mix(in srgb, var(--accent) 72%, var(--text)); stroke-width: 1.8; }
+.symbol-node:hover .module-outline, .symbol-node.selected .module-outline { stroke: var(--node-focus, var(--module-border)); stroke-width: 1.8; }
 .symbol-node .instance-label { fill: color-mix(in srgb, var(--muted) 88%, var(--text)); font: 600 13px var(--mono); letter-spacing: -.02em; }
 .family-control .instance-label { fill: #456176; }
 .family-execute .instance-label { fill: #7b5a37; }
@@ -224,8 +224,8 @@ button.fold { z-index: 5; border: 1px solid var(--line); background: color-mix(i
 .family-external .instance-label { fill: #667c67; }
 .symbol-node .symbol-status { fill: var(--muted); font: 12px var(--mono); }
 .symbol-node .halo { stroke-width: 15; }
-.symbol-node:hover .halo { stroke: var(--accent); stroke-opacity: .12; }
-.symbol-node.selected .halo { stroke: var(--accent); stroke-opacity: .25; }
+.symbol-node:hover .halo { stroke: var(--node-focus, var(--module-border)); stroke-opacity: .12; }
+.symbol-node.selected .halo { stroke: var(--node-focus, var(--module-border)); stroke-opacity: .25; }
 .symbol-node.firing .halo { stroke: var(--active); stroke-opacity: .2; }
 .symbol-node.pipeline-stall .halo {
   stroke: var(--stall); stroke-opacity: .55; stroke-width: 24;
@@ -542,7 +542,7 @@ button.path-branch.active { background: var(--timing-soft); }
    selectors and animated opacity/filter here — both made the first hover frame
    re-style and re-raster the whole drawing. */
 .symbol-node.hover-dim { opacity: .56; }
-.symbol-node.hover-focus .halo { stroke: var(--accent); stroke-opacity: .28; }
+.symbol-node.hover-focus .halo { stroke: var(--node-focus, var(--module-border)); stroke-opacity: .28; }
 .edge.hover-dim, .reference-bundle.hover-dim, .reference-trunk.hover-dim { opacity: .24; }
 .reference-trunk.hover-context { opacity: .15; }
 .edge.hover-edge .reference-line, .reference-bundle.hover-edge .reference-line { stroke-width: 7; opacity: 1; }

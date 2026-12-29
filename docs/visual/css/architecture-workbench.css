@@ -1,11 +1,65 @@
+/* The shell preloads atlas and workbench at fixed URLs. Keep the core
+   palette on this versioned sheet as well, including the nested MC import. */
+.rtl-workbench:not(.soc) {
+  --wire-data:light-dark(#ad642b,#e4a46e);
+  --wire-feedback:light-dark(#955779,#d399bc);
+}
+.rtl-workbench .app #graph .stages rect {
+  --zone-tone:var(--bus);
+  fill:color-mix(in srgb,var(--zone-tone) 4%,var(--surface));
+  fill-opacity:.68;
+  stroke:color-mix(in srgb,var(--zone-tone) 16%,var(--line));
+  stroke-opacity:.75;
+  stroke-width:1;
+  &:is([data-region=decode],[data-region=fault]) {--zone-tone:var(--wire-control)}
+  &[data-region=execute] {--zone-tone:var(--wire-valid)}
+  &:is([data-region=memory],[data-region=writeback],[data-region=lanes]) {--zone-tone:var(--wire-writeback)}
+}
+
+/* Catalog roles drive activity. Focus follows the architectural function,
+   including the merged PC blocks and symbols with a different catalog role. */
+.rtl-workbench #graph :is(.node,.logic-block) {
+  --node-focus:light-dark(#466271,#a4c4d0);
+  &:is([data-module-role=frontend],[data-node=pc],[data-node=npc],[data-node=npc_q],
+      [data-node=pc_write],[data-block=pc-registers],[data-block=next-pc-select]) {
+    --node-focus:light-dark(#255e89,#88c6f3);
+  }
+  &:is([data-module-role=memory],[data-node=wb],[data-node=wb0_select],[data-node=writeback]) {
+    --node-focus:light-dark(#116956,#70d7bc);
+  }
+  &:is([data-module-role=control],[data-symbol=decode],[data-node=controller]) {
+    --node-focus:light-dark(#89571e,#efbc78);
+  }
+  &:is([data-module-role=compute],[data-symbol=bru],[data-symbol=csr],[data-symbol=lsu]) {
+    --node-focus:light-dark(#684596,#c5a6f4);
+  }
+  &:focus-visible {outline-color:var(--node-focus)!important}
+}
+.rtl-workbench #graph .node :is(.face-surface,.symbol-shell,.module-outline) {stroke-width:1.5}
+.rtl-workbench .app:not(.mc-timing) #graph :is(.node,.logic-block) {
+  &:is(:hover,.hover-focus,:focus-visible):not(.cycle-wait,.selected) {
+    & :is(.box,.module-outline,.symbol-shell,.face-surface,.logic-block-shell) {stroke:var(--node-focus);stroke-width:2;filter:none}
+    & > .halo {stroke:var(--node-focus);stroke-width:10;stroke-opacity:.14}
+  }
+  &.hover-focus:not(:hover,.selected,.cycle-active,.cycle-wait) > .halo {stroke-width:4}
+  &.selected {
+    & :is(.box,.module-outline,.symbol-shell,.face-surface,.logic-block-shell) {
+      stroke:var(--node-focus);stroke-width:3;stroke-dasharray:none;filter:none
+    }
+    /* Wire inspection also selects both endpoints. Keep their rings
+       narrow so they don't tint the arrowhead on the incoming wire. */
+    & > .halo {stroke:var(--node-focus);stroke-width:4;stroke-opacity:.25}
+    &:is([data-node-selection] *) > .halo {stroke-width:13}
+  }
+}
 .rtl-workbench .region-name {font:700 14px var(--sans);fill:#516776;pointer-events:none}
 .rtl-workbench .section-name {font-size:17px;fill:var(--ink)}
 .rtl-workbench .node {cursor:pointer}
 .rtl-workbench[data-edit="true"] .node {cursor:grab}
-.rtl-workbench .node .box {fill:var(--module-fill);stroke:var(--module-border);stroke-width:1.35;filter:none;cursor:inherit}
+.rtl-workbench .node .box {fill:var(--module-fill);stroke:var(--module-border);stroke-width:1.5;filter:none;cursor:inherit}
 .rtl-workbench .interface .box {fill:#faf9f5;stroke:#96988c;stroke-dasharray:5 3}
 .rtl-workbench .local .box {fill:#f2f4f5;stroke:#85939b}
-.rtl-workbench .combinational .module-outline {fill:#e8edf0;stroke:#435663;stroke-width:1.65;stroke-linejoin:miter}
+.rtl-workbench .combinational .module-outline {fill:#e8edf0;stroke:#435663;stroke-width:1.5;stroke-linejoin:miter}
 .rtl-workbench .node.combinational .title {fill:#23343e;font-weight:650}
 .rtl-workbench .node.combinational .sub {fill:#435561;font:12px var(--mono)}
 .rtl-workbench .operator-rule {fill:none;stroke:#9ba8b0;stroke-width:1}
@@ -14,21 +68,18 @@
 .rtl-workbench .abi-bank .cell {min-width:0;text-align:left;font:inherit}
 .rtl-workbench .abi-bank .cell[aria-pressed="true"] {outline:1px solid var(--bus)}
 .rtl-workbench button:disabled {opacity:.45;cursor:default}
-.rtl-workbench .node.selected .box {stroke:#245ea0;stroke-width:3}
-.rtl-workbench .node.selected .halo {stroke:#4074aa;stroke-opacity:.22}
-.rtl-workbench .node:hover .box {stroke:#384f61}
 .rtl-workbench .node .sub {font:12px var(--sans);fill:#4e606a}
 .rtl-workbench .node .title {font:700 16px var(--sans);fill:var(--ink)}
 .rtl-workbench .inline-register .title {font:600 14px var(--mono);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}
 .rtl-workbench .node.muted,.rtl-workbench .edge.muted {opacity:.24}
 .rtl-workbench .edge {color:var(--bundle-color)}
-.rtl-workbench .edge .line {stroke:var(--overview-wire-ink,currentColor);opacity:1;stroke-width:calc(3.2px * var(--overview-wire-scale,1));stroke-linejoin:round}
+.rtl-workbench .edge .line {stroke:var(--overview-wire-ink,var(--bundle-color));opacity:1;stroke-width:calc(3.2px * var(--overview-wire-scale,1));stroke-linejoin:round}
 .rtl-workbench .edge.layer-operand .line {stroke-width:calc(4px * var(--overview-wire-scale,1))}
 .rtl-workbench .edge.layer-memory .line,.rtl-workbench .edge.layer-writeback .line {stroke-width:calc(3.6px * var(--overview-wire-scale,1))}
 .rtl-workbench .edge.layer-control .line {stroke-width:calc(2.8px * var(--overview-wire-scale,1));stroke-dasharray:8 4}
 .rtl-workbench .edge.layer-feedback .line {stroke-width:calc(2.8px * var(--overview-wire-scale,1));stroke-dasharray:9 4 2 4}
 .rtl-workbench .edge.blocked .line {stroke-dasharray:3 3}
-.rtl-workbench .edge.selected .line,.rtl-workbench .edge:hover .line {stroke:currentColor!important;stroke-width:4.4;filter:none}
+.rtl-workbench .edge.selected .line,.rtl-workbench .edge:hover .line {stroke:var(--wire-glow,var(--bundle-color))!important;stroke-width:4.4;filter:none}
 .rtl-workbench .edge.bundle-spine .line, .rtl-workbench .edge[data-pair-wire] .line {stroke-width:calc(4.8px * var(--overview-wire-scale,1))}
 .rtl-workbench .bundle-spine[aria-expanded="true"] .line {visibility:hidden}
 .rtl-workbench .bundle-spine[aria-expanded="true"] .hit {stroke-width:6}
@@ -42,12 +93,10 @@
 .rtl-workbench #logicView {min-width:0;max-width:65%}
 .rtl-workbench .symbol-node .module-art { color: var(--module-ink) !important; --symbol-tint: var(--module-fill) !important; }
 .rtl-workbench .symbol-shell { stroke: var(--module-border); }
-.rtl-workbench .module-outline { fill: none; stroke: var(--module-border); stroke-width: 1.1; pointer-events: none; }
+.rtl-workbench .module-outline { fill: none; stroke: var(--module-border); stroke-width: 1.5; pointer-events: none; }
 .rtl-workbench .symbol-node .symbol-interior { color: var(--module-muted); }
 .rtl-workbench .symbol-node .symbol-interior text { fill: var(--module-ink); }
 .rtl-workbench .symbol-preview { display: block; width: 100%; max-height: 200px; margin-top: 12px; }
-.rtl-workbench .node.selected :is(.face-surface, .module-outline) { stroke: #245ea0; stroke-width: 2.4; }
-.rtl-workbench .node:hover :is(.face-surface, .module-outline) { stroke: #384f61; }
 .rtl-workbench .app { --ink: var(--text); }
 .rtl-workbench #inspector { padding: 26px 18px; }
 .rtl-workbench #content h2 { padding-right: 55px; }
@@ -70,7 +119,7 @@
 .rtl-workbench .node .title,.rtl-workbench .region-name.section-name {fill:var(--text)}
 .rtl-workbench .region-name,.rtl-workbench .node .sub {fill:var(--muted)}
 .rtl-workbench .combinational .module-outline,.rtl-workbench .local .box {fill:var(--surface-2);stroke:var(--muted)}
-.rtl-workbench .inline-register .box {fill:color-mix(in srgb,var(--muted) 16%,var(--surface));stroke-width:1.65}
+.rtl-workbench .inline-register .box {fill:color-mix(in srgb,var(--muted) 16%,var(--surface));stroke-width:1.5}
 .rtl-workbench .inline-register .clock-mark {stroke:var(--muted)}
 .rtl-workbench .interface .box {fill:var(--surface);stroke:var(--muted)}
 .rtl-workbench .interface-unit .box {fill:color-mix(in srgb,var(--bus) 12%,var(--module-base));stroke:var(--module-border);stroke-dasharray:none}
@@ -82,7 +131,6 @@
 .rtl-workbench .layout-menu .popover {max-height:75vh;overflow:auto}
 .rtl-workbench .app:not(.atlas-spotlight) .node.muted {opacity:.7}
 .rtl-workbench .node.pipeline-active .box,.rtl-workbench .node.pipeline-active .module-outline {stroke:var(--active);stroke-width:2}
-:root[data-theme="dark"] .rtl-workbench .stages rect {fill:var(--surface-2);stroke:var(--line)}
 .rtl-workbench .toolband .layout-menu {display:block}
 .rtl-workbench #inspectorPanel[hidden],.rtl-workbench #shortcutSheet[hidden] {display:none}
 .rtl-workbench .mc-caption {color:var(--bundle-color);cursor:pointer}
@@ -119,12 +167,12 @@
    overlapping strokes have the same tone as a single receiver branch. */
 .rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity .reference-bundle {--cycle-idle-ink:color-mix(in srgb,var(--bundle-color) 32%,var(--surface-2))}
 .rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity .edge:not(.cycle-active,.hover-focus) {color:var(--cycle-idle-ink)}
-.rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity .edge:not(.cycle-active,.hover-focus) :is(.line,.conductor) {stroke:currentColor}
+.rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity .edge:not(.cycle-active,.hover-focus) :is(.line,.conductor) {stroke:var(--cycle-idle-ink)}
 .rtl-workbench [data-wire-contrast="inactive"] #graph.has-cycle-activity :is(.operand-tap,.class-tap,.audit-tap):not(.cycle-active,.hover-focus) {fill:var(--cycle-idle-ink)}
 .rtl-workbench [data-wire-contrast="secondary"] :is(.edge,.class-tap,.audit-tap).secondary:not(.cycle-active,.selected,.touches,.focus,.hover-focus,:hover) {--wire-opacity:.35}
 .rtl-workbench .app:not([data-wire-contrast="inactive"],.atlas-spotlight,.mc-timing) #graph:where(:not(.mc-replay-footprint)) :is(.edge,.operand-tap,.class-tap,.audit-tap):not(.camera-dim) {opacity:var(--wire-opacity,1)}
 .rtl-workbench #graph .cycle-active {--wire-glow:var(--bundle-color)}
-.rtl-workbench #graph .cycle-wait {--wire-glow:var(--stall)}
+.rtl-workbench #graph .cycle-wait {--wire-glow:var(--si-wait-wire,var(--stall))}
 .rtl-workbench #graph .edge.cycle-active:not(.operand-logical,.class-logical,.audit-logical) :is(.line,.conductor) {
   stroke:var(--bundle-color);stroke-width:5.4;stroke-opacity:1
 }
@@ -389,31 +437,23 @@
 .mc [data-node="wb"] .module-outline {fill:color-mix(in srgb,var(--wire-writeback) 10%,var(--module-base))}
 .mc [data-node="trap"] .module-outline {fill:color-mix(in srgb,var(--wire-feedback) 10%,var(--module-base))}
 .rtl-workbench .node .title.unit-name {font:700 20px var(--sans)}
-.rtl-workbench .logic-block-shell {fill:color-mix(in srgb,var(--block-accent,var(--bus)) 11%,var(--module-base));stroke:var(--module-border);stroke-width:1.8}
+.rtl-workbench .logic-block-shell {fill:color-mix(in srgb,var(--block-accent,var(--bus)) 11%,var(--module-base));stroke:var(--module-border);stroke-width:1.5}
 .rtl-workbench .logic-block-title {fill:var(--module-ink);font:700 21px var(--sans)}
 .rtl-workbench .logic-block-detail {fill:var(--muted);font:550 14px var(--mono)}
 .rtl-workbench .logic-block-open {fill:none;stroke:var(--muted);stroke-width:1.4}
-.rtl-workbench .logic-block:is(.selected,:hover,:focus-visible) .logic-block-shell {stroke:var(--bus);stroke-width:3}
 .rtl-workbench .logic-block.cycle-active .logic-block-shell {stroke:var(--wire-writeback);stroke-width:3;filter:drop-shadow(0 0 3px var(--wire-writeback))}
 .rtl-workbench .logic-block.cycle-wait .logic-block-shell {stroke:var(--tl-stall)}
 .rtl-workbench .logic-block.muted {opacity:.42}
 .rtl-workbench #graph.replay-focus-on .logic-block:not(.replay-focus) {opacity:.5}
 
-/* Trace a connection in its layer color. A stationary outer ring identifies
-   its modules while their inner outlines can still show activity or a wait. */
+/* Trace a connection in its layer color, preserving wait and trap ink. */
 .rtl-workbench #graph :is(.edge,.node,.logic-block,.mc-caption).hover-focus {opacity:1;--wire-opacity:1}
 .rtl-workbench #graph .edge.hover-focus:not(.operand-logical,.class-logical,.audit-logical) > :is(.line,.conductor) {
-  stroke:var(--bundle-color);stroke-width:6.4;stroke-opacity:1
+  stroke:var(--wire-glow,var(--bundle-color));stroke-width:6.4;stroke-opacity:1
 }
 .rtl-workbench #graph .edge.hover-focus:not(.operand-logical,.class-logical,.audit-logical) > .wire-halo {
-  display:inline;stroke:var(--bundle-color);stroke-width:13;stroke-opacity:.34
+  display:inline;stroke:var(--wire-glow,var(--bundle-color));stroke-width:13;stroke-opacity:.34
 }
-.rtl-workbench #graph :is(.node,.logic-block).hover-focus > .halo {
-  stroke:var(--accent);stroke-width:12;stroke-opacity:.42;animation:none;pointer-events:none
-}
-.rtl-workbench #graph :is(.node,.logic-block).hover-focus:not(.cycle-active,.sta-node)
-  :is(.box,.module-outline,.face-surface,.logic-block-shell) {stroke:var(--accent);stroke-width:3}
-
 
 /* A topology without a trace starts in its architecture view. */
 .rtl-workbench .structure-only :is(.playback-controls,#execModeBtn,#replayBtn,#instToggle,#timelineToggle,#cycleViewBtn,#flowToggle:disabled),
@@ -469,18 +509,20 @@
   .mc-clock-history {grid-column:2;grid-row:1;grid-template-columns:repeat(8,17px);font-size:9px}
 }
 
+/* Use the actual path paint for both directions. Paint the paper under
+   the arrow first to trim the shaft at the two sloping sides of the tip. */
+.rtl-workbench #graph marker:is(.tip,.overview-tip) {overflow:visible}
+.rtl-workbench #graph marker:is(.tip,.overview-tip) > path {
+  fill:context-stroke;stroke:var(--surface-2);stroke-width:4.4;stroke-linejoin:round;
+  paint-order:stroke fill;transform-box:fill-box;transform-origin:130% center;scale:1.75
+}
+.rtl-workbench #graph marker.overview-tip > path {stroke-width:3.3;scale:1.5}
+.rtl-workbench #graph .edge > :is(.line,.conductor) {stroke-linecap:butt}
+
 /* The overview ink belongs to the physical routes. In folded routes, the
    invisible logical path still supplies the receiver arrow. */
 .rtl-workbench:is(.single-issue,.mc) {--overview-wire-neutral:#778694}
 :root[data-theme="dark"] .rtl-workbench:is(.single-issue,.mc) {--overview-wire-neutral:#8294a3}
-.rtl-workbench:is(.single-issue,.mc) marker.overview-tip > path {
-  stroke:color-mix(in srgb,var(--bundle-color) 54%,var(--overview-wire-neutral));
-  stroke-width:1.44;
-}
-.rtl-workbench:is(.single-issue,.mc) marker.overview-tip.layer-control > path {
-  stroke:var(--bundle-color);
-  stroke-width:1.62;
-}
 .rtl-workbench:is(.single-issue,.mc) .app:not(.mc-timing,.atlas-spotlight)
 #graph:not(.mc-cycle-focus,.replay-focus-on,.mc-replay-footprint,.si-gate-focus,.editing-wiring) {
   & .layer-control {--overview-control-scale:.9}
@@ -492,7 +534,7 @@
       [data-wire-contrast="secondary"] .secondary
     ) {
     --overview-mixed-ink:color-mix(in srgb,var(--bundle-color) 54%,var(--overview-wire-neutral));
-    & > :is(.line,.conductor):not(.operand-logical > *,.class-logical > *,.audit-logical > *) {
+    & > :is(.line,.conductor) {
       --overview-wire-scale:var(--overview-control-scale,.8);
       --overview-wire-ink:var(--overview-mixed-ink);
       &:is(.layer-control *) {--overview-wire-ink:var(--bundle-color)}

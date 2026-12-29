@@ -185,7 +185,15 @@ body.single-issue {
   & .cycle-wait .si-divider-progress .div-fill {fill:var(--stall)}
   & .si-divider-progress text {fill:var(--module-ink);font:650 14px var(--mono);font-variant-numeric:tabular-nums}
   & .si-capacity {fill:var(--module-ink);opacity:.72;font:500 10px var(--mono);pointer-events:none}
-  & #graph .stages rect {fill-opacity:.7;stroke-width:1}
+  /* The wide cores have only 24 SVG units between D-Cache and its router.
+     Use the compact memory marker at both ends, including during hover. */
+  html:is([data-arch=dual],[data-arch=quad]) & .directions-on #graph {
+    & #overview-tip-memory > path {transform-origin:right center;scale:1 1.4;stroke-width:4.8}
+    & [data-link="drouter--dcache"] > .line {
+      &[marker-start] {marker-start:url(#overview-tip-memory)}
+      &[marker-end] {marker-end:url(#overview-tip-memory)}
+    }
+  }
   & .region-name {letter-spacing:.8px}
   & #graph .symbol-node:not(.has-internals) :is(.symbol-interior,.face-title,.symbol-heading,.face-caption,.face-glyph,.memory-caption) {visibility:hidden}
   & .app #graph .symbol-node:not(.has-internals) .overview-module-name {display:block;visibility:visible;fill:var(--module-ink);font:650 var(--si-name-size,18px) var(--sans)}

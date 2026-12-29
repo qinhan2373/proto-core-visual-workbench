@@ -1,5 +1,5 @@
 /* Compatibility with existing standalone Multi-Cycle pages. */
-@import url("./architecture-workbench.css?v=overview-ink-1");
+@import url("./architecture-workbench.css?v=core-palette-1");
 body.mc {
   --wire-valid: #6c4f99;
   --wire-ready: #6c4f99;
@@ -10,6 +10,17 @@ body.mc {
   --wire-ready: #a98ce0;
   --wire-writeback: #68c884;
 }
+/* The folded class bus paints its conductors after the logical paths.
+   Put one arrow on each physical terminal so the dashed stroke cannot
+   cover it. The short upward CSR branch starts at its receiver. */
+.mc .directions-on #graph:not(.editing-wiring):has(.control-bus-run[data-terminal]) {
+  /* Also suppress the higher-specificity overview and inactive markers. */
+  & .class-logical > .line[marker-end] {marker-end:none!important}
+  & .control-bus-run[data-terminal]:not([data-receiver=u_csr]) > .conductor {marker-end:url(#tip-control)}
+  & .control-bus-run[data-terminal][data-receiver=u_csr] > .conductor {marker-start:url(#overview-tip-control)}
+  & #overview-tip-control > path {transform-origin:right center;scale:.8 1.2;stroke-width:5.5}
+}
+
 /* Multi-Cycle reader chrome. Keep the sampled graph in its own viewport. */
 html:has(> body.mc), body.mc {width:100%;height:100dvh;max-height:100dvh;overflow:hidden}
 .mc .app {
@@ -329,17 +340,14 @@ html:not([data-authoring="1"]) .mc #toolsMenu {display:none!important}
 /* Blueprint plates, package faces and routing hierarchy. */
 .mc #graph {
   --mc-package-shadow: url(#mc-silicon-day);
-  --mc-plate-edge: #93a8b4;
   --mc-package-ink: #466577;
   --grid-dot: #e2e8eb;
 }
 [data-theme="dark"] .mc #graph {
   --mc-package-shadow: url(#mc-silicon-night);
-  --mc-plate-edge: #67808c;
   --mc-package-ink: #aac1cf;
   --grid-dot: #1a282e;
 }
-.mc #graph .stages rect {fill-opacity:.67;stroke:var(--mc-plate-edge);stroke-opacity:.38;stroke-width:1}
 .mc #graph .region-name {font-size:15px;font-weight:650;letter-spacing:1.3px;text-transform:uppercase}
 .mc #graph :is(.node > .box,.node .symbol-shell,.combinational .module-outline,.logic-block-shell) {filter:var(--mc-package-shadow)}
 .mc #graph .mc-cache-spec {pointer-events:none}
