@@ -908,11 +908,10 @@ function sampleLanes({link,wireLanes},frame,bus,prev,prior,bits){
   function level(lane,key,high=1){
     if(s[key]===high)lane.status=changed.has(key)?"fire":"level";
   }
-  // An active pin can hold its level for many samples. Only a transition
-  // or a real sampling event launches a packet along the rail.
-  function pin(lane,name,value,event,reverse=lane.reverse){
+  // A transfer can advance without a new edge or sampling event.
+  function pin(lane,name,value,event,reverse=lane.reverse,advance=true){
     if(value!==0&&value!==1)return;
-    lane.packet={name,value:String(value),sample:true};
+    lane.packet={name,value:String(value),sample:true,advance};
     lane.reverse=reverse;
     lane.status=event?"fire":"level";
   }
@@ -982,15 +981,17 @@ function sampleLanes({link,wireLanes},frame,bus,prev,prior,bits){
       }
       break;
     }
-    case "twi-i2c":
-      if(reset||s["i2c.en"]!==1||!(s["i2c.tip"]||s["i2c.busy"]))break;
+    case "twi-i2c":{
+      const transfer=s["i2c.tip"]===1||s["i2c.state"]>0;
+      if(reset||s["i2c.en"]!==1||!transfer&&!s["i2c.busy"])break;
       for(const lane of wireLanes){
         const line="i2c.i2c_"+lane.name.toLowerCase(),oe=s[line+"_oe"];
         // Open drain: OE means pull low. Read the resolved line even on release.
         if(oe===0||oe===1)pin(lane,lane.name,s[line+"_in"],
-          changed.has(line+"_in")||changed.has(line+"_oe")||lane===b&&s["i2c.sample"],oe===1);
+          changed.has(line+"_in")||changed.has(line+"_oe")||lane===b&&s["i2c.sample"],oe===1,transfer);
       }
       break;
+    }
     case "flash-norctl":{
       const state=s["nor.state"],oe=s["nor.nor_io_oe"];
       if(reset||s["nor.nor_cs_n"]!==0||![1,2].includes(state))break;
@@ -1008,7 +1009,7 @@ function sampleLanes({link,wireLanes},frame,bus,prev,prior,bits){
             pin(b,"IO1",(input>>1)&1,clock||last!=null&&((last^input)&2),false);
           }
           if(oe===0){
-            b.packet={name:"IO",value:input.toString(16),sample:true};
+            b.packet={name:"IO",value:input.toString(16),sample:true,advance:true};
             b.status=clock||changed.has("nor.nor_io_in")?"fire":"level";
           }
         }else{

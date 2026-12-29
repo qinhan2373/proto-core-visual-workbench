@@ -402,8 +402,8 @@ body.soc #socGraph {
     opacity:.62;
     & .sr-flow:not(.wire-flow), & .sr-flow.moving .sr-flow-path {opacity:1}
     & .sr-flow.latched .sr-flow-path {stroke-dasharray:8 5;stroke-width:2.7}
-    & .sr-flow .sr-bead-rim {r:3.4}
-    & .sr-flow .sr-bead-center {r:1.45}
+    & .sr-flow .sr-bead-rim {r:2.4}
+    & .sr-flow .sr-bead-center {r:1}
   }
   & .wire-corridor {
     --lane:var(--bus-ink);

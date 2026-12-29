@@ -252,7 +252,7 @@ function roundedPath(points,stops){
   return d+"L"+clean.at(-1);
 }
 
-function flowArrow(points,pos=.5,vertical=false){
+function flowArrow(points,pos=.5){
   // Use the longest straight run, clear of ports, bends and master packet leaders.
   let a,b,length=0;
   for(let i=1;i<points.length;i++){
@@ -261,7 +261,7 @@ function flowArrow(points,pos=.5,vertical=false){
   }
   if(length<18)return "";
   const x=a[0]+(b[0]-a[0])*pos,y=a[1]+(b[1]-a[1])*pos,angle=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;
-  if(vertical&&angle===-90)
+  if(angle===-90)
     return `<path class="sr-flow-arrow" transform="translate(${x} ${y})" d="M-4 4L0 -2L4 4"/>`;
   return '<path class="sr-flow-arrow" transform="translate('+x+' '+y+') rotate('+angle+')" d="M-4 -4L2 0L-4 4"/>';
 }
@@ -452,7 +452,7 @@ function flowPath({reverse,wait,m,background,channels,fault,latched},edges,runs,
   const arrows=wait?"":[
     ...runs.map((run,idx)=>{
       const isShortMaster=edges[idx].b==="xbar"&&edges[idx].a!=="xbar";
-      return flowArrow(directed(edges[idx].id==="xbar"?run.slice(2,4):run),isShortMaster?(reverse?.28:.72):.5,motion?.corridor?.axis);
+      return flowArrow(directed(edges[idx].id==="xbar"?run.slice(2,4):run),isShortMaster?(reverse?.28:.72):.5);
     }),
     ...(inside?[flowArrow(directed(inside.slice(2,4)),.5)]:[])
   ].join("");
@@ -572,67 +572,42 @@ function spreadLanes(edge,nodes,layout){
 function laneCapsule({name,status,packet},direction,room){
   const prefix=(packet.name??name)+" "+(status==="fire"?(packet.error?"!":"✓"):status.toUpperCase());
   const title=prefix+" "+(packet.title??packet.value);
-  const font=room<72?10:room<100?10.5:11.5;
+  const font=room<72?6.8:7.2;
   const measure=value=>textWidth(prefix+" ",font,600)+textWidth(value,font,700);
   let value=packet.value;
   if(room<76&&measure(value)>room-12&&/^0x[\da-f…]+$/i.test(value)){
     value=value.replace(/^0x0+(?=.)/,"0x");
     if(value.length>7&&measure(value)>room-12)value=packet.value.slice(0,4)+"…"+packet.value.slice(-2);
   }
-  const size=measure(value),w=Math.min(room,Math.ceil(size)+15),h=14.5;
-  const arrow=`<polygon fill="var(--ink)" transform="scale(${direction} 1) translate(${w/2-6} 0)" points="-2,-3.4 3,0 -2,3.4"/>`;
-  const label=`<text class="packet-text" x="${-direction*3}" y="0" style="font-size:${font}px;word-spacing:${room<80?-2.5:0}px" textLength="${Math.min(w-13,size)}" lengthAdjust="spacingAndGlyphs"><tspan class="packet-name">${prefix} </tspan><tspan class="packet-value">${value}</tspan></text>`;
+  const size=measure(value),w=Math.min(room,Math.ceil(size)+10),h=10;
+  const arrow=`<polygon fill="var(--ink)" transform="scale(${direction} 1) translate(${w/2-4} 0)" points="-1.6,-2.4 2,0 -1.6,2.4"/>`;
+  const label=`<text class="packet-text" x="${-direction*2}" y="0" style="font-size:${font}px;text-rendering:geometricPrecision" textLength="${Math.min(w-9,size)}" lengthAdjust="spacingAndGlyphs"><tspan class="packet-name">${prefix} </tspan><tspan class="packet-value">${value}</tspan></text>`;
   return {w,body:`<title>${title}</title>${rect(-w/2,-h/2,w,h,"packet-face",h/2)}${label}${arrow}`};
 }
 
-// Keep a constant font size and scale its line boxes together. Rounding
-// individual font metrics otherwise eats the leading on the 91-unit pins.
-function verticalCapsule({name,dir,status,packet},direction,room){
-  const width=12.5,step=15;
-  const label=packet?.name??name;
-  const prefix=label.split(" ")[0],value=packet?.short??packet?.value.replaceAll(" ","");
-  const both=!packet&&dir==="⇄",up=direction<0&&!packet?.undirected;
-  const arrows=both?2:packet?.undirected?0:1;
-  const gap=packet ? .5 : 0;
-  const rows=prefix.length+(value?.length??0)+gap+arrows;
-  const pitch=Math.min(13,(room-4)/rows),height=pitch*rows+4;
-  let cursor=-rows/2+(up||both?1:0);
-  function stack(str,cls){
-    const attr=cls?` class="${cls}"`:"";
-    const first=cursor+.5;
-    cursor+=str.length;
-    return Array.from(str,(ch,i)=>`<tspan${attr} x="0" y="${(first+i)*step}">${ch}</tspan>`).join("");
-  }
-  let title=`<title>${name} ${dir}</title>`,letters,rule="";
-  if(packet){
-    const mark=packet.sample?"=":status==="fire"?(packet.error?"!":"✓"):status.toUpperCase();
-    title=`<title>${label} ${mark} ${packet.title??packet.value}</title>`;
-    letters=up?stack(value,"packet-value"):stack(prefix,"packet-name");
-    const y=(cursor+gap/2)*pitch;
-    rule=`<line x1="-4" x2="4" y1="${y}" y2="${y}" stroke="var(--ink)" stroke-width=".8"/>`;
-    cursor+=gap;
-    letters+=up?stack(prefix,"packet-name"):stack(value,"packet-value");
-  }else letters=stack(prefix);
-  const face=rect(-width/2,-height/2,width,height,packet?"packet-face":"lane-tag",4);
-  const scaleX=Math.min(1,.6+pitch/30);
-  const text=`<text class="${packet?"packet-text vertical-data":"lane-name"}" transform="scale(${scaleX} ${pitch/step})" style="font-size:12px;text-rendering:geometricPrecision">${letters}</text>`;
-  const arrow=sign=>{
-    const transform=`scale(1 ${sign}) translate(0 ${height/2-2-pitch/2})`;
-    return packet?`<polygon fill="var(--ink)" transform="${transform}" points="-3.5,-2 0,3 3.5,-2"/>`:
-      `<path transform="${transform}" d="M-3.5 -2L0 3L3.5 -2Z"/>`;
-  };
-  return {height,body:title+face+text+rule+(arrows?arrow(direction):"")+(both?arrow(-direction):"")};
+// Scale a single stack of upright glyphs together to avoid rounding each
+// tiny line box independently at Fit.
+function verticalCapsule(label,title,direction){
+  const data=direction!=null,width=data?9:8.5;
+  const step=14.5,pitch=!data?5:label.length===1?7:6;
+  const arrow=direction?6.5:0,height=label.length*pitch+arrow+(data?4.5:2);
+  const face=rect(-width/2,-height/2,width,height,data?"packet-face":"lane-tag",3);
+  const letters=Array.from(label,(ch,i)=>
+    `<tspan x="0" y="${(i-(label.length-1)/2)*step}">${ch}</tspan>`).join("");
+  const text=`<text class="${data?"packet-text vertical-data":"lane-name"}" transform="translate(0 ${direction?-direction*arrow/2:0}) scale(${data ? .56 : .46} ${pitch/step})" style="font-size:12px;text-rendering:geometricPrecision">${letters}</text>`;
+  const tip=direction?`<polygon fill="var(--ink)" transform="scale(1 ${direction}) translate(0 ${height/2-5})" points="-2.4,-1.6 0,2 2.4,-1.6"/>`:"";
+  return {height,body:`<title>${title}</title>`+face+text+tip};
 }
+
+const pinLabels={"SCK/CS":"SCK","CS/SCK":"SCK","IO[3:0]":"IO","CMD/ADDR":"CMD","OUT/SEG":"OUT"};
 
 function drawCorridor(edge,{lanes,selected},speed,{center,tracks,span,axis,index,stops}){
   const path=points=>"M"+points.join("L");
   const band=cls=>`<path class="${cls}" d="${path(center)}" stroke-width="${2*span+18}"/>`;
   const length=Math.abs(center[index+1][axis]-center[index][axis]);
-  const multiple=lanes.filter(l=>l.packet).length>1;
   const stagger=lanes.length===5;
   const narrow=length<60;
-  const height=narrow||lanes.length===3?10.2:12;
-  const scale=lanes.length===3 ? .72 : narrow||lanes.length===2 ? .83 : .92;
+  const height=8.2;
   const hit=stagger?8:span*2/(lanes.length-1);
   const column=length>=120?22:length>=80?17:13.5;
   const labels=[],packets=[],rails=lanes.map(({name,dir,data,status="static",reverse=dir==="←",packet},i)=>{
@@ -641,7 +616,7 @@ function drawCorridor(edge,{lanes,selected},speed,{center,tracks,span,axis,index
     const base=Math.max(850,Math.round(size*4)),dur=Math.round(base/speed);
     const count=Math.max(2,Math.ceil(size/90));
     const motion=active?Array.from({length:count},(_,j)=>
-      `<g class="lane-bead"><circle r="3.1"/><circle r="1.45"/>
+      `<g class="lane-bead"><circle r="2.2"/><circle r="1"/>
         <animateMotion path="${reverse?path(points.toReversed()):d}" dur="${dur}ms" begin="-${(j+.25)*dur/count}ms" repeatCount="indefinite"/></g>`).join(""):"";
     const segment=stops?.[i].index??index;
     const ends=[points[segment][axis],points[segment+1][axis]];
@@ -650,36 +625,59 @@ function drawCorridor(edge,{lanes,selected},speed,{center,tracks,span,axis,index
     const forward=Math.sign(ends[1]-ends[0]);
     const direction=forward*(reverse?-1:1);
     const props=`data-state="${status}"${selected===name?' class="lane-selected"':""}`;
-    // Use each straight run's own midpoint, including unequal inside bends.
-    // The inset at a bend also clears the neighboring rail's horizontal leg.
-    const vertical=axis&&verticalCapsule(lanes[i],direction,
-      Math.abs(ends[1]-ends[0])-(points.length>2?44:10));
-    if(axis&&!packet)
-      labels.push(`<g data-lane-tag="${name}" ${props} transform="translate(${at[0]} ${along})">${vertical.body}</g>`);
+    const straight=points.length===2;
+    let top=Math.min(...ends),bottom=Math.max(...ends);
+    if(axis){
+      // Keep pin names at the controller. On folded TCM routes use the
+      // receiving bend so incoming packets can follow every turn.
+      const tag=verticalCapsule(pinLabels[name]??name,name+" "+dir);
+      const upper=straight||dir!=="←";
+      const inset=3+tag.height/2;
+      const y=upper?top+inset:bottom-inset;
+      labels.push(`<g data-lane-tag="${name}" ${props} transform="translate(${at[0]} ${y})">${tag.body}</g>`);
+      if(upper)top+=3+tag.height;
+      else bottom-=3+tag.height;
+    }
     if(packet){
       const ink=packet.error?"var(--bad)":active||status==="level"?"var(--active-ink)":"var(--stall)";
-      // The core's TCM pad protrudes over the lower port at Fit.
-      const pad=edge.id==="core-xbar"&&name==="R"?8:0;
-      const room=Math.abs(ends[1]-ends[0])-6-pad;
-      const staggerRoom=multiple?Math.min(3,room*.05):0;
-      const {w,body}=vertical||laneCapsule(lanes[i],direction,room-staggerRoom);
-      at[axis]=axis?along:along+pad/2+(multiple?(i%2?1:-1)*Math.min(15,(room-w)/2):0);
-      if(active){
-        const start=reverse?points.slice(segment+1).reverse():points.slice(0,segment+1);
-        stops[i].trip={points:[...start,at],axis,extent:axis?vertical.height:w};
+      const start=reverse?points.slice(segment+1).reverse():points.slice(0,segment+1);
+      let body,extent;
+      if(axis){
+        const label=packet.name??name;
+        const mark=packet.sample?"=":active?(packet.error?"!":"✓"):status.toUpperCase();
+        const value=packet.short??packet.value.replaceAll(" ","");
+        const title=label+" "+mark+" "+(packet.title??packet.value);
+        const pill=verticalCapsule(value,title,packet.undirected?0:direction);
+        body=pill.body;
+        extent=pill.height;
+        at[1]=(top+bottom)/2;
+        if(straight){
+          // Reserve the full face and stroke at both ends, even at launch.
+          const inset=extent/2+5,lo=top+inset,hi=bottom-inset;
+          start[0]=[at[0],direction>0?lo:hi];
+          at[1]=direction>0?hi:lo;
+        }
+      }else{
+        // The core's TCM pad protrudes over the lower port at Fit.
+        const pad=edge.id==="core-xbar"&&name==="R"?8:0;
+        const room=Math.abs(ends[1]-ends[0])-6-pad;
+        const pill=laneCapsule(lanes[i],direction,room);
+        body=pill.body;
+        extent=pill.w;
+        at[0]=along+pad/2+direction*Math.min(15,(room-extent)/2);
       }
+      if(packet.advance??active)stops[i].trip={points:[...start,at],axis,extent};
       packets.push(`<g class="soc-packet${selected===name?" lane-selected":""}${packet.error?" sr-error":""}" data-packet-lane="${name}" data-track="${i}" data-state="${status}" transform="translate(${at.join(" ")}) rotate(0)" style="--ink:${ink}">${body}</g>`);
     }else if(!axis){
-      // Two columns keep the glyphs larger than the rail pitch, even at Fit.
-      const width=name.length*(narrow?6:7)+(dir==="⇄"?24:narrow?10:14);
+      const width=name.length*4.5+(dir==="⇄"?15:10);
       const shift=narrow?(i%2?8:-13):stagger?(i%2?column:-column):0;
       // An inside bend shortens just this lane (notably the TCM approach).
       const margin=width/2+2;
       at[axis]=clamp(along+shift,Math.min(...ends)+margin,Math.max(...ends)-margin);
-      const arrow=sign=>`<path transform="scale(${sign} 1) translate(${width/2-(narrow?3:4.5)} 0)" d="M-2 -3.5L3 0L-2 3.5Z"/>`;
+      const arrow=sign=>`<path transform="scale(${sign} 1) translate(${width/2-3.5} 0)" d="M-1.5 -2.3L2 0L-1.5 2.3Z"/>`;
       labels.push(`<g data-lane-tag="${name}" ${props} transform="translate(${at.join(" ")}) rotate(0)">
         ${rect(-width/2,-height/2,width,height,"lane-tag",2.5)}
-        <text class="lane-name" x="${dir==="⇄"?0:-direction*(narrow?2.8:3.5)}" transform="scale(1 ${scale})" style="font-size:${narrow?9.5:11.5}px">${name}</text>
+        <text class="lane-name" x="${dir==="⇄"?0:-direction*2.5}" transform="scale(1 .9)" style="font-size:7px;text-rendering:geometricPrecision">${name}</text>
         ${arrow(direction)}${dir==="⇄"?arrow(-direction):""}</g>`);
     }
     return `<g data-corridor-lane="${name}" ${props} data-dir="${dir}" data-base-dur="${base}">
@@ -1054,13 +1052,12 @@ function mountPacket(scene,p,b,size,anchorX,anchorY){
 // Use the same polyline as the rail, hit path and beads. Enter small at
 // the port and open to full width as the face clears the last corner.
 function glideLane(scene,packet,{points,axis,extent},duration){
-  // Start clear of the port and grow toward the middle. Leave the outline
-  // clear even on the first frame, before the face reaches full size.
-  const initialScale=axis&&points.length===2 ? .4 : 0;
+  // Straight pins already reserve both ends for the full-size packet.
+  const pin=axis&&points.length===2;
   const turnScale=Math.min(.1,16/extent);
-  if(axis){
+  if(!pin){
     const [x,y]=points[0],[u,v]=points[1];
-    const inset=initialScale*extent/2+5;
+    const inset=Math.min(axis?5:3,Math.hypot(u-x,v-y)-1);
     points[0]=[x+Math.sign(u-x)*inset,y+Math.sign(v-y)*inset];
   }
   let distance=0;
@@ -1068,11 +1065,11 @@ function glideLane(scene,packet,{points,axis,extent},duration){
   function add(x,y,scale){
     keys.push({offset:distance,transform:`translate(${x}px,${y}px) rotate(0deg) scale(${scale})`});
   }
-  add(...points[0],initialScale);
+  add(...points[0],pin?1:0);
   for(let i=1;i<points.length;i++){
     const [x,y]=points[i],[u,v]=points[i-1],leg=Math.hypot(x-u,y-v);
     const last=i===points.length-1,clear=extent/2+6;
-    if(last&&leg>clear){
+    if(!pin&&last&&leg>clear){
       distance+=clear;
       add(u+(x-u)*clear/leg,v+(y-v)*clear/leg,1);
       distance-=clear;
@@ -1082,9 +1079,11 @@ function glideLane(scene,packet,{points,axis,extent},duration){
   }
   for(const key of keys)key.offset/=distance;
   keys.at(-2).easing="cubic-bezier(.33,.33,.67,1)";
-  keys[0].opacity=.15;
-  keys.at(-1).opacity=1;
-  keys.splice(keys.findIndex(key=>key.offset>=.14),0,{offset:.14,opacity:1});
+  if(!pin){
+    keys[0].opacity=.15;
+    keys.at(-1).opacity=1;
+    keys.splice(keys.findIndex(key=>key.offset>=.14),0,{offset:.14,opacity:1});
+  }
   const animation=packet.animate(keys,{duration,fill:"none"});
   const start=scene.ownerDocument.timeline.currentTime;
   if(start!=null)animation.startTime=start;
@@ -1224,8 +1223,10 @@ export function layoutLabels(scene,k,motion){
   }):[];
   layoutPackets(scene,eventSize,sheet,packets,obstacles,motion,keepClear);
   if(motion?.corridor&&motion.duration){
-    for(const p of scene.querySelectorAll('[data-packet-lane][data-state="fire"]'))
-      glideLane(scene,p,motion.corridor.stops[p.dataset.track].trip,motion.duration);
+    for(const p of scene.querySelectorAll("[data-packet-lane]")){
+      const {trip}=motion.corridor.stops[p.dataset.track];
+      if(trip)glideLane(scene,p,trip,motion.duration);
+    }
   }
 }
 
