@@ -60,12 +60,14 @@ function pinWidget(widget){
   return `<g class="pin-widget">${svg}</g>`;
 }
 
-function symbol(n,tag,L,active,downCaption,handshake,drilldown,wide,widget,fabric="") {
+function symbol(n,tag,L,active,downCaption,handshake,drilldown,wide,widget,fabric="",halos) {
   const {x,y,w,h,id,group,title,sub}=n,c=w/2,m=h/2-(tag&&h<=54?3:0);
   const pins=group==="pins";
   const cut=id==="bridge"?`M0 0H${w-12}L${w} 10V${h-12}L0 ${h}Z`:
     `M0 8L11 0H${w-11}L${w} 8V${h-8}L${w-11} ${h}H11L0 ${h-8}Z`;
   const shell=cls=>pins||id==="down"&&!wide?rect(0,0,w,h,cls,4):`<path class="${cls}" d="${cut}"/>`;
+  const role=roles[id]??"memory";
+  if(halos)halos.push(`<g class="soc-wire-end-halo" data-module-role="${role}" transform="translate(${x} ${y})">${shell("halo")}</g>`);
   const caption=(v,yy)=>text(c,yy,v,"detail");
   let body=text(c,m-3,title,"title")+caption(sub,m+15),pads="";
   if(widget){
@@ -99,17 +101,17 @@ function symbol(n,tag,L,active,downCaption,handshake,drilldown,wide,widget,fabri
   if(id==="tcm"||id==="reset")pads=terminal(32,0,id==="reset"?"RST":"TCM",active.has(id+"-core"));
   if(id==="xbar"&&drilldown&&tag)body+=text(c,h-19,tag,"sr-strobe");
   else if(tag)body+=rect(c-51,h-7,102,14,"metric",3)+text(c,h+4,tag,"number");
-  return `<g class="device ${pins?"interface":"symbol-node"} ${group}${widget?` has-pin-widget pin-widget-${widget.active?"active":"idle"}`:""}" data-module-role="${roles[id]??"memory"}"
+  return `<g class="device ${pins?"interface":"symbol-node"} ${group}${widget?` has-pin-widget pin-widget-${widget.active?"active":"idle"}`:""}" data-module-role="${role}"
     transform="translate(${x} ${y})" data-node="${id}" tabindex="0" role="button" aria-label="${title}">
-    <title>${title} · ${n.instance??(id==="down"?downCaption:null)??sub}</title>${shell("halo")}${shell("outline box")}${fabric}
+    <title>${title} · ${n.instance??(id==="down"?downCaption:null)??sub}</title>${halos?"":shell("halo")}${shell("outline box")}${fabric}
     <path class="selection-corner" d="M2 16V9L10 2H17Z"/>
     ${handshake?`<path class="sr-handshake" d="${handshakeCorner(n)}"/>`:""}${body}${pads}</g>`;
 }
 
 // Cut the lower-priority stroke at true crossings. Common trunks and T-junctions stay solid.
-function tracePath(w,wires,active) {
+function traceRuns(w,wires,active) {
   const rank=e=>(active.has(e.id)?10:0)+({axi:6,apb:5,irq:4,pin:3,tcm:2,control:1,leader:0})[e.kind];
-  let path="M"+w.points[0];
+  const runs=[[w.points[0]]];
   for(let i=1;i<w.points.length;i++){
     const a=w.points[i-1],b=w.points[i],axis=a[0]===b[0]?1:0,across=1-axis;
     const sign=Math.sign(b[axis]-a[axis]),length=Math.abs(b[axis]-a[axis]),cuts=new Set();
@@ -123,10 +125,46 @@ function tracePath(w,wires,active) {
       }
     }
     const point=d=>axis?[a[0],a[1]+d*sign]:[a[0]+d*sign,a[1]];
-    for(const d of [...cuts].sort((x,y)=>x-y))path+="L"+point(d-3.6)+"M"+point(d+3.6);
-    path+="L"+b;
+    for(const d of [...cuts].sort((x,y)=>x-y)){
+      runs.at(-1).push(point(d-3.6));
+      runs.push([point(d+3.6)]);
+    }
+    runs.at(-1).push(b);
   }
-  return path;
+  return runs;
+}
+const tracePath=runs=>runs.map(run=>"M"+run.join("L")).join("");
+
+// Put the tip at the outer edge of the outline. The Core IRQ pad projects
+// 8 units above it, leaving 13 units on wide cores. The replay PLIC turn
+// has 11. Leave room at both bends for half of the incoming 5-wide stroke.
+const heads={};
+for(const kind of ["axi","apb","control","tcm","irq"])heads[kind]={width:10,ref:10.75};
+heads["irq-pad"]={width:9,ref:17.75};
+heads["irq-short"]={width:7,ref:7.75};
+const traceMarkers=Object.entries(heads).map(([kind,{width,ref}])=>
+  `<marker id="arrow-${kind}" markerWidth="${width}" markerHeight="10" refX="${ref}" refY="5"
+    orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0L${width} 5L0 10Z" fill="context-stroke"/></marker>`).join("");
+
+// Only shorten the painted runs. The full route carries the markers and hit
+// area, including the original crossing gaps. Never move a bend or a cut.
+function traceBody(runs,end,start,dashed){
+  let tails="";
+  function trim(run,i,j,head){
+    const [x,y]=run[i],[u,v]=run[j],length=Math.hypot(u-x,v-y);
+    const point=d=>{
+      const scale=Math.min(1,(heads[head].ref+d)/length);
+      return [x+(u-x)*scale,y+(v-y)*scale];
+    };
+    // Two units inside either base there is room for a 5-wide butt cap.
+    run[i]=point(-2);
+    // Bridge a possible three-unit dash gap without shifting the shared IRQ phase.
+    if(dashed)tails+=`<path d="M${point(3)}L${run[i]}" stroke-dasharray="none"/>`;
+  }
+  const last=runs.at(-1);
+  trim(last,last.length-1,last.length-2,end);
+  if(start)trim(runs[0],0,1,start);
+  return `<path d="${tracePath(runs)}"/>`+tails;
 }
 
 function passPoints({edge,lane,reverse}){
@@ -716,9 +754,13 @@ export function drawing({ids,edges,metric,interactive=false,link,corridor,captio
   const groups=regions.map(([kind,x,y,w,h,zh,en])=>
     `<g style="--tone:${inks[kind]}">${rect(x,y,w,h,"zone",9)}${text(x+(kind==="axi"?15:25),y+24,L(zh,en),"region")}</g>`).join("");
   const shown=links.filter(w=>w.id===link||legs.has(w.id)||active.has(w.id)||flowLinks.has(w.id)||(!hidden.has(w.kind)&&(allWires||!w.folded)));
-  const arrow=(kind,ink)=>`<marker id="arrow-${kind}" markerWidth="9" markerHeight="9" refX="8.5" refY="4.5"
-    orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0L9 4.5L0 9Z" fill="${ink}"/></marker>`;
-  const defs=Object.entries({...inks,sta:"var(--soc-sta)",faint:"var(--line-dark)"}).map(a=>arrow(...a)).join("");
+  // The six PLIC inputs turn onto the same spine. Keep their separate
+  // branches visible when another input owns the highlighted arrow.
+  const irq=interactive&&shown.find(w=>w.kind==="irq"&&w.b==="plic");
+  const branches=irq?`<clipPath id="irq-branches"><rect y="${irq.points[1][1]-3}" width="${frames.all[2]}" height="${frames.all[3]}"/></clipPath>`:"";
+  const defs=branches+traceMarkers+
+    `<marker id="arrow-sta" markerWidth="9" markerHeight="9" refX="8.5" refY="4.5"
+    orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0L9 4.5L0 9Z" fill="var(--soc-sta)"/></marker>`;
   const hint=w=>{
     const protocol=w.kind==="axi"?"AXI4 "+(w.id==="core-down"?meta.coreAxiDw:32)+"-bit":
       w.kind==="apb"?"APB4":w.kind==="pin"?"Chip I/O":w.kind==="control"?L("控制","Control"):w.kind.toUpperCase();
@@ -730,25 +772,32 @@ export function drawing({ids,edges,metric,interactive=false,link,corridor,captio
     if(flowing&&!interactive)return "";
     if(sta&&hot)return ""; // The directed overlay replaces this undirected base edge.
     if(sta&&paired&&w.id==="norctl-nor")return "";
-    const kind=faint?"faint":w.kind;
-    const ink=inks[w.kind];
-    const marker=w.kind!=="pin"&&!waiting?.has(w.id)?`marker-end="url(#arrow-${kind})"`:"";
+    const {kind}=w,ink=inks[kind];
     // APB PRDATA reaches the bridge before the AXI R beat reaches a master.
-    const reverse=w.kind==="apb"?bus?.fire&&!bus.write&&w.b===bus.id:returns?.has(w.id);
+    const reverse=kind==="apb"?bus?.fire&&!bus.write&&w.b===bus.id:returns?.has(w.id);
+    const runs=!flowing&&traceRuns(reverse?{...w,points:w.points.toReversed()}:w,shown,active);
+    const plic=kind==="irq"&&w.b==="plic";
+    const short=plic&&Math.abs(w.points.at(-1)[0]-w.points.at(-2)[0])<14;
+    const end=overlay||kind==="pin"||waiting?.has(w.id)?null:
+      w.id==="clint-core"?"irq-pad":short?"irq-short":kind;
     // A read return can coincide with AW or W on the same physical route.
-    const both=reverse&&forward?.has(w.id)?`marker-start="url(#arrow-${kind})"`:"";
-    const path=tracePath(reverse?{...w,points:w.points.toReversed()}:w,shown,active);
+    const start=end&&reverse&&forward?.has(w.id)?kind:null;
     // Align the six IRQ dashes at the PLIC end of the shared spine.
-    const phase=w.kind==="irq"&&w.b==="plic"?
+    const phase=plic?
       -(Math.abs(w.points[1][1]-w.points[0][1])+Math.abs(w.points[1][0]-w.points[2][0])):0;
     // A live flow replaces the base trace. Follow each displaced lane, stopping
     // at the module boundary even when a flow continues through the crossbar.
     const lanes=groupedFlows?.uses.get(w.id);
-    const route=flowing?lanes.map((_,i)=>roundedPath(passPoints({edge:w,lane:(i-(lanes.length-1)/2)*flowLaneScale}))).join(""):path;
-    const hit=interactive?`<path class="trace-hit" data-wire-hit="${w.id}" d="${route}"><title>${hint(w)}</title></path>`:"";
+    const route=flowing?lanes.map((_,i)=>roundedPath(passPoints({edge:w,lane:(i-(lanes.length-1)/2)*flowLaneScale}))).join(""):tracePath(runs);
+    const body=end?traceBody(runs,end,start,["irq","control","tcm"].includes(kind)):`<path d="${route}"/>`;
+    // Hide only the stroke paint so context-stroke still sees the trace ink.
+    const marker=end?`marker-end="url(#arrow-${end})"`:"";
+    const both=start?`marker-start="url(#arrow-${start})"`:"";
+    const hit=interactive?`class="trace-hit" data-wire-hit="${w.id}"`:"";
+    const ends=marker||interactive?`<path d="${route}" stroke-opacity="0" ${marker} ${both} ${hit}>${interactive?`<title>${hint(w)}</title>`:""}</path>`:"";
     const style=overlay?" flow-lanes":hot?" hot":faint?" faint":"";
     return `<g class="trace ${w.kind}${style}${link===w.id?" wire-selected":""}" data-link="${w.id}" style="--ink:${ink};stroke-dashoffset:${phase}">
-      <path d="${route}" ${overlay?"":marker+" "+both}/>${hit}</g>`;
+      ${body}${ends}</g>`;
   }).join("");
   const apb=shown.filter(w=>w.kind==="apb");
   const reach=Math.max(...apb.filter(w=>active.has(w.id)).map(w=>w.points[1][0]));
@@ -794,11 +843,16 @@ export function drawing({ids,edges,metric,interactive=false,link,corridor,captio
     ${text(898,242,"u_nor","wire-note sta")}</g>`:"";
   const flowOverlay=flows.length?'<g aria-hidden="true" class="sr-flows">'+drawFlows(flows,links,groupedFlows,speed,motion)+'</g>':"";
   const fabric=guide.fabric?`<g class="corridor-context" transform="translate(${-nodes.xbar.x} ${-nodes.xbar.y})">${guide.fabric}</g>`:"";
-  const device=n=>symbol(n,metric(n),L,active,downCaption,handshakes?.has(n.id),coreDrilldown,wide,pinWidgets?.[n.id],n.id==="xbar"?fabric:"");
+  // Paint the endpoint glows below the selected trace so their translucent
+  // node colour cannot tint the tips. Keep device outlines above the wires.
+  const halos=[],selected=!edge&&byId.get(link);
+  const behind=n=>selected&&selected.kind!=="pin"&&(n.id===selected.a||n.id===selected.b);
+  const device=n=>symbol(n,metric(n),L,active,downCaption,handshakes?.has(n.id),coreDrilldown,wide,pinWidgets?.[n.id],n.id==="xbar"?fabric:"",behind(n)?halos:null);
   const guidance=guides?`<g class="corridor-context">${[...secondary].map(id=>device(nodes[id])).join("")}${guides}${ports.join("")}</g>`:"";
-  const background=`${groups}${wires}${dots}${pairLink}${timingOverlay(segments)}${flowOverlay?"":notes}
+  const devices=Object.values(nodes).filter(n=>!edge||n.id!==edge.a&&n.id!==edge.b&&!secondary.has(n.id)).map(device).join("");
+  const background=`${groups}${halos.join("")}${wires}${dots}${pairLink}${timingOverlay(segments)}${flowOverlay?"":notes}
     ${text(243,524,"0x1000_0000 · 16 × 4 KiB","island-label")}
-    ${Object.values(nodes).filter(n=>!edge||n.id!==edge.a&&n.id!==edge.b&&!secondary.has(n.id)).map(device).join("")}${flowOverlay}${flowOverlay?notes:""}${chips}`;
+    ${devices}${flowOverlay}${flowOverlay?notes:""}${chips}`;
   const layer=edge?`<g class="wire-background">${background}</g>${guidance}${drawCorridor(edge,corridor,speed,layout)}${device(nodes[edge.a])}${device(nodes[edge.b])}`:background;
   return `<defs>${defs}</defs>${layer}`;
 }
@@ -845,7 +899,7 @@ function masterPacket(edge,{x,y,w,h,shared,held},obstacles,wires,nodes,laneCount
       if(held)return {x:left+span/2+4,y:cy-h/2,w,h,sharedWith:edge.id};
     }
     return {x:left,y:cy-h/2,w:Math.min(w,span),h,portX,
-      leader:tracePath({points,kind:"leader"},wires,new Set())};
+      leader:tracePath(traceRuns({points,kind:"leader"},wires,new Set()))};
   }
   let bottom=2*y-top;
   for(const b of obstacles){
@@ -868,7 +922,7 @@ function masterPacket(edge,{x,y,w,h,shared,held},obstacles,wires,nodes,laneCount
   }
   w=Math.min(w,right-left);
   const points=[[portX,anchorY],[portX,cy],[right,cy]];
-  return {x:right-w,y:cy-h/2,w,h,portX,leader:tracePath({points,kind:"leader"},wires,new Set())};
+  return {x:right-w,y:cy-h/2,w,h,portX,leader:tracePath(traceRuns({points,kind:"leader"},wires,new Set()))};
 }
 
 // Lane counts can move notes on every beat. Use sheet coordinates and

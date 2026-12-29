@@ -86,7 +86,7 @@ body.soc {
   & #socGraph .region {font:650 max(15px,var(--port-size)) var(--sans);paint-order:stroke;stroke:var(--sheet);stroke-width:4px;fill:var(--muted);text-anchor:start}
   & #socGraph .overview .island-label {display:none}
   & #socGraph .island-label {font:550 12px var(--mono);paint-order:stroke;stroke:var(--sheet);stroke-width:4px;fill:var(--muted);text-anchor:start}
-  & #socGraph .trace {pointer-events:none;fill:none;stroke:var(--ink);stroke-width:2.55;stroke-linejoin:round}
+  & #socGraph .trace {pointer-events:none;fill:none;stroke:var(--ink);stroke-width:2.55;stroke-linecap:butt;stroke-linejoin:round}
   & #socGraph .trace.irq {stroke-width:1.85;stroke-dasharray:6 3}
   & #socGraph .trace:is(.control,.tcm) {stroke-width:1.7;stroke-dasharray:4 3}
   & #socGraph .trace.pin {stroke-width:1.65}
@@ -113,7 +113,7 @@ body.soc {
   & #socGraph .wire-note.dimmed {fill:var(--muted)}
   & #socGraph .wire-note.sta {fill:var(--soc-sta)}
   & #socGraph .device {cursor:pointer;outline:none;--node-focus:var(--focus-ink)}
-  & #app:is([data-mode=arch],[data-mode=replay]) #socGraph .device {
+  & #app:is([data-mode=arch],[data-mode=replay]) #socGraph :is(.device,.soc-wire-end-halo) {
     &[data-module-role=memory] {--node-focus:light-dark(#116956,#70d7bc)}
     &[data-module-role=control] {--node-focus:light-dark(#89571e,#efbc78)}
     &[data-module-role=compute] {--node-focus:light-dark(#684596,#c5a6f4)}
@@ -126,7 +126,7 @@ body.soc {
   & #app[data-mode=replay] #socGraph .device.interface.pins:is(.primary,.wire-end,:hover,.preview) .outline {
     stroke:var(--node-focus);
   }
-  & #socGraph .device .halo {pointer-events:none;fill:none;stroke:transparent;stroke-linejoin:round;stroke-width:10}
+  & #socGraph :is(.device,.soc-wire-end-halo) .halo {pointer-events:none;fill:none;stroke:transparent;stroke-linejoin:round;stroke-width:10}
   & #socGraph .symbol-node .outline {stroke:var(--module-border);stroke-width:1.55;fill:var(--module-fill)}
   & #socGraph [data-node=down] .outline {stroke-dasharray:5 4;fill:var(--surface-2)}
   & #socGraph .active-downsizer .outline {stroke-dasharray:none;fill:var(--module-fill)}
@@ -318,7 +318,7 @@ body.soc {
 }
 [data-theme=dark] body.soc {--soc-sta:#d97eb4}
 [data-theme=dark] body.soc #socDrawer {box-shadow:0 5px 18px rgba(0,0,0,.22)}
-[data-theme=dark] body.soc #app:has(#allWiresBtn[aria-pressed=true]) #socGraph .trace.faint:is(.axi,.apb):not(.wire-selected) {
+[data-theme=dark] body.soc #app:has(#allWiresBtn[aria-pressed=true]) #socGraph .trace.faint:is(.axi,.apb):not(.wire-selected,:hover) {
   stroke:color-mix(in srgb,var(--ink) 38%,var(--sheet))
 }
 [data-theme=dark] body.soc #socGraph .device.primary .halo {stroke-opacity:.30}
@@ -348,7 +348,7 @@ body.soc {
 
 body.soc #socGraph {
   & .trace-hit {
-    fill:none;stroke:transparent;stroke-width:14;stroke-dasharray:none;
+    fill:none;stroke-width:14;stroke-dasharray:none;
     pointer-events:stroke;cursor:pointer;
   }
   & .soc-packet .packet-face {pointer-events:visiblePainted;cursor:default}
@@ -358,6 +358,13 @@ body.soc #socGraph {
   & [data-wire-label]:hover .wire-note {fill:var(--focus-ink);text-decoration:underline}
   & .trace.flow-lanes {stroke:transparent}
   & .trace:has(.trace-hit:hover) {stroke:var(--ink);opacity:1;stroke-width:4.3}
+  /* Later faint IRQs must not paint over the highlighted PLIC spine.
+     Keep their entire hit paths available, including the shared endpoint. */
+  & .trace.irq[data-link$="-plic"]:is(:hover,.wire-selected):has([marker-end])
+    ~ .trace.irq[data-link$="-plic"]:not(:hover,.wire-selected,.flow-lanes) {
+    & path:not(.trace-hit) {clip-path:url(#irq-branches)}
+    & .trace-hit {marker-end:none}
+  }
   & .wire-inspection {
     & .trace:not(.wire-selected,:hover) {opacity:.48}
     & .trace.wire-selected {
@@ -371,7 +378,7 @@ body.soc #socGraph {
       stroke-opacity:0;
     }
     & .device.wire-end.lit .outline {stroke:var(--node-focus);stroke-width:3}
-    & .device.wire-end .halo {stroke:var(--node-focus);stroke-opacity:.18}
+    & :is(.device.wire-end,.soc-wire-end-halo) .halo {stroke:var(--node-focus);stroke-opacity:.18}
     & .device.muted-out:not(:hover,:focus-visible,.preview) {opacity:.78}
   }
 }
