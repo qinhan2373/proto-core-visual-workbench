@@ -235,6 +235,7 @@ export class WorkbenchGraph extends Graph {
   }
 
   buildLinks() {
+    this.corridor?.close();
     this.readerWires?.groups.clear();
     const explicit = this.model.wirePairs;
     const names = explicit ? Object.fromEntries(Object.entries(explicit).map(([id,pair])=>[id,pair.label])) : this.session.architecture.pairWires;
@@ -527,8 +528,9 @@ export class WorkbenchGraph extends Graph {
     if (probe) this.probes.shared("rail:" + net, this.model.railLabels[net]?.name ?? net, fields, kind, target, event);
   }
 
-  activateWire(edge, event) {
+  activateWire(edge, event, deferred=false) {
     this.hideTip();
+    if (!deferred && this.corridor?.pick(edge,event,()=>this.activateWire(edge,event,true))) return;
     if (this.wireEditor?.enabled) return this.wireEditor.select(this.linkEls.get(edge.id).g.dataset.editRoute);
     const probe = !this.session.timing?.active && !this.wireEditor?.enabled;
     if (probe && event?.detail > 0 && (edge.sinkChannel || this.readerWires?.reading) && this.hover?.kind === "paths" && this.hover.id.includes(edge.id)) {
@@ -566,7 +568,8 @@ export class WorkbenchGraph extends Graph {
   }
 
   select(kind, id, probe = false, reading = null) {
-    const previousRoom = this.isFitView() && !this.session.timing?.active ? this.fitRoom() : null;
+    this.corridor?.beforeSelect(kind,id);
+    const previousRoom = !this.corridor?.open && this.isFitView() && !this.session.timing?.active ? this.fitRoom() : null;
     if (Boolean(reading) !== Boolean(this.stepReading)) this.dataflow?.invalidate();
     this.stepReading = reading;
     const edge = (kind === "link" || kind === "bundle") && this.linkEls.get(id)?.e;
@@ -847,7 +850,14 @@ export class WorkbenchGraph extends Graph {
     if (this.readerWires?.reading && (!fields[0].auditBus || fields.length>1)) {
       const label=bus.branchLabels?.[fields[0].end.owner] && fields.every(e=>e.end.owner===fields[0].end.owner)
         ? bus.branchLabels[fields[0].end.owner] : bus.label;
-      return this.readerWires.group(label,fields,ev=>fields[0].auditBus ? this.probes.auditBus(bus,fields,ev) : this.probes.controlBus(bus,fields,ev),event);
+      const probe=ev=>fields[0].auditBus ? this.probes.auditBus(bus,fields,ev) : this.probes.controlBus(bus,fields,ev);
+      const select=()=>this.readerWires.group(label,fields,probe,event);
+      if (this.corridor?.available && fields.length>1 && fields.every(e=>e.end.owner===fields[0].end.owner)) {
+        const ids=new Set(fields.map(e=>e.id)), key=label+":"+[...ids].sort().join("+");
+        this.readerWires.groups.set(key,{label,edges:fields,ids,open:probe});
+        if (this.corridor.pickSpec(this.corridor.describe("wireGroup",key),event,select)) return;
+      }
+      return select();
     }
     if (!fields[0].auditBus) return this.probes.controlBus(bus,fields,event);
     if (fields.length===1) return this.activateWire(fields[0],event);
@@ -1175,6 +1185,7 @@ export class WorkbenchGraph extends Graph {
       const part = busCaption?.part ?? (classNet ? this.classLabels.get(classNet) : trunk && this.operandTrunks.get(key.slice(5)));
       const owners = part ? part.owners : [e.id];
       this.captionOwners.set(key,owners);
+      if (this.corridor?.open && owners.every(id=>this.corridor.ids.has(id))) group.classList.add("corridor-source");
       group.addEventListener("pointerenter", ev => {
         if (part) {
           this.hoverConnections("paths",owners);
@@ -1405,6 +1416,7 @@ export class WorkbenchGraph extends Graph {
       `${participating.size} module${participating.size === 1 ? "" : "s"}` + (waitCount ? ` · ${waitCount} waiting` : "");
     this.labelWires();
     if (this.wireEditor?.enabled && wasShown !== editedRoute?.shown) this.wireEditor.render();
+    this.corridor?.sync();
     this.dataflow?.sync();
     if (step) this.session.player.replay.setScrubEnabled(!!step.animatable && this.dataflow?.sweeps.length > 0,
       this.dataflow?.replayMotionNote?.(step));

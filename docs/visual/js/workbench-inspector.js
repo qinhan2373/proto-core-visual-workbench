@@ -4,6 +4,7 @@ import { catalogGeometry } from "./symbols.js?v=5e832a8284d1e9ce";
 import { buildInternalModel } from "./module-state.js?v=5e832a8284d1e9ce";
 import { formatValue } from "./data.js?v=5e832a8284d1e9ce";
 import { changedSample, mountCycleState } from "./workbench-state.js?v=5e832a8284d1e9ce";
+import { phrase } from "./workbench-i18n.js?v=5e832a8284d1e9ce";
 
 function sourceLink(host, source) {
   const link = addText(host, "a", source.label ?? "RTL source ↗");
@@ -162,6 +163,15 @@ export class WorkbenchInspector {
       this.renderSamples();
       $("inspector").scrollTop = 0;
       return;
+    }
+    if (kind==="node" && graph.corridor?.open) {
+      const bar=addText(host,"div","");
+      bar.className="corridor-context";
+      addText(bar,"button",phrase("查看连线","Inspect wire")).onclick=()=>graph.corridor.inspect();
+      addText(bar,"button",phrase("收起通道","Collapse lanes")).onclick=()=>{
+        graph.corridor.close();
+        graph.select(kind,id);
+      };
     }
     const { model } = graph;
     const readerEdges = graph.readerWires?.edges({kind,id});
@@ -497,7 +507,7 @@ export class WorkbenchInspector {
     }
     this.renderSamples();
     $("inspector").scrollTop = previous && host.querySelector(".field-reader")?.dataset.fieldBundle === previous.id ? previous.scroll : 0;
-    if (reveal && kind === "node" && !graph.usingProbe) graph.reveal(id);
+    if (reveal && kind === "node" && !graph.usingProbe && !graph.corridor?.open) graph.reveal(id);
   }
 
   renderSamples() {
@@ -540,7 +550,7 @@ export class WorkbenchInspector {
       preview.closest(".symbol-node").classList.toggle("has-internals", !!state);
       if (state) {
         graph.moduleState.paint(preview,state,graph.model.nodeById.get(id).orientation);
-        if (preview.hasAttribute("data-reader-diagram") && preview.closest("details").open) {
+        if (!(graph.corridor?.open && player.scrubbing) && preview.hasAttribute("data-reader-diagram") && preview.closest("details").open) {
           const box=preview.getBBox();
           if (box.width && box.height) preview.ownerSVGElement.setAttribute("viewBox",
             [box.x-5,box.y-5,box.width+10,box.height+10].join(" "));

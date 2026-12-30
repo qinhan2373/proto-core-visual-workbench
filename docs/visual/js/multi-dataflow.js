@@ -37,6 +37,12 @@ export class MultiDataflow extends WorkbenchDataflow {
   followValues = true;
   tokenClearance = 10;
 
+  measureOverlays() {
+    // Resizing the event strip while dragging does not move the inspector.
+    if (this.graph.corridor?.dragging && this._screen) return this._screen.overlays;
+    return super.measureOverlays();
+  }
+
   writebackClearance(id) {
     return id==="u_regfile" && this.program?.frames[this.k]?.active.has("write") ? 8 : 0;
   }
@@ -60,6 +66,9 @@ export class MultiDataflow extends WorkbenchDataflow {
 
   constructor(graph,pins) {
     super(graph,pins);
+    import("./core-wire-corridor.js").then(({CoreWireCorridor})=>{
+      graph.corridor=new CoreWireCorridor(graph);
+    });
     // Hash navigation synchronously restyles the SVG. Coalesce the bookmark
     // during a slider drag, keeping explicit seeks and release synchronous.
     const {session} = graph, sync = session.syncLocation.bind(session);
@@ -234,6 +243,8 @@ export class MultiDataflow extends WorkbenchDataflow {
   }
 
   presentTransfers(items) {
+    const hidden=this.graph.corridor?.ids;
+    if (hidden) items=items.filter(item=>!hidden.has(item.bus.id) && !hidden.has(item.view.linkId));
     const selection = this.graph.selected;
     const visible = this.restrictToSelection ? items.filter(item => item.focused) : items;
     const accepted = new Map();

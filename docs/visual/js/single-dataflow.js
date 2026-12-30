@@ -39,6 +39,9 @@ export class SingleDataflow extends WorkbenchDataflow {
 
   constructor(graph,pins) {
     super(graph,pins);
+    if (!graph.session.architecture.config.wide) import("./core-wire-corridor.js").then(({CoreWireCorridor})=>{
+      graph.corridor=new CoreWireCorridor(graph);
+    });
     globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").addEventListener("change",event=>{
       this.reduced=event.matches;
       this.sync(true);
@@ -291,6 +294,8 @@ export class SingleDataflow extends WorkbenchDataflow {
   }
 
   presentTransfers(items) {
+    const hidden=this.graph.corridor?.ids;
+    if (hidden) items=items.filter(item=>!hidden.has(item.bus.id) && !hidden.has(item.view.linkId));
     const selected=this.graph.selected;
     const channels=new Map();
     for (const item of items) {

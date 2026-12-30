@@ -17,13 +17,15 @@ export function wireHeading(inspector,host,edges,kind,id) {
   addText(host,"h2",label);
   addText(host,"small",[...new Set(edges.map(e=>architecture.layers[e.layer]))].join(" / ")).className="mc-wire-type";
   if(edges.length===1 && first.detail) addText(host,"p",reader.description(first)).className="mc-wire-description";
+  const corridor=graph.corridor, open=corridor?.matches({kind,id});
+  const spec=open ? corridor.open : corridor?.describe(kind,id);
   const flow=addText(host,"div","");
   flow.className="mc-endpoint-flow";
   for(const side of ["from","to"]) {
     if(side==="to") addText(flow,"b",pair?.bidirectional || edges.some(e=>e.bidirectional) ? "↔" : "→");
     const end=addText(flow,"div","");
     addText(end,"small",side==="from" ? phrase("发送端","Sender") : phrase("接收端","Receiver"));
-    const ids=[...new Set(edges.map(e=>e[side]))];
+    const ids=pair && spec ? [spec.carrier.e[side]] : [...new Set(edges.map(e=>e[side]))];
     if(ids.length===1) {
       const btn=addText(end,"button",graph.model.nodeById.get(ids[0]).label);
       btn.className="connection";btn.onclick=()=>graph.select("node",ids[0]);
@@ -36,6 +38,16 @@ export function wireHeading(inspector,host,edges,kind,id) {
     }
   }
   const tools=addText(host,"div",""); tools.className="mc-wire-actions";
+  if(spec) {
+    const toggle=addText(tools,"button",open ? phrase("收起通道","Collapse lanes") : phrase("展开通道","Expand lanes"));
+    toggle.className="corridor-toggle";
+    toggle.setAttribute("aria-expanded",String(open));
+    toggle.onclick=()=>{
+      if (!open) return corridor.expand(spec);
+      corridor.close();
+      graph.select(kind,id);
+    };
+  }
   if(!group) inspector.wireVisibilityButton(tools,pair ? "pair:"+id : id);
   const probe=addText(tools,"button",phrase("打开信号卡","Open signal card"));
   probe.dataset.openWireProbe="";probe.onclick=()=>reader.openProbe(kind,id);
@@ -43,7 +55,7 @@ export function wireHeading(inspector,host,edges,kind,id) {
     const parent=graph.linkEls.get(first.bundle).e;
     addText(tools,"button","↑ "+parent.label).onclick=()=>graph.select("bundle",parent.id);
   }
-  if(!pair && !group && first.members) {
+  if(!spec && !pair && !group && first.members) {
     const expanded=graph.expanded.has(id);
     const btn=addText(tools,"button",expanded ? phrase("收起线束","Collapse bundle") : phrase("展开线束","Expand bundle"));
     btn.setAttribute("aria-expanded",String(expanded));btn.onclick=()=>graph.toggleBundle(id);
@@ -71,7 +83,9 @@ export function wireSamples(block,edges,session,openZeros) {
   const {program,k}=player, trace=program.trace, rows=reader.rows(edges,program,k);
   const names=reader.sampleNames(rows.map(r=>r.path));
   addText(block,"h3",phrase("RTL 采样明细","RTL sample details")+" · T"+trace.displayCycle(k));
-  if(!rows.length) {addText(block,"p",phrase("当前 Trace 未采样该路径。","This trace has no sample for this path."));return;}
+  const corridor=graph.corridor, selection=graph.selected;
+  const spec=corridor?.matches(selection) ? corridor.open : corridor?.describe(selection.kind,selection.id);
+  if(!spec && !rows.length) {addText(block,"p",phrase("当前 Trace 未采样该路径。","This trace has no sample for this path."));return;}
   function table(host,items) {
     const t=addText(host,"table","");t.className="mc-samples";
     const h=t.createTHead().insertRow();
@@ -88,12 +102,41 @@ export function wireSamples(block,edges,session,openZeros) {
       tr.insertAdjacentHTML("beforeend",watch.valueCell(r.path,trace.width(r.path),r.leaf,true));
     }
   }
-  const folded=rows.length>1 ? rows.filter(r=>!r.keep) : [];
-  table(block,rows.filter(r=>!folded.includes(r)));
-  if(folded.length) {
-    const d=addText(block,"details","");d.className="mc-zero-fields";d.open=openZeros;
-    addText(d,"summary",phrase("其余 "+folded.length+" 项为 0",folded.length+" other signals at 0"));
-    table(d,folded);
+  if (spec) {
+    const remaining=new Set(rows);
+    const lanes=corridor.open===spec ? spec.lanes : corridor.sample(spec);
+    const groups=lanes.map(lane=>({lane,items:[]}));
+    // Prefer the actual pin over an alias or a shared mux destination.
+    for (const row of remaining) {
+      const matches=key=>row.aliases.includes(key);
+      const group=groups.find(({lane})=>lane.fields.some(f=>matches(f.path))) ??
+        groups.find(({lane})=>lane.fields.some(f=>[...f.paths].some(matches)));
+      if (group) {group.items.push(row);remaining.delete(row);}
+    }
+    for (const [i,{lane,items}] of groups.entries()) {
+      const head=addText(block,"button",lane.name+(lane.back?" ←":" →"));
+      head.className="lane-group reference-bundle layer-"+spec.carrier.e.layer;
+      head.dataset.laneGroup=i;
+      head.dataset.state=lane.status;
+      head.setAttribute("aria-pressed",String(corridor.open===spec && corridor.selected===i));
+      addText(head,"small",lane.status==="active" ? phrase("活动","Active") :
+        lane.status==="wait" ? phrase("等待","Wait") : phrase("空闲","Idle"));
+      head.onclick=()=>corridor.open===spec ? corridor.highlight(i,false) : corridor.expand(spec,i);
+      if (items.length) table(block,items);
+      for (const f of lane.fields) if (!trace.has(f.path)) addText(block,"code",f.path+" · —");
+    }
+    if (remaining.size) {
+      addText(block,"h3",phrase("关联采样","Related samples"));
+      table(block,[...remaining]);
+    }
+  } else {
+    const folded=rows.length>1 ? rows.filter(r=>!r.keep) : [];
+    table(block,rows.filter(r=>!folded.includes(r)));
+    if(folded.length) {
+      const d=addText(block,"details","");d.className="mc-zero-fields";d.open=openZeros;
+      addText(d,"summary",phrase("其余 "+folded.length+" 项为 0",folded.length+" other signals at 0"));
+      table(d,folded);
+    }
   }
   const history=addText(block,"section","");history.className="mc-wire-history";
   addText(history,"h3",phrase("近期活动 · ±12 拍","Recent activity · ±12 cycles"));

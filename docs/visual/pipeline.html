@@ -48,12 +48,13 @@
 <link rel="preload" as="style" href="css/replay.css?v=5e832a8284d1e9ce">
 <link rel="preload" as="style" href="css/module-state.css?v=5e832a8284d1e9ce">
 <link rel="preload" as="style" href="css/atlas.css?v=5e832a8284d1e9ce">
-<link id="architectureStyles" rel="preload" as="style" data-workbench-style href="css/architecture-workbench.css?v=core-palette-2">
+<link id="architectureStyles" rel="preload" as="style" data-workbench-style href="css/architecture-workbench.css?v=core-corridor-1">
 <link rel="preload" as="style" data-workbench-style href="css/single-issue.css?v=core-palette-2">
 <link rel="preload" as="style" data-workbench-style href="css/pipeline-chrome.css?v=uxm1">
 <script type="importmap">
 {
   "imports": {
+    "./js/core-wire-corridor.js": "./js/core-wire-corridor.js?v=core-corridor-1",
     "./js/workbench.js?v=5e832a8284d1e9ce": "./js/workbench.js?v=startup-perf-1",
     "./js/symbols.js?v=5e832a8284d1e9ce": "./js/symbols.js?v=startup-perf-1",
     "./js/workbench-timing.js?v=sta-visual-1": "./js/workbench-timing.js?v=cache-19",
@@ -62,7 +63,7 @@
     "./js/single-issue-dispatch.js": "./js/single-issue-dispatch.js?v=pipeline-layout-2",
     "./js/single-issue-dispatch.js?v=si-canvas-2": "./js/single-issue-dispatch.js?v=pipeline-layout-2",
     "./js/replay-panel.js?v=5e832a8284d1e9ce": "./js/replay-panel.js?v=cache-19",
-    "./js/workbench-graph.js?v=si-canvas-2": "./js/workbench-graph.js?v=startup-perf-1",
+    "./js/workbench-graph.js?v=si-canvas-2": "./js/workbench-graph.js?v=core-corridor-1",
     "./js/atlas.js?v=5e832a8284d1e9ce": "./js/atlas.js?v=reader-b2",
     "./js/instlist.js?v=5e832a8284d1e9ce": "./js/instlist.js?v=startup-perf-1",
     "./js/packed-port.js": "./js/packed-port.js?v=wide-internals-1",
@@ -73,7 +74,8 @@
     "./js/signal-watch.js?v=5e832a8284d1e9ce": "./js/signal-watch.js?v=cache-19",
     "./js/single-cycle-activity.js?v=si-canvas-2": "./js/single-cycle-activity.js?v=perip-tcm-1",
     "./js/single-panel-text.js?v=si-gate-copy-1": "./js/single-panel-text.js?v=drill15-1",
-    "./js/workbench-inspector.js?v=dispatch-control-1": "./js/workbench-inspector.js?v=uxm1",
+    "./js/workbench-inspector.js?v=uxm1": "./js/workbench-inspector.js?v=core-corridor-1",
+    "./js/workbench-inspector.js?v=dispatch-control-1": "./js/workbench-inspector.js?v=core-corridor-1",
     "./js/workbench-state.js?v=5e832a8284d1e9ce": "./js/workbench-state.js?v=cache-19",
     "./js/architecture-workbench.js": "./js/architecture-workbench.js?v=startup-perf-2",
     "./js/architecture-workbench.js?v=pd-visible-row-1": "./js/architecture-workbench.js?v=startup-perf-2",
@@ -88,8 +90,8 @@
     "./js/single-cycle-story.js": "./js/single-cycle-story.js?v=cache-19",
     "./js/single-cycle-story.js?v=cycle-story-1": "./js/single-cycle-story.js?v=cache-19",
     "./js/core-flow-beads.js": "./js/core-flow-beads.js?v=core-chip-3",
-    "./js/single-dataflow.js": "./js/single-dataflow.js?v=core-chip-1",
-    "./js/single-dataflow.js?v=si-replay-review": "./js/single-dataflow.js?v=core-chip-1",
+    "./js/single-dataflow.js": "./js/single-dataflow.js?v=core-corridor-1",
+    "./js/single-dataflow.js?v=si-replay-review": "./js/single-dataflow.js?v=core-corridor-1",
     "./js/single-detail.js": "./js/single-detail.js?v=stall-step-camera-1",
     "./js/single-detail.js?v=split-cache-1": "./js/single-detail.js?v=stall-step-camera-1",
     "./js/single-issue-program.js": "./js/single-issue-program.js?v=wide-programs-1",
@@ -101,7 +103,7 @@
     "./js/workbench-dataflow.js?v=5e832a8284d1e9ce": "./js/workbench-dataflow.js?v=cache-19",
     "./js/workbench-dataflow.js?v=si-canvas-2": "./js/workbench-dataflow.js?v=cache-19",
     "./js/graph.js?v=5e832a8284d1e9ce": "./js/graph.js?v=wide-programs-1",
-    "./js/workbench-graph.js": "./js/workbench-graph.js?v=startup-perf-1",
+    "./js/workbench-graph.js": "./js/workbench-graph.js?v=core-corridor-1",
     "./js/workbench-program.js": "./js/workbench-program.js?v=startup-perf-2",
     "./js/workbench-program.js?v=pd-visible-row-1": "./js/workbench-program.js?v=startup-perf-2",
     "./js/multi-cycle-activity.js": "./js/multi-cycle-activity.js?v=axi-cache-story-1",
@@ -130,10 +132,18 @@
     "./js/wide-program.js": "./js/wide-program.js?v=wide-internals-1",
     "./js/workbench-shell.js?v=pd-focus-1": "./js/workbench-shell.js?v=timeline-perf-1",
     "./js/data.js?v=5e832a8284d1e9ce": "./js/data.js?v=cache-19",
-    "./js/multi-wire-panel.js?v=5e832a8284d1e9ce": "./js/multi-wire-panel.js?v=cache-19",
+    "./js/multi-wire-panel.js?v=5e832a8284d1e9ce": "./js/multi-wire-panel.js?v=core-corridor-1",
     "./js/wire-probes.js?v=5e832a8284d1e9ce": "./js/wire-probes.js?v=cache-19",
     "./js/workbench-layout.js?v=5e832a8284d1e9ce": "./js/workbench-layout.js?v=cache-19"
   }
+}
+</script>
+<script>
+if (document.documentElement.dataset.arch === "single") {
+  const preload = document.createElement("link");
+  preload.rel = "modulepreload";
+  preload.href = "js/core-wire-corridor.js?v=core-corridor-1";
+  document.head.append(preload);
 }
 </script>
 <link rel="modulepreload" href="js/workbench-shell.js?v=timeline-perf-1">
@@ -143,11 +153,11 @@
 <link rel="modulepreload" href="js/data.js?v=cache-19">
 <link rel="modulepreload" href="js/single-cycle-activity.js?v=perip-tcm-1">
 <link rel="modulepreload" href="js/core-flow-beads.js?v=core-chip-3">
-<link rel="modulepreload" href="js/single-dataflow.js?v=core-chip-1">
+<link rel="modulepreload" href="js/single-dataflow.js?v=core-corridor-1">
 <link rel="modulepreload" href="js/single-issue-program.js?v=wide-programs-1">
-<link rel="modulepreload" href="js/workbench-graph.js?v=startup-perf-1">
+<link rel="modulepreload" href="js/workbench-graph.js?v=core-corridor-1">
 <link rel="modulepreload" href="js/workbench-model.js?v=5e832a8284d1e9ce">
-<link rel="modulepreload" href="js/workbench-inspector.js?v=uxm1">
+<link rel="modulepreload" href="js/workbench-inspector.js?v=core-corridor-1">
 <link rel="modulepreload" href="js/workbench-state.js?v=cache-19">
 <link rel="modulepreload" href="js/workbench-program.js?v=startup-perf-2">
 <link rel="modulepreload" href="js/workbench-dataflow.js?v=cache-19">

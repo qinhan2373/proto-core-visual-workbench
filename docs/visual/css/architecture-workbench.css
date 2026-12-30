@@ -550,3 +550,69 @@
     }
   }
 }
+
+/* The sheet shares the diagram transform. Dim whole layers once, including
+   any overlapping segments of a folded trunk. */
+.rtl-workbench:not(.soc) .app {
+  &:has(#graph.corridor-on) :is(.gating-strip,#socCoreAxiBadge) {visibility:hidden}
+  & #graph.corridor-on {
+    --reader-muted-node:.16;
+    user-select:none;
+    & .root > :is(.edges,.stages,.groups,.edge-labels,.flow-layer,.flow-chip-layer,.workbench-overlay),
+    & .nodes > :is(.node,.logic-block):not(.corridor-end) {opacity:.16!important;transition:none}
+    & .root .nodes > .corridor-end {--reader-muted-node:1;opacity:1!important;filter:none!important;transition:none}
+    & .corridor-end .halo {opacity:.25!important}
+    & .corridor-source {display:none!important}
+    & .flow-chip-layer,.edge-labels {pointer-events:none}
+    & .core-corridor {
+      color:var(--bundle-color);
+      & .lane-sheet {fill:none;stroke:color-mix(in srgb,currentColor 6%,var(--surface));stroke-linejoin:round;pointer-events:none}
+      & [data-corridor-lane] {cursor:pointer}
+      & .lane-rail {fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:butt;pointer-events:none}
+      & .lane-hit {fill:none;stroke:transparent;pointer-events:stroke}
+      & rect {fill:var(--surface);stroke:currentColor;stroke-width:.8}
+      & text {fill:var(--text);font-family:ui-monospace,monospace;font-weight:650;text-rendering:geometricPrecision;pointer-events:none}
+      & .lane-tag rect {fill:color-mix(in srgb,currentColor 13%,var(--surface))}
+      & [data-state=active] .lane-packet rect {fill:currentColor}
+      & [data-state=active] .lane-packet text {fill:var(--surface)}
+      & [data-state=idle] .lane-packet {opacity:.75}
+      & [data-state=wait] {
+        color:light-dark(#a26004,#ffbf58);
+        & .lane-rail {stroke-dasharray:4 2;animation:core-lane-wait 1.25s ease-in-out infinite alternate}
+        & .lane-packet text {fill:currentColor}
+      }
+      & :is(.lane-selected,[data-corridor-lane]:hover) {
+        & .lane-rail {stroke-width:2.8}
+        & rect {stroke-width:1.45}
+        & .lane-tag rect {fill:currentColor}
+        & .lane-tag text {fill:var(--surface)}
+      }
+      @media (prefers-reduced-motion:reduce) {
+        & [data-state=wait] .lane-rail {animation:none}
+      }
+    }
+  }
+  & #inspector #content:has(.corridor-toggle) {
+    & .mc-wire-actions {flex-wrap:wrap;gap:4px}
+    & .mc-wire-actions button {margin:0;padding:3px 6px;font-size:11px}
+    & .mc-samples {table-layout:fixed;font-size:11px}
+    & .mc-samples :is(td,th) {white-space:normal;overflow-wrap:anywhere;padding:4px 2px;vertical-align:middle}
+    & .mc-samples :is(td,th):first-child {text-align:left;width:32%;font-size:10.5px}
+    & .mc-samples :is(td,th):nth-child(2) {width:12%;text-align:center}
+    & .mc-samples :is(td,th):nth-child(n+3) {text-align:right;width:28%}
+    & .mc-samples .pin {min-width:16px;min-height:17px;width:16px;height:17px;padding:0;margin:0 3px 0 0;vertical-align:middle}
+    & code {overflow-wrap:anywhere}
+  }
+  & .corridor-context {display:flex;gap:6px;margin-bottom:8px}
+  & .corridor-context button,& .corridor-toggle {font-size:12px;color:var(--accent);font-weight:650}
+  & .lane-group {
+    width:100%;display:flex;justify-content:space-between;align-items:center;
+    margin:9px 0 3px;padding:4px 8px;border-left:3px solid var(--bundle-color);
+    font:bold 12px ui-monospace,monospace;
+    & small {font:500 11px system-ui;color:var(--muted)}
+    &[data-state=active] small {color:var(--bundle-color)}
+    &[data-state=wait] small {color:light-dark(#975704,#ffc466)}
+    &[aria-pressed=true] {border-color:var(--bundle-color);background:color-mix(in srgb,var(--bundle-color) 15%,var(--surface))}
+  }
+}
+@keyframes core-lane-wait {to {stroke-opacity:.42}}
