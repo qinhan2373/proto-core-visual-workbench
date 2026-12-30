@@ -80,11 +80,12 @@ export function wireHeading(inspector,host,edges,kind,id) {
 
 export function wireSamples(block,edges,session,openZeros) {
   const {player,watch,graph}=session, reader=graph.readerWires;
+  if (!player?.program) return;
   const {program,k}=player, trace=program.trace, rows=reader.rows(edges,program,k);
   const names=reader.sampleNames(rows.map(r=>r.path));
   addText(block,"h3",phrase("RTL 采样明细","RTL sample details")+" · T"+trace.displayCycle(k));
   const corridor=graph.corridor, selection=graph.selected;
-  const spec=corridor?.matches(selection) ? corridor.open : corridor?.describe(selection.kind,selection.id);
+  const spec=selection && (corridor?.matches(selection) ? corridor.open : corridor?.describe(selection.kind,selection.id));
   if(!spec && !rows.length) {addText(block,"p",phrase("当前 Trace 未采样该路径。","This trace has no sample for this path."));return;}
   function table(host,items) {
     const t=addText(host,"table","");t.className="mc-samples";

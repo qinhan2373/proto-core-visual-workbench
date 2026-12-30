@@ -575,14 +575,19 @@
       & .lane-tag rect {fill:color-mix(in srgb,currentColor 13%,var(--surface))}
       & [data-state=active] .lane-packet rect {fill:currentColor}
       & [data-state=active] .lane-packet text {fill:var(--surface)}
-      & [data-state=idle] .lane-packet {opacity:.75}
+      & [data-state=idle] {
+        & .lane-packet {display:none}
+        & .lane-rail {stroke-opacity:.42}
+        & .lane-tag {opacity:.72}
+      }
       & [data-state=wait] {
         color:light-dark(#a26004,#ffbf58);
         & .lane-rail {stroke-dasharray:4 2;animation:core-lane-wait 1.25s ease-in-out infinite alternate}
         & .lane-packet text {fill:currentColor}
       }
       & :is(.lane-selected,[data-corridor-lane]:hover) {
-        & .lane-rail {stroke-width:2.8}
+        & .lane-rail {stroke-width:2.8;stroke-opacity:1}
+        & .lane-tag {opacity:1}
         & rect {stroke-width:1.45}
         & .lane-tag rect {fill:currentColor}
         & .lane-tag text {fill:var(--surface)}

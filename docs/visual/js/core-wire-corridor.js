@@ -123,6 +123,21 @@ export function splitLanes(graph,edges,carrier) {
   return lanes;
 }
 
+const nonzero = f => f.value!=null && /[1-9a-f]/i.test(f.value);
+const payloadName = /(?:addr|data|resp|bits|target|_pc|(?:^|_)rd|(?:^|_)rs[12]|_op|cause)$/;
+
+function payloadField(lane,available,trace) {
+  const candidates=available.filter(f=>trace.width(f.path)>1 && payloadName.test(f.name));
+  if (lane.name!=="QUERY") return candidates[0];
+  // Instruction bits may alias a nonzero rs index even when that port is unused.
+  const used=candidates.filter(f=>{
+    const enable=f.name.replace(/_(rd|rs[12])$/,(_,reg)=>reg==="rd" ? "_writes_rd" : "_uses_"+reg);
+    const gate=lane.fields.find(g=>g.name===enable);
+    return !gate || gate.value==="1";
+  });
+  return used.find(f=>nonzero(f) && f.changed) ?? used.find(nonzero) ?? used[0];
+}
+
 function sampleLanes(lanes,graph) {
   const {program,k} = graph.session.player, {trace} = program;
   const read = path => trace.has(path) ? trace.value(path,k) : null;
@@ -130,7 +145,7 @@ function sampleLanes(lanes,graph) {
   for (const f of fields) {
     const raw = read(f.path);
     f.value = raw!=null && /^[0-9a-f]+$/i.test(raw) ? raw : null;
-    const before = k && trace.value(f.path,k-1);
+    const before = k && f.value!=null && trace.value(f.path,k-1);
     f.changed = f.value!=null && !!before && /^[0-9a-f]+$/i.test(before) && raw!==before;
   }
   const bit = (list,re) => list.find(f=>re.test(f.name))?.value;
@@ -151,16 +166,22 @@ function sampleLanes(lanes,graph) {
     if (channel || memory || instruction) {
       active = returning || enabled && valid==="1" && ready==="1";
     } else {
-      active = local.some(f=>f.value!=null && (f.changed || graph.dataflow.active.has(f.edge.id)));
+      const driven=local.some(f=>graph.dataflow.active.has(f.edge.id));
+      const changed=local.some(f=>f.changed);
+      active=driven || (changed && local.some(nonzero));
       const valids=local.filter(f=>/valid$/.test(f.name));
       if (valids.length && lane.name!=="INTERLOCK") active=valids.some(f=>f.value==="1");
     }
     const available = local.filter(f=>f.value!=null && (!memory || !/rdata$/.test(f.name) || returning));
-    const payload=available.find(f=>/(?:addr|data|resp|bits|target|_pc)$/.test(f.name));
-    const data = payload ?? available.find(f=>/ready$/.test(f.name)) ??
-      available.find(f=>f.changed) ?? available.find(f=>f.value!=="0") ?? available[0];
+    const flags=local.every(f=>trace.has(f.path) && trace.width(f.path)===1);
+    const asserted=flags ? available.find(f=>f.changed && nonzero(f)) ?? available.find(nonzero) : null;
+    let data=asserted ?? payloadField(lane,available,trace);
+    if (!data && lane.name!=="QUERY")
+      data=available.find(f=>/ready$/.test(f.name)) ?? available.find(f=>f.changed) ?? available.find(nonzero) ?? available[0];
     lane.status = !data ? "idle" : waiting ? "wait" : active ? "active" : "idle";
-    lane.value = data ? (trace.width(data.path)>1 ? "0x"+data.value.replace(/^0+(?=.)/,"") : data.value) : "—";
+    if (asserted) lane.value=asserted.name.replace(/^(?:d_|is_|irq_|score_)/,"").toUpperCase();
+    else if (data) lane.value=trace.width(data.path)>1 ? "0x"+data.value.replace(/^0+(?=.)/,"") : data.value;
+    else lane.value="—";
     lane.title = [...new Set(local.flatMap(f=>[...f.paths]))].map(path=>{
       const raw=read(path);
       return path+" · "+(raw==null ? "—" : "0x"+raw);
@@ -235,7 +256,10 @@ function layout(entry,ends,count) {
   // interval shared by all rails, leaving the marker and both bends free.
   const best=runs.map(({axis,cross,vertical,pitch,sign,normal},index)=>{
     const spans=tracks.map(path=>[path[index][axis],path[index+1][axis]].sort((a,b)=>a-b));
-    const lo=Math.max(...spans.map(a=>a[0]))+7, hi=Math.min(...spans.map(a=>a[1]))-7;
+    const start=Math.max(...spans.map(a=>a[0])), end=Math.min(...spans.map(a=>a[1]));
+    // Reserve the six-unit marker, the outline stroke and a clear gap.
+    const inset=Math.min(10,(end-start)/3);
+    const lo=start+inset, hi=end-inset;
     return {index,axis,cross,vertical,pitch,lo,hi,sign,normal};
   }).reduce((a,b)=>a.hi-a.lo>=b.hi-b.lo ? a : b);
   if (best.normal<0) tracks.reverse();
@@ -250,6 +274,7 @@ function capsule(parent,cls,vertical,length,thickness) {
   const text=draw(g,"text",{"text-anchor":"middle","dominant-baseline":"central"});
   return {g,set(label) {
     text.replaceChildren();
+    if (!label) return;
     const size=Math.min(7.4,thickness*.82);
     if (vertical) {
       const step=Math.min(7,(height-2)/label.length);
@@ -269,8 +294,9 @@ function drawTracks(root,layout,lanes) {
   draw(marker,"path",{d:"M0 0L6 3L0 6Z",fill:"context-stroke"});
   draw(root,"path",{class:"lane-sheet",d:roundedPath(center),"stroke-width":pitch*(lanes.length-1)+11});
   const room=Math.max(0,hi-lo), compact=room<52;
-  const tagSize=Math.min(vertical ? 20 : 26,room*.39);
-  const size=Math.min(vertical ? 29 : 46,room*.42);
+  // Measure the same monospace face once per label, only when routing.
+  const metrics=vertical ? null : document.createElement("canvas").getContext("2d");
+  if (!vertical) metrics.font="650 6.72px ui-monospace, monospace";
   return lanes.map((lane,i)=>{
     const path=tracks[i],dir=sign*(lane.back ? -1 : 1);
     const group=draw(root,"g",{"data-corridor-lane":lane.name,"data-dir":lane.back?"←":"→","data-index":i});
@@ -284,28 +310,34 @@ function drawTracks(root,layout,lanes) {
       const p={[axis]:along,[cross]:path[index][cross]};
       return translate(p.x,p.y);
     };
-    if (room<12) return {group,title};
-    const tag=capsule(group,"lane-tag",vertical,tagSize,Math.min(pitch-1.6,vertical?8.5:8.2));
+    if (room<8) return {group,title};
     const short=({QUERY:"QRY",HAZARD:"HAZ",MARK:"MRK",INTERLOCK:"ILK",READY:"RDY",TARGET:"TGT",
       VALID:"VAL","OP/CTRL":"OP","IMM/PC":"IMM",WDATA:"WD","ADDR/EN":"ADR","MUL/DIV":"M/D",
       D_CBO_INVAL:"INV",D_CBO_CLEAN:"CLN",D_CBO_FLUSH:"FLS",IS_STORE:"ST",IS_LOAD:"LD",IS_CBO:"CBO"})[lane.name] ?? lane.name;
-    const length=vertical ? (tagSize<12 ? 1 : 3) : compact ? 4 : 6;
+    const length=vertical ? (room<30 ? 1 : 3) : compact ? 4 : 6;
     const label=(lane.name.length>length ? short : lane.name).slice(0,length);
+    const natural=vertical ? 3+6*label.length : 7+metrics.measureText(label).width;
+    const tagSize=Math.min(natural,room*.4);
+    const tag=capsule(group,"lane-tag",vertical,tagSize,Math.min(pitch-1.6,vertical?8.5:8.2));
     tag.set(label);
     const origin=dir>0 ? lo : hi;
     tag.g.style.transform=at(origin+dir*tagSize/2);
+    const gap=Math.min(2,room*.15);
+    const free=room-tagSize-gap;
+    const size=Math.min(vertical ? 29 : 46,free-Math.max(1,free*.08));
     const pill=capsule(group,"lane-packet",vertical,size,Math.min(pitch-1.6,10));
-    const start=at(origin+dir*(tagSize+Math.min(2,room*.1)+size/2)),stop=at((dir>0 ? hi : lo)-dir*size/2);
+    const start=at(origin+dir*(tagSize+gap+size/2)),stop=at((dir>0 ? hi : lo)-dir*size/2);
     pill.g.style.transform=stop;
-    return {group,title,pill,start,stop,limit:Math.max(1,Math.floor((size-2)/(vertical ? 6 : 3.6)))};
+    return {group,title,pill,start,stop,limit:Math.max(1,Math.floor((size-2)/(vertical ? 4.5 : 3.4)))};
   });
 }
 
 function brief(value,limit) {
   if (limit===1 && value.length>1) return "…";
   if (value.length<=limit) return value;
-  const hex=value.replace(/^0x/,"");
-  if (value.startsWith("0x") && limit>=5) return "0x…"+hex.slice(3-limit);
+  if (!value.startsWith("0x")) return value.slice(0,limit-1)+"…";
+  const hex=value.slice(2);
+  if (limit>=5) return "0x…"+hex.slice(3-limit);
   return "…"+hex.slice(1-limit);
 }
 
@@ -433,8 +465,8 @@ export class CoreWireCorridor {
     this.graph.select(this.open.kind,this.open.id);
   }
 
-  matches({kind,id}) {
-    return this.open?.kind===kind && this.open?.id===id;
+  matches(selection) {
+    return !!selection && this.open?.kind === selection.kind && this.open?.id === selection.id;
   }
 
   beforeSelect(kind,id) {
@@ -476,6 +508,12 @@ export class CoreWireCorridor {
 
   sample(spec) {
     if (this.graph.session.player?.program) sampleLanes(spec.lanes,this.graph);
+    else for (const lane of spec.lanes) {
+      lane.status="idle";
+      lane.value="—";
+      lane.title="";
+      for (const field of lane.fields) {field.value=null;field.changed=false;}
+    }
     return spec.lanes;
   }
 
@@ -493,7 +531,7 @@ export class CoreWireCorridor {
 
     for (const part of [...g.fanoutParts,...g.routeMarks])
       if (part.owners.every(id=>this.ids.has(id))) part.el.classList.add("corridor-source");
-    const {k,program,scrubbing}=g.session.player;
+    const {k,program,scrubbing}=g.session.player ?? {};
     const moved=this.points!==carrier.points;
     if (moved) {
       this.points=carrier.points;
@@ -514,7 +552,11 @@ export class CoreWireCorridor {
       group.dataset.state=status;
       tip.textContent=name+" "+group.dataset.dir+" · "+status.toUpperCase()+"\n"+title;
       if (!pill) return;
-      pill.set(brief(status==="wait" ? "WAIT" : status==="active" ? value : "—",limit));
+      if (status==="idle") {
+        pill.set("");
+        return;
+      }
+      pill.set(brief(status==="wait" ? "WAIT" : value,limit));
       if (animate && status==="active")
         this.animations.push(pill.g.animate([{transform:start},{transform:stop}],{duration:360/speed,easing:"ease-out"}));
     });
